@@ -83,7 +83,9 @@
   "maxBatch": 8,
   "vram": {
    "estMB": 20500,
-   "basis": "Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB (2 GB lite); ComfyUI keeps what does not fit on the GPU in system RAM"
+   "basis": "Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB (2 GB lite); ComfyUI keeps what does not fit on the GPU in system RAM",
+   "measuredMB": 11700,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "info": {
    "image": "A depth pass (white near, black far) from Cinema 4D or Redshift, or a normal render with \"Depth from\" set to Estimate. A dedicated pass gives the tightest control.",

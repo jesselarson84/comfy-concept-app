@@ -212,7 +212,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors` (6.7 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors) | Concept Looks (Edges / Depth / Pose); on 16 GB+ cards also Make Seamless, Photo to Texture |
 | Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors` (2 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors) | A lighter choice in Concept Looks |
 | Optional | `FLUX.1-dev-ControlNet-Union-Pro-2.0.safetensors` | `controlnet` | [link](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0/resolve/main/diffusion_pytorch_model.safetensors) (saves as `diffusion_pytorch_model.safetensors`: **rename it**; the script does this for you) | Concept Looks (FLUX.1 Dev) |
-| Optional | `Qwen-Image-InstantX-ControlNet-Union.safetensors` | `controlnet` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors) | Concept Looks (Qwen-Image). [Not on RTX 20-series](#black-images-from-concept-looks-qwen-image-on-rtx-20-series). |
+| Optional | `Qwen-Image-InstantX-ControlNet-Union.safetensors` | `controlnet` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors) | Concept Looks (Qwen-Image). |
 | Optional | `depth_anything_3_base.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors) | Concept Looks (Depth, FLUX.1 Dev, Qwen-Image) |
 | Optional | `moge_2_vitl_normal_fp16.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | Depth + Normal, Pixal3D |
 | Optional | `chord_v1.safetensors` | `checkpoints` | [page](https://huggingface.co/Ubisoft/ubisoft-laforge-chord) (sign in and accept the terms, then download in the browser; the script can't) | PBR Maps (CHORD). Research-only license. Needs ComfyUI-Chord. |
@@ -465,11 +465,6 @@ Gemma runs on your own PC through **Ollama**. It writes and varies prompts, desc
 - [ ] Run `node scripts/check-models.mjs --preset <preset-id>` to see what that preset is missing. Add `--download` to fetch it.
 - [ ] Missing node: install the pack (section 3) and restart ComfyUI.
 - [ ] Reopen the picker. The app re-checks about once a minute.
-
-### Black images from Concept Looks (Qwen-Image) on RTX 20-series
-
-- **Cause:** GPUs without bf16 support (the RTX 20-series, e.g. the 2080 Ti) give all-black images with Qwen-Image plus the InstantX ControlNet.
-- **Fix:** use **Concept Looks (Edges / Depth / Pose)** (Z-Image Turbo) or **Concept Looks (FLUX.1 Dev)** on those cards. RTX 30-series and newer aren't affected.
 
 ### Out of memory, or very slow
 

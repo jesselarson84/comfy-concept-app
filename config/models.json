@@ -404,8 +404,7 @@
     "wf-concept-qwen"
    ],
    "required": false,
-   "group": "Concept and textures",
-   "note": "Gives black images on GPUs without bf16 (RTX 20-series)."
+   "group": "Concept and textures"
   },
   {
    "file": "depth_anything_3_base.safetensors",

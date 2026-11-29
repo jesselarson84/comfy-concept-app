@@ -130,7 +130,9 @@
   "maxBatch": 4,
   "vram": {
    "estMB": 24500,
-   "basis": "Qwen-Image 2512 fp8 20.4 GB + InstantX ControlNet 3.3 GB + 7B fp8 text encoder (offloaded after encode); ComfyUI keeps what does not fit on the GPU in system RAM"
+   "basis": "Qwen-Image 2512 fp8 20.4 GB + InstantX ControlNet 3.3 GB + 7B fp8 text encoder (offloaded after encode); ComfyUI keeps what does not fit on the GPU in system RAM",
+   "measuredMB": 9600,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "info": {
    "image": "A frame from Cinema 4D (greybox or rough Redshift lighting), a depth pass, or a photo of a person for Pose. Its shape (fitted to about 1 MP) is the shape of the result.",

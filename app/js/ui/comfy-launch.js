@@ -2,7 +2,7 @@
 // Launch ComfyUI (the app's server starts Comfy Desktop on the PC: server/comfy-launch.js).
 //   1. not running   - Launch ComfyUI, or "Browse Files instead"
 //   2. starting      - asked the PC ✓ · waiting for ComfyUI · loading your presets;
-//                      /api/config is asked every 2 s until ComfyUI answers (2 min max)
+//                      /api/config is asked every 2 s until ComfyUI answers (4 min max)
 //   3. ready         - the overlay goes away by itself (also whenever the socket connects)
 import { h } from './dom.js';
 import * as api from '../api.js';
@@ -20,7 +20,7 @@ function pcIcon() {
 const playIcon = () => h('i.i.i-play', { 'aria-hidden': 'true' });
 
 export const POLL_MS = 2000;
-export const GIVE_UP_MS = 120000;
+export const GIVE_UP_MS = 240000; // batch 25: Comfy Desktop took ~150 s to start on the PC
 
 export class LaunchOverlay {
   /**
@@ -88,6 +88,6 @@ export class LaunchOverlay {
       await new Promise((r) => setTimeout(r, this.pollMs));
     }
     this.state = 'down';
-    this.paintDown("ComfyUI hasn't answered after 2 minutes. Check Comfy Desktop on the PC, then try again.");
+    this.paintDown("ComfyUI hasn't answered after 4 minutes. Check Comfy Desktop on the PC, then try again.");
   }
 }
