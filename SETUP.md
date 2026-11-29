@@ -311,6 +311,7 @@ Opening http://127.0.0.1:3100/ on the PC shows the form with the preset picker a
   | `comfyUrl` | Where ComfyUI listens | `http://127.0.0.1:8188` (8000 is tried too) |
   | `port` | The app's own port (use the same port in section 8) | `3100` |
   | `comfyOutputDir` | ComfyUI's `<output>` folder; needed to delete from **Files** and for *From Comfy UI* | found automatically when possible |
+  | `comfyLaunchPath` | The program **Launch ComfyUI** starts when ComfyUI is not running | Comfy Desktop's default install (`%LOCALAPPDATA%ProgramsComfy DesktopComfy Desktop.exe`) |
 
   The full list of settings is in README.md under **Run it**.
 - [ ] Restart the app (`stop-app.bat`, then `npm start`).
