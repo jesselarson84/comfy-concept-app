@@ -1,8 +1,8 @@
 {
  "preset": {
   "group": "Image",
-  "label": "FLUX.1 Fill Inpaint (GGUF)",
-  "menuPath": "Image/Inpainting/FLUX.1 Fill (GGUF)",
+  "label": "FLUX.1 Fill Inpaint",
+  "menuPath": "Image/Inpainting/FLUX.1 Fill",
   "menuOrder": 2,
   "source": "Batch 14: FLUX.1 Fill dev Q5_K_S GGUF inside Inpaint Crop & Stitch, with Differential Diffusion and Color Match (same crop and stitch as Klein 4B Inpaint).",
   "output": "image",
@@ -132,12 +132,18 @@
   },
   "maxBatch": 4,
   "vram": {
-   "estMB": 9800,
-   "basis": "weights: 7.7 GB Q5_K_S GGUF Fill UNet + T5 fp8 (4.9 GB, swapped out after encode) + activations at 1 MP"
+   "estMB": 13800,
+   "basis": "batch 25: flux1-fill-dev-fp8.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
   },
   "info": {
    "prompt": "Describe what should appear in the painted area (\"a wooden door\", \"clear blue sky\"). Describing the whole scene also works.",
    "image": "The picture to repaint part of. Paint the mask on it below, or tap Select in the mask editor to pick an object."
+  },
+  "gguf": {
+   "node": "10",
+   "unet_name": "flux1-fill-dev-Q5_K_S.gguf",
+   "estMB": 9800,
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   }
  },
  "workflow": {
@@ -214,11 +220,12 @@
   },
   "10": {
    "inputs": {
-    "unet_name": "flux1-fill-dev-Q5_K_S.gguf"
+    "unet_name": "flux1-fill-dev-fp8.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Unet Loader (GGUF)"
+    "title": "Load Diffusion Model (fp8)"
    }
   },
   "11": {

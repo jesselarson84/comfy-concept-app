@@ -153,22 +153,29 @@
   },
   "maxBatch": 1,
   "vram": {
-   "estMB": 16000,
-   "basis": "Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)"
+   "estMB": 22000,
+   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
   },
   "info": {
    "image": "A photo of one object, as much of it in view as possible (a three-quarter view shows the most shape). Take it with the + button or the Camera button.",
    "prompt": "Optional notes for the clean-up: what to keep or fix, e.g. \"remove the hand holding it\", \"keep the sticker on the side\". Leave empty to keep the object as it is."
+  },
+  "gguf": {
+   "node": "1",
+   "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf",
+   "estMB": 16000,
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   }
  },
  "workflow": {
   "1": {
    "inputs": {
-    "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf"
+    "unet_name": "qwen_image_edit_2511_fp8mixed.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Unet Loader (GGUF)"
+    "title": "Load Diffusion Model (fp8)"
    }
   },
   "2": {

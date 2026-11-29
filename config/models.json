@@ -58,6 +58,57 @@
    "group": "Image"
   },
   {
+   "file": "flux1-dev-fp8-e4m3fn.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors",
+   "presets": [
+    "flux1-dev-gguf",
+    "wf-concept-flux"
+   ],
+   "required": false,
+   "group": "Image",
+   "license": "FLUX.1 [dev] non-commercial",
+   "note": "Used on 16 GB+ cards; the GGUF below on smaller ones."
+  },
+  {
+   "file": "flux1-schnell-fp8-e4m3fn.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-schnell-fp8-e4m3fn.safetensors",
+   "presets": [
+    "flux1-schnell-gguf"
+   ],
+   "required": false,
+   "group": "Image",
+   "note": "Used on 16 GB+ cards; the GGUF below on smaller ones."
+  },
+  {
+   "file": "flux1-fill-dev-fp8.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/1038lab/FLUX.1-Fill-dev_fp8/resolve/main/FLUX.1-Fill-dev_fp8.safetensors",
+   "presets": [
+    "flux1-fill-inpaint",
+    "flux1-fill-outpaint"
+   ],
+   "required": false,
+   "group": "Image",
+   "license": "FLUX.1 [dev] non-commercial",
+   "note": "Used on 16 GB+ cards; the GGUF below on smaller ones. Downloads as FLUX.1-Fill-dev_fp8.safetensors: save it under this file name."
+  },
+  {
+   "file": "qwen_image_edit_2511_fp8mixed.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
+   "presets": [
+    "qwen-edit-2511",
+    "wf-remove-lighting",
+    "wf-photo-texture",
+    "wf-photo-to-3d"
+   ],
+   "required": false,
+   "group": "Image",
+   "note": "Used on 16 GB+ cards (part of it runs from system RAM); the GGUF below on smaller ones."
+  },
+  {
    "file": "flux-2-klein-base-4b.safetensors",
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/flux2-klein/resolve/main/split_files/diffusion_models/flux-2-klein-base-4b.safetensors",
@@ -315,7 +366,9 @@
    "presets": [
     "wf-concept-depth",
     "wf-concept-edges",
-    "wf-concept-pose"
+    "wf-concept-pose",
+    "wf-make-seamless",
+    "wf-photo-texture"
    ],
    "required": false,
    "group": "Concept and textures"
@@ -325,8 +378,9 @@
    "folder": "model_patches",
    "url": "https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors",
    "presets": [
-    "wf-make-seamless",
-    "wf-photo-texture"
+    "wf-concept-depth",
+    "wf-concept-edges",
+    "wf-concept-pose"
    ],
    "required": false,
    "group": "Concept and textures"

@@ -59,7 +59,10 @@ test('never while ComfyUI is generating: 409 with a plain message, and Ollama is
   const fetchImpl = async (url) => { calls.push(String(url)); return new Response(JSON.stringify({ queue_running: [[1, 'p1']], queue_pending: [] })); };
   const g = createGemma({ getOllamaUrl: () => 'http://ollama', getComfyUrl: () => 'http://comfy', fetchImpl });
   await assert.rejects(g.write({ text: 'a cat' }), (e) => e.status === 409 && e.code === 'busy' && /ComfyUI is generating/.test(e.message));
-  assert.deepEqual(calls, ['http://comfy/queue']);
+  assert.deepEqual(calls, ['http://comfy/queue', 'http://ollama/api/ps']);
+  // batch 25: on a 16 GB card it runs next to the job when 9 GB+ is free
+  const roomy = createGemma({ getOllamaUrl: () => 'http://ollama', getComfyUrl: () => 'http://comfy', freeVramMB: async () => 9500, fetchImpl: async (url) => (String(url).endsWith('/queue') ? new Response(JSON.stringify({ queue_running: [[1]], queue_pending: [] })) : String(url).endsWith('/api/ps') ? new Response('{"models":[]}') : new Response(JSON.stringify({ message: { content: '{"prompt":"ok"}' } }))) });
+  assert.equal((await roomy.write({ text: 'a cat' })).actions[0].changes.prompt, 'ok');
 });
 
 test('tagger: a one-line caption with the tags, searchable in Files', () => {

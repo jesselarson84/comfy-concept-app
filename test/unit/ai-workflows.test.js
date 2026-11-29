@@ -55,7 +55,8 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   assert.equal(Object.values(load('wf-concept-depth').workflow).filter((n) => n.class_type === 'Canny').length, 0, 'the depth pass is used as it is');
   // Make Seamless: AI repaint (lite ControlNet, inpaint mode) or blend, through a lazy switch
   const ms = load('wf-make-seamless');
-  assert.deepEqual(ms.manifest.files, [{ folder: 'model_patches', file: 'Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors' }]);
+  // batch 25: the full ControlNet now that it fits (16 GB)
+  assert.deepEqual(ms.manifest.files, [{ folder: 'model_patches', file: 'Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors' }]);
   const inp = Object.values(ms.workflow).find((n) => n.class_type === 'ZImageFunControlnet');
   assert.ok(inp.inputs.inpaint_image && inp.inputs.mask, 'seam repainted in inpaint mode');
   assert.equal(ms.workflow[inp.inputs.inpaint_image[0]].class_type, 'ImageCompositeMasked', 'the cross is blanked in the inpaint guide');

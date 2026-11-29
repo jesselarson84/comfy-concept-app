@@ -1,12 +1,12 @@
 {
  "preset": {
   "group": "Image",
-  "label": "FLUX.1 Schnell Text to Image (GGUF)",
-  "menuPath": "Image/Text to Image/FLUX.1 Schnell (GGUF)",
+  "label": "FLUX.1 Schnell Text to Image",
+  "menuPath": "Image/Text to Image/FLUX.1 Schnell",
   "menuOrder": 5,
   "source": "ComfyUI-AIWorkflowMenu image/flux1_schnell_gguf.json (converted to API format with the ComfyUI 1.59.10 frontend)",
   "output": "image",
-  "description": "FLUX.1 schnell Q5_K_S GGUF, 4 steps. Apache-2.0.",
+  "description": "FLUX.1 schnell fp8, 4 steps. Apache-2.0.",
   "size": {
    "base": [
     1024,
@@ -57,18 +57,25 @@
   },
   "maxBatch": 8,
   "vram": {
+   "estMB": 13500,
+   "basis": "batch 25: flux1-schnell-fp8-e4m3fn.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
+  },
+  "gguf": {
+   "node": "1",
+   "unet_name": "flux1-schnell-Q5_K_S.gguf",
    "estMB": 9600,
-   "basis": "weights: 8.3 GB Q5_K_S GGUF UNet + T5 fp8 (swapped) + activations at 1 MP"
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   }
  },
  "workflow": {
   "1": {
    "inputs": {
-    "unet_name": "flux1-schnell-Q5_K_S.gguf"
+    "unet_name": "flux1-schnell-fp8-e4m3fn.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Unet Loader (GGUF)"
+    "title": "Load Diffusion Model (fp8)"
    }
   },
   "2": {

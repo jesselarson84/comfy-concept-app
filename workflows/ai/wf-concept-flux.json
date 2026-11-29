@@ -152,12 +152,18 @@
   },
   "maxBatch": 4,
   "vram": {
-   "estMB": 14500,
-   "basis": "FLUX.1 Dev Q5_K_S GGUF 8.3 GB + ControlNet Union Pro 2.0 4 GB + T5 fp8 (swapped out after encode); ComfyUI keeps what does not fit on the GPU in system RAM"
+   "estMB": 13500,
+   "basis": "batch 25: flux1-dev-fp8-e4m3fn.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
   },
   "info": {
    "image": "A frame from Cinema 4D (greybox or rough Redshift lighting), a depth pass, or a photo of a person for Pose. Its shape (fitted to about 1 MP) is the shape of the result.",
    "prompt": "The look: materials, lighting and mood, e.g. \"broadcast studio set, brushed steel, warm LED strips, glossy black floor, haze\". Ten variations of one camera angle: raise Batch."
+  },
+  "gguf": {
+   "node": "10",
+   "unet_name": "flux1-dev-Q5_K_S.gguf",
+   "estMB": 14500,
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   }
  },
  "workflow": {
@@ -225,11 +231,12 @@
   },
   "10": {
    "inputs": {
-    "unet_name": "flux1-dev-Q5_K_S.gguf"
+    "unet_name": "flux1-dev-fp8-e4m3fn.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Unet Loader (GGUF)"
+    "title": "Load Diffusion Model (fp8)"
    }
   },
   "11": {

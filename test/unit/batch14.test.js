@@ -31,7 +31,9 @@ test('FLUX.1 Fill: inpaint (crop & stitch, mask) and outpaint (pad) presets', ()
   const ip = load('flux1-fill-inpaint');
   assert.equal(ip.manifest.subgroup, 'Inpainting');
   assert.deepEqual(ip.manifest.mask, { node: '2', input: 'image', image: '1' });
-  assert.equal(of(ip.workflow, 'UnetLoaderGGUF')[0][1].inputs.unet_name, 'flux1-fill-dev-Q5_K_S.gguf');
+  // batch 25: fp8 on 16 GB cards, the Q5 GGUF as the small-GPU fallback
+  assert.equal(of(ip.workflow, 'UNETLoader')[0][1].inputs.unet_name, 'flux1-fill-dev-fp8.safetensors');
+  assert.equal(ip.manifest.gguf.unet_name, 'flux1-fill-dev-Q5_K_S.gguf');
   for (const c of ['InpaintCropImproved', 'InpaintModelConditioning', 'DifferentialDiffusion', 'InpaintStitchImproved']) assert.equal(of(ip.workflow, c).length, 1, c);
   assert.equal(of(ip.workflow, 'FluxGuidance')[0][1].inputs.guidance, 30);
   const op = load('flux1-fill-outpaint');

@@ -1,8 +1,8 @@
 {
  "preset": {
   "group": "Image",
-  "label": "FLUX.1 Fill Outpaint (GGUF)",
-  "menuPath": "Image/Outpainting/FLUX.1 Fill (GGUF)",
+  "label": "FLUX.1 Fill Outpaint",
+  "menuPath": "Image/Outpainting/FLUX.1 Fill",
   "menuOrder": 1,
   "source": "Batch 14: FLUX.1 Fill dev Q5_K_S GGUF with ImagePadForOutpaint and Differential Diffusion.",
   "output": "image",
@@ -103,12 +103,18 @@
   },
   "maxBatch": 4,
   "vram": {
-   "estMB": 9800,
-   "basis": "weights: 7.7 GB Q5_K_S GGUF Fill UNet + T5 fp8 (4.9 GB, swapped out after encode) + activations at 1 MP plus the new area"
+   "estMB": 13800,
+   "basis": "batch 25: flux1-fill-dev-fp8.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
   },
   "info": {
    "prompt": "Describe the whole scene, including what the new area should show (\"a wide beach at sunset, palm trees on the left\").",
    "image": "The picture to extend. It is fitted to about 1 MP first; the sides then grow by the amounts in Settings."
+  },
+  "gguf": {
+   "node": "10",
+   "unet_name": "flux1-fill-dev-Q5_K_S.gguf",
+   "estMB": 9800,
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   }
  },
  "workflow": {
@@ -155,11 +161,12 @@
   },
   "10": {
    "inputs": {
-    "unet_name": "flux1-fill-dev-Q5_K_S.gguf"
+    "unet_name": "flux1-fill-dev-fp8.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Unet Loader (GGUF)"
+    "title": "Load Diffusion Model (fp8)"
    }
   },
   "11": {

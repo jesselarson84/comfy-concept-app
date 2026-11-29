@@ -74,14 +74,14 @@
     },
     {
       "menu": "models",
-      "path": "Image/Inpainting/FLUX.1 Fill (GGUF)",
+      "path": "Image/Inpainting/FLUX.1 Fill",
       "file": "api/flux1-fill-inpaint.json",
       "format": "api",
       "preset": "ai:flux1-fill-inpaint"
     },
     {
       "menu": "models",
-      "path": "Image/Outpainting/FLUX.1 Fill (GGUF)",
+      "path": "Image/Outpainting/FLUX.1 Fill",
       "file": "api/flux1-fill-outpaint.json",
       "format": "api",
       "preset": "ai:flux1-fill-outpaint"
@@ -109,14 +109,14 @@
     },
     {
       "menu": "models",
-      "path": "Image/Text to Image/FLUX.1 Dev (GGUF)",
+      "path": "Image/Text to Image/FLUX.1 Dev",
       "file": "image/flux1_dev_gguf.json",
       "format": "ui",
       "preset": "ai:flux1-dev-gguf"
     },
     {
       "menu": "models",
-      "path": "Image/Text to Image/FLUX.1 Schnell (GGUF)",
+      "path": "Image/Text to Image/FLUX.1 Schnell",
       "file": "image/flux1_schnell_gguf.json",
       "format": "ui",
       "preset": "ai:flux1-schnell-gguf"
