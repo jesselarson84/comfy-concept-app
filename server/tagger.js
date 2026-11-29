@@ -1,6 +1,8 @@
 // tagger.js - batch 9: History tags written in the background by a vision model
 // (gemma3:4b in Ollama): genre, mood, palette, setting, lighting, medium.
 // Batch 13: no plain color tags any more (the user does not search by color).
+// Batch 23: Gemma 3 12B (config gemmaModel), and a one-line caption too, so Files
+// can be searched by what is in the picture ("red car", "night street").
 // -----------------------------------------------------------------------------
 // The owner games on this PC with ComfyUI open, so tagging must never cause frame
 // stutter. The rules, checked every `intervalMs` (20 s) BETWEEN items:
@@ -36,12 +38,13 @@ export const TAG_PROMPT = [
   'setting: 1-2 (e.g. interior, city-street, stadium, forest, space, studio).',
   'lighting: 1-2 (e.g. neon-lit, golden-hour, studio, overcast, night, dramatic).',
   'medium: exactly 1 of photograph, 3d-render, digital-paint, illustration, cartoon, pixel-art, sketch, mixed-media.',
+  'caption: one plain sentence of at most 20 words saying what is in the picture (subject, setting, style).',
 ].join('\n');
 
 export const TAG_SCHEMA = {
   type: 'object',
-  properties: Object.fromEntries(TAG_GROUPS.map((g) => [g, { type: 'array', items: { type: 'string' } }])),
-  required: TAG_GROUPS,
+  properties: { ...Object.fromEntries(TAG_GROUPS.map((g) => [g, { type: 'array', items: { type: 'string' } }])), caption: { type: 'string' } },
+  required: [...TAG_GROUPS, 'caption'],
 };
 
 /** Model answer -> clean tags: lower case, hyphenated, short, no repeats, capped per group. */
@@ -56,6 +59,9 @@ export function normalizeTags(raw) {
     out[g] = list.map((t) => String(t).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, ''))
       .filter((t) => t && t.length <= 24 && !seen.has(t) && seen.add(t)).slice(0, LIMITS[g]);
   }
+  // batch 23: the caption, one short line of plain text
+  const cap = typeof o.caption === 'string' ? o.caption.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  if (cap) out.caption = cap;
   return TAG_GROUPS.some((g) => out[g].length) ? out : null;
 }
 
@@ -83,7 +89,7 @@ export async function readGpuUtil(run) {
   try { const n = Number(String(await run()).split(/\r?\n/)[0].trim()); return Number.isFinite(n) ? n : null; } catch { return null; }
 }
 
-export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuUtil, model = 'gemma3:4b', intervalMs = 20000, quietMs = 180000, busyPercent = 30, keepAlive = '20s', fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
+export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuUtil, model = 'gemma3:12b', intervalMs = 20000, quietMs = 180000, busyPercent = 30, keepAlive = '20s', fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
   const settingsFile = path.join(dataDir, 'tagger.json');
   const previewsDir = path.join(dataDir, 'previews');
   let enabled = true;

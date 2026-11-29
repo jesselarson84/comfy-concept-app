@@ -119,6 +119,18 @@ Claude (Anthropic's API) can fill in the form for you. It is **off by default**.
 - Node view (also batch 16): the graph is fitted into view every time it is loaded or shown (ComfyUI's fit-view command, else by hand).
 - Batch 18: the preset button has a GPU chip icon. The bottom area (Run bar, plus *This session* once it has pictures) is one slightly lighter panel with rounded top corners and a soft shadow, no divider lines; *This session* is hidden while empty. On a phone the floating Ask Claude button sits just above that panel (`--dock-h`, kept current in `app/js/main.js`), so it never covers a thumbnail.
 
+## Gemma, the local helper (batch 23)
+
+Gemma 3 12B runs in **Ollama on the PC** (`gemma3:12b`, config `gemmaModel`): free, nothing leaves the PC. The app uses it when Ollama has the model (`GET /api/gemma`); everything else works without it. `server/gemma.js`, `app/js/ui/gemma.js`.
+
+- **Prompt maker:** the ⋮ of Prompt and Negative prompt → *Write prompt…* / *Talk prompt*. The sheet's switch offers **Gemma** next to Claude's Haiku / Sonnet / Opus (Claude only while *Use Claude* is on; with Claude off it is Gemma only). Gemma writes only that prompt.
+- **Prompt from reference** (prompt ⋮, when a picture is loaded): Gemma looks at the picture and writes a prompt for it.
+- **Vary per picture…** (prompt ⋮): Gemma writes one different prompt per picture of the batch (2-8; the Batch count, or 4); edit them, then *Run N*: one job per prompt.
+- **Pick best** (*This session*, two or more finished pictures): Gemma scores each picture against its prompt (1-10); the best get a teal outline and "best", ones with problems a ⚠ with the note on hover.
+- **Change it…** (a result's ⋮, Make more): say what to change ("more moody, less clutter"); Gemma looks at the picture and rewrites its prompt; the form gets that result's settings with the new prompt.
+- **Captions:** the History tagger now runs on Gemma 12B and also writes a one-line caption; Files search looks in it, and the viewer's Details show it.
+- **GPU sharing:** Gemma 12B needs about 8 GB. It never runs while ComfyUI is generating (the server answers 409 "ComfyUI is generating"), is loaded with a short keep_alive (2 min; the tagger 20 s), and the memory profile unloads it before every ComfyUI job.
+
 ## GPU & memory profiles (2080 Ti now, RTX 5080 later)
 
 The app reads the GPU's name, total and free VRAM (`nvidia-smi`, falling back to ComfyUI `/system_stats`) and system RAM at startup and on refresh, and picks a profile from **total VRAM**. All numbers are in `config/memory-profiles.json` (edits apply without a restart).

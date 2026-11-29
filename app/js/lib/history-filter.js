@@ -50,7 +50,8 @@ export function dateRange(f, now = new Date()) {
 /** Search words of an entry (lower case). labelOf(workflowId) -> the model's name. */
 export function haystack(e, labelOf = () => '') {
   const type = entryType(e);
-  return [e.prompt, e.negative, labelOf(e.workflow), e.workflow, TYPES.find((t) => t.key === type)?.label, type, ...entryTags(e)].filter(Boolean).join(' ').toLowerCase();
+  // batch 23: the tagger's one-line caption is searched too ("red car", "night")
+  return [e.prompt, e.negative, labelOf(e.workflow), e.workflow, TYPES.find((t) => t.key === type)?.label, type, ...entryTags(e), e.tags?.caption].filter(Boolean).join(' ').toLowerCase();
 }
 
 /**

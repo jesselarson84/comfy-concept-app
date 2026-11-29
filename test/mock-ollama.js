@@ -67,6 +67,23 @@ function structuredReply(msgs, last) {
   return JSON.stringify({ reply: 'Nice idea. Here is a prompt.', prompt: `concept art of ${subject}, dramatic lighting, wide shot`, negative: null, action: null });
 }
 
+// Batch 23: the Gemma prompt helper (server/gemma.js): a JSON schema with prompt / prompts / score.
+//   prompts  -> as many prompts as the schema's minItems, each different
+//   score    -> 9 with no note, or 3 "melted fingers" when the prompt says BROKEN
+//   prompt   -> "<what the user said>, cinematic" (with images: "seen: N picture")
+function gemmaReply(format, msgs, last) {
+  const props = format?.properties || {};
+  const user = String(last.content || '');
+  const said = (/The user(?: says|'s notes):([\s\S]*)$/.exec(user) || /Idea: """([\s\S]*?)"""/.exec(user) || [])[1] || user;
+  if (props.prompts) { const n = props.prompts.minItems || 4; return JSON.stringify({ prompts: Array.from({ length: n }, (_, i) => `${said.trim().slice(0, 60)}, take ${i + 1}`) }); }
+  if (props.score) return JSON.stringify(/BROKEN/.test(user) ? { score: 3, note: 'melted fingers' } : { score: 9, note: '' });
+  if (props.prompt && !props.reply) return JSON.stringify({ prompt: `${said.trim().slice(0, 80)}, cinematic${last.images?.length ? `, seen: ${last.images.length} picture` : ''}` });
+  return null;
+}
+
+/** Batch 23: the local Gemma (tagger + prompt helper); tests that use it pass it in extraModels. */
+export const GEMMA_12B = { name: 'gemma3:12b', vision: true, size: 8149190253, family: 'gemma3' };
+
 // extraModels: more installed models (e.g. a 12B one) for fit tests.
 // vramFraction: { name: 0.6 } -> /api/ps reports size_vram = size * 0.6 (partly in RAM).
 export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction = {} } = {}) {
@@ -103,7 +120,7 @@ export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction =
       // Batch 9: the History tagger (a picture + a JSON schema) gets tags back.
       if (body.images?.length && body.format) {
         if (!m.vision) return json(res, 400, { error: 'this model does not support images' });
-        return json(res, 200, { model: m.name, done: true, response: JSON.stringify({ genre: ['Sci-Fi', 'product'], mood: ['epic'], palette: ['cool blues'], colors: ['blue', 'Orange', 'blue'], setting: ['studio'], lighting: ['neon lit'], medium: ['3D Render', 'photograph'] }) });
+        return json(res, 200, { model: m.name, done: true, response: JSON.stringify({ genre: ['Sci-Fi', 'product'], mood: ['epic'], palette: ['cool blues'], colors: ['blue', 'Orange', 'blue'], setting: ['studio'], lighting: ['neon lit'], medium: ['3D Render', 'photograph'], caption: 'A  red   sports car in a neon studio' }) });
       }
       return json(res, 200, { model: m.name, response: 'ok', done: true });
     }
@@ -114,7 +131,7 @@ export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction =
       const last = [...msgs].reverse().find((x) => x.role === 'user') || { content: '' };
       if (last.images?.length && !m.vision) return json(res, 400, { error: 'this model does not support images' });
       loaded.add(m.name);
-      const reply = body.format?.properties?.blocks ? builderReply(last) : body.format ? structuredReply(msgs, last) : proseReply(msgs, last);
+      const reply = body.format?.properties?.blocks ? builderReply(last) : body.format ? gemmaReply(body.format, msgs, last) ?? structuredReply(msgs, last) : proseReply(msgs, last);
       if (body.stream === false) return json(res, 200, { model: m.name, message: { role: 'assistant', content: reply }, done: true });
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
       const chunks = reply.match(/[\s\S]{1,7}/g);
