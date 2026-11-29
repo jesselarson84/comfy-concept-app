@@ -70,7 +70,7 @@ export function checkModels(models, modelsDir, listing = null) {
  * Download to <dest>.part, then rename. A dropped connection resumes where it stopped
  * (HTTP Range, also across runs: the .part is kept) and is retried up to `tries` times.
  */
-export async function download(m, dest, { tries = 8, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} } = {}) {
+export async function download(m, dest, { tries = 30, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.part`;
   for (let attempt = 1; ; attempt++) {
