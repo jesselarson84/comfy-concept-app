@@ -66,12 +66,31 @@ export function checkModels(models, modelsDir, listing = null) {
   });
 }
 
-async function download(m, dest) {
+/**
+ * Download to <dest>.part, then rename. A dropped connection resumes where it stopped
+ * (HTTP Range, also across runs: the .part is kept) and is retried up to `tries` times.
+ */
+export async function download(m, dest, { tries = 8, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.part`;
-  const r = await fetch(m.url, { redirect: 'follow' });
-  if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
-  await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(tmp));
+  for (let attempt = 1; ; attempt++) {
+    const have = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
+    try {
+      const r = await fetchImpl(m.url, { redirect: 'follow', headers: have ? { Range: `bytes=${have}-` } : {} });
+      if (have && r.status === 416) break; // nothing left to fetch
+      if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+      const append = have > 0 && r.status === 206; // a 200 means the server sent the whole file again
+      const total = Number(/\/(\d+)$/.exec(r.headers.get('content-range') || '')?.[1]) || (Number(r.headers.get('content-length')) || 0) + (append ? have : 0);
+      await pipeline(Readable.fromWeb(r.body), fs.createWriteStream(tmp, { flags: append ? 'a' : 'w' }));
+      const got = fs.statSync(tmp).size;
+      if (total && got < total) throw new Error(`stopped at ${Math.round(got / 1e6)} of ${Math.round(total / 1e6)} MB`);
+      break;
+    } catch (e) {
+      if (attempt >= tries) throw e;
+      log(`      ${e.message}: resuming (try ${attempt + 1} of ${tries})`);
+      await wait(Math.min(60000, 2000 * 2 ** (attempt - 1)));
+    }
+  }
   fs.renameSync(tmp, dest); // only a finished download gets the real name
 }
 
@@ -108,7 +127,7 @@ async function main() {
     for (const m of rows.filter((x) => !x.present)) {
       if (m.gated) { if (!o.json) console.log(`SKIP  ${m.folder}/${m.file}: needs a Hugging Face sign-in, download it in the browser: ${m.url}`); continue; }
       if (!o.json) console.log(`GET   ${m.folder}/${m.file} ...`);
-      try { await download(m, m.path); m.present = true; } catch (e) { m.error = e.message; if (!o.json) console.log(`FAIL  ${m.folder}/${m.file}: ${e.message}`); }
+      try { await download(m, m.path, { log: o.json ? () => {} : console.log }); m.present = true; } catch (e) { m.error = e.message; if (!o.json) console.log(`FAIL  ${m.folder}/${m.file}: ${e.message}`); }
     }
   }
   const missing = rows.filter((m) => !m.present);
