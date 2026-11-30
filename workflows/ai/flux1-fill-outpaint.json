@@ -104,7 +104,9 @@
   "maxBatch": 4,
   "vram": {
    "estMB": 13800,
-   "basis": "batch 25: flux1-fill-dev-fp8.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
+   "basis": "batch 25: flux1-fill-dev-fp8.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080",
+   "measuredMB": 12200,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "info": {
    "prompt": "Describe the whole scene, including what the new area should show (\"a wide beach at sunset, palm trees on the left\").",

@@ -110,7 +110,9 @@
   "maxBatch": 4,
   "vram": {
    "estMB": 22000,
-   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
+   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080",
+   "measuredMB": 10400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "info": {
    "prompt": "The edit instruction: say what to change, in plain words (\"make the jacket red\", \"remove the people in the background\"). Things you do not mention should stay as they are.",
