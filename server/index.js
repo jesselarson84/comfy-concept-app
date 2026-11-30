@@ -112,7 +112,7 @@ export function createApp(cfg, opts = {}) {
   // Batch 23: Gemma (local, Ollama) as a free prompt helper; never while ComfyUI is generating.
   // Batch 24: Launch ComfyUI from the phone (starts Comfy Desktop on this PC).
   const launcher = createComfyLauncher({ cfg, probe: () => probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500), log, ...(opts.launchComfy ? { start: opts.launchComfy, exists: () => true } : {}) });
-  const gemma = createGemma({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.gemmaModel, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  const gemma = createGemma({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.gemmaModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   const presets = new PresetStore(path.join(cfg.workflowsDir, 'ai'));
   const graphPresets = new GraphPresetStore(cfg.dataDir); // saved from the node view (Save as preset)
   const sseClients = new Set();
@@ -220,6 +220,7 @@ export function createApp(cfg, opts = {}) {
       const probe = await probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500);
       return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes });
     }
+    if (p === '/api/comfy/launch' && req.method === 'GET') return json(res, 200, await launcher.status());
     if (p === '/api/comfy/launch' && req.method === 'POST') { try { return json(res, 200, await launcher.launch()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/workflows' && req.method === 'GET') return json(res, 200, await allWorkflows({ fresh: url.searchParams.get('fresh') === '1' }));
     // ---- Save as preset (node view) ----

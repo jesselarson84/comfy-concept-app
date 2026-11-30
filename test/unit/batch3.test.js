@@ -132,7 +132,9 @@ test('Qwen Image Edit 2511: Q5_K_M GGUF + 2511 Lightning LoRA (not the 2509 one)
   const p = preset('qwen-edit-2511');
   assert.ok(p.ok, p.error);
   const g = p.workflow, by = (c) => Object.entries(g).filter(([, n]) => n.class_type === c);
-  assert.equal(by('UnetLoaderGGUF')[0][1].inputs.unet_name, 'qwen-image-edit-2511-Q5_K_M.gguf');
+  // batch 25: fp8 (mixed) on 16 GB cards, the Q5_K_M GGUF as the small-GPU fallback
+  assert.equal(by('UNETLoader')[0][1].inputs.unet_name, 'qwen_image_edit_2511_fp8mixed.safetensors');
+  assert.equal(p.manifest.gguf.unet_name, 'qwen-image-edit-2511-Q5_K_M.gguf');
   assert.equal(by('LoraLoaderModelOnly')[0][1].inputs.lora_name, 'Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors');
   assert.equal(by('LoraLoaderModelOnly')[0][1].inputs.strength_model, 1);
   const ks = by('KSampler')[0][1].inputs;

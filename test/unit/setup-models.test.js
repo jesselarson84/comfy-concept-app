@@ -57,3 +57,24 @@ test('SETUP.md names every file in models.json and points to the check script', 
   assert.match(md, /node scripts\/check-models\.mjs/);
   assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /\[SETUP\.md\]\(SETUP\.md\)/, 'README links SETUP.md');
 });
+
+test('batch 25: a dropped download resumes where it stopped (Range) and only a complete file gets its name', async () => {
+  const { download } = await import('../../scripts/check-models.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-dl-'));
+  try {
+    const data = Buffer.from('0123456789abcdefghij'); // 20 bytes
+    const calls = [];
+    // 1st try: sends 8 bytes then the server says the file is 20 (cut off); 2nd try: the rest from byte 8
+    const fetchImpl = async (url, opts) => {
+      calls.push(opts.headers.Range || 'full');
+      const from = opts.headers.Range ? Number(/bytes=(\d+)-/.exec(opts.headers.Range)[1]) : 0;
+      const part = calls.length === 1 ? data.subarray(0, 8) : data.subarray(from);
+      return new Response(part, { status: from ? 206 : 200, headers: from ? { 'content-range': `bytes ${from}-19/20` } : { 'content-length': '20' } });
+    };
+    const dest = path.join(dir, 'm.safetensors');
+    await download({ url: 'https://x/m' }, dest, { fetchImpl, wait: async () => {} });
+    assert.deepEqual(calls, ['full', 'bytes=8-']);
+    assert.equal(fs.readFileSync(dest, 'utf8'), data.toString());
+    assert.equal(fs.existsSync(dest + '.part'), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

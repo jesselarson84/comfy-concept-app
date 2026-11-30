@@ -9,16 +9,19 @@
 //   revise      "Change it…": a result + your notes -> a rewritten prompt
 // The History tagger (server/tagger.js) uses the same model for captions and tags.
 //
-// GPU sharing (11 GB 2080 Ti): Gemma 12B needs about 8 GB, so it never runs while
-// ComfyUI is generating (a request then gets a 409 "wait for the run"). It is
-// loaded with a short keep_alive, and before every ComfyUI job the memory profile
-// unloads it (server/memory.js -> ollama.unloadAll, keep_alive 0).
+// GPU sharing: Gemma 12B needs about 8 GB. While ComfyUI is generating it runs only
+// when at least GEMMA_FREE_MB of VRAM is free (batch 25, a 16 GB RTX 5080 next to
+// a small model); otherwise the request gets a 409 "wait for the run". It is loaded
+// with a short keep_alive, and the memory profile unloads it before a ComfyUI job
+// that needs the room (server/memory.js -> ollama.unloadAll, keep_alive 0).
 //
 //   GET  /api/gemma           { available, model, reason? }
 //   POST /api/gemma/<task>    see the functions below
 // -----------------------------------------------------------------------------
 
 export const GEMMA_NAME = 'Gemma 3 12B';
+/** Free VRAM Gemma 12B needs to run next to a ComfyUI job (8 GB + room for the picture). */
+export const GEMMA_FREE_MB = 9000;
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const clip = (s, n) => String(s ?? '').trim().slice(0, n);
 
@@ -45,7 +48,7 @@ export function cleanPrompt(p, max = 2000) {
   return s ? s.slice(0, max) : null;
 }
 
-export function createGemma({ getOllamaUrl, getComfyUrl, model = 'gemma3:12b', keepAlive = '2m', fetchImpl = fetch, log = () => {} }) {
+export function createGemma({ getOllamaUrl, getComfyUrl, model = 'gemma3:12b', keepAlive = '2m', freeVramMB = async () => null, fetchImpl = fetch, log = () => {} }) {
   async function status() {
     try {
       const r = await fetchImpl(getOllamaUrl() + '/api/tags', { signal: AbortSignal.timeout(3000) });
@@ -57,11 +60,19 @@ export function createGemma({ getOllamaUrl, getComfyUrl, model = 'gemma3:12b', k
     }
   }
 
-  /** Never while ComfyUI is generating: the two don't fit on the GPU together. */
+  /** While ComfyUI is generating, only when there is room for Gemma on the GPU. */
   async function guard() {
     let q;
     try { q = await (await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(3000) })).json(); } catch { return; } // ComfyUI off: nothing to share with
-    if ((q.queue_running?.length || 0) + (q.queue_pending?.length || 0) > 0) throw err(409, 'ComfyUI is generating. Gemma runs when the run is done (they don\'t fit on the GPU together).', { code: 'busy' });
+    if ((q.queue_running?.length || 0) + (q.queue_pending?.length || 0) === 0) return;
+    const loaded = await gemmaLoaded();
+    const free = await freeVramMB().catch(() => null);
+    if (loaded || (free !== null && free >= GEMMA_FREE_MB)) return; // batch 25: it fits next to this job
+    throw err(409, 'ComfyUI is generating and the GPU is full. Gemma runs when the run is done.', { code: 'busy' });
+  }
+  /** Gemma already in VRAM (it then costs nothing extra). */
+  async function gemmaLoaded() {
+    try { return ((await (await fetchImpl(getOllamaUrl() + '/api/ps', { signal: AbortSignal.timeout(2000) })).json()).models || []).some((m) => (m.name || m.model) === model); } catch { return false; }
   }
 
   /** A picture from ComfyUI (/view) as base64 for the model. */

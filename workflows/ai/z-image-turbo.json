@@ -32,10 +32,10 @@
     "node": "57:11",
     "input": "shift",
     "type": "number",
-    "min": 1.0,
-    "max": 6.0,
+    "min": 1,
+    "max": 6,
     "step": 0.1,
-    "default": 3.0,
+    "default": 3,
     "label": "Shift",
     "control": "slider",
     "info": "How the model splits its effort between the overall layout and the fine detail; higher spends more of the steps on layout. 3 is this preset's default. Leave it unless you are experimenting."
@@ -74,7 +74,9 @@
   "maxBatch": 8,
   "vram": {
    "estMB": 13800,
-   "basis": "weights: 12.3 GB bf16 UNet + 8 GB Qwen3-4B encoder (unloaded after encode) + activations at 1 MP"
+   "basis": "weights: 12.3 GB bf16 UNet + 8 GB Qwen3-4B encoder (unloaded after encode) + activations at 1 MP",
+   "measuredMB": 11800,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   }
  },
  "workflow": {

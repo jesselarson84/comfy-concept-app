@@ -182,8 +182,11 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `flux-2-klein-base-4b.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/flux2-klein/resolve/main/split_files/diffusion_models/flux-2-klein-base-4b.safetensors) | FLUX.2 Klein 4B Text to Image |
 | Optional | `flux-2-klein-4b.safetensors` | `diffusion_models` | [link](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/flux-2-klein-4b.safetensors) | FLUX.2 Klein 4B Image Edit and Inpaint (also used by Share → Comfy UI) |
 | Optional | `flux2-vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors) | FLUX.2 Klein 4B (all) |
+| Optional | `flux1-dev-fp8-e4m3fn.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors) | FLUX.1 Dev, Concept Looks (FLUX.1 Dev) on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `flux1-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q5_K_S.gguf) | FLUX.1 Dev, Concept Looks (FLUX.1 Dev) |
+| Optional | `flux1-schnell-fp8-e4m3fn.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-schnell-fp8-e4m3fn.safetensors) | FLUX.1 Schnell on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `flux1-schnell-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q5_K_S.gguf) | FLUX.1 Schnell |
+| Optional | `flux1-fill-dev-fp8.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/1038lab/FLUX.1-Fill-dev_fp8/resolve/main/FLUX.1-Fill-dev_fp8.safetensors) (saves as `FLUX.1-Fill-dev_fp8.safetensors`: **rename it**; the script does this for you) | FLUX.1 Fill on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `flux1-fill-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q5_K_S.gguf) | FLUX.1 Fill (inpaint, outpaint) |
 | Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 (all) |
 | Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 (all) |
@@ -193,6 +196,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `qwen_image_edit_2509_fp8_e4m3fn.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors) | Qwen Image Edit 2509 |
 | Optional | `Qwen-Image-Edit-2509-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/main/Qwen-Image-Edit-2509-Q5_K_M.gguf) | Qwen Image Edit 2509 on GPUs under 12 GB (used there instead of the fp8 file) |
 | Optional | `Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors) | Qwen Image Edit 2509 |
+| Optional | `qwen_image_edit_2511_fp8mixed.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `qwen-image-edit-2511-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model |
 | Optional | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) | the same as Qwen Image Edit 2511 |
 | Optional | `qwen_2.5_vl_7b_fp8_scaled.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors) | every Qwen preset |
@@ -205,10 +209,10 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors` (6.7 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors) | Concept Looks (Edges / Depth / Pose) |
-| Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors` (2 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors) | Make Seamless, Photo to Texture |
+| Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors` (6.7 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors) | Concept Looks (Edges / Depth / Pose); on 16 GB+ cards also Make Seamless, Photo to Texture |
+| Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors` (2 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors) | A lighter choice in Concept Looks |
 | Optional | `FLUX.1-dev-ControlNet-Union-Pro-2.0.safetensors` | `controlnet` | [link](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0/resolve/main/diffusion_pytorch_model.safetensors) (saves as `diffusion_pytorch_model.safetensors`: **rename it**; the script does this for you) | Concept Looks (FLUX.1 Dev) |
-| Optional | `Qwen-Image-InstantX-ControlNet-Union.safetensors` | `controlnet` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors) | Concept Looks (Qwen-Image). [Not on RTX 20-series](#black-images-from-concept-looks-qwen-image-on-rtx-20-series). |
+| Optional | `Qwen-Image-InstantX-ControlNet-Union.safetensors` | `controlnet` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors) | Concept Looks (Qwen-Image). |
 | Optional | `depth_anything_3_base.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors) | Concept Looks (Depth, FLUX.1 Dev, Qwen-Image) |
 | Optional | `moge_2_vitl_normal_fp16.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | Depth + Normal, Pixal3D |
 | Optional | `chord_v1.safetensors` | `checkpoints` | [page](https://huggingface.co/Ubisoft/ubisoft-laforge-chord) (sign in and accept the terms, then download in the browser; the script can't) | PBR Maps (CHORD). Research-only license. Needs ComfyUI-Chord. |
@@ -461,11 +465,6 @@ Gemma runs on your own PC through **Ollama**. It writes and varies prompts, desc
 - [ ] Run `node scripts/check-models.mjs --preset <preset-id>` to see what that preset is missing. Add `--download` to fetch it.
 - [ ] Missing node: install the pack (section 3) and restart ComfyUI.
 - [ ] Reopen the picker. The app re-checks about once a minute.
-
-### Black images from Concept Looks (Qwen-Image) on RTX 20-series
-
-- **Cause:** GPUs without bf16 support (the RTX 20-series, e.g. the 2080 Ti) give all-black images with Qwen-Image plus the InstantX ControlNet.
-- **Fix:** use **Concept Looks (Edges / Depth / Pose)** (Z-Image Turbo) or **Concept Looks (FLUX.1 Dev)** on those cards. RTX 30-series and newer aren't affected.
 
 ### Out of memory, or very slow
 

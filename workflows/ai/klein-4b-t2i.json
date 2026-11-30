@@ -58,7 +58,9 @@
   "maxBatch": 8,
   "vram": {
    "estMB": 9000,
-   "basis": "weights: 7.8 GB bf16 base UNet + Qwen3-4B encoder (swapped) + activations at 1 MP; cfg 5 doubles the batch"
+   "basis": "weights: 7.8 GB bf16 base UNet + Qwen3-4B encoder (swapped) + activations at 1 MP; cfg 5 doubles the batch",
+   "measuredMB": 11700,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "info": {
    "negative": "Things you do NOT want in the picture (for example: blurry, text, watermark). This preset uses real guidance (CFG 5), so the negative prompt does take effect when it is switched on."

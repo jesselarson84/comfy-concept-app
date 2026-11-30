@@ -63,11 +63,12 @@
  },
  "10": {
   "inputs": {
-   "unet_name": "flux1-dev-Q5_K_S.gguf"
+   "unet_name": "flux1-dev-fp8-e4m3fn.safetensors",
+   "weight_dtype": "default"
   },
-  "class_type": "UnetLoaderGGUF",
+  "class_type": "UNETLoader",
   "_meta": {
-   "title": "Unet Loader (GGUF)"
+   "title": "Load Diffusion Model (fp8)"
   }
  },
  "11": {

@@ -56,10 +56,10 @@
     "node": "10",
     "input": "cfg",
     "type": "number",
-    "min": 1.0,
-    "max": 6.0,
+    "min": 1,
+    "max": 6,
     "step": 0.5,
-    "default": 4.0,
+    "default": 4,
     "label": "Guidance",
     "control": "slider",
     "when": {
@@ -73,8 +73,8 @@
     "node": "3",
     "input": "shift",
     "type": "number",
-    "min": 1.0,
-    "max": 6.0,
+    "min": 1,
+    "max": 6,
     "step": 0.1,
     "default": 3.1,
     "label": "Shift",
@@ -109,23 +109,32 @@
   },
   "maxBatch": 4,
   "vram": {
-   "estMB": 16000,
-   "basis": "14.3 GB Q5_K_M GGUF UNet + 0.8 GB Lightning LoRA + 7B fp8 text encoder (offloaded after encode) + activations at ~1 MP"
+   "estMB": 22000,
+   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080",
+   "measuredMB": 10400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "info": {
    "prompt": "The edit instruction: say what to change, in plain words (\"make the jacket red\", \"remove the people in the background\"). Things you do not mention should stay as they are.",
    "negative": "Things the edit should avoid. Only takes effect with Lightning off.",
    "image": "The picture to edit. The result follows its shape."
+  },
+  "gguf": {
+   "node": "1",
+   "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf",
+   "estMB": 16000,
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   }
  },
  "workflow": {
   "1": {
    "inputs": {
-    "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf"
+    "unet_name": "qwen_image_edit_2511_fp8mixed.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Unet Loader (GGUF)"
+    "title": "Load Diffusion Model (fp8)"
    }
   },
   "2": {
@@ -156,19 +165,6 @@
     "title": "ModelSamplingAuraFlow"
    }
   },
-  "13": {
-   "inputs": {
-    "strength": 1,
-    "model": [
-     "3",
-     0
-    ]
-   },
-   "class_type": "CFGNorm",
-   "_meta": {
-    "title": "CFGNorm"
-   }
-  },
   "4": {
    "inputs": {
     "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
@@ -196,18 +192,6 @@
    "class_type": "LoadImage",
    "_meta": {
     "title": "Image to edit #image"
-   }
-  },
-  "14": {
-   "inputs": {
-    "image": [
-     "6",
-     0
-    ]
-   },
-   "class_type": "FluxKontextImageScale",
-   "_meta": {
-    "title": "Scale input"
    }
   },
   "7": {
@@ -250,32 +234,6 @@
    "class_type": "TextEncodeQwenImageEditPlus",
    "_meta": {
     "title": "Negative #negative"
-   }
-  },
-  "15": {
-   "inputs": {
-    "conditioning": [
-     "7",
-     0
-    ],
-    "reference_latents_method": "index_timestep_zero"
-   },
-   "class_type": "FluxKontextMultiReferenceLatentMethod",
-   "_meta": {
-    "title": "Reference method (positive)"
-   }
-  },
-  "16": {
-   "inputs": {
-    "conditioning": [
-     "8",
-     0
-    ],
-    "reference_latents_method": "index_timestep_zero"
-   },
-   "class_type": "FluxKontextMultiReferenceLatentMethod",
-   "_meta": {
-    "title": "Reference method (negative)"
    }
   },
   "9": {
@@ -351,6 +309,57 @@
    "class_type": "SaveImage",
    "_meta": {
     "title": "Save Image"
+   }
+  },
+  "13": {
+   "inputs": {
+    "strength": 1,
+    "model": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "CFGNorm",
+   "_meta": {
+    "title": "CFGNorm"
+   }
+  },
+  "14": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "FluxKontextImageScale",
+   "_meta": {
+    "title": "Scale input"
+   }
+  },
+  "15": {
+   "inputs": {
+    "conditioning": [
+     "7",
+     0
+    ],
+    "reference_latents_method": "index_timestep_zero"
+   },
+   "class_type": "FluxKontextMultiReferenceLatentMethod",
+   "_meta": {
+    "title": "Reference method (positive)"
+   }
+  },
+  "16": {
+   "inputs": {
+    "conditioning": [
+     "8",
+     0
+    ],
+    "reference_latents_method": "index_timestep_zero"
+   },
+   "class_type": "FluxKontextMultiReferenceLatentMethod",
+   "_meta": {
+    "title": "Reference method (negative)"
    }
   },
   "20": {

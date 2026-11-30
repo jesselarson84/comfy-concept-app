@@ -2,7 +2,7 @@
 // Launch ComfyUI (the app's server starts Comfy Desktop on the PC: server/comfy-launch.js).
 //   1. not running   - Launch ComfyUI, or "Browse Files instead"
 //   2. starting      - asked the PC ✓ · waiting for ComfyUI · loading your presets;
-//                      /api/config is asked every 2 s until ComfyUI answers (2 min max)
+//                      /api/config is asked every 2 s until ComfyUI answers (4 min max)
 //   3. ready         - the overlay goes away by itself (also whenever the socket connects)
 import { h } from './dom.js';
 import * as api from '../api.js';
@@ -20,7 +20,9 @@ function pcIcon() {
 const playIcon = () => h('i.i.i-play', { 'aria-hidden': 'true' });
 
 export const POLL_MS = 2000;
-export const GIVE_UP_MS = 120000;
+/** Batch 25: after this long, say so when Comfy Desktop is open but has not started ComfyUI. */
+export const STALL_MS = 60000;
+export const GIVE_UP_MS = 240000; // batch 25: Comfy Desktop took ~150 s to start on the PC
 
 export class LaunchOverlay {
   /**
@@ -28,8 +30,8 @@ export class LaunchOverlay {
    * @param o.onFiles()  "Browse Files instead"
    * @param o.pollMs / giveUpMs  (tests)
    */
-  constructor({ onReady, onFiles, pollMs = POLL_MS, giveUpMs = GIVE_UP_MS } = {}) {
-    Object.assign(this, { onReady, onFiles, pollMs, giveUpMs });
+  constructor({ onReady, onFiles, pollMs = POLL_MS, giveUpMs = GIVE_UP_MS, stallMs = STALL_MS } = {}) {
+    Object.assign(this, { onReady, onFiles, pollMs, giveUpMs, stallMs });
     this.card = h('div.lc-card', { role: 'alertdialog', 'aria-label': "ComfyUI isn't running" });
     this.root = h('div.lc-scrim', { hidden: true, dataset: { act: 'comfy-launch' } }, this.card);
     document.body.append(this.root);
@@ -59,13 +61,14 @@ export class LaunchOverlay {
       h('button.lc-link', { type: 'button', dataset: { act: 'browse-files' }, onclick: () => { this.hide(); this.onFiles?.(); } }, 'Browse Files instead')].filter(Boolean));
   }
 
-  paintStarting(step) {
+  paintStarting(step, note = '') {
     const row = (n, text) => h('div.lc-step', {}, h(`span.lc-dot.${step > n ? 'done' : step === n ? 'now' : 'todo'}`, {}, step > n ? '✓' : ''), text);
     this.card.replaceChildren(
       h('div.lc-ic', {}, pcIcon()),
       h('p.lc-t', {}, 'Starting ComfyUI…'),
       h('p.lc-p', {}, "This usually takes 20 to 40 seconds. The app picks it up by itself when it's ready."),
       h('div.lc-steps', {}, row(1, 'Asked the PC to start ComfyUI'), row(2, 'Waiting for ComfyUI to answer'), row(3, 'Loading your presets')),
+      note ? h('p.lc-err.lc-stall', { role: 'status' }, note) : h('span', { hidden: true }),
       h('button.lc-btn.busy', { type: 'button', disabled: true }, h('span.lc-spin', { 'aria-hidden': 'true' }), 'Starting…'));
   }
 
@@ -74,7 +77,8 @@ export class LaunchOverlay {
     this.paintStarting(1);
     try { await api.launchComfy(); } catch (e) { this.state = 'down'; this.paintDown(e.message); return; }
     this.paintStarting(2);
-    const until = Date.now() + this.giveUpMs;
+    const t0 = Date.now(), until = t0 + this.giveUpMs;
+    let stallChecked = false;
     while (Date.now() < until) {
       let up = false;
       try { up = !!(await api.getConfig()).comfyReachable; } catch { /* the app server itself is busy: keep waiting */ }
@@ -85,9 +89,17 @@ export class LaunchOverlay {
         this.root.hidden = true;
         return;
       }
+      // Batch 25: Comfy Desktop open but still on its home screen -> say so (once)
+      if (!stallChecked && Date.now() - t0 >= this.stallMs) {
+        stallChecked = true;
+        try {
+          const st = await api.launchStatus();
+          if (st.desktopRunning && !st.comfyRunning) this.paintStarting(2, "Comfy Desktop is open but hasn't started ComfyUI. If it's on its home screen, press Start there.");
+        } catch { /* keep waiting */ }
+      }
       await new Promise((r) => setTimeout(r, this.pollMs));
     }
     this.state = 'down';
-    this.paintDown("ComfyUI hasn't answered after 2 minutes. Check Comfy Desktop on the PC, then try again.");
+    this.paintDown("ComfyUI hasn't answered after 4 minutes. Check Comfy Desktop on the PC, then try again.");
   }
 }
