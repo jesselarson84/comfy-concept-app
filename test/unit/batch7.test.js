@@ -46,14 +46,18 @@ test('Photo to Texture: your notes go into the edit with lighting removal; tilin
   const m = p.manifest;
   assert.equal(m.group, 'Textures'); assert.equal(m.menuOrder, 0, 'first in Textures');
   const f = formatPrompt(m, 'flatten the dented panel underneath, keep the chipped paint and every chip');
-  assert.match(f, /^flatten the dented panel underneath, keep the chipped paint and every chip\. Remove all shadows/);
-  assert.match(f, /photorealistic/); assert.doesNotMatch(f, /texture map/, '"texture map" gave an illustrated look');
-  assert.match(formatPrompt(m, ''), /^keep all of the surface's own detail/);
+  // batch 27: it crops to the surface the notes name and straightens it; lighting removed as before
+  assert.match(f, /^flatten the dented panel underneath, keep the chipped paint and every chip\. Show only that surface/);
+  assert.match(f, /straight-on/); assert.match(f, /crop out anything that is not that surface/); assert.match(f, /no shadows, highlights or reflections/);
+  assert.doesNotMatch(f, /texture map/, '"texture map" gave an illustrated look');
+  assert.match(formatPrompt(m, ''), /^Use the main surface in the photo/);
   // edit -> snap -> (tile switch: seam fix) -> 4x model -> size
   assert.equal(nodes(p, 'TextEncodeQwenImageEditPlus').length, 2);
-  const tile = p.workflow[m.params.tile.node];
+  // batch 27: Tiling Off / Both / Horizontal / Vertical (Off sets the preset's own tile switch)
+  assert.deepEqual(m.params.tiling.options, ['off', 'both', 'x', 'y']);
+  const tile = p.workflow[m.params.tiling.set.off.find((t) => t.input === 'switch').node];
   assert.equal(tile.class_type, 'ComfySwitchNode');
-  assert.equal(paramActive(m.params.method, { tile: false }, m.params), false, 'seam method dims with Tiling off');
+  assert.equal(paramActive(m.params.method, { tiling: 'off' }, m.params), false, 'seam method dims with Tiling off');
   assert.deepEqual(m.params.size.options, [1024, 2048, 4096]);
   assert.equal(nodes(p, 'SaveImage').length, 1);
 });
@@ -132,7 +136,7 @@ test('Android: video capture through the camera app, microphone for the server p
   assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
   assert.match(manifest, /android\.media\.action\.VIDEO_CAPTURE/);
   assert.doesNotMatch(manifest, /android\.permission\.CAMERA"/, 'still no CAMERA permission (the camera app takes the picture)');
-  assert.match(read('android/app/build.gradle'), /versionCode = 4/); // batch 8: no run notification, document picker
+  assert.match(read('android/app/build.gradle'), /versionCode = 5/); // batch 8: no run notification, document picker; batch 27: keeps the last working address
   // no byte-order marks (Gradle refuses build files that start with one)
   for (const f of ['android/app/build.gradle', 'app/sw.js', 'app/styles.css']) assert.notEqual(fs.readFileSync(path.join(ROOT, f))[0], 0xEF, f);
 });

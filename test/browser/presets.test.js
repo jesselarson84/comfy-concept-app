@@ -65,7 +65,7 @@ test('header says Comfy UI; Run button is the only blue element; picker has 3D /
   assert.doesNotMatch(await page.textContent('#picker'), /App presets|Fast concept|From reference image/);
   const wan = page.locator('#picker .ent[data-preset="ai:wan22-5b-ti2v"]');
   // Rows show the name (+ batch 8: a short hint of what it needs, not on unavailable rows); no tags, no header note; unavailable rows are grayed out.
-  assert.equal((await wan.textContent()).trim(), 'Wan 2.2 5B Text/Image to Video');
+  assert.equal((await wan.textContent()).trim(), 'Wan 2.2 5B'); // batch 27: under Video › Text to Video, short name
   assert.equal(await wan.getAttribute('aria-disabled'), 'true');
   assert.ok(await wan.evaluate((e) => e.classList.contains('dis') && Number(getComputedStyle(e).opacity) < 1));
   // Batch 4: Image rows sit in sub sections and show their short name there.

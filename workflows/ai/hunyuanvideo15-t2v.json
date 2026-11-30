@@ -2,8 +2,8 @@
  "preset": {
   "group": "Video",
   "label": "HunyuanVideo 1.5 Text to Video",
-  "menuPath": "Video/HunyuanVideo 1.5 Text to Video",
-  "menuOrder": 5,
+  "menuPath": "Video/Text to Video/HunyuanVideo 1.5",
+  "menuOrder": 2,
   "source": "ComfyUI template video_hunyuan_video_1.5_720p_t2v (Comfy-Org HunyuanVideo 1.5 repackaged), API format, with the 480p cfg-distilled fp8 model and the 720p / 1080p super-resolution stages",
   "output": "video",
   "description": "HunyuanVideo 1.5 text to video: made at 480p, then optionally upscaled to 720p or 1080p by its own super-resolution models. 24 fps.",

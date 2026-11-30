@@ -22,17 +22,28 @@ const math = (n, expr, vals, title) => n('ComfyMathExpression', { expression: ex
 const INT = 1; // ComfyMathExpression outputs: FLOAT, INT, BOOL
 
 /**
- * Seamless: shift by half (the old edges meet in the middle as a cross), fix the
- * cross, shift back. Only the cross changes; the borders of the result wrap
- * because they were neighbouring pixels in the source. Two ways to fix the cross
- * (o.mode 'repaint' | 'blend' | 'both' = a lazy switch, only the chosen one runs):
+ * Seamless (batch 27 rewrite). One pass per direction, so each direction can be
+ * turned on or off (Tiling: Both / Horizontal only / Vertical only):
+ *   horizontal  shift by half a width (the left and right edges meet in a
+ *               vertical line in the middle), fix that line, shift back
+ *   vertical    the same with half a height, on the horizontal pass's result
+ * Two ways to fix a line (o.mode 'repaint' | 'blend' | 'both' = lazy switches
+ * that all follow one "use repaint" value):
  *   repaint  Z-Image + Fun ControlNet in inpaint mode repaints a band over the
- *            cross (the model sees the picture around it). Best for shapes and
+ *            line (the model sees the picture around it). Best for shapes and
  *            structure (bricks, planks, tiles).
- *   blend    the classic offset blend: the unshifted picture (whole in the middle)
- *            is faded in over the cross with a wide soft mask. No model, instant.
- *            Best for noise-like textures (grunge, concrete, dirt): tested, the
- *            repaint smoothed their grain into flat grey bands.
+ *   blend    the offset blend: the unshifted picture faded in over the line with
+ *            a wide soft band. No model, instant. Best for noise-like textures
+ *            (grunge, concrete, dirt), where a repaint smooths the grain.
+ * Batch 26 and before fixed both lines as one cross whose arms ran to the edges
+ * of the picture: at the arms' ends the picture's own (unmatched) edges were
+ * pasted back, and after the shift back they met in the middle as a hard line.
+ * Now a blend weight depends on one direction only, so the vertical pass keeps
+ * what the horizontal one made tile (the two passes = the 4-copy offset blend).
+ * A repainted horizontal band would come out differently at its left and right
+ * ends, so it stops short of the sides; that gap (the corners of the picture) is
+ * repainted as a small square with the picture shifted both ways, where the four
+ * corners sit together in the middle.
  */
 function seamFix(n, img, o) {
   const mode = o.mode || 'repaint';
@@ -41,65 +52,129 @@ function seamFix(n, img, o) {
   const h = math(n, 'a', { a: L(size, 1) }, 'Seam: height');
   const hw = math(n, 'a // 2', { a: L(w, INT) }, 'Seam: half width');
   const hh = math(n, 'a // 2', { a: L(h, INT) }, 'Seam: half height');
-  const sh = (src, sx, sy, tag) => {
-    const rx = math(n, 'a - b', { a: L(w, INT), b: L(sx, INT) }, `${tag}: rest of width`);
-    const ry = math(n, 'a - b', { a: L(h, INT), b: L(sy, INT) }, `${tag}: rest of height`);
-    const crop = (cw, ch, x, y, t) => n('ImageCrop', { image: src, width: cw, height: ch, x, y }, `${tag}: ${t}`);
-    const A = crop(L(sx, INT), L(sy, INT), 0, 0, 'top left');
-    const B = crop(L(rx, INT), L(sy, INT), L(sx, INT), 0, 'top right');
-    const C = crop(L(sx, INT), L(ry, INT), 0, L(sy, INT), 'bottom left');
-    const D = crop(L(rx, INT), L(ry, INT), L(sx, INT), L(sy, INT), 'bottom right');
-    const st = (a, dir, b, t) => n('ImageStitch', { image1: L(a), direction: dir, match_image_size: false, spacing_width: 0, spacing_color: 'black', image2: L(b) }, `${tag}: ${t}`);
-    return { out: st(st(D, 'right', C, 'top row'), 'down', st(B, 'right', A, 'bottom row'), 'shifted'), rx, ry };
+  const rx = math(n, 'a - b', { a: L(w, INT), b: L(hw, INT) }, 'Seam: rest of width');
+  const ry = math(n, 'a - b', { a: L(h, INT), b: L(hh, INT) }, 'Seam: rest of height');
+  const st = (a, dir, b, t) => n('ImageStitch', { image1: L(a), direction: dir, match_image_size: false, spacing_width: 0, spacing_color: 'black', image2: L(b) }, t);
+  const crop = (src, cw, ch, x, y, t) => n('ImageCrop', { image: src, width: cw, height: ch, x, y }, t);
+  // wrap-around shift by a along x (y): out = [src from a to the end | src 0 to a]
+  const shiftX = (src, a, ra, t) => st(crop(src, L(ra, INT), L(h, INT), L(a, INT), 0, `${t}: right part`), 'right', crop(src, L(a, INT), L(h, INT), 0, 0, `${t}: left part`), `${t}: shifted`);
+  const shiftY = (src, a, ra, t) => st(crop(src, L(w, INT), L(ra, INT), 0, L(a, INT), `${t}: bottom part`), 'down', crop(src, L(w, INT), L(a, INT), 0, 0, `${t}: top part`), `${t}: shifted`);
+  const mask0 = (t) => n('SolidMask', { value: 0, width: L(w, INT), height: L(h, INT) }, `${t}: empty mask`);
+  const put = (dest, mw, mh, x, y, t) => n('MaskComposite', { destination: L(dest), source: L(n('SolidMask', { value: 1, width: mw, height: mh }, `${t} (solid)`)), x, y, operation: 'or' }, t);
+  const centred = (c, size, t) => math(n, 'a - b // 2', { a: L(c, INT), b: L(size, INT) }, t);
+  const feather = (m, t) => {
+    const small = n('ImageScale', { image: L(n('MaskToImage', { mask: L(m) }, `${t}: mask to image`)), upscale_method: 'bilinear', width: 64, height: 64, crop: 'disabled' }, `${t}: shrink mask`);
+    const big = n('ImageScale', { image: L(n('ImageBlur', { image: L(small), blur_radius: 8, sigma: 4 }, `${t}: feather`)), upscale_method: 'bilinear', width: L(w, INT), height: L(h, INT), crop: 'disabled' }, `${t}: mask full size`);
+    return n('ImageToMask', { image: L(big), channel: 'red' }, `${t}: soft band`);
   };
-  const s1 = sh(img, hw, hh, 'Seam: shift half');
-  // a cross mask over where the old edges meet: x = width - half, y = height - half
-  const cross = (expr, tag) => {
-    const band = math(n, expr, { a: L(w, INT), b: L(h, INT) }, `${tag}: band width`);
-    const bx = math(n, 'a - b // 2', { a: L(s1.rx, INT), b: L(band, INT) }, `${tag}: band x`);
-    const by = math(n, 'a - b // 2', { a: L(s1.ry, INT), b: L(band, INT) }, `${tag}: band y`);
-    const base = n('SolidMask', { value: 0, width: L(w, INT), height: L(h, INT) }, `${tag}: empty mask`);
-    const vb = n('SolidMask', { value: 1, width: L(band, INT), height: L(h, INT) }, `${tag}: vertical band`);
-    const hb = n('SolidMask', { value: 1, width: L(w, INT), height: L(band, INT) }, `${tag}: horizontal band`);
-    const m1 = n('MaskComposite', { destination: L(base), source: L(vb), x: L(bx, INT), y: 0, operation: 'or' }, `${tag}: + vertical`);
-    return n('MaskComposite', { destination: L(m1), source: L(hb), x: 0, y: L(by, INT), operation: 'or' }, `${tag}: cross mask`);
-  };
-  let repaint = null, blend = null, ks = null, patch = null, inp = null;
-  if (mode !== 'blend') ({ comp: repaint, ks, patch, inp } = repaintCross());
-  if (mode !== 'repaint') blend = blendCross();
-  const fixed = mode === 'both'
-    ? n('ComfySwitchNode', { switch: true, on_false: L(blend), on_true: L(repaint) }, 'Seam method (repaint / blend)')
-    : (repaint || blend);
-  // shift back, so the picture sits where it was (by the rest: half + rest = full width)
-  const s2 = sh(L(fixed), s1.rx, s1.ry, 'Seam: shift back');
-  return { out: s2.out, sampler: ks, patch, inp, method: mode === 'both' ? fixed : null };
+  const samplers = [], inpaints = [];
+  let patch = null;
+  const useRepaint = mode === 'both' ? n('PrimitiveBoolean', { value: true }, 'Seam method: AI repaint (true) / blend (false)') : null;
+  const blendBw = math(n, 'max(64, min(a, b) // 3)', { a: L(w, INT), b: L(h, INT) }, 'Blend: band width');
+  const bw = mode !== 'blend' ? math(n, `max(32, min(a, b) // ${o.bandDiv || 12} // 16 * 16)`, { a: L(w, INT), b: L(h, INT) }, 'Repaint: band width') : null;
+  // the horizontal band (vertical tiling) stays narrow: wide, Z-Image filled it with stray colour and grime (tested)
+  const bwY = mode !== 'blend' ? math(n, 'max(32, min(a, b) // 12 // 16 * 16)', { a: L(w, INT), b: L(h, INT) }, 'Repaint: horizontal band height') : null;
+  const pick = (blended, repainted, t) => mode === 'both' ? n('ComfySwitchNode', { switch: L(useRepaint), on_false: L(blended), on_true: L(repainted) }, t) : (repainted || blended);
 
-  function blendCross() {
-    // wide cross (a third of the short side), feathered: blurred small, scaled back up
-    const m = cross('max(64, min(a, b) // 3)', 'Blend');
-    const small = n('ImageScale', { image: L(n('MaskToImage', { mask: L(m) }, 'Blend: mask to image')), upscale_method: 'bilinear', width: 64, height: 64, crop: 'disabled' }, 'Blend: shrink mask');
-    const blurred = n('ImageBlur', { image: L(small), blur_radius: 8, sigma: 4 }, 'Blend: feather');
-    const big = n('ImageScale', { image: L(blurred), upscale_method: 'bilinear', width: L(w, INT), height: L(h, INT), crop: 'disabled' }, 'Blend: mask full size');
-    const soft = n('ImageToMask', { image: L(big), channel: 'red' }, 'Blend: soft cross');
-    return n('ImageCompositeMasked', { destination: L(s1.out), source: img, x: 0, y: 0, resize_source: false, mask: L(soft) }, 'Blend: original over the cross');
+  /** fix the line in the shifted picture S (vertical line at x = rx, or horizontal at y = ry) */
+  function fixLine(S, unshifted, axis, tag) {
+    let rep = null, bl = null;
+    if (mode !== 'blend') {
+      let m;
+      if (axis === 'x') m = put(mask0(tag), L(bw, INT), L(h, INT), L(centred(rx, bw, `${tag}: band x`), INT), 0, `${tag}: vertical band`);
+      else {
+        // one band width short of each side: the corners get their own square below
+        const len = math(n, 'a - 2 * b', { a: L(w, INT), b: L(bw, INT) }, `${tag}: band length`);
+        m = put(mask0(tag), L(len, INT), L(bwY, INT), L(bw, INT), L(centred(ry, bwY, `${tag}: band y`), INT), `${tag}: horizontal band`);
+      }
+      rep = repaint(S, m, tag);
+    }
+    if (mode !== 'repaint') {
+      const t = `${tag} (blend)`;
+      const m = axis === 'x'
+        ? put(mask0(t), L(blendBw, INT), L(h, INT), L(centred(rx, blendBw, `${t}: band x`), INT), 0, `${t}: vertical band`)
+        : put(mask0(t), L(w, INT), L(blendBw, INT), 0, L(centred(ry, blendBw, `${t}: band y`), INT), `${t}: horizontal band`);
+      bl = n('ImageCompositeMasked', { destination: L(S), source: unshifted, x: 0, y: 0, resize_source: false, mask: L(feather(m, t)) }, `${t}: unshifted over the line`);
+    }
+    return pick(bl, rep, `${tag}: repaint or blend`);
   }
 
-  function repaintCross() {
-  const m2 = cross('max(32, min(a, b) // 12 // 16 * 16)', 'Seam');
-  const soft = n('ImageToMask', { image: L(n('ImageBlur', { image: L(n('MaskToImage', { mask: L(m2) }, 'Seam: mask to image')), blur_radius: 31, sigma: 10 }, 'Seam: soften edge')), channel: 'red' }, 'Seam: soft mask');
-  const enc = n('VAEEncode', { pixels: L(s1.out), vae: o.vae }, 'Seam: encode');
-  const masked = n('SetLatentNoiseMask', { samples: L(enc), mask: L(m2) }, 'Seam: repaint only the cross');
-  // Z-Image Fun ControlNet in inpaint mode: the model sees the picture around the cross.
-  const patch = n('ModelPatchLoader', { name: o.patch }, 'Seam: load ControlNet (inpaint)');
-  // the inpaint guide gets the cross blanked to mid grey (what the inpaint mode is trained on)
-  const grey = n('MaskToImage', { mask: L(n('SolidMask', { value: 0.5, width: L(w, INT), height: L(h, INT) }, 'Seam: mid grey')) }, 'Seam: grey image');
-  const blanked = n('ImageCompositeMasked', { destination: L(s1.out), source: L(grey), x: 0, y: 0, resize_source: false, mask: L(m2) }, 'Seam: cross blanked');
-  const inp = n('ZImageFunControlnet', { model: o.model, model_patch: L(patch), vae: o.vae, strength: 1, inpaint_image: L(blanked), mask: L(m2), start_percent: 0, end_percent: 1 }, 'Seam: ControlNet inpaint');
-  const ks = n('KSampler', { seed: 0, steps: o.steps, cfg: o.cfg ?? 1, sampler_name: o.sampler || 'res_multistep', scheduler: o.scheduler || 'simple', denoise: o.denoise, model: L(inp), positive: o.positive, negative: o.negative, latent_image: L(masked) }, 'Seam fix sampler');
-  const dec = n('VAEDecode', { samples: L(ks), vae: o.vae }, 'Seam: decode');
-  const comp = n('ImageCompositeMasked', { destination: L(s1.out), source: L(dec), x: 0, y: 0, resize_source: false, mask: L(soft) }, 'Seam: blend repaint in');
-  return { comp, ks, patch, inp };
+  function repaint(S, m, tag) {
+    const soft = n('ImageToMask', { image: L(n('ImageBlur', { image: L(n('MaskToImage', { mask: L(m) }, `${tag}: mask to image`)), blur_radius: 31, sigma: 10 }, `${tag}: soften edge`)), channel: 'red' }, `${tag}: soft mask`);
+    const enc = n('VAEEncode', { pixels: L(S), vae: o.vae }, `${tag}: encode`);
+    const masked = n('SetLatentNoiseMask', { samples: L(enc), mask: L(m) }, `${tag}: repaint only the band`);
+    patch = patch || n('ModelPatchLoader', { name: o.patch }, 'Seam: load ControlNet (inpaint)');
+    // the inpaint guide gets the band blanked to mid grey (what the inpaint mode is trained on)
+    const grey = n('MaskToImage', { mask: L(n('SolidMask', { value: 0.5, width: L(w, INT), height: L(h, INT) }, `${tag}: mid grey`)) }, `${tag}: grey image`);
+    const blanked = n('ImageCompositeMasked', { destination: L(S), source: L(grey), x: 0, y: 0, resize_source: false, mask: L(m) }, `${tag}: band blanked`);
+    const inp = n('ZImageFunControlnet', { model: o.model, model_patch: L(patch), vae: o.vae, strength: 1, inpaint_image: L(blanked), mask: L(m), start_percent: 0, end_percent: 1 }, `${tag}: ControlNet inpaint`);
+    const ks = n('KSampler', { seed: 0, steps: o.steps, cfg: o.cfg ?? 1, sampler_name: o.sampler || 'res_multistep', scheduler: o.scheduler || 'simple', denoise: o.denoise, model: L(inp), positive: o.positive, negative: o.negative, latent_image: L(masked) }, `${tag}: sampler`);
+    samplers.push(ks); inpaints.push(inp);
+    const dec = n('VAEDecode', { samples: L(ks), vae: o.vae }, `${tag}: decode`);
+    return n('ImageCompositeMasked', { destination: L(S), source: L(dec), x: 0, y: 0, resize_source: false, mask: L(soft) }, `${tag}: blend repaint in`);
   }
+
+  const doX = n('PrimitiveBoolean', { value: true }, 'Tile horizontally');
+  const doY = n('PrimitiveBoolean', { value: true }, 'Tile vertically');
+  // horizontal pass: the left and right edges meet in the middle
+  const sx = shiftX(img, hw, rx, 'Horizontal: shift half');
+  const fx = fixLine(sx, img, 'x', 'Horizontal seam');
+  const backX = shiftX(L(fx), rx, hw, 'Horizontal: shift back');
+  const r1 = n('ComfySwitchNode', { switch: L(doX), on_false: img, on_true: L(backX) }, 'Horizontal tiling (on / off)');
+  // vertical pass: the top and bottom edges meet in the middle
+  const sy = shiftY(L(r1), hh, ry, 'Vertical: shift half');
+  const fy = fixLine(sy, L(r1), 'y', 'Vertical seam');
+  let doneY = shiftY(L(fy), ry, hh, 'Vertical: shift back');
+  if (mode !== 'blend') {
+    // the corners: shifted both ways they sit together in the middle; a square is repainted there
+    const cx = shiftY(L(shiftX(L(doneY), hw, rx, 'Corners: shift x')), hh, ry, 'Corners: shift y');
+    const side = math(n, '3 * a', { a: L(bw, INT) }, 'Corners: square size');
+    const sq = put(mask0('Corners'), L(side, INT), L(side, INT), L(centred(rx, side, 'Corners: x'), INT), L(centred(ry, side, 'Corners: y'), INT), 'Corners: square');
+    const rc = pick(cx, repaint(cx, sq, 'Corners'), 'Corners: repaint (only with AI repaint)');
+    doneY = shiftX(L(shiftY(L(rc), ry, hh, 'Corners: shift y back')), rx, hw, 'Corners: shift x back');
+  }
+  const r2 = n('ComfySwitchNode', { switch: L(doY), on_false: L(r1), on_true: L(doneY) }, 'Vertical tiling (on / off)');
+  return { out: r2, samplers, sampler: samplers[0] || null, patch, inp: inpaints[0] || null, inpaints, method: useRepaint, doX, doY };
+}
+
+/**
+ * Batch 27: the Tiling setting (Both / Horizontal only / Vertical only, and Off where
+ * the preset has one). The value itself goes into an unconnected text node; each
+ * choice sets the seam step's two on/off values (and the preset's own tile switch).
+ */
+function tilingParam(n, s, { off = null } = {}) {
+  const choice = n('PrimitiveString', { value: off ? 'both' : 'both' }, 'Tiling choice');
+  const set = (x, y, tile) => [{ node: s.doX, input: 'value', value: x }, { node: s.doY, input: 'value', value: y }, ...(off ? [{ node: off, input: 'switch', value: tile }] : [])];
+  const options = [...(off ? ['off'] : []), 'both', 'x', 'y'];
+  return {
+    node: choice, input: 'value', type: 'enum', options, default: 'both', label: 'Tiling', control: 'seg',
+    labels: { off: 'Off', both: 'Both', x: 'Horizontal', y: 'Vertical' }, span2: true,
+    set: { ...(off ? { off: set(false, false, false) } : {}), both: set(true, true, true), x: set(true, false, true), y: set(false, true, true) },
+    info: `Which way the result repeats without a visible seam. Both: left-right and top-bottom (a normal tiling texture). Horizontal: left-right only, e.g. a trim or border strip. Vertical: top-bottom only.${off ? ' Off: the cleaned-up picture as it is.' : ''}`,
+  };
+}
+
+/**
+ * Batch 27: "Even out lighting" before the seam step. A photo that is lighter at one
+ * side than the other cannot tile: after the shift the light and dark sides meet,
+ * and a narrow repainted band cannot bridge that (tested: the tile photo kept a
+ * hard light/dark step). Removes the large-scale light only: L = the picture
+ * shrunk to 6 x 6 and stretched back; out = picture - L + 0.5 (ImageBlend with the
+ * inverted L, then NormalizeImages), then Transfer Color gives it the original's
+ * colours and contrast back. Small detail (grain, grout, chips) is untouched.
+ * A lazy switch: off = the picture as it was.
+ */
+function evenLight(n, img, tag = 'Even out lighting') {
+  const sz = n('GetImageSize', { image: img }, `${tag}: size`);
+  const w = math(n, 'a', { a: L(sz, 0) }, `${tag}: width`);
+  const h = math(n, 'a', { a: L(sz, 1) }, `${tag}: height`);
+  const tiny = n('ImageScale', { image: img, upscale_method: 'area', width: 6, height: 6, crop: 'disabled' }, `${tag}: shrink to 6 x 6 (the large-scale light)`);
+  const low = n('ImageScale', { image: L(tiny), upscale_method: 'bilinear', width: L(w, INT), height: L(h, INT), crop: 'disabled' }, `${tag}: stretch back`);
+  const half = n('ImageBlend', { image1: img, image2: L(n('ImageInvert', { image: L(low) }, `${tag}: invert`)), blend_factor: 0.5, blend_mode: 'normal' }, `${tag}: (picture + 1 - light) / 2`);
+  const flat = n('NormalizeImages', { images: L(half), mean: 0.25, std: 0.5 }, `${tag}: picture - light + 0.5`);
+  const back = n('ColorTransfer', { image_target: L(flat), image_ref: img, method: 'reinhard_lab', source_stats: 'per_frame', strength: 1 }, `${tag}: original colours back`);
+  const sw = n('ComfySwitchNode', { switch: true, on_false: img, on_true: L(back) }, `${tag} (on / off)`);
+  return sw;
 }
 
 /** Z-Image Turbo model / text encoder / vae nodes. */
@@ -167,20 +242,23 @@ const files = {};
   const w16 = math(n, 'a // 16 * 16', { a: L(sz, 0) }, 'Width, multiple of 16');
   const h16 = math(n, 'a // 16 * 16', { a: L(sz, 1) }, 'Height, multiple of 16');
   const snap = n('ImageScale', { image: L(fit), upscale_method: 'lanczos', width: L(w16, INT), height: L(h16, INT), crop: 'center' }, 'Snap to multiple of 16');
-  const s = seamFix(n, L(snap), { mode: 'both', model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae), steps: 8, denoise: 1, patch: LITE });
+  const even = evenLight(n, L(snap));
+  const s = seamFix(n, L(even), { mode: 'both', model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae), steps: 8, denoise: 1, patch: FULL, bandDiv: 6 }); // batch 25: full ControlNet; batch 27: wider band (a sixth of the short side)
   n('SaveImage', { filename_prefix: 'concept-app/texture_seamless', images: L(s.out) }, 'Save Image');
   files['wf-make-seamless'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Make Seamless', menuPath: 'Textures/Make Seamless', menuOrder: 3,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling (half offset + seam inpaint, authored)', output: 'image',
-    description: 'Makes a texture tile: shifts it by half so the edges meet in the middle, fixes that cross (AI repaint with Z-Image Turbo, or a soft blend), and shifts it back. The rest of the picture is untouched.',
-    promptDefault: 'seamless continuous texture, same material, same pattern and scale, flat lighting',
+    description: 'Makes a texture tile, left-right, top-bottom or both: shifts it by half so the edges meet in the middle, fixes that seam (AI repaint with Z-Image Turbo, or a soft blend), and shifts it back. The rest of the picture is untouched.',
+    promptDefault: 'seamless continuous texture, same material, same pattern and scale, flat lighting, the pattern carries straight on across, no pipes, no trim, no borders, no frames, no objects, no text',
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048], default: 1024, label: 'Working size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, info: 'Size of the long side while the seam is repainted, and of the result. 2K keeps more detail but takes about four times as long.' },
-      method: { node: s.method, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI repaint' }, span2: true, info: 'How the seam cross is fixed. AI repaint redraws it with Z-Image so shapes carry on across the seam: best for bricks, planks, tiles, anything with structure. Blend fades the original over the seam with a soft mask: instant, no AI, best for noise-like surfaces (concrete, dirt, grunge), where a repaint can come out flat.' },
-      blend: { node: s.sampler, input: 'denoise', type: 'number', min: 0.5, max: 1, step: 0.05, default: 1, label: 'Repaint strength', control: 'slider', when: { param: 'method', is: true }, info: 'How much of the seam cross is redrawn. 1 redraws it completely so shapes join up cleanly; lower keeps more of the original there but can leave a faint line.' },
-      steps: { node: s.sampler, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: true }, info: 'Refinement passes for the seam repaint. Z-Image Turbo is made for about 8.' },
+      tiling: tilingParam(n, s),
+      even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: false, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) before the seams are fixed, so the light and dark sides do not meet in a visible step. Small detail is kept. Leave it off if the texture is already evenly lit.' },
+      method: { node: s.method, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI repaint' }, span2: true, info: 'How the seams are fixed. AI repaint redraws it with Z-Image so shapes carry on across the seam: best for bricks, planks, tiles, anything with structure. Blend fades the original over the seam with a soft mask: instant, no AI, best for noise-like surfaces (concrete, dirt, grunge), where a repaint can come out flat.' },
+      blend: { node: s.sampler, input: 'denoise', also: s.samplers.slice(1).map((k) => ({ node: k, input: 'denoise' })), type: 'number', min: 0.5, max: 1, step: 0.05, default: 1, label: 'Repaint strength', control: 'slider', when: { param: 'method', is: true }, info: 'How much of the seam cross is redrawn. 1 redraws it completely so shapes join up cleanly; lower keeps more of the original there but can leave a faint line.' },
+      steps: { node: s.sampler, input: 'steps', also: s.samplers.slice(1).map((k) => ({ node: k, input: 'steps' })), type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: true }, info: 'Refinement passes for the seam repaint. Z-Image Turbo is made for about 8.' },
     },
-    maxBatch: 4, vram: { estMB: 15800, basis: 'Z-Image Turbo bf16 + 2 GB lite ControlNet patch (inpaint) at the working size' }, files: [{ folder: 'model_patches', file: LITE }],
+    maxBatch: 4, vram: { estMB: 20500, basis: 'Z-Image Turbo bf16 + 2 GB lite ControlNet patch (inpaint) at the working size - batch 25: the full 6.7 GB ControlNet instead of the 2 GB lite one', measuredMB: 11800, measuredOn: 'RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache' }, files: [{ folder: 'model_patches', file: FULL }],
     info: { image: 'The texture to make tileable. Square power-of-two textures work best; other shapes are kept.', prompt: 'Optional: what the material is ("mossy cobblestones"). Helps the repainted seam match. Leave empty for a neutral instruction.' },
   }, workflow: g };
 }
@@ -203,6 +281,7 @@ const files = {};
     promptFormat: { template: '{text}, dense high-contrast grunge pattern filling the entire frame edge to edge, black and white, seamless tileable texture, top-down flat scan, even lighting, no objects' },
     size: { base: [1024, 1024], min: 512, max: 2048, multiple: 16 },
     params: {
+      tiling: tilingParam(n, s),
       contrast: { node: con, input: 'factor', type: 'number', min: 1, max: 2, step: 0.1, default: 1.4, label: 'Contrast', control: 'slider', format: 'x', info: 'How hard the grays are pushed toward black and white. Higher gives a cleaner mask for blends; lower keeps soft in-between values.' },
       steps: { node: ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', info: 'Refinement passes. Z-Image Turbo is made for about 8.' },
     },
@@ -434,7 +513,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const q = read('qwen-edit-2511.json');
   const wf = structuredClone(q.workflow);
   wf['6']._meta.title = 'Photo #image';
-  wf['7']._meta.title = 'Your notes #prompt';
+  wf['7']._meta.title = 'Edit (your notes + the texture instruction)';
   delete wf['12']; // its own Save: the edit goes on into the tiling + sizing below
   const ids = Object.keys(wf).map(Number).filter(Number.isFinite);
   let next = Math.max(...ids) + 1;
@@ -443,8 +522,15 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // snap to a multiple of 16 for the seam repaint (Z-Image)
   const s0 = sizeOf(n, L(edited), 'Edited size');
   const snap = n('ImageScale', { image: L(edited), upscale_method: 'lanczos', width: L(math(n, 'a // 16 * 16', { a: L(s0.w, INT) }, 'Width, multiple of 16'), INT), height: L(math(n, 'a // 16 * 16', { a: L(s0.h, INT) }, 'Height, multiple of 16'), INT), crop: 'center' }, 'Snap to multiple of 16');
-  const z = zimage(n, 'Seam prompt', 'seamless continuous texture, same material, same pattern and scale, flat lighting');
-  const seam = seamFix(n, L(snap), { mode: 'both', model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae), steps: 8, denoise: 1, patch: LITE });
+  // Batch 27: the notes (with the texture instruction the app adds) feed both the edit and the
+  // seam repaint. A generic seam prompt let Z-Image fill the join between misaligned tile rows
+  // with a pipe or a trim strip; told what the surface is, it carries the tiles on instead.
+  const notes = n('PrimitiveString', { value: wf['7'].inputs.prompt }, 'Your notes #prompt');
+  wf['7'].inputs.prompt = L(notes);
+  const z = zimage(n, 'Seam prompt', 'seamless continuous texture, same material, same pattern and scale, flat lighting, the pattern carries straight on across, no pipes, no trim, no borders, no frames, no objects, no text');
+  wf[z.pos].inputs.text = L(n('StringConcatenate', { string_a: L(notes), string_b: wf[z.pos].inputs.text, delimiter: '. ' }, 'Seam prompt: your notes + seamless'));
+  const even = evenLight(n, L(snap));
+  const seam = seamFix(n, L(even), { mode: 'both', model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae), steps: 8, denoise: 1, patch: FULL, bandDiv: 6 }); // batch 25: full ControlNet; batch 27: wider band (a sixth of the short side)
   const tile = n('ComfySwitchNode', { switch: true, on_false: L(snap), on_true: L(seam.out) }, 'Make it tile (on / off)');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
   const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(tile) }, 'Upscale 4x (model)');
@@ -454,19 +540,25 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   files['wf-photo-texture'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Photo to Texture', menuPath: 'Textures/Photo to Texture', menuOrder: 0,
     source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal), then the Make Seamless repaint / blend and a model upscale.', output: 'image',
-    description: 'A phone photo of a surface in, a flat tiling texture out: your notes plus lighting removal (Qwen Image Edit 2511), then made seamless and sized to 1K / 2K / 4K. Say what to keep and what to lose, e.g. "flatten the dented panel underneath, keep the chipped paint and every chip".',
-    promptDefault: 'keep all of the surface\'s own detail, colours and pattern',
-    assistant: 'This preset turns a photo of a surface into a flat tiling texture with an image-EDIT model. The prompt box does NOT describe a picture: it holds short edit notes saying what to keep and what to remove or change about the surface, as one or two imperative sentences. Example: "Flatten the dented metal panel underneath so the surface is perfectly flat and straight; keep the chipped paint and every chip exactly as it is." Separate the surface the user wants (paint, rust, wood grain, chips, stains) from the shape or object it sits on (dents, curves, bolts, edges, perspective). The app already removes shadows, highlights and reflections and asks for a straight-on photo, so do not repeat that. No style words, no camera words.',
-    // Worded like Remove Lighting (tested realistic); "texture map" / "flat" alone gave an illustrated look.
-    promptFormat: { template: '{text}. Remove all shadows, highlights and reflections: even, diffuse lighting from every side. Keep exactly the same surface, colours, pattern and scale. Straight-on, photorealistic photo of the surface.' },
+    description: 'A phone photo of a surface in, a flat tiling texture out: the surface you name is cropped out, straightened and evened out (Qwen Image Edit 2511), then made seamless and sized to 1K / 2K / 4K. Say what to keep and what to lose, e.g. "flatten the dented panel underneath, keep the chipped paint and every chip".',
+    promptDefault: 'Use the main surface in the photo and keep all of its own detail, colours and pattern',
+    assistant: 'This preset turns a photo of a surface into a flat tiling texture with an image-EDIT model. The prompt box does NOT describe a picture: it holds short edit notes saying what to keep and what to remove or change about the surface, as one or two imperative sentences. Example: "Flatten the dented metal panel underneath so the surface is perfectly flat and straight; keep the chipped paint and every chip exactly as it is." Separate the surface the user wants (paint, rust, wood grain, chips, stains) from the shape or object it sits on (dents, curves, bolts, edges, perspective). Name the surface to keep (e.g. "the grey wall tiles"): the app crops to it, straightens it and removes shadows, highlights and reflections, so do not repeat that. No style words, no camera words.',
+    // Batch 27: the photo does not have to be straight-on or only the surface (about 80% of it is
+    // enough): the edit crops to the surface the notes name and straightens it. Tested on an
+    // angled photo of wall tiles with a ceiling vent and a wall edge in it: straight, level grout,
+    // nothing else left (Lightning on; with Lightning off it stayed slanted more often).
+    // "Show only" alone made the model zoom OUT into a whole room: "crop", "close-up" and
+    // "filling the whole image edge to edge" keep it in.
+    promptFormat: { template: '{text}. Show only that surface as a flat texture swatch: a straight-on, orthographic close-up of it alone, filling the whole image edge to edge, with nothing else visible (crop out anything that is not that surface). Pattern lines such as grout, joints, planks or bricks run perfectly horizontal and vertical, with no perspective. Same size, colours, pattern and detail as in the photo. Even, diffuse lighting: no shadows, highlights or reflections.' },
     params: {
-      tile: { node: tile, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Tiling', control: 'seg', labels: { false: 'Off', true: 'Seamless' }, info: 'Seamless: the texture is made to tile (the edges are shifted to the middle and the seam fixed). Off: the cleaned-up photo as it is.' },
-      method: { node: seam.method, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI repaint' }, when: { param: 'tile', is: true }, info: 'AI repaint redraws the seam so shapes join up (planks, tiles, bricks, chips). Blend fades the picture over the seam: instant, best for noise-like surfaces.' },
+      tiling: tilingParam(n, seam, { off: tile }),
+      even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, when: { param: 'tiling', notIn: ['off'] }, info: 'Removes large-scale light and shadow left in the photo (one side lighter than the other) before it is made to tile, so the light and dark sides do not meet in a visible step. Small detail is kept.' },
+      method: { node: seam.method, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI repaint' }, when: { param: 'tiling', notIn: ['off'] }, info: 'AI repaint redraws the seam so shapes join up (planks, tiles, bricks, chips). Blend fades the picture over the seam: instant, best for noise-like surfaces.' },
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of the finished texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
       lightning: p.lightning, steps: p.steps,
     },
-    maxBatch: 2, vram: q.preset.vram, files: [...(q.preset.files || []), { folder: 'model_patches', file: LITE }], gguf: q.preset.gguf,
-    info: { image: 'A photo of the surface, as straight-on as you can. Take it with the Import button or the Camera button.', prompt: 'What to keep and what to lose, in plain words: "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
+    maxBatch: 2, vram: { estMB: 26700, basis: 'batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080 - batch 25: the full 6.7 GB ControlNet instead of the 2 GB lite one' }, files: [...(q.preset.files || []), { folder: 'model_patches', file: FULL }], gguf: q.preset.gguf,
+    info: { image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
   }, workflow: wf };
 }
 
@@ -482,7 +574,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(ck, 2) }, 'VAE Decode Audio');
   n('SaveAudioAdvanced', { filename_prefix: 'concept-app/sfx', format: 'mp3', 'format.quality': 'V0', audio: L(dec) }, 'Save Audio');
   files['sa3-small-sfx'] = { preset: {
-    kind: 'model', group: 'Audio', label: 'Stable Audio 3 SFX', menuPath: 'Audio/Stable Audio 3 SFX', menuOrder: 3,
+    kind: 'model', group: 'Audio', label: 'Stable Audio 3 SFX', menuPath: 'Audio/Sound Effects/Stable Audio 3', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Stability AI Stable Audio 3 Small SFX (Comfy-Org/stable-audio-3 repackage), graph as ComfyUI\'s Stable Audio 3 template; settings from the upstream small-sfx example (8 steps, cfg 1). Stability AI Community License.', output: 'audio',
     description: 'Sound effects and short ambiences from a description (Stable Audio 3 Small SFX): impacts, whooshes, doors, machines, room tone. Up to 2 minutes. Weaker on music and very specific sounds.',
     params: {
@@ -503,7 +595,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(src), target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Chatterbox voice conversion');
   n('SaveAudio', { filename_prefix: 'concept-app/voice_swap', audio: L(vc) }, 'Save Audio');
   files['chatterbox-voice-swap'] = { preset: {
-    kind: 'model', group: 'Audio', label: 'Chatterbox Voice Swap', menuPath: 'Audio/Chatterbox Voice Swap', menuOrder: 4,
+    kind: 'model', group: 'Audio', label: 'Chatterbox Voice Swap', menuPath: 'Audio/Voice Swap/Chatterbox Voice Swap', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Comfy UI Ideas doc, Audio: dialogue, option B (voice conversion). ChatterboxVC from ComfyUI-ChatterboxTTS (installed), zero-shot.', output: 'audio',
     description: 'Record a line yourself with the exact performance you want, then swap only the voice (Chatterbox voice conversion, no training): timing, pitch, slurring and emphasis carry over. Only use voices you have permission to use.',
     inputs: [

@@ -203,7 +203,7 @@
   },
   "class_type": "ComfyMathExpression",
   "_meta": {
-   "title": "Seam: shift half: rest of width"
+   "title": "Seam: rest of width"
   }
  },
  "16": {
@@ -220,170 +220,10 @@
   },
   "class_type": "ComfyMathExpression",
   "_meta": {
-   "title": "Seam: shift half: rest of height"
+   "title": "Seam: rest of height"
   }
  },
  "17": {
-  "inputs": {
-   "image": [
-    "9",
-    0
-   ],
-   "width": [
-    "13",
-    1
-   ],
-   "height": [
-    "14",
-    1
-   ],
-   "x": 0,
-   "y": 0
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift half: top left"
-  }
- },
- "18": {
-  "inputs": {
-   "image": [
-    "9",
-    0
-   ],
-   "width": [
-    "15",
-    1
-   ],
-   "height": [
-    "14",
-    1
-   ],
-   "x": [
-    "13",
-    1
-   ],
-   "y": 0
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift half: top right"
-  }
- },
- "19": {
-  "inputs": {
-   "image": [
-    "9",
-    0
-   ],
-   "width": [
-    "13",
-    1
-   ],
-   "height": [
-    "16",
-    1
-   ],
-   "x": 0,
-   "y": [
-    "14",
-    1
-   ]
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift half: bottom left"
-  }
- },
- "20": {
-  "inputs": {
-   "image": [
-    "9",
-    0
-   ],
-   "width": [
-    "15",
-    1
-   ],
-   "height": [
-    "16",
-    1
-   ],
-   "x": [
-    "13",
-    1
-   ],
-   "y": [
-    "14",
-    1
-   ]
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift half: bottom right"
-  }
- },
- "21": {
-  "inputs": {
-   "image1": [
-    "20",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "19",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
-   "title": "Seam: shift half: top row"
-  }
- },
- "22": {
-  "inputs": {
-   "image1": [
-    "18",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "17",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
-   "title": "Seam: shift half: bottom row"
-  }
- },
- "23": {
-  "inputs": {
-   "image1": [
-    "21",
-    0
-   ],
-   "direction": "down",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "22",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
-   "title": "Seam: shift half: shifted"
-  }
- },
- "24": {
   "inputs": {
    "expression": "max(64, min(a, b) // 3)",
    "values.a": [
@@ -400,41 +240,92 @@
    "title": "Blend: band width"
   }
  },
- "25": {
+ "18": {
   "inputs": {
-   "expression": "a - b // 2",
-   "values.a": [
+   "value": true
+  },
+  "class_type": "PrimitiveBoolean",
+  "_meta": {
+   "title": "Tile horizontally"
+  }
+ },
+ "19": {
+  "inputs": {
+   "value": true
+  },
+  "class_type": "PrimitiveBoolean",
+  "_meta": {
+   "title": "Tile vertically"
+  }
+ },
+ "20": {
+  "inputs": {
+   "image": [
+    "9",
+    0
+   ],
+   "width": [
     "15",
     1
    ],
-   "values.b": [
-    "24",
-    1
-   ]
-  },
-  "class_type": "ComfyMathExpression",
-  "_meta": {
-   "title": "Blend: band x"
-  }
- },
- "26": {
-  "inputs": {
-   "expression": "a - b // 2",
-   "values.a": [
-    "16",
+   "height": [
+    "12",
     1
    ],
-   "values.b": [
-    "24",
+   "x": [
+    "13",
     1
-   ]
+   ],
+   "y": 0
   },
-  "class_type": "ComfyMathExpression",
+  "class_type": "ImageCrop",
   "_meta": {
-   "title": "Blend: band y"
+   "title": "Horizontal: shift half: right part"
   }
  },
- "27": {
+ "21": {
+  "inputs": {
+   "image": [
+    "9",
+    0
+   ],
+   "width": [
+    "13",
+    1
+   ],
+   "height": [
+    "12",
+    1
+   ],
+   "x": 0,
+   "y": 0
+  },
+  "class_type": "ImageCrop",
+  "_meta": {
+   "title": "Horizontal: shift half: left part"
+  }
+ },
+ "22": {
+  "inputs": {
+   "image1": [
+    "20",
+    0
+   ],
+   "direction": "right",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "21",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Horizontal: shift half: shifted"
+  }
+ },
+ "23": {
   "inputs": {
    "value": 0,
    "width": [
@@ -448,14 +339,31 @@
   },
   "class_type": "SolidMask",
   "_meta": {
-   "title": "Blend: empty mask"
+   "title": "Horizontal seam (blend): empty mask"
   }
  },
- "28": {
+ "24": {
+  "inputs": {
+   "expression": "a - b // 2",
+   "values.a": [
+    "15",
+    1
+   ],
+   "values.b": [
+    "17",
+    1
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Horizontal seam (blend): band x"
+  }
+ },
+ "25": {
   "inputs": {
    "value": 1,
    "width": [
-    "24",
+    "17",
     1
    ],
    "height": [
@@ -465,38 +373,21 @@
   },
   "class_type": "SolidMask",
   "_meta": {
-   "title": "Blend: vertical band"
+   "title": "Horizontal seam (blend): vertical band (solid)"
   }
  },
- "29": {
-  "inputs": {
-   "value": 1,
-   "width": [
-    "11",
-    1
-   ],
-   "height": [
-    "24",
-    1
-   ]
-  },
-  "class_type": "SolidMask",
-  "_meta": {
-   "title": "Blend: horizontal band"
-  }
- },
- "30": {
+ "26": {
   "inputs": {
    "destination": [
-    "27",
+    "23",
     0
    ],
    "source": [
-    "28",
+    "25",
     0
    ],
    "x": [
-    "25",
+    "24",
     1
    ],
    "y": 0,
@@ -504,47 +395,25 @@
   },
   "class_type": "MaskComposite",
   "_meta": {
-   "title": "Blend: + vertical"
+   "title": "Horizontal seam (blend): vertical band"
   }
  },
- "31": {
-  "inputs": {
-   "destination": [
-    "30",
-    0
-   ],
-   "source": [
-    "29",
-    0
-   ],
-   "x": 0,
-   "y": [
-    "26",
-    1
-   ],
-   "operation": "or"
-  },
-  "class_type": "MaskComposite",
-  "_meta": {
-   "title": "Blend: cross mask"
-  }
- },
- "32": {
+ "27": {
   "inputs": {
    "mask": [
-    "31",
+    "26",
     0
    ]
   },
   "class_type": "MaskToImage",
   "_meta": {
-   "title": "Blend: mask to image"
+   "title": "Horizontal seam (blend): mask to image"
   }
  },
- "33": {
+ "28": {
   "inputs": {
    "image": [
-    "32",
+    "27",
     0
    ],
    "upscale_method": "bilinear",
@@ -554,13 +423,13 @@
   },
   "class_type": "ImageScale",
   "_meta": {
-   "title": "Blend: shrink mask"
+   "title": "Horizontal seam (blend): shrink mask"
   }
  },
- "34": {
+ "29": {
   "inputs": {
    "image": [
-    "33",
+    "28",
     0
    ],
    "blur_radius": 8,
@@ -568,13 +437,13 @@
   },
   "class_type": "ImageBlur",
   "_meta": {
-   "title": "Blend: feather"
+   "title": "Horizontal seam (blend): feather"
   }
  },
- "35": {
+ "30": {
   "inputs": {
    "image": [
-    "34",
+    "29",
     0
    ],
    "upscale_method": "bilinear",
@@ -590,26 +459,26 @@
   },
   "class_type": "ImageScale",
   "_meta": {
-   "title": "Blend: mask full size"
+   "title": "Horizontal seam (blend): mask full size"
   }
  },
- "36": {
+ "31": {
   "inputs": {
    "image": [
-    "35",
+    "30",
     0
    ],
    "channel": "red"
   },
   "class_type": "ImageToMask",
   "_meta": {
-   "title": "Blend: soft cross"
+   "title": "Horizontal seam (blend): soft band"
   }
  },
- "37": {
+ "32": {
   "inputs": {
    "destination": [
-    "23",
+    "22",
     0
    ],
    "source": [
@@ -620,193 +489,153 @@
    "y": 0,
    "resize_source": false,
    "mask": [
-    "36",
+    "31",
     0
    ]
   },
   "class_type": "ImageCompositeMasked",
   "_meta": {
-   "title": "Blend: original over the cross"
+   "title": "Horizontal seam (blend): unshifted over the line"
+  }
+ },
+ "33": {
+  "inputs": {
+   "image": [
+    "32",
+    0
+   ],
+   "width": [
+    "13",
+    1
+   ],
+   "height": [
+    "12",
+    1
+   ],
+   "x": [
+    "15",
+    1
+   ],
+   "y": 0
+  },
+  "class_type": "ImageCrop",
+  "_meta": {
+   "title": "Horizontal: shift back: right part"
+  }
+ },
+ "34": {
+  "inputs": {
+   "image": [
+    "32",
+    0
+   ],
+   "width": [
+    "15",
+    1
+   ],
+   "height": [
+    "12",
+    1
+   ],
+   "x": 0,
+   "y": 0
+  },
+  "class_type": "ImageCrop",
+  "_meta": {
+   "title": "Horizontal: shift back: left part"
+  }
+ },
+ "35": {
+  "inputs": {
+   "image1": [
+    "33",
+    0
+   ],
+   "direction": "right",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "34",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Horizontal: shift back: shifted"
+  }
+ },
+ "36": {
+  "inputs": {
+   "switch": [
+    "18",
+    0
+   ],
+   "on_false": [
+    "9",
+    0
+   ],
+   "on_true": [
+    "35",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Horizontal tiling (on / off)"
+  }
+ },
+ "37": {
+  "inputs": {
+   "image": [
+    "36",
+    0
+   ],
+   "width": [
+    "11",
+    1
+   ],
+   "height": [
+    "16",
+    1
+   ],
+   "x": 0,
+   "y": [
+    "14",
+    1
+   ]
+  },
+  "class_type": "ImageCrop",
+  "_meta": {
+   "title": "Vertical: shift half: bottom part"
   }
  },
  "38": {
   "inputs": {
-   "expression": "a - b",
-   "values.a": [
+   "image": [
+    "36",
+    0
+   ],
+   "width": [
     "11",
     1
    ],
-   "values.b": [
-    "15",
+   "height": [
+    "14",
     1
-   ]
+   ],
+   "x": 0,
+   "y": 0
   },
-  "class_type": "ComfyMathExpression",
+  "class_type": "ImageCrop",
   "_meta": {
-   "title": "Seam: shift back: rest of width"
+   "title": "Vertical: shift half: top part"
   }
  },
  "39": {
   "inputs": {
-   "expression": "a - b",
-   "values.a": [
-    "12",
-    1
-   ],
-   "values.b": [
-    "16",
-    1
-   ]
-  },
-  "class_type": "ComfyMathExpression",
-  "_meta": {
-   "title": "Seam: shift back: rest of height"
-  }
- },
- "40": {
-  "inputs": {
-   "image": [
-    "37",
-    0
-   ],
-   "width": [
-    "15",
-    1
-   ],
-   "height": [
-    "16",
-    1
-   ],
-   "x": 0,
-   "y": 0
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift back: top left"
-  }
- },
- "41": {
-  "inputs": {
-   "image": [
-    "37",
-    0
-   ],
-   "width": [
-    "38",
-    1
-   ],
-   "height": [
-    "16",
-    1
-   ],
-   "x": [
-    "15",
-    1
-   ],
-   "y": 0
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift back: top right"
-  }
- },
- "42": {
-  "inputs": {
-   "image": [
-    "37",
-    0
-   ],
-   "width": [
-    "15",
-    1
-   ],
-   "height": [
-    "39",
-    1
-   ],
-   "x": 0,
-   "y": [
-    "16",
-    1
-   ]
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift back: bottom left"
-  }
- },
- "43": {
-  "inputs": {
-   "image": [
-    "37",
-    0
-   ],
-   "width": [
-    "38",
-    1
-   ],
-   "height": [
-    "39",
-    1
-   ],
-   "x": [
-    "15",
-    1
-   ],
-   "y": [
-    "16",
-    1
-   ]
-  },
-  "class_type": "ImageCrop",
-  "_meta": {
-   "title": "Seam: shift back: bottom right"
-  }
- },
- "44": {
-  "inputs": {
    "image1": [
-    "43",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "42",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
-   "title": "Seam: shift back: top row"
-  }
- },
- "45": {
-  "inputs": {
-   "image1": [
-    "41",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "40",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
-   "title": "Seam: shift back: bottom row"
-  }
- },
- "46": {
-  "inputs": {
-   "image1": [
-    "44",
+    "37",
     0
    ],
    "direction": "down",
@@ -814,19 +643,279 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "45",
+    "38",
     0
    ]
   },
   "class_type": "ImageStitch",
   "_meta": {
-   "title": "Seam: shift back: shifted"
+   "title": "Vertical: shift half: shifted"
+  }
+ },
+ "40": {
+  "inputs": {
+   "value": 0,
+   "width": [
+    "11",
+    1
+   ],
+   "height": [
+    "12",
+    1
+   ]
+  },
+  "class_type": "SolidMask",
+  "_meta": {
+   "title": "Vertical seam (blend): empty mask"
+  }
+ },
+ "41": {
+  "inputs": {
+   "expression": "a - b // 2",
+   "values.a": [
+    "16",
+    1
+   ],
+   "values.b": [
+    "17",
+    1
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Vertical seam (blend): band y"
+  }
+ },
+ "42": {
+  "inputs": {
+   "value": 1,
+   "width": [
+    "11",
+    1
+   ],
+   "height": [
+    "17",
+    1
+   ]
+  },
+  "class_type": "SolidMask",
+  "_meta": {
+   "title": "Vertical seam (blend): horizontal band (solid)"
+  }
+ },
+ "43": {
+  "inputs": {
+   "destination": [
+    "40",
+    0
+   ],
+   "source": [
+    "42",
+    0
+   ],
+   "x": 0,
+   "y": [
+    "41",
+    1
+   ],
+   "operation": "or"
+  },
+  "class_type": "MaskComposite",
+  "_meta": {
+   "title": "Vertical seam (blend): horizontal band"
+  }
+ },
+ "44": {
+  "inputs": {
+   "mask": [
+    "43",
+    0
+   ]
+  },
+  "class_type": "MaskToImage",
+  "_meta": {
+   "title": "Vertical seam (blend): mask to image"
+  }
+ },
+ "45": {
+  "inputs": {
+   "image": [
+    "44",
+    0
+   ],
+   "upscale_method": "bilinear",
+   "width": 64,
+   "height": 64,
+   "crop": "disabled"
+  },
+  "class_type": "ImageScale",
+  "_meta": {
+   "title": "Vertical seam (blend): shrink mask"
+  }
+ },
+ "46": {
+  "inputs": {
+   "image": [
+    "45",
+    0
+   ],
+   "blur_radius": 8,
+   "sigma": 4
+  },
+  "class_type": "ImageBlur",
+  "_meta": {
+   "title": "Vertical seam (blend): feather"
   }
  },
  "47": {
   "inputs": {
    "image": [
     "46",
+    0
+   ],
+   "upscale_method": "bilinear",
+   "width": [
+    "11",
+    1
+   ],
+   "height": [
+    "12",
+    1
+   ],
+   "crop": "disabled"
+  },
+  "class_type": "ImageScale",
+  "_meta": {
+   "title": "Vertical seam (blend): mask full size"
+  }
+ },
+ "48": {
+  "inputs": {
+   "image": [
+    "47",
+    0
+   ],
+   "channel": "red"
+  },
+  "class_type": "ImageToMask",
+  "_meta": {
+   "title": "Vertical seam (blend): soft band"
+  }
+ },
+ "49": {
+  "inputs": {
+   "destination": [
+    "39",
+    0
+   ],
+   "source": [
+    "36",
+    0
+   ],
+   "x": 0,
+   "y": 0,
+   "resize_source": false,
+   "mask": [
+    "48",
+    0
+   ]
+  },
+  "class_type": "ImageCompositeMasked",
+  "_meta": {
+   "title": "Vertical seam (blend): unshifted over the line"
+  }
+ },
+ "50": {
+  "inputs": {
+   "image": [
+    "49",
+    0
+   ],
+   "width": [
+    "11",
+    1
+   ],
+   "height": [
+    "14",
+    1
+   ],
+   "x": 0,
+   "y": [
+    "16",
+    1
+   ]
+  },
+  "class_type": "ImageCrop",
+  "_meta": {
+   "title": "Vertical: shift back: bottom part"
+  }
+ },
+ "51": {
+  "inputs": {
+   "image": [
+    "49",
+    0
+   ],
+   "width": [
+    "11",
+    1
+   ],
+   "height": [
+    "16",
+    1
+   ],
+   "x": 0,
+   "y": 0
+  },
+  "class_type": "ImageCrop",
+  "_meta": {
+   "title": "Vertical: shift back: top part"
+  }
+ },
+ "52": {
+  "inputs": {
+   "image1": [
+    "50",
+    0
+   ],
+   "direction": "down",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "51",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Vertical: shift back: shifted"
+  }
+ },
+ "53": {
+  "inputs": {
+   "switch": [
+    "19",
+    0
+   ],
+   "on_false": [
+    "36",
+    0
+   ],
+   "on_true": [
+    "52",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Vertical tiling (on / off)"
+  }
+ },
+ "54": {
+  "inputs": {
+   "image": [
+    "53",
     0
    ]
   },
@@ -835,10 +924,10 @@
    "title": "Grayscale (luma)"
   }
  },
- "48": {
+ "55": {
   "inputs": {
    "images": [
-    "47",
+    "54",
     0
    ],
    "factor": 1.4
@@ -848,17 +937,26 @@
    "title": "Push contrast"
   }
  },
- "49": {
+ "56": {
   "inputs": {
    "filename_prefix": "concept-app/grunge_map",
    "images": [
-    "48",
+    "55",
     0
    ]
   },
   "class_type": "SaveImage",
   "_meta": {
    "title": "Save Image"
+  }
+ },
+ "57": {
+  "inputs": {
+   "value": "both"
+  },
+  "class_type": "PrimitiveString",
+  "_meta": {
+   "title": "Tiling choice"
   }
  }
 }

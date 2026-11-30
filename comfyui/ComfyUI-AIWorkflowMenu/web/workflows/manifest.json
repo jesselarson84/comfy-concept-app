@@ -151,94 +151,94 @@
     },
     {
       "menu": "models",
-      "path": "Video/Wan 2.2 14B Text to Video",
-      "file": "api/wan22-14b-t2v.json",
-      "format": "api",
-      "preset": "ai:wan22-14b-t2v"
-    },
-    {
-      "menu": "models",
-      "path": "Video/Wan 2.2 14B Image to Video",
+      "path": "Video/Image to Video/Wan 2.2 14B",
       "file": "api/wan22-14b-i2v.json",
       "format": "api",
       "preset": "ai:wan22-14b-i2v"
     },
     {
       "menu": "models",
-      "path": "Video/SeedVR2 7B Video Upscale",
-      "file": "api/seedvr2-7b-video.json",
-      "format": "api",
-      "preset": "ai:seedvr2-7b-video"
-    },
-    {
-      "menu": "models",
-      "path": "Video/HunyuanVideo 1.5 Text to Video",
-      "file": "api/hunyuanvideo15-t2v.json",
-      "format": "api",
-      "preset": "ai:hunyuanvideo15-t2v"
-    },
-    {
-      "menu": "models",
-      "path": "Video/HunyuanVideo 1.5 Image to Video",
+      "path": "Video/Image to Video/HunyuanVideo 1.5",
       "file": "api/hunyuanvideo15-i2v.json",
       "format": "api",
       "preset": "ai:hunyuanvideo15-i2v"
     },
     {
       "menu": "models",
-      "path": "Video/Real-ESRGAN Video Upscale",
-      "file": "video/realesrgan_video_upscale.json",
-      "format": "ui",
-      "preset": "ai:realesrgan-video"
+      "path": "Video/Text to Video/Wan 2.2 14B",
+      "file": "api/wan22-14b-t2v.json",
+      "format": "api",
+      "preset": "ai:wan22-14b-t2v"
     },
     {
       "menu": "models",
-      "path": "Video/SeedVR2 3B Video Upscale",
-      "file": "video/seedvr2_3b_video_upscale.json",
-      "format": "ui",
-      "preset": "ai:seedvr2-3b-video"
+      "path": "Video/Text to Video/HunyuanVideo 1.5",
+      "file": "api/hunyuanvideo15-t2v.json",
+      "format": "api",
+      "preset": "ai:hunyuanvideo15-t2v"
     },
     {
       "menu": "models",
-      "path": "Video/Wan 2.2 5B Text⁄Image to Video",
+      "path": "Video/Text to Video/Wan 2.2 5B",
       "file": "video/wan22_5b_ti2v.json",
       "format": "ui",
       "preset": "ai:wan22-5b-ti2v"
     },
     {
       "menu": "models",
-      "path": "Audio/Stable Audio 3 SFX",
-      "file": "api/sa3-small-sfx.json",
+      "path": "Video/Upscale/SeedVR2 7B",
+      "file": "api/seedvr2-7b-video.json",
       "format": "api",
-      "preset": "ai:sa3-small-sfx"
+      "preset": "ai:seedvr2-7b-video"
     },
     {
       "menu": "models",
-      "path": "Audio/Chatterbox Voice Swap",
-      "file": "api/chatterbox-voice-swap.json",
-      "format": "api",
-      "preset": "ai:chatterbox-voice-swap"
+      "path": "Video/Upscale/SeedVR2 3B",
+      "file": "video/seedvr2_3b_video_upscale.json",
+      "format": "ui",
+      "preset": "ai:seedvr2-3b-video"
     },
     {
       "menu": "models",
-      "path": "Audio/ACE-Step 1.5 Text to Music",
+      "path": "Video/Upscale/Real-ESRGAN",
+      "file": "video/realesrgan_video_upscale.json",
+      "format": "ui",
+      "preset": "ai:realesrgan-video"
+    },
+    {
+      "menu": "models",
+      "path": "Audio/Music/ACE-Step 1.5",
       "file": "audio/ace_step_15_text_to_music.json",
       "format": "ui",
       "preset": "ai:ace-step-15"
     },
     {
       "menu": "models",
-      "path": "Audio/Chatterbox TTS",
+      "path": "Audio/Sound Effects/Stable Audio 3",
+      "file": "api/sa3-small-sfx.json",
+      "format": "api",
+      "preset": "ai:sa3-small-sfx"
+    },
+    {
+      "menu": "models",
+      "path": "Audio/Text to Speech/Chatterbox",
       "file": "api/tts-chatterbox.json",
       "format": "api",
       "preset": "ai:tts-chatterbox"
     },
     {
       "menu": "models",
-      "path": "Audio/VibeVoice TTS",
+      "path": "Audio/Text to Speech/VibeVoice 1.5B",
       "file": "api/tts-vibevoice.json",
       "format": "api",
       "preset": "ai:tts-vibevoice"
+    },
+    {
+      "menu": "models",
+      "path": "Audio/Voice Swap/Chatterbox Voice Swap",
+      "file": "api/chatterbox-voice-swap.json",
+      "format": "api",
+      "preset": "ai:chatterbox-voice-swap"
     },
     {
       "menu": "workflows",

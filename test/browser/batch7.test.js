@@ -68,7 +68,7 @@ test('a photo: uploaded, "What next?" lists only presets that take a picture; pi
   await page.waitForSelector('#refs .ref-preview:not([hidden])');
   assert.match(await page.textContent('#toast'), /Photo ready in Photo to Texture/);
   // its notes box: the built-in default as placeholder
-  assert.match(await page.getAttribute('#prompt', 'placeholder'), /keep all of the surface/);
+  assert.match(await page.getAttribute('#prompt', 'placeholder'), /keep all of its own detail/); // batch 27 wording
 });
 
 test('a recording: "What next?" lists the presets with an audio slot; Voice Swap gets it as "Your recording"', async () => {

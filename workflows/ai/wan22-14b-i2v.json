@@ -2,8 +2,8 @@
  "preset": {
   "group": "Video",
   "label": "Wan 2.2 14B Image to Video",
-  "menuPath": "Video/Wan 2.2 14B Image to Video",
-  "menuOrder": 2,
+  "menuPath": "Video/Image to Video/Wan 2.2 14B",
+  "menuOrder": 1,
   "source": "ComfyUI template video_wan2_2_14B_i2v (Comfy-Org Wan 2.2 repackaged, fp8 scaled), rebuilt in API format; one Lightning switch for both models",
   "output": "video",
   "description": "Animate a picture with Wan 2.2 14B (fp8, high + low noise models). Lightning on: 4 steps, about a minute or two per clip.",

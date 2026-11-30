@@ -2,7 +2,8 @@
  "preset": {
   "group": "Audio",
   "label": "ACE-Step 1.5 Text to Music",
-  "menuPath": "Audio/ACE-Step 1.5 Text to Music (needs download)",
+  "menuPath": "Audio/Music/ACE-Step 1.5",
+  "menuOrder": 1,
   "source": "ComfyUI-AIWorkflowMenu audio/ace_step_15_text_to_music.json (converted to API format with the ComfyUI 1.59.10 frontend)",
   "output": "audio",
   "description": "Song from style tags + lyrics. Needs the ACE-Step 1.5 model files (not installed).",
@@ -126,10 +127,10 @@
     "node": "94",
     "input": "cfg_scale",
     "type": "number",
-    "min": 1.0,
-    "max": 4.0,
+    "min": 1,
+    "max": 4,
     "step": 0.1,
-    "default": 2.0,
+    "default": 2,
     "label": "Tag adherence",
     "control": "slider",
     "info": "How strongly the style tags steer the song. Higher follows the tags more closely; too high can sound forced."

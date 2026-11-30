@@ -60,8 +60,10 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   const inp = Object.values(ms.workflow).find((n) => n.class_type === 'ZImageFunControlnet');
   assert.ok(inp.inputs.inpaint_image && inp.inputs.mask, 'seam repainted in inpaint mode');
   assert.equal(ms.workflow[inp.inputs.inpaint_image[0]].class_type, 'ImageCompositeMasked', 'the cross is blanked in the inpaint guide');
+  // batch 27: one "use repaint" value that every repaint / blend switch follows
   const sw = ms.workflow[ms.manifest.params.method.node];
-  assert.equal(sw.class_type, 'ComfySwitchNode');
+  assert.equal(sw.class_type, 'PrimitiveBoolean');
+  assert.ok(Object.values(ms.workflow).filter((n) => n.class_type === 'ComfySwitchNode' && JSON.stringify(n.inputs.switch) === JSON.stringify([ms.manifest.params.method.node, 0])).length >= 3, 'both seams and the corners follow it');
   assert.deepEqual([ms.manifest.params.method.default, ms.manifest.params.blend.default], [true, 1]);
   assert.deepEqual(ms.manifest.params.blend.when, { param: 'method', is: true }, 'repaint settings dim with Blend');
   // Grunge Map: blend only (the repaint flattened the grain into grey bands), so no ControlNet
@@ -112,7 +114,8 @@ test('ComfyUI menus: AI Models (sub sections like the app) and AI Workflows; UI 
   assert.equal(e('Textures/Make Seamless').format, 'api');
   assert.equal(e('Textures/Make Seamless').menu, 'workflows');
   assert.ok(apiFiles['api/wf-make-seamless.json']['1'], 'API graph written for the pack');
-  assert.ok(e('Video/Wan 2.2 5B Text⁄Image to Video'), 'a "/" inside a name is not a folder');
+  assert.ok(e('Video/Text to Video/Wan 2.2 5B'), 'batch 27: Video has sub sections too');
+  assert.ok(e('Audio/Text to Speech/Chatterbox'), 'batch 27: and Audio');
   assert.ok(e('3D/MoGe Image to Mesh'), 'pack-only entry kept in AI Models');
   assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 18);
   // the committed manifest is what the sync script makes from today's presets

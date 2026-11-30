@@ -2,7 +2,8 @@
  "preset": {
   "group": "Audio",
   "label": "VibeVoice 1.5B TTS",
-  "menuPath": "Audio/VibeVoice TTS",
+  "menuPath": "Audio/Text to Speech/VibeVoice 1.5B",
+  "menuOrder": 2,
   "source": "authored from /object_info (VibeVoiceTTS + SaveAudio); model pinned to the installed VibeVoice-1.5B",
   "output": "audio",
   "description": "Long-form / multi-speaker speech. Mark speakers with [1], [2]; plain text is read by speaker 1. VibeVoice 1.5B clones the voice of a short speech sample: pick one, or leave it empty to use verify-voice.flac from ComfyUI input (a Chatterbox test voice).",

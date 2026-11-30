@@ -59,6 +59,8 @@ A **release** build (**Build > Generate Signed Bundle/APK**, or the `release` va
 
 Only `https://host[:port]` is accepted, with no path. A bare host gets `https://` added.
 
+**Last working address (batch 27).** Every time the server answers, the app remembers that address separately. If the saved address is ever missing, it uses the last working one before falling back to the placeholder. In the Change address box, the third button is **Last working** and fills that address in. The placeholder itself (`my-pc.my-tailnet.ts.net`) can't be saved. Clearing the app's storage still forgets both.
+
 **Share in.** In Photos (or after taking a screenshot), choose Share and then **Comfy UI**. The image goes to `POST /share`, which is the same contract as the PWA (`server/share.js`). The app then opens on *FLUX.2 Klein 4B Image Edit* with the picture in the slot.
 
 **Save / Share in the viewer.** These buttons use the native side:

@@ -178,7 +178,7 @@ test('hint sweep: no recommendations / upgrade notes / tags / More settings / me
   // The Tailscale hint on the Android connection error stays (the owner, 10:39 PM); the address example is gone.
   const strings = read('android/app/src/main/res/values/strings.xml');
   assert.match(strings, /<string name="err_hint">Check that Tailscale is connected on this device, and that the PC is on with the Comfy UI app server running\.<\/string>/);
-  assert.match(strings, /<string name="address_invalid">Enter an https:\/\/ address with no path<\/string>/);
+  assert.match(strings, /<string name="address_invalid">Enter the PC address with https:\/\/ and no path \(not the example\)<\/string>/);
   assert.match(read('android/app/src/main/java/app/jesse/comfyconcept/MainActivity.java'), /String hint = getString\(R\.string\.err_hint\);\n\s+errorDetail\.setText\(detail == null \|\| detail\.isEmpty\(\) \? hint : detail \+ "\\n\\n" \+ hint\);/);
   // kept: field labels and the Run button
   assert.match(html, /<details id="settings" class="settings" hidden>\s*<summary><i class="i i-sliders-horizontal" aria-hidden="true"><\/i><span>Settings<\/span>/);

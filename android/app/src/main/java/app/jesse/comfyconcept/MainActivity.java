@@ -44,6 +44,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.RenderProcessGoneDetail;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -383,7 +384,11 @@ public class MainActivity extends Activity {
                 } catch (IOException e) {
                     problem = Net.describe(e);
                 }
-                if (problem == null) return;
+                if (problem == null) {
+                    // Batch 27: remember the address that answered, so it can come back
+                    ServerConfig.setLastGood(MainActivity.this, srv);
+                    return;
+                }
                 final String msg = problem;
                 main.post(new Runnable() {
                     @Override
@@ -574,6 +579,8 @@ public class MainActivity extends Activity {
                     @Override
                     public void onClick(View v) {
                         String url = ServerConfig.normalize(input.getText().toString());
+                        // Batch 27: the placeholder is never a real address
+                        if (url != null && url.equals(ServerConfig.DEFAULT_URL)) url = null;
                         if (url == null) {
                             input.setError(getString(R.string.address_invalid));
                             return;
@@ -582,13 +589,22 @@ public class MainActivity extends Activity {
                         applyAddress(url, firstRun);
                     }
                 });
-                d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        input.setText(ServerConfig.DEFAULT_URL);
-                        input.setSelection(input.getText().length());
-                    }
-                });
+                // Batch 27: the third button fills in the last address that worked (it used to
+                // fill in the placeholder, and saving that lost the real address). With no
+                // working address yet it is hidden: the placeholder is only a hint.
+                final String good = ServerConfig.getLastGood(MainActivity.this);
+                Button neutral = d.getButton(AlertDialog.BUTTON_NEUTRAL);
+                if (good == null) {
+                    neutral.setVisibility(View.GONE);
+                } else {
+                    neutral.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            input.setText(good);
+                            input.setSelection(input.getText().length());
+                        }
+                    });
+                }
             }
         });
         addressDialog = d;

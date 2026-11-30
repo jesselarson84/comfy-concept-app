@@ -13,6 +13,8 @@ final class ServerConfig {
     private static final String PREFS = "comfy_concept";
     private static final String KEY_URL = "server_url";
     private static final String KEY_CONFIRMED = "address_confirmed";
+    /** Batch 27: the last address whose server answered (kept apart from the saved one). */
+    private static final String KEY_LAST_GOOD = "last_good_url";
 
     private ServerConfig() {
     }
@@ -21,10 +23,28 @@ final class ServerConfig {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** Normalised server origin, e.g. "https://pc.tailnet.ts.net" (no trailing slash). */
+    /**
+     * Normalised server origin, e.g. "https://pc.tailnet.ts.net" (no trailing slash).
+     * Batch 27: if the saved address is missing or broken, the last one that worked,
+     * and only then the placeholder.
+     */
     static String get(Context c) {
         String stored = normalize(prefs(c).getString(KEY_URL, null));
-        return stored != null ? stored : DEFAULT_URL;
+        if (stored != null) return stored;
+        String good = getLastGood(c);
+        return good != null ? good : DEFAULT_URL;
+    }
+
+    /** The last address whose server answered, or null. Never the placeholder. */
+    static String getLastGood(Context c) {
+        String good = normalize(prefs(c).getString(KEY_LAST_GOOD, null));
+        return good != null && !DEFAULT_URL.equals(good) ? good : null;
+    }
+
+    static void setLastGood(Context c, String url) {
+        String u = normalize(url);
+        if (u == null || DEFAULT_URL.equals(u) || u.equals(getLastGood(c))) return;
+        prefs(c).edit().putString(KEY_LAST_GOOD, u).apply();
     }
 
     static void set(Context c, String url) {
