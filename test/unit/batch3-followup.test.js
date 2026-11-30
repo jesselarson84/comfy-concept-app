@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { installedPacks } from '../../server/presets.js';
-import { startStack } from './helpers.js';
+import { startStack, presetFile } from './helpers.js';
 
 const j = (r) => r.json();
 
@@ -54,7 +54,7 @@ test('installed voice models end to end: the Chatterbox and VibeVoice selects li
 import { validatePreset, applyPresetParams, dropEmptyOptional, resolveAutoKey } from '../../app/js/lib/presets.js';
 const ROOT = new URL('../../', import.meta.url).pathname;
 const objectInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/object-info.json'), 'utf8'));
-const preset = (id) => validatePreset(id, JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/ai', id + '.json'), 'utf8')));
+const preset = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 
 test('Qwen 2509: image1/image2/image3 of TextEncodeQwenImageEditPlus (real /object_info inputs); slots 2-3 optional and dropped when empty', () => {
   const p = preset('qwen-edit-2509');

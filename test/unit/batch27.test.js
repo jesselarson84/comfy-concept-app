@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './helpers.js';
+import { ROOT, presetFile } from './helpers.js';
 import { applyPresetParams, formatPrompt, SUBGROUPS, menuParts } from '../../app/js/lib/presets.js';
 
-const read = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/ai', id + '.json'), 'utf8'));
+const read = (id) => JSON.parse(fs.readFileSync(presetFile(id), 'utf8'));
 const defaults = (pr, over = {}) => ({ ...Object.fromEntries(Object.entries(pr.params).map(([k, p]) => [k, p.default])), ...over });
 const byTitle = (wf, t) => Object.keys(wf).find((k) => wf[k]._meta?.title === t);
 

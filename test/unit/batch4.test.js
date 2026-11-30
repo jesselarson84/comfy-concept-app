@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startStack } from './helpers.js';
+import { startStack, presetFile } from './helpers.js';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { deleteAppFile, unlinkWithRetry, IN_USE, outputDirFromArgv, comfyOutputDir, createOutputDirCache } from '../../server/outputs.js';
@@ -274,7 +274,7 @@ test('info: every control of every bundled AI preset (30 models + 18 workflows; 
 });
 
 test('info: preset texts match what the presets really do (spot checks against the graphs)', () => {
-  const load = (f) => validatePreset(f, JSON.parse(fs.readFileSync(new URL(`../../workflows/ai/${f}.json`, import.meta.url), 'utf8')));
+  const load = (f) => validatePreset(f, JSON.parse(fs.readFileSync(presetFile(f), 'utf8')));
   const z = load('z-image-turbo');
   assert.equal(z.manifest.params.steps.default, 8);
   assert.match(infoFor('steps', { param: z.manifest.params.steps, manifest: z.manifest }), /about 8 steps/);

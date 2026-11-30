@@ -72,8 +72,8 @@ test('returning user: the last pick persists (even My presets or an unavailable 
   assert.deepEqual(choosePreset(workflows, { saved: 'basic-txt2img' }), { id: 'basic-txt2img', source: 'saved' });
   assert.deepEqual(choosePreset(workflows, { saved: 'ai:wan22-5b-ti2v' }), { id: 'ai:wan22-5b-ti2v', source: 'saved' });
   assert.deepEqual(choosePreset(workflows, { saved: 'user:deleted' }), { id: 'ai:z-image-turbo', source: 'default' });
-  assert.deepEqual(choosePreset(workflows, { saved: 'fast-concept' }), { id: 'ai:klein-4b-t2i', source: 'saved' });
-  assert.deepEqual(choosePreset(workflows, { saved: 'from-reference-image' }), { id: 'ai:klein-4b-edit', source: 'saved' });
+  assert.deepEqual(choosePreset(workflows, { saved: 'fast-concept' }), { id: 'ai:z-image-turbo', source: 'saved' }); // batch 29
+  assert.deepEqual(choosePreset(workflows, { saved: 'from-reference-image' }), { id: 'ai:qwen-edit-2511', source: 'saved' });
   assert.deepEqual(choosePreset(workflows, { keep: 'ai:flux1-dev-gguf', saved: 'basic-txt2img' }), { id: 'ai:flux1-dev-gguf', source: 'keep' });
   assert.deepEqual(choosePreset(workflows, { keep: 'gone', saved: 'basic-txt2img' }), { id: 'basic-txt2img', source: 'saved' });
 });

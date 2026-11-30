@@ -13,7 +13,7 @@ const SHOTS = path.join(ROOT, 'test/browser/screenshots');
 fs.mkdirSync(SHOTS, { recursive: true });
 let s, browser, page;
 const errors = [];
-const klein = JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/ai/klein-4b-t2i.json'), 'utf8')).workflow;
+const klein = JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/retired/klein-4b-t2i.json'), 'utf8')).workflow;
 
 before(async () => {
   s = await startStack({ stepMs: 40, folderWorkflows: false });

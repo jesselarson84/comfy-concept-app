@@ -109,10 +109,10 @@ git --version    # any version
 
 | Node pack | Needed for |
 |---|---|
-| **ComfyUI-GGUF** (city96) | FLUX.1 Dev / Schnell / Fill, Qwen Image Edit 2511, Concept Looks (FLUX.1 Dev), Remove Lighting, Photo to Texture, Photo to 3D Model |
+| **ComfyUI-GGUF** (city96) | FLUX.1 Fill (and its GGUF fallbacks), Qwen Image Edit 2511, Concept Looks (FLUX.1 Dev), Remove Lighting, Photo to Texture, Photo to 3D Model |
 | **comfyui_controlnet_aux** (Fannovel16) | Concept Looks (Pose, FLUX.1 Dev, Qwen-Image). It downloads its own pose-detector files on first use. |
-| **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill, FLUX.2 Klein 4B Inpaint |
-| **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill, FLUX.2 Klein 4B Inpaint |
+| **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill |
+| **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
 | **ComfyUI-Chatterbox** (wildminder) | Chatterbox TTS, Chatterbox Voice Swap, Voice Line with Sound, Voice Line in Any Voice |
 | **ComfyUI-VibeVoice** (wildminder) | VibeVoice TTS |
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
@@ -172,30 +172,23 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
 | Required | `z_image_turbo_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors) | Z-Image Turbo (default), Concept Looks (Edges / Depth / Pose), Make Seamless, Grunge Map, Photo to Texture |
-| Required | `qwen_3_4b.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors) | Z-Image Turbo, FLUX.2 Klein 4B (all) |
-| Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 (all), FLUX.1 Kontext |
+| Required | `qwen_3_4b.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors) | Z-Image Turbo and the Z-Image workflows |
+| Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 Fill, Concept Looks (FLUX.1 Dev), FLUX.1 Kontext |
 
 ### Optional: Image
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `flux-2-klein-base-4b.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/flux2-klein/resolve/main/split_files/diffusion_models/flux-2-klein-base-4b.safetensors) | FLUX.2 Klein 4B Text to Image |
-| Optional | `flux-2-klein-4b.safetensors` | `diffusion_models` | [link](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/flux-2-klein-4b.safetensors) | FLUX.2 Klein 4B Image Edit and Inpaint (also used by Share → Comfy UI) |
-| Optional | `flux2-vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors) | FLUX.2 Klein 4B (all), FLUX.2 Dev |
-| Optional | `flux1-dev-fp8-e4m3fn.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors) | FLUX.1 Dev, Concept Looks (FLUX.1 Dev) on 16 GB+ cards (the GGUF below on smaller ones) |
-| Optional | `flux1-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q5_K_S.gguf) | FLUX.1 Dev, Concept Looks (FLUX.1 Dev) |
-| Optional | `flux1-schnell-fp8-e4m3fn.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-schnell-fp8-e4m3fn.safetensors) | FLUX.1 Schnell on 16 GB+ cards (the GGUF below on smaller ones) |
-| Optional | `flux1-schnell-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q5_K_S.gguf) | FLUX.1 Schnell |
+| Optional | `flux2-vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors) | FLUX.2 Dev |
+| Optional | `flux1-dev-fp8-e4m3fn.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors) | Concept Looks (FLUX.1 Dev) on 16 GB+ cards (the GGUF below on smaller ones) |
+| Optional | `flux1-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q5_K_S.gguf) | Concept Looks (FLUX.1 Dev) |
 | Optional | `flux1-fill-dev-fp8.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/1038lab/FLUX.1-Fill-dev_fp8/resolve/main/FLUX.1-Fill-dev_fp8.safetensors) (saves as `FLUX.1-Fill-dev_fp8.safetensors`: **rename it**; the script does this for you) | FLUX.1 Fill on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `flux1-fill-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q5_K_S.gguf) | FLUX.1 Fill (inpaint, outpaint) |
-| Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 (all), FLUX.1 Kontext |
-| Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 (all), FLUX.1 Kontext |
+| Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 Fill, Concept Looks (FLUX.1 Dev), FLUX.1 Kontext |
+| Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 Fill, Concept Looks (FLUX.1 Dev), FLUX.1 Kontext |
 | Optional | `qwen_image_2512_fp8_e4m3fn.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors) | Qwen 2512, Concept Looks (Qwen-Image) |
 | Optional | `qwen-image-2512-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q5_K_M.gguf) | Qwen 2512 on GPUs under 12 GB (used there instead of the fp8 file) |
 | Optional | `Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors) | Qwen 2512, Concept Looks (Qwen-Image) |
-| Optional | `qwen_image_edit_2509_fp8_e4m3fn.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors) | Qwen Image Edit 2509 |
-| Optional | `Qwen-Image-Edit-2509-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/main/Qwen-Image-Edit-2509-Q5_K_M.gguf) | Qwen Image Edit 2509 on GPUs under 12 GB (used there instead of the fp8 file) |
-| Optional | `Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors) | Qwen Image Edit 2509 |
 | Optional | `qwen_image_edit_2511_fp8mixed.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `qwen-image-edit-2511-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model |
 | Optional | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) | the same as Qwen Image Edit 2511 |
@@ -230,7 +223,8 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `hunyuan_3d_v2.1.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | Hunyuan3D 2.1, Photo to 3D Model |
 | Optional | `birefnet.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model |
 | Optional | `pixal3d_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_int8_convrot.safetensors) | Pixal3D |
-| Optional | `trellis_2_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors) | Pixal3D |
+| Optional | `trellis_2_bf16.safetensors` (10.3 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_bf16.safetensors) | Pixal3D Image to Model, full quality (16 GB cards) |
+| Optional | `trellis_2_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors) | Pixal3D on GPUs under 12 GB (the bf16 file above on bigger ones) |
 | Optional | `trellis_2_shape_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors) | Pixal3D |
 | Optional | `trellis_2_texture_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors) | Pixal3D |
 | Optional | `dino_v3_L_naf_fp32.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors) | Pixal3D |
@@ -239,10 +233,9 @@ PBR Maps (not CHORD) needs no model.
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `wan2.2_ti2v_5B_fp16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors) | Wan 2.2 5B (video), Flipbook Sheet |
-| Optional | `wan2.2_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors) | Wan 2.2 5B (video), Flipbook Sheet |
-| Optional | `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors) | Wan 2.2 5B (video), Flipbook Sheet, Wan 2.2 14B |
-| Optional | `seedvr2_3b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors) | SeedVR2 3B Video Upscale (also needs `seedvr2_ema_vae_fp16.safetensors` above) |
+| Optional | `wan2.2_ti2v_5B_fp16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors) | Flipbook Sheet |
+| Optional | `wan2.2_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors) | Flipbook Sheet |
+| Optional | `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors) | Flipbook Sheet, Wan 2.2 14B |
 | Optional | `wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors` (14.3 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors) | Wan 2.2 14B Text to Video (16 GB cards) |
 | Optional | `wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors` (14.3 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors) | Wan 2.2 14B Text to Video (16 GB cards) |
 | Optional | `wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors` (14.3 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors) | Wan 2.2 14B Image to Video (16 GB cards) |
@@ -261,20 +254,21 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `byt5_small_glyphxl_fp16.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors) | HunyuanVideo 1.5 (with `qwen_2.5_vl_7b_fp8_scaled.safetensors` above) |
 | Optional | `hunyuanvideo15_vae_fp16.safetensors` (2.5 GB) | `vae` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors) | HunyuanVideo 1.5 |
 | Optional | `sigclip_vision_patch14_384.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/sigclip_vision_384/resolve/main/sigclip_vision_patch14_384.safetensors) | HunyuanVideo 1.5 Image to Video |
-| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | Real-ESRGAN Video Upscale |
+| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | 4x Model and Upscale Texture (one of the model choices) |
 
 ### Optional: Audio
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `acestep_v1.5_turbo.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/diffusion_models/acestep_v1.5_turbo.safetensors) | ACE-Step 1.5 (music) |
+| Optional | `acestep_v1.5_xl_sft_bf16.safetensors` (10 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors) | ACE-Step 1.5 XL (batch 29: the full-quality XL model) |
 | Optional | `qwen_0.6b_ace15.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_0.6b_ace15.safetensors) | ACE-Step 1.5 |
-| Optional | `qwen_1.7b_ace15.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_1.7b_ace15.safetensors) | ACE-Step 1.5 |
+| Optional | `qwen_4b_ace15.safetensors` (8.4 GB) | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_4b_ace15.safetensors) | ACE-Step 1.5 XL |
 | Optional | `ace_1.5_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/vae/ace_1.5_vae.safetensors) | ACE-Step 1.5 |
 | Optional | `stable_audio_3_small_sfx.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors) | Stable Audio 3 SFX, Sound Effect Set, Voice Line with Sound |
 | Optional | `t5gemma_b_b_ul2.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors) | the same as Stable Audio 3 SFX |
 | Optional | `t3_cfg.safetensors`, `s3gen.safetensors`, `ve.safetensors` | `tts\chatterbox\chatterbox` | [repo](https://huggingface.co/ResembleAI/chatterbox/tree/main) | Chatterbox TTS, Chatterbox Voice Swap, Voice Line with Sound, Voice Line in Any Voice. The node pack can also fetch them on first use. |
-| Optional | `model-00001-of-00003.safetensors`, `model-00002-of-00003.safetensors`, `model-00003-of-00003.safetensors`, `model.safetensors.index.json`, `config.json`, `preprocessor_config.json` | `tts\VibeVoice\VibeVoice-1.5B` | [repo](https://huggingface.co/microsoft/VibeVoice-1.5B/tree/main) | VibeVoice TTS. The node pack can also fetch them on first use. |
+| Optional | `model-00001-of-00010.safetensors`, `model-00002-of-00010.safetensors`, `model-00003-of-00010.safetensors`, `model-00004-of-00010.safetensors`, `model-00005-of-00010.safetensors`, `model-00006-of-00010.safetensors`, `model-00007-of-00010.safetensors`, `model-00008-of-00010.safetensors`, `model-00009-of-00010.safetensors`, `model-00010-of-00010.safetensors` (17.4 GB), `model.safetensors.index.json`, `config.json`, `preprocessor_config.json` | `ttsVibeVoiceVibeVoice-7B` | [repo](https://huggingface.co/vibevoice/VibeVoice-7B/tree/main) | VibeVoice TTS (batch 29 default: the 7B model) |
+| Optional | `model-00001-of-00003.safetensors`, `model-00002-of-00003.safetensors`, `model-00003-of-00003.safetensors`, `model.safetensors.index.json`, `config.json`, `preprocessor_config.json` | `tts\VibeVoice\VibeVoice-1.5B` | [repo](https://huggingface.co/microsoft/VibeVoice-1.5B/tree/main) | VibeVoice TTS with the 1.5B model (optional since batch 29) |
 
 ## 5. Get the app and start it
 

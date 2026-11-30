@@ -36,10 +36,10 @@ async function openWith(storage) {
   return { ctx: page, page };
 }
 
-test('saved preset "from-reference-image" opens FLUX.2 Klein 4B Image Edit; old panel state (aspect "portrait") loads into the dropdown', async () => {
+test('saved preset "from-reference-image" opens Qwen Image Edit 2511 (batch 29); old panel state (aspect "portrait") loads into the dropdown', async () => {
   const { ctx, page } = await openWith(oldLocalStorage('from-reference-image'));
   try {
-    assert.equal(await page.evaluate(() => window.conceptApp.current.id), 'ai:klein-4b-edit');
+    assert.equal(await page.evaluate(() => window.conceptApp.current.id), 'ai:qwen-edit-2511'); // batch 29
     // Migration on read: the stored old id is left as it is until the user picks something.
     assert.equal(await page.evaluate(() => localStorage.getItem('preset')), 'from-reference-image');
     assert.equal(await page.inputValue('#prompt'), 'same castle, winter');
@@ -51,20 +51,20 @@ test('saved preset "from-reference-image" opens FLUX.2 Klein 4B Image Edit; old 
   } finally { await ctx.close(); }
 });
 
-test('saved preset "fast-concept" opens FLUX.2 Klein 4B Text to Image; no saved preset also defaults to it', async () => {
+test('saved preset "fast-concept" opens Z-Image Turbo (batch 29); no saved preset also defaults to it', async () => {
   for (const st of [oldLocalStorage('fast-concept'), {}]) {
     const { ctx, page } = await openWith(st);
     try {
       // an old "fast-concept" pick maps to Klein 4B; a fresh client opens on Z-Image Turbo (batch 17)
-      const want = st.preset ? 'ai:klein-4b-t2i' : 'ai:z-image-turbo';
+      const want = 'ai:z-image-turbo'; // batch 29: Klein 4B is retired, fast-concept maps to Z-Image Turbo
       assert.equal(await page.evaluate(() => window.conceptApp.current.id), want);
-      if (st.preset) assert.match(await page.getAttribute('#preset-btn', 'title'), /FLUX\.2 Klein 4B Text to Image/);
+      if (st.preset) assert.match(await page.getAttribute('#preset-btn', 'title'), /Z-Image Turbo Text to Image/);
       assert.equal(await page.textContent('#preset-crumb'), 'Text to Image');
     } finally { await ctx.close(); }
   }
 });
 
-test('old history: Reuse on a From reference image result -> Klein 4B Image Edit with the old reference in its slot; Fast concept result -> Klein 4B T2I', async () => {
+test('old history: Reuse on a From reference image result -> Qwen Image Edit 2511 with the old reference in its slot; Fast concept result -> Z-Image Turbo (batch 29)', async () => {
   const { ctx, page } = await openWith(oldLocalStorage('fast-concept'));
   try {
     await toggleFiles(page);
@@ -74,8 +74,8 @@ test('old history: Reuse on a From reference image result -> Klein 4B Image Edit
     await page.click('.history-session .thumb >> nth=1');
     await page.waitForSelector('.viewer:not([hidden])');
     await menuAct(page, '.viewer', 'reuse');
-    await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:klein-4b-edit');
-    await page.waitForFunction(() => window.conceptApp.refs.values['76'] === 'old-ref.png');
+    await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:qwen-edit-2511');
+    await page.waitForFunction(() => window.conceptApp.refs.values['6'] === 'old-ref.png');
     assert.equal(await page.inputValue('#prompt'), 'same castle, winter');
     assert.equal(await page.inputValue('#seed'), '77');
         await page.screenshot({ path: path.join(SHOTS, 'legacy-reuse-edit.png') });
@@ -84,11 +84,11 @@ test('old history: Reuse on a From reference image result -> Klein 4B Image Edit
     await page.evaluate(() => window.conceptApp.viewer.open(() => [{ image: { filename: 'concept_00001_.png', subfolder: 'concept-app', type: 'output' }, meta: { workflow: 'ai:klein-4b-t2i', legacyWorkflow: 'fast-concept', prompt: 'a brass airship over a canyon', seed: 4242 } }], 0));
     await page.waitForSelector('.viewer:not([hidden])');
     await menuAct(page, '.viewer', 'reuse');
-    await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:klein-4b-t2i');
+    await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:z-image-turbo');
     // A result recorded with the raw old id (no server mapping) also works.
     await page.evaluate(() => window.conceptApp.viewer.open(() => [{ image: { filename: 'reference_00001_.png', subfolder: 'concept-app', type: 'output' }, meta: { workflow: 'from-reference-image', reference: { 10: 'raw.png' }, prompt: 'x', seed: 1 } }], 0));
     await menuAct(page, '.viewer', 'reuse');
-    await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:klein-4b-edit' && window.conceptApp.refs.values['76'] === 'raw.png');
+    await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:qwen-edit-2511' && window.conceptApp.refs.values['6'] === 'raw.png');
   } finally { await ctx.close(); }
 });
 

@@ -12,7 +12,7 @@
 //   /share          POST  Android share target
 //   /api/ollama/unload POST  unload Ollama models (keep_alive 0) now
 //   /api/comfy/launch POST  start Comfy Desktop on this PC when ComfyUI is not running (batch 24)
-//   /api/gemma      GET status; /api/gemma/{write,describe,variations,rank,revise} POST (batch 23, server/gemma.js)
+//   /api/gemma      GET status; /api/gemma/{write,describe,variations,rank,revise,caption} POST (batch 23; caption batch 29, server/gemma.js)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
 //   /api/memory/settings GET, POST {textEncoderCpu}  the memory switch (data/memory-settings.json)
@@ -453,7 +453,7 @@ export function createApp(cfg, opts = {}) {
     // ---- Batch 23: Gemma (local prompt helper) ----
     if (p === '/api/gemma' && req.method === 'GET') return json(res, 200, await gemma.status());
     {
-      const gm = /^\/api\/gemma\/(write|describe|variations|rank|revise)$/.exec(p);
+      const gm = /^\/api\/gemma\/(write|describe|variations|rank|revise|caption)$/.exec(p);
       if (gm && req.method === 'POST') {
         let body = {};
         try { const t = (await readBody(req, 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }

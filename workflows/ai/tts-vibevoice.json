@@ -1,12 +1,12 @@
 {
  "preset": {
   "group": "Audio",
-  "label": "VibeVoice 1.5B TTS",
-  "menuPath": "Audio/Text to Speech/VibeVoice 1.5B",
+  "label": "VibeVoice TTS",
+  "menuPath": "Audio/Text to Speech/VibeVoice",
   "menuOrder": 2,
   "source": "authored from /object_info (VibeVoiceTTS + SaveAudio); model pinned to the installed VibeVoice-1.5B",
   "output": "audio",
-  "description": "Long-form / multi-speaker speech. Mark speakers with [1], [2]; plain text is read by speaker 1. VibeVoice 1.5B clones the voice of a short speech sample: pick one, or leave it empty to use verify-voice.flac from ComfyUI input (a Chatterbox test voice).",
+  "description": "Long-form / multi-speaker speech. Mark speakers with [1], [2]; plain text is read by speaker 1. VibeVoice clones the voice of a short speech sample: pick one, or leave it empty to use verify-voice.flac from ComfyUI input (a Chatterbox test voice).",
   "promptFormat": {
    "unless": "\\[\\d+\\]|Speaker \\d+:",
    "template": "[1] {text}"
@@ -20,7 +20,7 @@
      "VibeVoice-1.5B",
      "VibeVoice-7B"
     ],
-    "default": "VibeVoice-1.5B",
+    "default": "VibeVoice-7B",
     "label": "Voice model",
     "control": "select",
     "span2": true,
@@ -32,7 +32,7 @@
      "fsFolder": "tts",
      "dir": "VibeVoice/{v}"
     },
-    "info": "Which VibeVoice model to use. 1.5B is faster; 7B can sound better but needs much more memory (use 4-bit with it)."
+    "info": "Which VibeVoice model to use. 7B (the default since batch 29) sounds noticeably better; 1.5B is faster."
    },
    "quant4": {
     "node": "1",
@@ -42,7 +42,7 @@
      false,
      true
     ],
-    "default": true,
+    "default": false,
     "label": "4-bit",
     "control": "seg",
     "labels": {
@@ -54,7 +54,7 @@
      "is": "VibeVoice-7B"
     },
     "offValue": false,
-    "info": "Loads the 7B model's language part in 4-bit so it fits in less graphics memory, at a small cost in quality. Only used with the 7B model."
+    "info": "Loads the 7B model's language part in 4-bit to save graphics memory. Off by default: on the 5080 the 7B runs in full quality (4-bit failed to load there in testing)."
    },
    "steps": {
     "node": "1",
@@ -109,7 +109,10 @@
   ],
   "vram": {
    "estMB": 6500,
-   "basis": "weights: 5.2 GB bf16 (Qwen2.5-1.5B LLM + diffusion head + tokenizers)"
+   "basis": "weights: 5.2 GB bf16 (Qwen2.5-1.5B LLM + diffusion head + tokenizers)",
+   "measuredMB": 15400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 29): peak while running; ComfyUI also fills free VRAM with its cache",
+   "measuredTime": "about 2 min for one sentence with the 7B model"
   },
   "inputs": [
    {
@@ -129,7 +132,7 @@
   "1": {
    "class_type": "VibeVoiceTTS",
    "inputs": {
-    "model_name": "VibeVoice-1.5B",
+    "model_name": "VibeVoice-7B",
     "text": "[1] Hello. This is a short test.",
     "quantize_llm_4bit": false,
     "attention_mode": "sdpa",

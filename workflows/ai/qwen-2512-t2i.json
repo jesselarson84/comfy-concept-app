@@ -132,6 +132,12 @@
   "info": {
    "prompt": "Describe the picture you want. Qwen-Image is strong at text and layouts: put any words that should appear in the picture in quotes.",
    "negative": "Things you do NOT want in the picture. Only takes effect with Lightning off (with Lightning on the model runs at guidance 1, which ignores it)."
+  },
+  "lora": {
+   "family": "qwen",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

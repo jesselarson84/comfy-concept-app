@@ -1,12 +1,12 @@
 {
  "preset": {
   "group": "Audio",
-  "label": "ACE-Step 1.5 Text to Music",
-  "menuPath": "Audio/Music/ACE-Step 1.5",
+  "label": "ACE-Step 1.5 XL Text to Music",
+  "menuPath": "Audio/Music/ACE-Step 1.5 XL",
   "menuOrder": 1,
-  "source": "ComfyUI-AIWorkflowMenu audio/ace_step_15_text_to_music.json (converted to API format with the ComfyUI 1.59.10 frontend)",
+  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B)",
   "output": "audio",
-  "description": "Song from style tags + lyrics. Needs the ACE-Step 1.5 model files (not installed).",
+  "description": "Song from style tags + lyrics (ACE-Step 1.5 XL SFT, 50 steps): the full-quality XL model instead of the fast turbo one.",
   "params": {
    "lyrics": {
     "node": "94",
@@ -151,18 +151,21 @@
     "node": "3",
     "input": "steps",
     "type": "int",
-    "min": 4,
-    "max": 16,
-    "default": 8,
+    "min": 20,
+    "max": 80,
+    "default": 50,
     "label": "Steps",
     "control": "stepper",
-    "info": "How many refinement passes. This preset uses the ACE-Step 1.5 turbo model, set up for 8 steps."
+    "info": "Refinement passes. The XL SFT model is made for about 50; fewer is faster but rougher."
    }
   },
   "maxBatch": 2,
   "vram": {
-   "estMB": 7000,
-   "basis": "weights: ~4.8 GB turbo DiT + 0.6/1.7B Qwen encoders + VAE (ACE-Step 1.5 docs: runs on <8 GB)"
+   "estMB": 14500,
+   "basis": "batch 29: 10 GB XL SFT bf16 + Qwen 0.6B + 4B text encoders (8.4 GB, swapped) + VAE",
+   "measuredMB": 15000,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 29): peak while running; ComfyUI also fills free VRAM with its cache",
+   "measuredTime": "40 s for 30 s of music (50 steps)"
   },
   "info": {
    "prompt": "Describe the music: genre, instruments, mood, vocals and tempo, as a sentence or comma-separated tags (\"lo-fi hip hop, mellow piano, female vocals\")."
@@ -172,8 +175,8 @@
   "3": {
    "inputs": {
     "seed": 31,
-    "steps": 8,
-    "cfg": 1,
+    "steps": 50,
+    "cfg": 7,
     "sampler_name": "euler",
     "scheduler": "simple",
     "denoise": 1,
@@ -291,7 +294,7 @@
   },
   "104": {
    "inputs": {
-    "unet_name": "acestep_v1.5_turbo.safetensors",
+    "unet_name": "acestep_v1.5_xl_sft_bf16.safetensors",
     "weight_dtype": "default"
    },
    "class_type": "UNETLoader",
@@ -304,7 +307,7 @@
   "105": {
    "inputs": {
     "clip_name1": "qwen_0.6b_ace15.safetensors",
-    "clip_name2": "qwen_1.7b_ace15.safetensors",
+    "clip_name2": "qwen_4b_ace15.safetensors",
     "type": "ace",
     "device": "default"
    },

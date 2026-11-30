@@ -11,6 +11,8 @@ import { createApp } from '../../server/index.js';
 import { loadConfig } from '../../server/config.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+/** Batch 29: a preset file, current (workflows/ai) or retired (workflows/retired). */
+export const presetFile = (id) => { const p = path.join(ROOT, 'workflows/ai', id + '.json'); return fs.existsSync(p) ? p : path.join(ROOT, 'workflows/retired', id + '.json'); };
 const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)));
 
 // gpu: { name, totalMB, freeMB } as nvidia-smi would report (default: a 2080 Ti with 4 GB free),
@@ -18,13 +20,17 @@ const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () =
 // ram: { totalMB, freeMB }. env: e.g. { MEMORY_PROFILE: 'large' }. memoryFile: a memory-profiles.json path.
 export const GPU_2080TI = { name: 'NVIDIA GeForce RTX 2080 Ti', totalMB: 11264, freeMB: 4000 };
 export const GPU_5080 = { name: 'NVIDIA GeForce RTX 5080', totalMB: 16303, freeMB: 9000 };
-export async function startStack({ stepMs = 20, comfyDown = false, ollamaDown = false, gpu = GPU_2080TI, ram = { totalMB: 98204, freeMB: 60000 }, env = {}, memoryFile, ollamaOptions = {}, comfyOptions = {}, folderWorkflows = true, legacyFiles = false, data = null, drive = true, projects = false, outputDir = null, appOptions = {}, claude = false } = {}) {
+export async function startStack({ stepMs = 20, comfyDown = false, ollamaDown = false, gpu = GPU_2080TI, ram = { totalMB: 98204, freeMB: 60000 }, env = {}, memoryFile, ollamaOptions = {}, comfyOptions = {}, folderWorkflows = true, legacyFiles = false, data = null, drive = true, projects = false, outputDir = null, appOptions = {}, claude = false, retired = true } = {}) {
   const mock = createMockComfy({ stepMs, ...comfyOptions });
   const mockPort = await listen(mock.server);
   const ollama = createMockOllama(ollamaOptions);
   const ollamaPort = await listen(ollama.server);
   const wfDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-wf-'));
   fs.cpSync(path.join(ROOT, 'workflows'), wfDir, { recursive: true }); // ai/ presets + actions/
+  // batch 29: the retired presets (workflows/retired, not read by the app) are put back in ai/ for the older
+  // tests that were written against them; retired: false gives the app's real list
+  fs.rmSync(path.join(wfDir, 'retired'), { recursive: true, force: true });
+  if (retired) for (const f of fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((x) => x.endsWith('.json'))) fs.copyFileSync(path.join(ROOT, 'workflows/retired', f), path.join(wfDir, 'ai', f));
   // folderWorkflows: two simple klein workflows as if the user had imported them
   // (they show under My presets). They are the old Fast concept / From reference
   // image graphs, which most of the older tests were written against.

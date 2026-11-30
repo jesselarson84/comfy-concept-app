@@ -9,7 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const REPO = process.argv[2] || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(REPO, 'workflows/ai');
-const read = (f) => JSON.parse(fs.readFileSync(path.join(OUT, f), 'utf8'));
+// batch 29: presets taken out of the app live on in workflows/retired (e.g. Wan 2.2 5B, the base of Flipbook Sheet)
+const read = (f) => { const p = path.join(OUT, f); return JSON.parse(fs.readFileSync(fs.existsSync(p) ? p : path.join(REPO, 'workflows/retired', f), 'utf8')); };
 
 /** Tiny graph builder: n(class, inputs, title) -> id; L(id, slot) -> link. */
 function graph() {

@@ -117,6 +117,12 @@
    "unet_name": "flux1-fill-dev-Q5_K_S.gguf",
    "estMB": 9800,
    "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
+  },
+  "lora": {
+   "family": "flux1",
+   "nodes": [
+    "10"
+   ]
   }
  },
  "workflow": {

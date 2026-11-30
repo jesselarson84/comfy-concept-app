@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startStack, ROOT, pngBytes } from './helpers.js';
+import { startStack, ROOT, pngBytes, presetFile } from './helpers.js';
 import { resolveDriveFolder, relDriveFolder } from '../../server/drive.js';
 import { ASPECT_GRID, aspectShape, aspectLabel, parseAspect, aspectKey, sizeFor } from '../../app/js/lib/aspect.js';
 import { renderSize } from '../../app/js/lib/resolution.js';
@@ -16,7 +16,7 @@ import { formatParam } from '../../app/js/lib/presets.js';
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const j = (r) => r.json();
 const post = (s, url, body) => fetch(s.base + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-const load = (id) => JSON.parse(read(`workflows/ai/${id}.json`));
+const load = (id) => JSON.parse(fs.readFileSync(presetFile(id), 'utf8'));
 
 test('Drive folders: lists My Drive folders (hidden ones left out), starts the kind folders on first use, makes folders', async () => {
   const s = await startStack();

@@ -172,6 +172,13 @@
    "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style.",
    "negative": "Things the video should avoid (the preset starts with the standard list for Wan). Only used with Lightning off.",
    "image": "The first frame of the clip. It is fitted to the chosen size; pick an aspect that matches the picture."
+  },
+  "lora": {
+   "family": "wan22",
+   "nodes": [
+    "1",
+    "2"
+   ]
   }
  },
  "workflow": {

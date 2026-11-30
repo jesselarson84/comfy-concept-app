@@ -66,22 +66,28 @@ export function isHeavy(manifest, estMB) {
 }
 
 /**
- * GGUF loader path. manifest.gguf = { node, unet_name, estMB }.
+ * Fallback UNet path. manifest.gguf = { node, unet_name, estMB, classType? }.
  * Returns { workflow, manifest, loader: 'gguf' | 'default', reason }.
- * Uses the GGUF when UnetLoaderGGUF lists the file and either the profile is
- * the small one or the graph's own (fp8) UNet is not installed.
+ * Uses the fallback when its loader lists the file and either the profile is
+ * the small one or the graph's own UNet is not installed. classType is
+ * UnetLoaderGGUF by default (a GGUF file); batch 29: 'UNETLoader' for a smaller
+ * plain file (TRELLIS.2 bf16 by default, its int8 file as the fallback).
  */
 export function ggufPath(workflow, manifest, { objectInfo, profileId } = {}) {
   const g = manifest?.gguf;
   if (!g || !workflow?.[g.node]) return { workflow, manifest, loader: 'default', reason: '' };
-  const ggufList = optionsOf(objectInfo?.UnetLoaderGGUF, 'unet_name');
-  if (!ggufList?.includes(g.unet_name)) return { workflow, manifest, loader: 'default', reason: 'GGUF not installed' };
+  const cls = g.classType || 'UnetLoaderGGUF';
+  const list = optionsOf(objectInfo?.[cls], 'unet_name');
+  if (!list?.includes(g.unet_name)) return { workflow, manifest, loader: 'default', reason: 'fallback not installed' };
   const n = workflow[g.node];
+  const already = n.class_type === cls && n.inputs.unet_name === g.unet_name;
   const own = optionsOf(objectInfo?.[n.class_type], 'unet_name');
-  const ownMissing = n.class_type !== 'UnetLoaderGGUF' && own && !own.includes(n.inputs.unet_name);
-  if (profileId !== 'small' && !ownMissing && n.class_type !== 'UnetLoaderGGUF') return { workflow, manifest, loader: 'default', reason: `profile ${profileId}: default loader` };
+  const ownMissing = !already && own && !own.includes(n.inputs.unet_name);
+  if (profileId !== 'small' && !ownMissing && !already) return { workflow, manifest, loader: 'default', reason: `profile ${profileId}: default loader` };
   const wf = structuredClone(workflow);
-  wf[g.node] = { class_type: 'UnetLoaderGGUF', inputs: { unet_name: g.unet_name }, _meta: { title: 'Unet Loader (GGUF)' } };
+  wf[g.node] = cls === 'UnetLoaderGGUF'
+    ? { class_type: cls, inputs: { unet_name: g.unet_name }, _meta: { title: 'Unet Loader (GGUF)' } }
+    : { class_type: cls, inputs: { unet_name: g.unet_name, weight_dtype: 'default' }, _meta: { title: 'Load Diffusion Model (fallback)' } };
   const vram = { ...manifest.vram, estMB: g.estMB || manifest.vram?.estMB, measuredMB: g.measuredMB || undefined };
   return { workflow: wf, manifest: { ...manifest, vram }, loader: 'gguf', reason: ownMissing ? 'default UNet not installed' : `profile ${profileId}` };
 }

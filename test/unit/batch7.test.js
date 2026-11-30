@@ -8,9 +8,9 @@ import path from 'node:path';
 import { validatePreset, formatPrompt, paramActive } from '../../app/js/lib/presets.js';
 import { kindOf, presetsFor } from '../../app/js/ui/import-sheet.js';
 import { recordingType, extFor } from '../../app/js/lib/recorder.js';
-import { ROOT, startStack } from './helpers.js';
+import { ROOT, startStack, presetFile } from './helpers.js';
 
-const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/ai', `${id}.json`), 'utf8')));
+const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 const nodes = (p, cls) => Object.entries(p.workflow).filter(([, n]) => n.class_type === cls);
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 

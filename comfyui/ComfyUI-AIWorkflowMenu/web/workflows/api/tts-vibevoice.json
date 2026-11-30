@@ -2,7 +2,7 @@
  "1": {
   "class_type": "VibeVoiceTTS",
   "inputs": {
-   "model_name": "VibeVoice-1.5B",
+   "model_name": "VibeVoice-7B",
    "text": "[1] Hello. This is a short test.",
    "quantize_llm_4bit": false,
    "attention_mode": "sdpa",

@@ -7,10 +7,10 @@ import path from 'node:path';
 import { validatePreset, formatPrompt, KINDS, GROUPS, WORKFLOW_GROUPS, menuParts } from '../../app/js/lib/presets.js';
 import { SECTIONS, TABS, tabOf, pickerLayout } from '../../app/js/ui/workflow-picker.js';
 import { buildManifest } from '../../scripts/sync-comfy-menu.mjs';
-import { startStack, ROOT } from './helpers.js';
+import { startStack, ROOT, presetFile } from './helpers.js';
 
 const AI = path.join(ROOT, 'workflows/ai');
-const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(path.join(AI, `${id}.json`), 'utf8')));
+const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 const ids = fs.readdirSync(AI).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
 const WF = ids.filter((id) => id.startsWith('wf-'));
 

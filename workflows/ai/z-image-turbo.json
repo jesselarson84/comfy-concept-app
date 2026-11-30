@@ -77,6 +77,12 @@
    "basis": "weights: 12.3 GB bf16 UNet + 8 GB Qwen3-4B encoder (unloaded after encode) + activations at 1 MP",
    "measuredMB": 11800,
    "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
+  },
+  "lora": {
+   "family": "zimage",
+   "nodes": [
+    "57:28"
+   ]
   }
  },
  "workflow": {

@@ -1,0 +1,108 @@
+// lora-picker.js - batch 29: LoRAs under the prompt (lib/loras.js does the graph part).
+//   LoraRow    "+ LoRA" and one chip per picked LoRA (name, strength, ✕), shown only
+//              for presets that take LoRAs (manifest.lora).
+//   LoraSheet  the list of LoRAs made for this preset's model: tick any number, a
+//              strength slider each; "+ Train new" opens the training screen.
+// The picks are kept per model family on this device (localStorage), so switching
+// between two Z-Image presets keeps them.
+import { h } from './dom.js';
+import { lorasFor, otherCount, loraName, FAMILIES } from '../lib/loras.js';
+
+const STORE = 'loraPicks.v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
+const save = (all) => localStorage.setItem(STORE, JSON.stringify(all));
+
+/** LoRA files ComfyUI has (models/loras), [] when it does not answer. */
+export async function installedLoras() {
+  try {
+    const r = await fetch('/comfy/models/loras');
+    const j = await r.json();
+    return Array.isArray(j) ? j : [];
+  } catch { return []; }
+}
+
+class Sheet {
+  show(el) {
+    this.close();
+    this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
+    this.el = el;
+    this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
+    document.body.append(this.scrim, this.el);
+  }
+  get isOpen() { return !!this.el?.isConnected; }
+  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; this.onClose?.(); }
+}
+
+export class LoraSheet extends Sheet {
+  /** open({ family, files, picks, onDone(picks), onTrain() }) */
+  open({ family, files, picks, onDone, onTrain }) {
+    const list = lorasFor(files, family);
+    const chosen = new Map((picks || []).map((p) => [p.file, p.strength]));
+    const items = h('div.lr-list');
+    const paint = () => items.replaceChildren(...(list.length ? list.map((l) => {
+      const on = chosen.has(l.file);
+      const val = on ? chosen.get(l.file) : 1;
+      const out = h('span.lr-val', {}, val.toFixed(1));
+      const slider = h('input.lr-range', { type: 'range', min: '0.1', max: '1.5', step: '0.05', value: String(val), 'aria-label': `${l.name} strength`,
+        oninput: (e) => { chosen.set(l.file, Number(e.target.value)); out.textContent = Number(e.target.value).toFixed(1); } });
+      return h(`div.lr-item${on ? '.on' : ''}`, { dataset: { file: l.file } },
+        h('button.lr-top', { type: 'button', 'aria-pressed': String(on), onclick: () => { if (on) chosen.delete(l.file); else chosen.set(l.file, 0.8); paint(); } },
+          h('span.lr-thumb', { 'aria-hidden': 'true' }, l.name.slice(0, 1).toUpperCase()),
+          h('span.lr-text', {}, h('span.lr-name', {}, l.name), h('span.lr-meta', {}, l.mine ? `Trained by you · ${FAMILIES[family]}` : FAMILIES[family])),
+          h('span.lr-check', { 'aria-hidden': 'true' }, on ? h('i.i.i-check') : null)),
+        on ? h('label.lr-slider', {}, h('span', {}, 'Strength'), slider, out) : null);
+    }) : [h('p.muted.lr-empty', {}, `No LoRAs for ${FAMILIES[family]} yet. Put .safetensors files in ComfyUI's models/loras folder, or train one.`)]));
+    paint();
+    const others = otherCount(files, family);
+    this.show(h('div.sheet.lr-sheet', { role: 'dialog', 'aria-label': 'LoRAs' },
+      h('div.cl-grab', { 'aria-hidden': 'true' }),
+      h('div.lr-head', {}, h('span.lr-title', {}, 'LoRAs'), onTrain ? h('button.link.lr-train', { type: 'button', dataset: { act: 'lora-train' }, onclick: () => { this.close(); onTrain(); } }, h('i.i.i-plus'), 'Train new') : null),
+      h('p.muted.lr-sub', {}, `For ${FAMILIES[family]} · pick any number`),
+      items,
+      others ? h('p.muted.lr-sub', {}, `Only LoRAs made for this model are listed (${others} for other models hidden).`) : null,
+      h('button.btn.primary.lr-done', { type: 'button', dataset: { act: 'lora-done' }, onclick: () => {
+        const out = list.filter((l) => chosen.has(l.file)).map((l) => ({ file: l.file, strength: chosen.get(l.file) }));
+        this.close(); onDone(out);
+      } }, 'Done')));
+  }
+}
+
+export class LoraRow {
+  /** @param o.root  the row element; o.onTrain() opens the training screen */
+  constructor({ root, onTrain }) {
+    this.root = root; this.onTrain = onTrain;
+    this.sheet = new LoraSheet();
+    this.family = null;
+    this.files = [];
+  }
+
+  /** Show the row for a preset (hidden when it takes no LoRAs). */
+  async setWorkflow(w) {
+    const spec = w?.ok ? w.ai?.lora : null;
+    this.family = spec?.family || null;
+    this.root.hidden = !this.family;
+    if (!this.family) return;
+    this.paint();
+    this.files = await installedLoras();
+    // a picked LoRA that is no longer installed is dropped
+    const all = load();
+    if (all[this.family]?.length && this.files.length) { all[this.family] = all[this.family].filter((p) => this.files.includes(p.file)); save(all); }
+    this.paint();
+  }
+
+  /** The picks for the current preset: [{ file, strength }]. */
+  get picks() { return this.family ? (load()[this.family] || []) : []; }
+  set picks(list) { if (!this.family) return; const all = load(); all[this.family] = list || []; save(all); this.paint(); }
+
+  paint() {
+    const chips = this.picks.map((p) => h('span.lr-chip', { dataset: { file: p.file } }, h('span.lr-chip-name', {}, loraName(p.file)), h('b', {}, Number(p.strength).toFixed(1)),
+      h('button.lr-x', { type: 'button', 'aria-label': `Remove ${loraName(p.file)}`, onclick: () => { this.picks = this.picks.filter((x) => x.file !== p.file); } }, h('i.i.i-x'))));
+    this.root.replaceChildren(h('button.lr-btn', { type: 'button', dataset: { act: 'lora' }, onclick: () => this.open() }, h('i.i.i-plus'), 'LoRA'), ...chips);
+  }
+
+  async open() {
+    if (!this.family) return;
+    this.files = await installedLoras();
+    this.sheet.open({ family: this.family, files: this.files, picks: this.picks, onDone: (list) => { this.picks = list; }, onTrain: this.onTrain });
+  }
+}

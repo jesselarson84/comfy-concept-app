@@ -102,5 +102,5 @@ test('Pixal3D / TRELLIS.2 preset already cuts the object out: BiRefNet mask (swi
   assert.equal(rb.length, 1); assert.equal(rb[0].input, 'switch'); assert.equal(rb[0].default, true);
   const oi = structuredClone(objectInfo);
   oi.LoadBackgroundRemovalModel.input.required.bg_removal_name[1].options = [];
-  assert.match(checkInstalled(g, { objectInfo: oi, models }).reasons.join(' '), /needs download: birefnet\.safetensors/);
+  assert.match(checkInstalled(g, { objectInfo: oi, models }).reasons.join(' '), /needs download: (.*, )?birefnet\.safetensors/); // batch 29: the TRELLIS.2 bf16 file may be listed too
 });

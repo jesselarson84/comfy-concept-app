@@ -23,9 +23,6 @@
    "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors",
    "presets": [
     "z-image-turbo",
-    "klein-4b-t2i",
-    "klein-4b-edit",
-    "klein-4b-inpaint",
     "wf-concept-depth",
     "wf-concept-edges",
     "wf-concept-pose",
@@ -42,8 +39,6 @@
    "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
    "presets": [
     "z-image-turbo",
-    "flux1-dev-gguf",
-    "flux1-schnell-gguf",
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
     "wf-concept-depth",
@@ -63,23 +58,11 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors",
    "presets": [
-    "flux1-dev-gguf",
     "wf-concept-flux"
    ],
    "required": false,
    "group": "Image",
    "license": "FLUX.1 [dev] non-commercial",
-   "note": "Used on 16 GB+ cards; the GGUF below on smaller ones."
-  },
-  {
-   "file": "flux1-schnell-fp8-e4m3fn.safetensors",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-schnell-fp8-e4m3fn.safetensors",
-   "presets": [
-    "flux1-schnell-gguf"
-   ],
-   "required": false,
-   "group": "Image",
    "note": "Used on 16 GB+ cards; the GGUF below on smaller ones."
   },
   {
@@ -110,34 +93,10 @@
    "note": "Used on 16 GB+ cards (part of it runs from system RAM); the GGUF below on smaller ones."
   },
   {
-   "file": "flux-2-klein-base-4b.safetensors",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/Comfy-Org/flux2-klein/resolve/main/split_files/diffusion_models/flux-2-klein-base-4b.safetensors",
-   "presets": [
-    "klein-4b-t2i"
-   ],
-   "required": false,
-   "group": "Image"
-  },
-  {
-   "file": "flux-2-klein-4b.safetensors",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/flux-2-klein-4b.safetensors",
-   "presets": [
-    "klein-4b-edit",
-    "klein-4b-inpaint"
-   ],
-   "required": false,
-   "group": "Image"
-  },
-  {
    "file": "flux2-vae.safetensors",
    "folder": "vae",
    "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors",
    "presets": [
-    "klein-4b-t2i",
-    "klein-4b-edit",
-    "klein-4b-inpaint",
     "flux2-dev-t2i"
    ],
    "required": false,
@@ -148,22 +107,11 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q5_K_S.gguf",
    "presets": [
-    "flux1-dev-gguf",
     "wf-concept-flux"
    ],
    "required": false,
    "group": "Image",
    "license": "FLUX.1 [dev] non-commercial"
-  },
-  {
-   "file": "flux1-schnell-Q5_K_S.gguf",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q5_K_S.gguf",
-   "presets": [
-    "flux1-schnell-gguf"
-   ],
-   "required": false,
-   "group": "Image"
   },
   {
    "file": "flux1-fill-dev-Q5_K_S.gguf",
@@ -182,8 +130,6 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors",
    "presets": [
-    "flux1-dev-gguf",
-    "flux1-schnell-gguf",
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
     "wf-concept-flux",
@@ -197,8 +143,6 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
    "presets": [
-    "flux1-dev-gguf",
-    "flux1-schnell-gguf",
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
     "wf-concept-flux",
@@ -241,37 +185,6 @@
    "group": "Image"
   },
   {
-   "file": "qwen_image_edit_2509_fp8_e4m3fn.safetensors",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
-   "presets": [
-    "qwen-edit-2509"
-   ],
-   "required": false,
-   "group": "Image"
-  },
-  {
-   "file": "Qwen-Image-Edit-2509-Q5_K_M.gguf",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/main/Qwen-Image-Edit-2509-Q5_K_M.gguf",
-   "presets": [
-    "qwen-edit-2509"
-   ],
-   "required": false,
-   "group": "Image",
-   "note": "Used instead of the fp8 file on GPUs under 12 GB."
-  },
-  {
-   "file": "Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-   "folder": "loras",
-   "url": "https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-   "presets": [
-    "qwen-edit-2509"
-   ],
-   "required": false,
-   "group": "Image"
-  },
-  {
    "file": "qwen-image-edit-2511-Q5_K_M.gguf",
    "folder": "diffusion_models",
    "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf",
@@ -303,7 +216,6 @@
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
    "presets": [
     "qwen-2512-t2i",
-    "qwen-edit-2509",
     "qwen-edit-2511",
     "wf-concept-qwen",
     "wf-photo-texture",
@@ -321,7 +233,6 @@
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors",
    "presets": [
     "qwen-2512-t2i",
-    "qwen-edit-2509",
     "qwen-edit-2511",
     "wf-concept-qwen",
     "wf-photo-texture",
@@ -348,7 +259,6 @@
    "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors",
    "presets": [
     "seedvr2-7b-image",
-    "seedvr2-3b-video",
     "seedvr2-7b-video"
    ],
    "required": false,
@@ -409,6 +319,18 @@
    "required": false,
    "group": "Image",
    "note": "Also used by the 4K resolution option."
+  },
+  {
+   "file": "RealESRGAN_x4plus.safetensors",
+   "folder": "upscale_models",
+   "url": "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors",
+   "presets": [
+    "upscale-4x-model",
+    "wf-texture-upscale"
+   ],
+   "required": false,
+   "group": "Image",
+   "note": "One of the upscale model choices (batch 29: the Real-ESRGAN video preset is retired)."
   },
   {
    "file": "Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors",
@@ -527,6 +449,17 @@
    "group": "3D"
   },
   {
+   "file": "trellis_2_bf16.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_bf16.safetensors",
+   "presets": [
+    "pixal3d-trellis2"
+   ],
+   "required": false,
+   "group": "3D",
+   "note": "Batch 29: full quality on 16 GB cards."
+  },
+  {
    "file": "trellis_2_int8_convrot.safetensors",
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors",
@@ -534,7 +467,8 @@
     "pixal3d-trellis2"
    ],
    "required": false,
-   "group": "3D"
+   "group": "3D",
+   "note": "Used on GPUs under 12 GB (the bf16 file above on bigger ones)."
   },
   {
    "file": "trellis_2_shape_vae_bf16.safetensors",
@@ -571,7 +505,6 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
    "presets": [
-    "wan22-5b-ti2v",
     "wf-flipbook"
    ],
    "required": false,
@@ -582,7 +515,6 @@
    "folder": "vae",
    "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors",
    "presets": [
-    "wan22-5b-ti2v",
     "wf-flipbook"
    ],
    "required": false,
@@ -593,20 +525,9 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
    "presets": [
-    "wan22-5b-ti2v",
     "wf-flipbook",
     "wan22-14b-t2v",
     "wan22-14b-i2v"
-   ],
-   "required": false,
-   "group": "Video"
-  },
-  {
-   "file": "seedvr2_3b_int8_convrot.safetensors",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
-   "presets": [
-    "seedvr2-3b-video"
    ],
    "required": false,
    "group": "Video"
@@ -803,24 +724,15 @@
    "group": "Video"
   },
   {
-   "file": "RealESRGAN_x4plus.safetensors",
-   "folder": "upscale_models",
-   "url": "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors",
-   "presets": [
-    "realesrgan-video"
-   ],
-   "required": false,
-   "group": "Video"
-  },
-  {
-   "file": "acestep_v1.5_turbo.safetensors",
+   "file": "acestep_v1.5_xl_sft_bf16.safetensors",
    "folder": "diffusion_models",
-   "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/diffusion_models/acestep_v1.5_turbo.safetensors",
+   "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors",
    "presets": [
     "ace-step-15"
    ],
    "required": false,
-   "group": "Audio"
+   "group": "Audio",
+   "note": "Batch 29: the XL SFT model (was the 1.5 turbo)."
   },
   {
    "file": "qwen_0.6b_ace15.safetensors",
@@ -833,9 +745,9 @@
    "group": "Audio"
   },
   {
-   "file": "qwen_1.7b_ace15.safetensors",
+   "file": "qwen_4b_ace15.safetensors",
    "folder": "text_encoders",
-   "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_1.7b_ace15.safetensors",
+   "url": "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_4b_ace15.safetensors",
    "presets": [
     "ace-step-15"
    ],
@@ -986,6 +898,149 @@
    "required": false,
    "group": "Audio",
    "note": "The VibeVoice node pack can also download these itself on first use."
+  },
+  {
+   "file": "config.json",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/config.json",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "preprocessor_config.json",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/preprocessor_config.json",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model.safetensors.index.json",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model.safetensors.index.json",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00001-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00001-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00002-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00002-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00003-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00003-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00004-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00004-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00005-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00005-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00006-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00006-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00007-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00007-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00008-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00008-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00009-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00009-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
+  },
+  {
+   "file": "model-00010-of-00010.safetensors",
+   "folder": "tts/VibeVoice/VibeVoice-7B",
+   "url": "https://huggingface.co/vibevoice/VibeVoice-7B/resolve/main/model-00010-of-00010.safetensors",
+   "presets": [
+    "tts-vibevoice"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 29: VibeVoice 7B (17.4 GB), the default voice model."
   }
  ]
 }
