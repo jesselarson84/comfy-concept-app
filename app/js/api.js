@@ -96,3 +96,6 @@ export async function askGemma(task, body) {
   if (!r.ok) throw Object.assign(new Error(data.error || `Gemma failed (${r.status})`), { code: data.code, status: r.status });
   return data;
 }
+
+// Batch 24: start Comfy Desktop on the PC (when ComfyUI is not running).
+export const launchComfy = () => req('POST', '/api/comfy/launch', {});

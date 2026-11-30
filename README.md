@@ -27,6 +27,7 @@ Settings live in `config.json`. Put your own overrides in `config.local.json`, w
 | sessionGapMinutes | 90 | |
 | outputSubfolder | `concept-app` (images go to `ComfyUI/output/concept-app/`; set `""` to leave prefixes alone) | |
 | comfyOutputDir | `""` = ask ComfyUI (see below) | `COMFY_OUTPUT_DIR` |
+| comfyLaunchPath | Comfy Desktop's default install. Batch 24: when ComfyUI is not running the app shows *ComfyUI isn't running* with **Launch ComfyUI**, which starts this program on the PC (`POST /api/comfy/launch`, `server/comfy-launch.js`) | `COMFY_LAUNCH_PATH` |
 
 **ComfyUI's output folder** (needed to delete results from History and for the "From Comfy UI" grid). ComfyUI has no API for deleting output files, so the app deletes them from disk and has to know where that folder is. It looks in this order:
 

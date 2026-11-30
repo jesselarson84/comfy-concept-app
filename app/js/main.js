@@ -49,6 +49,7 @@ import { PcCard } from './ui/pc-card.js';
 import { BatchSheet, rowsOf } from './ui/batch-sheet.js';
 import { ClaudeSheet, ChatSheet, AskSheet, VariationsSheet, downscale, wantsVariations, claudeLogo, MODEL_NAMES } from './ui/claude.js';
 import { VariationsSheet as GemmaVariationsSheet, ChangeSheet, gemmaIcon } from './ui/gemma.js';
+import { LaunchOverlay } from './ui/comfy-launch.js';
 import { ActionMenu } from './ui/action-menu.js';
 import { speechSupport } from './lib/speech.js';
 import { SettingsSheet, resetOnClose } from './ui/settings-sheet.js';
@@ -247,7 +248,7 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   claudeOn: () => claudeOn(),
 });
 $('#btn-history').addEventListener('click', () => {
-  if (historyView.on) return historyView.close();
+  if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
   // Switching over from the node view: take over its Back entry instead of stacking a new one.
   const replace = nodeView.on;
   if (replace) nodeView.hide(true);
@@ -747,9 +748,23 @@ async function shareFile(f) {
 function banner(text) { const b = $('#banner'); b.textContent = text || ''; b.hidden = !text; }
 // Shown only when the socket has been down for 4 s (lib/conn-banner.js), so a
 // normal reconnect after switching apps never flashes it.
-const connBanner = new ConnectionBanner({ show: () => banner('Not connected to ComfyUI - retrying…'), hide: () => banner('') });
+// Batch 24: when ComfyUI itself is not running (not just a dropped socket), the whole app
+// gets the "ComfyUI isn't running" card with Launch ComfyUI (ui/comfy-launch.js).
+const launchOverlay = new LaunchOverlay({
+  onReady: async () => { await loadWorkflows(current?.id, { fresh: true }); comfy.reconnectNow({ force: true }); },
+  onFiles: () => { if (!historyView.on) $('#btn-history').click(); },
+});
+/** Is ComfyUI answering? If not, the Launch card instead of the "retrying" banner. */
+async function checkComfy() {
+  let up = true;
+  try { up = !!(await api.getConfig()).comfyReachable; } catch { return; } // the app server itself is away: keep the banner
+  if (up) return;
+  banner('');
+  if (!historyView.on) launchOverlay.show();
+}
+const connBanner = new ConnectionBanner({ show: () => { banner('Not connected to ComfyUI - retrying…'); checkComfy(); }, hide: () => banner('') });
 comfy.addEventListener('connection', (e) => {
-  if (e.detail.connected) { banner(''); connBanner.connected(); } else connBanner.disconnected();
+  if (e.detail.connected) { banner(''); connBanner.connected(); if (launchOverlay.state !== 'starting') launchOverlay.hide(); } else connBanner.disconnected();
 });
 
 // ---- arriving from the Android share sheet (/share redirects here) --------
@@ -1185,11 +1200,13 @@ async function addVariations(a, r) {
 
 // ---- start ---------------------------------------------------------------
 async function start() {
-  try { config = await api.getConfig(); if (!config.comfyReachable) banner(`ComfyUI not reachable at ${config.comfyUrl}`); } catch { banner('App server not reachable'); }
+  // Batch 24: ComfyUI not running -> the Launch ComfyUI card over the app.
+  // (one slow answer is not enough: it shows only if ComfyUI still does not answer, and the socket is not up, 4 s later)
+  try { config = await api.getConfig(); if (!config.comfyReachable) setTimeout(() => { if (!comfy.connected) checkComfy(); }, 4000); } catch { banner('App server not reachable'); }
   await loadWorkflows();
   loadMemorySettings();
   await loadClaude();
-  await loadGemma();
+  loadGemma(); // batch 23: not awaited, so a dropped run is restored at once
   await handleLaunchParams();
   // Jobs still active when the page was dropped (Android background): back in
   // the strip and locked, results caught up from /history.
@@ -1212,4 +1229,4 @@ async function start() {
 start();
 // For tests and poking around from DevTools.
 window.conceptApp = { savePreset, maskSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
-  lock, resume, connBanner, gemma: { get status() { return gemmaStatus; }, variations: gemmaVariations, change: changeSheet, pickBest, loadGemma }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, askSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };
+  lock, resume, connBanner, launchOverlay, gemma: { get status() { return gemmaStatus; }, variations: gemmaVariations, change: changeSheet, pickBest, loadGemma }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, askSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };
