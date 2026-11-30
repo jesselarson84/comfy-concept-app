@@ -142,7 +142,7 @@ git --version    # any version
   cd <app-folder>
   node scripts/check-models.mjs --required         # the minimum
   node scripts/check-models.mjs                    # everything
-  node scripts/check-models.mjs --preset qwen-edit-2511,klein-4b-edit   # some presets
+  node scripts/check-models.mjs --preset qwen-edit-2511,z-image-turbo   # some presets
   ```
 
 - [ ] Get the missing files. Either let the script download them into `<models>`:
