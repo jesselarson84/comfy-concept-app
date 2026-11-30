@@ -1,0 +1,1065 @@
+{
+ "preset": {
+  "group": "Video",
+  "label": "HunyuanVideo 1.5 Image to Video",
+  "menuPath": "Video/HunyuanVideo 1.5 Image to Video",
+  "menuOrder": 6,
+  "source": "ComfyUI template video_hunyuan_video_1.5_720p_i2v (Comfy-Org HunyuanVideo 1.5 repackaged), API format, with the 480p cfg-distilled fp8 model and the 720p / 1080p super-resolution stages",
+  "output": "video",
+  "description": "HunyuanVideo 1.5 image to video: made at 480p, then optionally upscaled to 720p or 1080p by its own super-resolution models. 24 fps.",
+  "size": {
+   "base": [
+    848,
+    480
+   ],
+   "min": 320,
+   "max": 960,
+   "multiple": 16
+  },
+  "params": {
+   "frames": {
+    "node": "11",
+    "input": "length",
+    "type": "int",
+    "min": 25,
+    "max": 121,
+    "default": 121,
+    "label": "Length",
+    "control": "slider",
+    "step": 4,
+    "format": "frames",
+    "info": "Length of the clip in frames (the readout shows the seconds at the chosen FPS). 121 frames = 5 s at 24 fps; shorter is faster."
+   },
+   "upscale": {
+    "node": "55",
+    "input": "value",
+    "type": "enum",
+    "options": [
+     "off",
+     "720p",
+     "1080p"
+    ],
+    "default": "off",
+    "label": "Upscale",
+    "control": "seg",
+    "labels": {
+     "off": "Off",
+     "720p": "720p",
+     "1080p": "1080p"
+    },
+    "span2": true,
+    "set": {
+     "off": [
+      {
+       "node": "51",
+       "input": "value",
+       "value": false
+      },
+      {
+       "node": "52",
+       "input": "value",
+       "value": false
+      }
+     ],
+     "720p": [
+      {
+       "node": "51",
+       "input": "value",
+       "value": true
+      },
+      {
+       "node": "52",
+       "input": "value",
+       "value": false
+      }
+     ],
+     "1080p": [
+      {
+       "node": "51",
+       "input": "value",
+       "value": true
+      },
+      {
+       "node": "52",
+       "input": "value",
+       "value": true
+      }
+     ]
+    },
+    "info": "Runs HunyuanVideo's own super-resolution models after the 480p clip: they add real detail, not just pixels. On the 5080: the 480p clip takes about 4 minutes; 720p adds about 4 more; 1080p goes through 720p first and is slow (about 10 minutes for a 2-second clip), so use it on short clips."
+   },
+   "steps": {
+    "node": "14",
+    "input": "steps",
+    "type": "int",
+    "min": 8,
+    "max": 50,
+    "default": 20,
+    "label": "Steps",
+    "control": "stepper",
+    "info": "How many refinement passes for the 480p clip. 20 is a good balance; up to 50 can add a little detail."
+   },
+   "shift": {
+    "node": "12",
+    "input": "shift",
+    "type": "number",
+    "min": 1,
+    "max": 12,
+    "step": 0.5,
+    "default": 5,
+    "label": "Shift",
+    "control": "slider",
+    "info": "How the model splits its effort between the overall layout and motion and the fine detail. 5 is the 480p default."
+   },
+   "fps": {
+    "node": "56",
+    "input": "fps",
+    "type": "enum",
+    "options": [
+     16,
+     24
+    ],
+    "default": 24,
+    "label": "FPS",
+    "control": "seg",
+    "info": "Frames per second of the saved video. 24 is the model's native rate; 16 plays the same frames slower and longer."
+   }
+  },
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 13000,
+   "basis": "weights: 8.3 GB fp8 480p model + Qwen 2.5 VL 7B fp8 (swapped); the SR stages load an 8.3 GB SR model each; tiled decode",
+   "measuredMB": 15300,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 26): peak while running; ComfyUI also fills free VRAM with its cache",
+   "measuredTime": "4.4 min for 121 frames at 848x480"
+  },
+  "info": {
+   "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style. HunyuanVideo can also write short text you put in quotes.",
+   "negative": "This version is guidance-distilled (it runs at guidance 1), so a negative prompt has little effect.",
+   "image": "The first frame of the clip. It is fitted to the chosen size; pick an aspect that matches the picture."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "unet_name": "hunyuanvideo1.5_480p_i2v_cfg_distilled_fp8_scaled.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load Diffusion Model (480p, fp8)"
+   }
+  },
+  "2": {
+   "inputs": {
+    "clip_name1": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "clip_name2": "byt5_small_glyphxl_fp16.safetensors",
+    "type": "hunyuan_video_15",
+    "device": "default"
+   },
+   "class_type": "DualCLIPLoader",
+   "_meta": {
+    "title": "Load CLIP (Dual)"
+   }
+  },
+  "3": {
+   "inputs": {
+    "vae_name": "hunyuanvideo15_vae_fp16.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "4": {
+   "inputs": {
+    "text": "The subject comes to life: it moves naturally, the camera slowly orbits, soft light shifts across the scene.",
+    "clip": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Positive prompt #prompt"
+   }
+  },
+  "5": {
+   "inputs": {
+    "text": "",
+    "clip": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Negative prompt #negative"
+   }
+  },
+  "6": {
+   "inputs": {
+    "value": 848
+   },
+   "class_type": "PrimitiveInt",
+   "_meta": {
+    "title": "Width #width"
+   }
+  },
+  "7": {
+   "inputs": {
+    "value": 480
+   },
+   "class_type": "PrimitiveInt",
+   "_meta": {
+    "title": "Height #height"
+   }
+  },
+  "8": {
+   "inputs": {
+    "image": "start_frame.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "Start frame #image"
+   }
+  },
+  "9": {
+   "inputs": {
+    "clip_name": "sigclip_vision_patch14_384.safetensors"
+   },
+   "class_type": "CLIPVisionLoader",
+   "_meta": {
+    "title": "Load CLIP Vision"
+   }
+  },
+  "10": {
+   "inputs": {
+    "clip_vision": [
+     "9",
+     0
+    ],
+    "image": [
+     "8",
+     0
+    ],
+    "crop": "center"
+   },
+   "class_type": "CLIPVisionEncode",
+   "_meta": {
+    "title": "CLIP Vision Encode"
+   }
+  },
+  "11": {
+   "inputs": {
+    "positive": [
+     "4",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ],
+    "start_image": [
+     "8",
+     0
+    ],
+    "clip_vision_output": [
+     "10",
+     0
+    ],
+    "width": [
+     "6",
+     0
+    ],
+    "height": [
+     "7",
+     0
+    ],
+    "length": 121,
+    "batch_size": 1
+   },
+   "class_type": "HunyuanVideo15ImageToVideo",
+   "_meta": {
+    "title": "Image to video"
+   }
+  },
+  "12": {
+   "inputs": {
+    "shift": 5,
+    "model": [
+     "1",
+     0
+    ]
+   },
+   "class_type": "ModelSamplingSD3",
+   "_meta": {
+    "title": "Shift"
+   }
+  },
+  "13": {
+   "inputs": {
+    "model": [
+     "12",
+     0
+    ],
+    "positive": [
+     "11",
+     0
+    ],
+    "negative": [
+     "11",
+     1
+    ],
+    "cfg": 1
+   },
+   "class_type": "CFGGuider",
+   "_meta": {
+    "title": "CFGGuider"
+   }
+  },
+  "14": {
+   "inputs": {
+    "model": [
+     "12",
+     0
+    ],
+    "scheduler": "simple",
+    "steps": 20,
+    "denoise": 1
+   },
+   "class_type": "BasicScheduler",
+   "_meta": {
+    "title": "BasicScheduler"
+   }
+  },
+  "15": {
+   "inputs": {
+    "noise_seed": 1
+   },
+   "class_type": "RandomNoise",
+   "_meta": {
+    "title": "RandomNoise"
+   }
+  },
+  "16": {
+   "inputs": {
+    "sampler_name": "euler"
+   },
+   "class_type": "KSamplerSelect",
+   "_meta": {
+    "title": "KSamplerSelect"
+   }
+  },
+  "17": {
+   "inputs": {
+    "noise": [
+     "15",
+     0
+    ],
+    "guider": [
+     "13",
+     0
+    ],
+    "sampler": [
+     "16",
+     0
+    ],
+    "sigmas": [
+     "14",
+     0
+    ],
+    "latent_image": [
+     "11",
+     2
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "Sampler (480p)"
+   }
+  },
+  "18": {
+   "inputs": {
+    "samples": [
+     "17",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ],
+    "tile_size": 512,
+    "overlap": 64,
+    "temporal_size": 64,
+    "temporal_overlap": 8
+   },
+   "class_type": "VAEDecodeTiled",
+   "_meta": {
+    "title": "VAE Decode (480p)"
+   }
+  },
+  "19": {
+   "inputs": {
+    "model_name": "hunyuanvideo15_latent_upsampler_720p.safetensors"
+   },
+   "class_type": "LatentUpscaleModelLoader",
+   "_meta": {
+    "title": "Latent upsampler (720p)"
+   }
+  },
+  "20": {
+   "inputs": {
+    "expression": "floor(a * 3 / 32 + 0.5) * 16",
+    "values.a": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "720p: width"
+   }
+  },
+  "21": {
+   "inputs": {
+    "expression": "floor(a * 3 / 32 + 0.5) * 16",
+    "values.a": [
+     "7",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "720p: height"
+   }
+  },
+  "22": {
+   "inputs": {
+    "model": [
+     "19",
+     0
+    ],
+    "samples": [
+     "17",
+     0
+    ],
+    "upscale_method": "bilinear",
+    "width": [
+     "20",
+     1
+    ],
+    "height": [
+     "21",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "HunyuanVideo15LatentUpscaleWithModel",
+   "_meta": {
+    "title": "720p: upscale latent"
+   }
+  },
+  "23": {
+   "inputs": {
+    "unet_name": "hunyuanvideo1.5_720p_sr_distilled_fp8_scaled.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "720p: SR model (fp8)"
+   }
+  },
+  "24": {
+   "inputs": {
+    "positive": [
+     "4",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "latent": [
+     "22",
+     0
+    ],
+    "noise_augmentation": 0.7,
+    "vae": [
+     "3",
+     0
+    ],
+    "start_image": [
+     "8",
+     0
+    ],
+    "clip_vision_output": [
+     "10",
+     0
+    ]
+   },
+   "class_type": "HunyuanVideo15SuperResolution",
+   "_meta": {
+    "title": "720p: super-resolution"
+   }
+  },
+  "25": {
+   "inputs": {
+    "shift": 2,
+    "model": [
+     "23",
+     0
+    ]
+   },
+   "class_type": "ModelSamplingSD3",
+   "_meta": {
+    "title": "720p: shift"
+   }
+  },
+  "26": {
+   "inputs": {
+    "model": [
+     "25",
+     0
+    ],
+    "scheduler": "simple",
+    "steps": 8,
+    "denoise": 1
+   },
+   "class_type": "BasicScheduler",
+   "_meta": {
+    "title": "720p: scheduler"
+   }
+  },
+  "27": {
+   "inputs": {
+    "sigmas": [
+     "26",
+     0
+    ],
+    "step": 4
+   },
+   "class_type": "SplitSigmas",
+   "_meta": {
+    "title": "720p: split"
+   }
+  },
+  "28": {
+   "inputs": {
+    "model": [
+     "25",
+     0
+    ],
+    "positive": [
+     "24",
+     0
+    ],
+    "negative": [
+     "24",
+     1
+    ],
+    "cfg": 1
+   },
+   "class_type": "CFGGuider",
+   "_meta": {
+    "title": "720p: guider 1"
+   }
+  },
+  "29": {
+   "inputs": {
+    "noise_seed": 889
+   },
+   "class_type": "RandomNoise",
+   "_meta": {
+    "title": "720p: noise"
+   }
+  },
+  "30": {
+   "inputs": {
+    "noise": [
+     "29",
+     0
+    ],
+    "guider": [
+     "28",
+     0
+    ],
+    "sampler": [
+     "16",
+     0
+    ],
+    "sigmas": [
+     "27",
+     0
+    ],
+    "latent_image": [
+     "24",
+     2
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "720p: pass 1"
+   }
+  },
+  "31": {
+   "inputs": {},
+   "class_type": "DisableNoise",
+   "_meta": {
+    "title": "720p: no noise"
+   }
+  },
+  "32": {
+   "inputs": {
+    "model": [
+     "25",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "cfg": 1
+   },
+   "class_type": "CFGGuider",
+   "_meta": {
+    "title": "720p: guider 2"
+   }
+  },
+  "33": {
+   "inputs": {
+    "noise": [
+     "31",
+     0
+    ],
+    "guider": [
+     "32",
+     0
+    ],
+    "sampler": [
+     "16",
+     0
+    ],
+    "sigmas": [
+     "27",
+     1
+    ],
+    "latent_image": [
+     "30",
+     0
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "720p: pass 2"
+   }
+  },
+  "34": {
+   "inputs": {
+    "samples": [
+     "33",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ],
+    "tile_size": 512,
+    "overlap": 64,
+    "temporal_size": 64,
+    "temporal_overlap": 8
+   },
+   "class_type": "VAEDecodeTiled",
+   "_meta": {
+    "title": "VAE Decode (720p)"
+   }
+  },
+  "35": {
+   "inputs": {
+    "model_name": "hunyuanvideo15_latent_upsampler_1080p.safetensors"
+   },
+   "class_type": "LatentUpscaleModelLoader",
+   "_meta": {
+    "title": "Latent upsampler (1080p)"
+   }
+  },
+  "36": {
+   "inputs": {
+    "expression": "floor(a * 9 / 64 + 0.5) * 16",
+    "values.a": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "1080p: width"
+   }
+  },
+  "37": {
+   "inputs": {
+    "expression": "floor(a * 9 / 64 + 0.5) * 16",
+    "values.a": [
+     "7",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "1080p: height"
+   }
+  },
+  "38": {
+   "inputs": {
+    "model": [
+     "35",
+     0
+    ],
+    "samples": [
+     "33",
+     0
+    ],
+    "upscale_method": "bilinear",
+    "width": [
+     "36",
+     1
+    ],
+    "height": [
+     "37",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "HunyuanVideo15LatentUpscaleWithModel",
+   "_meta": {
+    "title": "1080p: upscale latent"
+   }
+  },
+  "39": {
+   "inputs": {
+    "unet_name": "hunyuanvideo1.5_1080p_sr_distilled_fp8_scaled.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "1080p: SR model (fp8)"
+   }
+  },
+  "40": {
+   "inputs": {
+    "positive": [
+     "4",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "latent": [
+     "38",
+     0
+    ],
+    "noise_augmentation": 0.7,
+    "vae": [
+     "3",
+     0
+    ],
+    "start_image": [
+     "8",
+     0
+    ],
+    "clip_vision_output": [
+     "10",
+     0
+    ]
+   },
+   "class_type": "HunyuanVideo15SuperResolution",
+   "_meta": {
+    "title": "1080p: super-resolution"
+   }
+  },
+  "41": {
+   "inputs": {
+    "shift": 2,
+    "model": [
+     "39",
+     0
+    ]
+   },
+   "class_type": "ModelSamplingSD3",
+   "_meta": {
+    "title": "1080p: shift"
+   }
+  },
+  "42": {
+   "inputs": {
+    "model": [
+     "41",
+     0
+    ],
+    "scheduler": "simple",
+    "steps": 8,
+    "denoise": 1
+   },
+   "class_type": "BasicScheduler",
+   "_meta": {
+    "title": "1080p: scheduler"
+   }
+  },
+  "43": {
+   "inputs": {
+    "sigmas": [
+     "42",
+     0
+    ],
+    "step": 4
+   },
+   "class_type": "SplitSigmas",
+   "_meta": {
+    "title": "1080p: split"
+   }
+  },
+  "44": {
+   "inputs": {
+    "model": [
+     "41",
+     0
+    ],
+    "positive": [
+     "40",
+     0
+    ],
+    "negative": [
+     "40",
+     1
+    ],
+    "cfg": 1
+   },
+   "class_type": "CFGGuider",
+   "_meta": {
+    "title": "1080p: guider 1"
+   }
+  },
+  "45": {
+   "inputs": {
+    "noise_seed": 889
+   },
+   "class_type": "RandomNoise",
+   "_meta": {
+    "title": "1080p: noise"
+   }
+  },
+  "46": {
+   "inputs": {
+    "noise": [
+     "45",
+     0
+    ],
+    "guider": [
+     "44",
+     0
+    ],
+    "sampler": [
+     "16",
+     0
+    ],
+    "sigmas": [
+     "43",
+     0
+    ],
+    "latent_image": [
+     "40",
+     2
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "1080p: pass 1"
+   }
+  },
+  "47": {
+   "inputs": {},
+   "class_type": "DisableNoise",
+   "_meta": {
+    "title": "1080p: no noise"
+   }
+  },
+  "48": {
+   "inputs": {
+    "model": [
+     "41",
+     0
+    ],
+    "positive": [
+     "4",
+     0
+    ],
+    "negative": [
+     "5",
+     0
+    ],
+    "cfg": 1
+   },
+   "class_type": "CFGGuider",
+   "_meta": {
+    "title": "1080p: guider 2"
+   }
+  },
+  "49": {
+   "inputs": {
+    "noise": [
+     "47",
+     0
+    ],
+    "guider": [
+     "48",
+     0
+    ],
+    "sampler": [
+     "16",
+     0
+    ],
+    "sigmas": [
+     "43",
+     1
+    ],
+    "latent_image": [
+     "46",
+     0
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "1080p: pass 2"
+   }
+  },
+  "50": {
+   "inputs": {
+    "samples": [
+     "49",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ],
+    "tile_size": 512,
+    "overlap": 64,
+    "temporal_size": 64,
+    "temporal_overlap": 8
+   },
+   "class_type": "VAEDecodeTiled",
+   "_meta": {
+    "title": "VAE Decode (1080p)"
+   }
+  },
+  "51": {
+   "inputs": {
+    "value": false
+   },
+   "class_type": "PrimitiveBoolean",
+   "_meta": {
+    "title": "Upscale to 720p"
+   }
+  },
+  "52": {
+   "inputs": {
+    "value": false
+   },
+   "class_type": "PrimitiveBoolean",
+   "_meta": {
+    "title": "Upscale to 1080p"
+   }
+  },
+  "53": {
+   "inputs": {
+    "switch": [
+     "51",
+     0
+    ],
+    "on_false": [
+     "18",
+     0
+    ],
+    "on_true": [
+     "34",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Switch (720p)"
+   }
+  },
+  "54": {
+   "inputs": {
+    "switch": [
+     "52",
+     0
+    ],
+    "on_false": [
+     "53",
+     0
+    ],
+    "on_true": [
+     "50",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Switch (1080p)"
+   }
+  },
+  "55": {
+   "inputs": {
+    "value": "off"
+   },
+   "class_type": "PrimitiveString",
+   "_meta": {
+    "title": "Upscale choice"
+   }
+  },
+  "56": {
+   "inputs": {
+    "fps": 24,
+    "bit_depth": "auto",
+    "color_space": "sRGB",
+    "chroma_subsampling": "auto",
+    "codec": "none",
+    "images": [
+     "54",
+     0
+    ]
+   },
+   "class_type": "CreateVideo",
+   "_meta": {
+    "title": "Create Video"
+   }
+  },
+  "57": {
+   "inputs": {
+    "filename_prefix": "concept-app/hunyuanvideo15_i2v",
+    "format": "auto",
+    "format.codec": "auto",
+    "codec": "auto",
+    "video": [
+     "56",
+     0
+    ]
+   },
+   "class_type": "SaveVideo",
+   "_meta": {
+    "title": "Save Video"
+   }
+  }
+ }
+}

@@ -29,10 +29,12 @@ const BATCH7 = ['wf-photo-texture', 'wf-pbr-maps', 'wf-pbr-chord', 'wf-depth-nor
 const BATCH8 = ['wf-photo-to-3d', 'wf-voice-line-swap', 'wf-voice-line-sfx', 'wf-sfx-set'];
 // batch 14: the helper models (FLUX.1 Fill, two ControlNets, DWPose)
 const BATCH14 = ['flux1-fill-inpaint', 'flux1-fill-outpaint', 'wf-concept-pose', 'wf-concept-flux', 'wf-concept-qwen'];
+// batch 26: models for 16 GB cards (RTX 5080)
+const BATCH26 = ['wan22-14b-t2v', 'wan22-14b-i2v', 'flux1-kontext', 'flux2-dev-t2i', 'seedvr2-7b-video', 'hunyuanvideo15-t2v', 'hunyuanvideo15-i2v'];
 
 test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edit 2511 + Klein Inpaint in) + Chatterbox + VibeVoice, prefixes under concept-app/', () => {
   const ids = fs.readdirSync(AI_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
-  assert.deepEqual(ids, [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14].sort());
+  assert.deepEqual(ids, [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26].sort());
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);

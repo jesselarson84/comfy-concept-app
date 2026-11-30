@@ -1,0 +1,316 @@
+{
+ "preset": {
+  "group": "Image",
+  "label": "FLUX.2 Dev Text to Image",
+  "menuPath": "Image/Text to Image/FLUX.2 Dev",
+  "menuOrder": 6,
+  "source": "ComfyUI template image_flux2_fp8 (Comfy-Org flux2-dev fp8mixed + Turbo LoRA), text-to-image part, API format",
+  "output": "image",
+  "description": "FLUX.2 Dev (32B, fp8): the strongest FLUX for detail, text and following long prompts. Turbo on: 8 steps. Much of the model runs from system RAM, so it is slower than the others. Non-commercial license.",
+  "size": {
+   "base": [
+    1024,
+    1024
+   ],
+   "min": 512,
+   "max": 2048,
+   "multiple": 16
+  },
+  "params": {
+   "turbo": {
+    "node": "3",
+    "input": "value",
+    "type": "enum",
+    "options": [
+     false,
+     true
+    ],
+    "default": true,
+    "label": "Turbo",
+    "control": "seg",
+    "labels": {
+     "false": "Off",
+     "true": "On"
+    },
+    "span2": true,
+    "info": "Turbo is a speed-up add-on (a LoRA). On (the default): 8 steps. Off: the full model, about 20-28 steps; slower, sometimes finer detail."
+   },
+   "steps": {
+    "node": "11",
+    "input": "steps",
+    "type": "int",
+    "min": 4,
+    "max": 40,
+    "default": 8,
+    "label": "Steps",
+    "control": "stepper",
+    "modes": {
+     "param": "turbo",
+     "values": {
+      "true": {
+       "min": 4,
+       "max": 12,
+       "default": 8
+      },
+      "false": {
+       "min": 16,
+       "max": 40,
+       "default": 24
+      }
+     }
+    },
+    "info": "How many refinement passes. 8 with Turbo, about 24 without."
+   },
+   "guidance": {
+    "node": "7",
+    "input": "guidance",
+    "type": "number",
+    "min": 1,
+    "max": 8,
+    "step": 0.5,
+    "default": 4,
+    "label": "Guidance",
+    "control": "slider",
+    "info": "FLUX.2 has guidance built in: this number is fed to the model instead of classic CFG. 4 is the default; higher follows the prompt more literally."
+   },
+   "sampler": {
+    "node": "10",
+    "input": "sampler_name",
+    "type": "enum",
+    "options": [
+     "euler",
+     "dpmpp_2m",
+     "uni_pc"
+    ],
+    "default": "euler",
+    "label": "Sampler",
+    "control": "select"
+   }
+  },
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 16000,
+   "basis": "weights: 35.5 GB fp8mixed 32B model, most of it streamed from system RAM (needs 64 GB+ RAM) + 18 GB Mistral fp8 text encoder (swapped)",
+   "measuredMB": 15400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 26): peak while running; ComfyUI also fills free VRAM with its cache",
+   "measuredTime": "cold 37 s, warm 19 s with Turbo at 1344x768; 61 s with Turbo off (24 steps, 1024x1024)"
+  },
+  "info": {
+   "prompt": "Describe the picture. FLUX.2 follows long, detailed prompts well and can write short text you put in quotes."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "unet_name": "flux2_dev_fp8mixed.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load Diffusion Model (fp8)"
+   }
+  },
+  "2": {
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "lora_name": "Flux2TurboComfyv2.safetensors",
+    "strength_model": 1
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "Turbo LoRA"
+   }
+  },
+  "3": {
+   "inputs": {
+    "value": true
+   },
+   "class_type": "PrimitiveBoolean",
+   "_meta": {
+    "title": "Turbo on/off"
+   }
+  },
+  "4": {
+   "inputs": {
+    "switch": [
+     "3",
+     0
+    ],
+    "on_false": [
+     "1",
+     0
+    ],
+    "on_true": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Switch (model)"
+   }
+  },
+  "5": {
+   "inputs": {
+    "clip_name": "mistral_3_small_flux2_fp8.safetensors",
+    "type": "flux2",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load CLIP"
+   }
+  },
+  "6": {
+   "inputs": {
+    "text": "A cozy reading nook in a treehouse at dusk, warm lamp light, rain on the window, detailed wood grain, cinematic.",
+    "clip": [
+     "5",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Prompt #prompt"
+   }
+  },
+  "7": {
+   "inputs": {
+    "guidance": 4,
+    "conditioning": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "FluxGuidance",
+   "_meta": {
+    "title": "FluxGuidance"
+   }
+  },
+  "8": {
+   "inputs": {
+    "model": [
+     "4",
+     0
+    ],
+    "conditioning": [
+     "7",
+     0
+    ]
+   },
+   "class_type": "BasicGuider",
+   "_meta": {
+    "title": "BasicGuider"
+   }
+  },
+  "9": {
+   "inputs": {
+    "noise_seed": 1
+   },
+   "class_type": "RandomNoise",
+   "_meta": {
+    "title": "RandomNoise"
+   }
+  },
+  "10": {
+   "inputs": {
+    "sampler_name": "euler"
+   },
+   "class_type": "KSamplerSelect",
+   "_meta": {
+    "title": "KSamplerSelect"
+   }
+  },
+  "11": {
+   "inputs": {
+    "steps": 8,
+    "width": 1024,
+    "height": 1024
+   },
+   "class_type": "Flux2Scheduler",
+   "_meta": {
+    "title": "Flux2Scheduler"
+   }
+  },
+  "12": {
+   "inputs": {
+    "width": 1024,
+    "height": 1024,
+    "batch_size": 1
+   },
+   "class_type": "EmptyFlux2LatentImage",
+   "_meta": {
+    "title": "Empty Latent"
+   }
+  },
+  "13": {
+   "inputs": {
+    "noise": [
+     "9",
+     0
+    ],
+    "guider": [
+     "8",
+     0
+    ],
+    "sampler": [
+     "10",
+     0
+    ],
+    "sigmas": [
+     "11",
+     0
+    ],
+    "latent_image": [
+     "12",
+     0
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "SamplerCustomAdvanced"
+   }
+  },
+  "14": {
+   "inputs": {
+    "vae_name": "flux2-vae.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "15": {
+   "inputs": {
+    "samples": [
+     "13",
+     0
+    ],
+    "vae": [
+     "14",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "VAE Decode"
+   }
+  },
+  "16": {
+   "inputs": {
+    "filename_prefix": "concept-app/flux2_dev",
+    "images": [
+     "15",
+     0
+    ]
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save Image"
+   }
+  }
+ }
+}

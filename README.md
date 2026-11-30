@@ -217,6 +217,7 @@ History stores only metadata: prompt, seed, preset, size, favourite, and the ima
 - **VRAM fit.** usable = GPU total - 1.2 GB for the desktop. A preset estimated at up to 85% of usable is ok; up to 100% is **tight**; up to usable + (free RAM - 8 GB) is **slow · RAM offload**; anything more is unavailable.
 - **Memory profiles.** On the small profile (11 GB), Ollama is unloaded before every job. ComfyUI is also asked to `/free` its cached models when you switch to a different workflow and the free VRAM is below what that workflow needs (`freeComfyBeforeQueue: "on-switch"` in `config/memory-profiles.json`). The large profile never does this.
 - Every value is clamped before queueing, and a message lists what changed. All outputs go under `output/concept-app/`. Video, audio and 3D results are download tiles ("Video ↓", "Audio ↓", "3D ↓").
+- **Batch 26, for 16 GB cards (RTX 5080):** Video › *Wan 2.2 14B Text to Video* and *Image to Video* (high + low noise fp8 models; one **Lightning** switch, on by default: 4 steps, about a minute for 5 s), Image Edit › *FLUX.1 Kontext*, Text to Image › *FLUX.2 Dev* (32B fp8, most of it runs from system RAM; **Turbo** on by default: 8 steps), Video › *SeedVR2 7B Video Upscale* (the int8 file: the 7B fp8 file gave black video with ComfyUI `--fast`), and Video › *HunyuanVideo 1.5 Text to Video* and *Image to Video* (480p, with an **Upscale** setting: Off / 720p / 1080p through its own super-resolution models). Times measured on the 5080 are in each preset's `vram.measuredTime`.
 
 ### Models and Workflows
 

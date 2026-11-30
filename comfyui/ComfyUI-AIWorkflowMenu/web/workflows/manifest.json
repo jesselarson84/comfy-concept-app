@@ -67,6 +67,13 @@
     },
     {
       "menu": "models",
+      "path": "Image/Image Edit/FLUX.1 Kontext",
+      "file": "api/flux1-kontext.json",
+      "format": "api",
+      "preset": "ai:flux1-kontext"
+    },
+    {
+      "menu": "models",
       "path": "Image/Inpainting/FLUX.2 Klein 4B",
       "file": "api/klein-4b-inpaint.json",
       "format": "api",
@@ -123,6 +130,13 @@
     },
     {
       "menu": "models",
+      "path": "Image/Text to Image/FLUX.2 Dev",
+      "file": "api/flux2-dev-t2i.json",
+      "format": "api",
+      "preset": "ai:flux2-dev-t2i"
+    },
+    {
+      "menu": "models",
       "path": "Image/Upscale/SeedVR2 7B",
       "file": "image/seedvr2_7b_image_upscale.json",
       "format": "ui",
@@ -134,6 +148,41 @@
       "file": "image/upscale_4x_model.json",
       "format": "ui",
       "preset": "ai:upscale-4x-model"
+    },
+    {
+      "menu": "models",
+      "path": "Video/Wan 2.2 14B Text to Video",
+      "file": "api/wan22-14b-t2v.json",
+      "format": "api",
+      "preset": "ai:wan22-14b-t2v"
+    },
+    {
+      "menu": "models",
+      "path": "Video/Wan 2.2 14B Image to Video",
+      "file": "api/wan22-14b-i2v.json",
+      "format": "api",
+      "preset": "ai:wan22-14b-i2v"
+    },
+    {
+      "menu": "models",
+      "path": "Video/SeedVR2 7B Video Upscale",
+      "file": "api/seedvr2-7b-video.json",
+      "format": "api",
+      "preset": "ai:seedvr2-7b-video"
+    },
+    {
+      "menu": "models",
+      "path": "Video/HunyuanVideo 1.5 Text to Video",
+      "file": "api/hunyuanvideo15-t2v.json",
+      "format": "api",
+      "preset": "ai:hunyuanvideo15-t2v"
+    },
+    {
+      "menu": "models",
+      "path": "Video/HunyuanVideo 1.5 Image to Video",
+      "file": "api/hunyuanvideo15-i2v.json",
+      "format": "api",
+      "preset": "ai:hunyuanvideo15-i2v"
     },
     {
       "menu": "models",
