@@ -313,14 +313,23 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
   const st = await startStack({ folderWorkflows: true });
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows;
-    const by = (sub) => list.filter((w) => w.subgroup === sub).sort((a, b) => a.menuOrder - b.menuOrder).map((w) => w.id);
+    const by = (sub, group = 'Image') => list.filter((w) => w.group === group && w.subgroup === sub).sort((a, b) => a.menuOrder - b.menuOrder).map((w) => w.id);
     assert.deepEqual(by('Text to Image'), ['ai:z-image-turbo', 'ai:klein-4b-t2i', 'ai:qwen-2512-t2i', 'ai:flux1-dev-gguf', 'ai:flux1-schnell-gguf', 'ai:flux2-dev-t2i']);
     assert.deepEqual(by('Image Edit'), ['ai:klein-4b-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:flux1-kontext']);
     assert.deepEqual(by('Inpainting'), ['ai:klein-4b-inpaint', 'ai:flux1-fill-inpaint']);
     assert.deepEqual(by('Outpainting'), ['ai:flux1-fill-outpaint']); // batch 14
     assert.deepEqual(by('Upscale'), ['ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
     assert.ok(list.filter((w) => w.group === 'Image').every((w) => w.subgroup), 'every Image preset has a sub section');
-    assert.ok(list.filter((w) => w.group !== 'Image').every((w) => !w.subgroup));
+    // batch 27: Video and Audio have sub sections too
+    assert.deepEqual(by('Text to Video', 'Video'), ['ai:wan22-14b-t2v', 'ai:hunyuanvideo15-t2v', 'ai:wan22-5b-ti2v']);
+    assert.deepEqual(by('Image to Video', 'Video'), ['ai:wan22-14b-i2v', 'ai:hunyuanvideo15-i2v']);
+    assert.deepEqual(by('Upscale', 'Video'), ['ai:seedvr2-7b-video', 'ai:seedvr2-3b-video', 'ai:realesrgan-video']);
+    assert.deepEqual(by('Music', 'Audio'), ['ai:ace-step-15']);
+    assert.deepEqual(by('Sound Effects', 'Audio'), ['ai:sa3-small-sfx']);
+    assert.deepEqual(by('Text to Speech', 'Audio'), ['ai:tts-chatterbox', 'ai:tts-vibevoice']);
+    assert.deepEqual(by('Voice Swap', 'Audio'), ['ai:chatterbox-voice-swap']);
+    assert.ok(list.filter((w) => ['Video', 'Audio'].includes(w.group)).every((w) => w.subgroup), 'every Video and Audio preset has a sub section');
+    assert.ok(list.filter((w) => !['Image', 'Video', 'Audio'].includes(w.group)).every((w) => !w.subgroup));
     const z = list.find((w) => w.id === 'ai:z-image-turbo');
     assert.equal(z.short, 'Z-Image Turbo'); assert.equal(z.label, 'Z-Image Turbo Text to Image', 'the full name is unchanged (history, chat, legacy mapping)');
     const { pickerLayout } = await import('../../app/js/ui/workflow-picker.js');

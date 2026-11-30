@@ -53,8 +53,8 @@ test('saving from a built-in preset makes a new preset in the chosen sub section
   const chips = await page.$$eval('.save-preset .sp-chip', (c) => c.map((x) => x.textContent));
   assert.ok(chips.includes('Prompt') && chips.includes('Aspect') && chips.includes('Seed'), JSON.stringify(chips));
   assert.deepEqual(await page.$$eval('.save-preset .sp-actions button', (b) => b.map((x) => x.dataset.act)), ['cancel', 'save']);
-  // switching to Video hides the sub section
-  await pickOption(page, '.save-preset .dd[data-label=Section]', 'Video');
+  // switching to 3D hides the sub section (batch 27: Video and Audio have sub sections now)
+  await pickOption(page, '.save-preset .dd[data-label=Section]', '3D');
   assert.equal(await page.isVisible('.save-preset .dd[data-label="Sub section"]'), false);
   await pickOption(page, '.save-preset .dd[data-label=Section]', 'Image');
   await pickOption(page, '.save-preset .dd[data-label="Sub section"]', 'Text to Image');
@@ -109,7 +109,7 @@ test('picker gear: rename + move to another section, and delete', async () => {
   await page.click(`${entSel('Wide poster')} .edit`);
   await page.waitForSelector('#picker .place-row .dd');
   await page.fill('#picker .ent.editing input', 'Wide poster (video)');
-  await pickOption(page, '#picker .place-row .dd', 'Video|');
+  await pickOption(page, '#picker .place-row .dd', 'Video|Text to Video'); // batch 27: Video has sub sections
   await page.click('#picker .ent.editing button:has-text("Save")');
   await page.waitForFunction(() => window.conceptApp.workflows.some((w) => w.graph?.name === 'Wide poster (video)' && w.group === 'Video'));
   // delete (two taps)

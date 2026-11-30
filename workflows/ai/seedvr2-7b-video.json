@@ -2,8 +2,8 @@
  "preset": {
   "group": "Video",
   "label": "SeedVR2 7B Video Upscale",
-  "menuPath": "Video/SeedVR2 7B Video Upscale",
-  "menuOrder": 4,
+  "menuPath": "Video/Upscale/SeedVR2 7B",
+  "menuOrder": 1,
   "source": "seedvr2-3b-video with the 7B int8 model (the one SeedVR2 7B Image uses). The 7B fp8 file gave black video with ComfyUI --fast on the RTX 5080.",
   "output": "video",
   "description": "Diffusion video upscaler (SeedVR2 7B int8): more natural detail than the 3B at about the same speed on a 16 GB card. Keep clips short.",

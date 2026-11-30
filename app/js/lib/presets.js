@@ -37,7 +37,12 @@ export const groupsFor = (kind) => (kind === 'workflow' ? WORKFLOW_GROUPS : GROU
 // one when its menuPath is "<group>/<sub section>/<short name>", e.g.
 // "Image/Text to Image/Z-Image Turbo"; the short name is what the row shows
 // (the full label stays the preset's name everywhere else).
-export const SUBGROUPS = { Image: ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'] }; // batch 14: Outpainting
+export const SUBGROUPS = {
+  Image: ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'], // batch 14: Outpainting
+  // batch 27: Video and Audio get sub sections too
+  Video: ['Text to Video', 'Image to Video', 'Upscale'],
+  Audio: ['Music', 'Sound Effects', 'Text to Speech', 'Voice Swap'],
+};
 
 /** { subgroup, short } from a menuPath ("Video/Wan 2.2 5B Text/Image to Video" has no sub section). */
 export function menuParts(group, menuPath, label) {

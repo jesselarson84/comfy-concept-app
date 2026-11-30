@@ -2,7 +2,7 @@
  "preset": {
   "group": "Video",
   "label": "Wan 2.2 14B Text to Video",
-  "menuPath": "Video/Wan 2.2 14B Text to Video",
+  "menuPath": "Video/Text to Video/Wan 2.2 14B",
   "menuOrder": 1,
   "source": "ComfyUI template video_wan2_2_14B_t2v (Comfy-Org Wan 2.2 repackaged, fp8 scaled), rebuilt in API format; one Lightning switch for both models",
   "output": "video",
