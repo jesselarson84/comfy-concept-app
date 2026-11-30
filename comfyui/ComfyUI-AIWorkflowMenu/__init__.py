@@ -3,7 +3,11 @@
 Adds an "AI Workflow" entry to the canvas right-click menu (3D / Image / Video / Audio
 submenus, one ready-made workflow per installed free local model family) and, optionally,
 re-files node categories in the Add Node menu / node library via the documented
-frontend extension hooks. No Python nodes, no model downloads.
+frontend extension hooks. No model downloads.
+
+Batch 28: two Python nodes for textures that tile (seamless.py): "Seamless Model
+(wrap-around)" and "VAE Decode (Seamless)", used by Make Seamless, Photo to Texture
+and Grunge Map. They need a ComfyUI restart after installing or changing.
 
 Batch 12 (Comfy UI app): progress for every job. ComfyUI sends live progress
 ("step 12 of 30", "now running node 7") only to the browser window that queued the
@@ -16,6 +20,13 @@ import time
 
 NODE_CLASS_MAPPINGS = {}
 NODE_DISPLAY_NAME_MAPPINGS = {}
+# Batch 28: two small nodes for textures that tile (seamless.py)
+try:
+    from .seamless import NODE_CLASS_MAPPINGS as _SEAM_NODES, NODE_DISPLAY_NAME_MAPPINGS as _SEAM_NAMES
+    NODE_CLASS_MAPPINGS.update(_SEAM_NODES)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_SEAM_NAMES)
+except Exception as e:  # never stop the menus and progress from loading
+    print("[ComfyUI-AIWorkflowMenu] seamless nodes not loaded:", e)
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
 

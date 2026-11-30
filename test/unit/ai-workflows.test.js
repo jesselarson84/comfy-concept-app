@@ -53,24 +53,23 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   assert.equal(ce.workflow[ce.manifest.params.patch.node].class_type, 'ModelPatchLoader');
   assert.equal(Object.values(ce.workflow).filter((n) => n.class_type === 'Canny').length, 1);
   assert.equal(Object.values(load('wf-concept-depth').workflow).filter((n) => n.class_type === 'Canny').length, 0, 'the depth pass is used as it is');
-  // Make Seamless: AI repaint (lite ControlNet, inpaint mode) or blend, through a lazy switch
+  // Make Seamless (batch 28): AI redraw of the whole picture through the wrap-around model, or the
+  // offset blend, through a lazy switch; no ControlNet any more
   const ms = load('wf-make-seamless');
-  // batch 25: the full ControlNet now that it fits (16 GB)
-  assert.deepEqual(ms.manifest.files, [{ folder: 'model_patches', file: 'Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors' }]);
-  const inp = Object.values(ms.workflow).find((n) => n.class_type === 'ZImageFunControlnet');
-  assert.ok(inp.inputs.inpaint_image && inp.inputs.mask, 'seam repainted in inpaint mode');
-  assert.equal(ms.workflow[inp.inputs.inpaint_image[0]].class_type, 'ImageCompositeMasked', 'the cross is blanked in the inpaint guide');
-  // batch 27: one "use repaint" value that every repaint / blend switch follows
+  assert.deepEqual(ms.manifest.files || [], []);
   const sw = ms.workflow[ms.manifest.params.method.node];
   assert.equal(sw.class_type, 'PrimitiveBoolean');
-  assert.ok(Object.values(ms.workflow).filter((n) => n.class_type === 'ComfySwitchNode' && JSON.stringify(n.inputs.switch) === JSON.stringify([ms.manifest.params.method.node, 0])).length >= 3, 'both seams and the corners follow it');
-  assert.deepEqual([ms.manifest.params.method.default, ms.manifest.params.blend.default], [true, 1]);
-  assert.deepEqual(ms.manifest.params.blend.when, { param: 'method', is: true }, 'repaint settings dim with Blend');
-  // Grunge Map: blend only (the repaint flattened the grain into grey bands), so no ControlNet
+  const pick = Object.values(ms.workflow).find((n) => n.class_type === 'ComfySwitchNode' && JSON.stringify(n.inputs.switch) === JSON.stringify([ms.manifest.params.method.node, 0]));
+  assert.equal(ms.workflow[pick.inputs.on_true[0]].class_type, 'ConceptVAEDecodeSeamless', 'AI redraw = the seamless decode of the redraw');
+  assert.deepEqual([ms.manifest.params.method.default, ms.manifest.params.strength.default], [true, 0.7]);
+  assert.deepEqual(ms.manifest.params.strength.when, { param: 'method', is: true }, 'redraw settings dim with Blend');
+  // Grunge Map (batch 28): drawn tiling from the start, no seam step and no ControlNet
   const gm = load('wf-grunge-map');
   assert.deepEqual(gm.manifest.files, []);
   assert.ok(!Object.values(gm.workflow).some((n) => /ZImageFunControlnet|ModelPatchLoader/.test(n.class_type)));
-  assert.equal(Object.values(gm.workflow).filter((n) => n.class_type === 'KSampler').length, 1);
+  const gks = Object.values(gm.workflow).filter((n) => n.class_type === 'KSampler');
+  assert.equal(gks.length, 1);
+  assert.equal(gm.workflow[gks[0].inputs.model[0]].class_type, 'ConceptSeamlessModel');
   // cross masks: bands OR-ed (an add doubles the crossing square)
   for (const p of [ms, gm]) assert.ok(Object.values(p.workflow).filter((n) => n.class_type === 'MaskComposite').every((n) => n.inputs.operation === 'or'));
   // flipbook: square grid, columns follow the frame count
