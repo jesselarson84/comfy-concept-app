@@ -142,17 +142,41 @@ function seamFix(n, img, o) {
  * the preset has one). The value itself goes into an unconnected text node; each
  * choice sets the seam step's two on/off values (and the preset's own tile switch).
  */
-function tilingParam(n, s, { off = null } = {}) {
-  const choice = n('PrimitiveString', { value: off ? 'both' : 'both' }, 'Tiling choice');
-  const set = (x, y, tile) => [{ node: s.doX, input: 'value', value: x }, { node: s.doY, input: 'value', value: y }, ...(off ? [{ node: off, input: 'switch', value: tile }] : [])];
+function tilingParam(n, { blend = null, dirs = [], off = null } = {}) {
+  const choice = n('PrimitiveString', { value: 'both' }, 'Tiling choice');
+  const set = (dir, x, y, tile) => [
+    ...dirs.map((d) => ({ node: d, input: 'direction', value: dir })),
+    ...(blend ? [{ node: blend.doX, input: 'value', value: x }, { node: blend.doY, input: 'value', value: y }] : []),
+    ...(off ? [{ node: off, input: 'switch', value: tile }] : []),
+  ];
   const options = [...(off ? ['off'] : []), 'both', 'x', 'y'];
   return {
     node: choice, input: 'value', type: 'enum', options, default: 'both', label: 'Tiling', control: 'seg',
     labels: { off: 'Off', both: 'Both', x: 'Horizontal', y: 'Vertical' }, span2: true,
-    set: { ...(off ? { off: set(false, false, false) } : {}), both: set(true, true, true), x: set(true, false, true), y: set(false, true, true) },
+    set: { ...(off ? { off: set('both', false, false, false) } : {}), both: set('both', true, true, true), x: set('x', true, false, true), y: set('y', false, true, true) },
     info: `Which way the result repeats without a visible seam. Both: left-right and top-bottom (a normal tiling texture). Horizontal: left-right only, e.g. a trim or border strip. Vertical: top-bottom only.${off ? ' Off: the cleaned-up picture as it is.' : ''}`,
   };
 }
+
+/**
+ * Batch 28: make it tile by redrawing the whole picture with a model that cannot see edges.
+ * Patching the joins (batch 27) always left something: a band that was a little darker,
+ * grimier or more cracked than the rest. Here Z-Image redraws the whole texture from the
+ * picture (img2img, Redraw strength 0.7) through "Seamless Model (wrap-around)" (our node in
+ * ComfyUI-AIWorkflowMenu/seamless.py): on every step the picture is rolled by a random amount,
+ * so no spot is ever at an edge and the result continues across all of them, with the same
+ * colour and detail everywhere. "VAE Decode (Seamless)" decodes it with wrapped-around edges.
+ * Tested on the tile photo: no lines, no darker bands, tiles in a clean running bond.
+ */
+function seamlessRedraw(n, img, o) {
+  const enc = n('VAEEncode', { pixels: img, vae: o.vae }, 'Seamless: encode');
+  const sm = n('ConceptSeamlessModel', { model: o.model, direction: 'both', seed: 0 }, 'Seamless: wrap-around model');
+  const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: o.denoise ?? 0.6, model: L(sm), positive: o.positive, negative: o.negative, latent_image: L(enc) }, 'Seamless: redraw');
+  const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: o.vae, direction: 'both', wrap: 8 }, 'Seamless: decode (wrapped edges)');
+  return { out: dec, ks, sm, dec };
+}
+const SEAMLESS_WORDS = 'seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text';
+const strengthParam = (ks, extra = {}) => ({ node: ks, input: 'denoise', type: 'number', min: 0.4, max: 0.85, step: 0.05, default: 0.7, label: 'Redraw strength', control: 'slider', info: 'How much of the texture is redrawn so it tiles. 0.7 (tested on a tile photo) tiles cleanly and keeps the look of the original; lower stays closer to the original (the edges may tile less cleanly); higher redraws more freely.', ...extra });
 
 /**
  * Batch 27: "Even out lighting" before the seam step. A photo that is lighter at one
@@ -243,23 +267,28 @@ const files = {};
   const h16 = math(n, 'a // 16 * 16', { a: L(sz, 1) }, 'Height, multiple of 16');
   const snap = n('ImageScale', { image: L(fit), upscale_method: 'lanczos', width: L(w16, INT), height: L(h16, INT), crop: 'center' }, 'Snap to multiple of 16');
   const even = evenLight(n, L(snap));
-  const s = seamFix(n, L(even), { mode: 'both', model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae), steps: 8, denoise: 1, patch: FULL, bandDiv: 6 }); // batch 25: full ControlNet; batch 27: wider band (a sixth of the short side)
+  const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
+  const bl = seamFix(n, L(even), { mode: 'blend' });
+  const useAI = n('PrimitiveBoolean', { value: true }, 'Method: AI redraw (true) / blend (false)');
+  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(bl.out), on_true: L(red.out) }, 'AI redraw or blend');
+  const s = { out: pickM };
   n('SaveImage', { filename_prefix: 'concept-app/texture_seamless', images: L(s.out) }, 'Save Image');
   files['wf-make-seamless'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Make Seamless', menuPath: 'Textures/Make Seamless', menuOrder: 3,
-    source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling (half offset + seam inpaint, authored)', output: 'image',
-    description: 'Makes a texture tile, left-right, top-bottom or both: shifts it by half so the edges meet in the middle, fixes that seam (AI repaint with Z-Image Turbo, or a soft blend), and shifts it back. The rest of the picture is untouched.',
-    promptDefault: 'seamless continuous texture, same material, same pattern and scale, flat lighting, the pattern carries straight on across, no pipes, no trim, no borders, no frames, no objects, no text',
+    source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend', output: 'image',
+    description: 'Makes a texture tile, left-right, top-bottom or both. AI redraw (default): Z-Image redraws the whole texture with a model that cannot see edges, so it continues across them with the same colour everywhere. Blend: the classic offset blend, no AI.',
+    promptDefault: 'the same material as the picture',
+    promptFormat: { template: `{text}, ${SEAMLESS_WORDS}` },
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048], default: 1024, label: 'Working size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, info: 'Size of the long side while the seam is repainted, and of the result. 2K keeps more detail but takes about four times as long.' },
-      tiling: tilingParam(n, s),
-      even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: false, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) before the seams are fixed, so the light and dark sides do not meet in a visible step. Small detail is kept. Leave it off if the texture is already evenly lit.' },
-      method: { node: s.method, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI repaint' }, span2: true, info: 'How the seams are fixed. AI repaint redraws it with Z-Image so shapes carry on across the seam: best for bricks, planks, tiles, anything with structure. Blend fades the original over the seam with a soft mask: instant, no AI, best for noise-like surfaces (concrete, dirt, grunge), where a repaint can come out flat.' },
-      blend: { node: s.sampler, input: 'denoise', also: s.samplers.slice(1).map((k) => ({ node: k, input: 'denoise' })), type: 'number', min: 0.5, max: 1, step: 0.05, default: 1, label: 'Repaint strength', control: 'slider', when: { param: 'method', is: true }, info: 'How much of the seam cross is redrawn. 1 redraws it completely so shapes join up cleanly; lower keeps more of the original there but can leave a faint line.' },
-      steps: { node: s.sampler, input: 'steps', also: s.samplers.slice(1).map((k) => ({ node: k, input: 'steps' })), type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: true }, info: 'Refinement passes for the seam repaint. Z-Image Turbo is made for about 8.' },
+      tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec] }),
+      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Method', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, span2: true, info: 'AI redraw: Z-Image redraws the whole texture so it tiles, with no lines or darker bands at the joins and the same colour everywhere; best for anything with structure (tiles, bricks, planks) and for photos. Blend: fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere, best for noise-like surfaces.' },
+      strength: strengthParam(red.ks, { when: { param: 'method', is: true } }),
+      even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) first, so the colour is the same across the whole texture. Small detail is kept.' },
+      steps: { node: red.ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: true }, info: 'Refinement passes for the redraw. Z-Image Turbo is made for about 8.' },
     },
-    maxBatch: 4, vram: { estMB: 20500, basis: 'Z-Image Turbo bf16 + 2 GB lite ControlNet patch (inpaint) at the working size - batch 25: the full 6.7 GB ControlNet instead of the 2 GB lite one', measuredMB: 11800, measuredOn: 'RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache' }, files: [{ folder: 'model_patches', file: FULL }],
-    info: { image: 'The texture to make tileable. Square power-of-two textures work best; other shapes are kept.', prompt: 'Optional: what the material is ("mossy cobblestones"). Helps the repainted seam match. Leave empty for a neutral instruction.' },
+    maxBatch: 4, vram: { estMB: 13800, basis: 'batch 28: Z-Image Turbo bf16 img2img at the working size (no ControlNet any more)' },
+    info: { image: 'The texture to make tileable. Square power-of-two textures work best; other shapes are kept.', prompt: 'Optional: what the material is ("mossy cobblestones", "grey wall tiles with white grout"). Helps the redraw stay true to it. Leave empty to keep it as the picture shows.' },
   }, workflow: g };
 }
 
@@ -268,24 +297,25 @@ const files = {};
   const { g, n } = graph();
   const z = zimage(n, 'Grunge prompt #prompt');
   const lat = n('EmptySD3LatentImage', { width: 1024, height: 1024, batch_size: 1 }, 'EmptySD3LatentImage');
-  const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: L(z.ms), positive: L(z.pos), negative: L(z.neg), latent_image: L(lat) }, 'KSampler');
-  const dec = n('VAEDecode', { samples: L(ks), vae: L(z.vae) }, 'VAE Decode');
-  const s = seamFix(n, L(dec), { mode: 'blend' });
-  const yuv = n('ImageRGBToYUV', { image: L(s.out) }, 'Grayscale (luma)');
+  // batch 28: drawn tiling from the start (no seam step any more)
+  const sm = n('ConceptSeamlessModel', { model: L(z.ms), direction: 'both', seed: 0 }, 'Seamless: wrap-around model');
+  const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: L(sm), positive: L(z.pos), negative: L(z.neg), latent_image: L(lat) }, 'KSampler');
+  const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: L(z.vae), direction: 'both', wrap: 8 }, 'VAE Decode (Seamless)');
+  const yuv = n('ImageRGBToYUV', { image: L(dec) }, 'Grayscale (luma)');
   const con = n('AdjustContrast', { images: L(yuv, 0), factor: 1.4 }, 'Push contrast');
   n('SaveImage', { filename_prefix: 'concept-app/grunge_map', images: L(con) }, 'Save Image');
   files['wf-grunge-map'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Grunge Map', menuPath: 'Textures/Grunge Map', menuOrder: 4,
     source: 'Comfy UI Ideas doc, VFX Sprites and Grunge Maps: grunge, scratch and stain maps (authored)', output: 'image',
-    description: 'Seamless grayscale mask (grunge, scratches, stains, noise) to drive roughness or dirt blends in Unreal. Z-Image Turbo, then an offset blend makes it tile, then grayscale and a contrast push.',
+    description: 'Seamless grayscale mask (grunge, scratches, stains, noise) to drive roughness or dirt blends in Unreal. Z-Image Turbo draws it tiling from the start (a model that cannot see edges), then grayscale and a contrast push.',
     promptFormat: { template: '{text}, dense high-contrast grunge pattern filling the entire frame edge to edge, black and white, seamless tileable texture, top-down flat scan, even lighting, no objects' },
     size: { base: [1024, 1024], min: 512, max: 2048, multiple: 16 },
     params: {
-      tiling: tilingParam(n, s),
+      tiling: tilingParam(n, { dirs: [sm, dec] }),
       contrast: { node: con, input: 'factor', type: 'number', min: 1, max: 2, step: 0.1, default: 1.4, label: 'Contrast', control: 'slider', format: 'x', info: 'How hard the grays are pushed toward black and white. Higher gives a cleaner mask for blends; lower keeps soft in-between values.' },
       steps: { node: ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', info: 'Refinement passes. Z-Image Turbo is made for about 8.' },
     },
-    maxBatch: 8, vram: { estMB: 13800, basis: 'Z-Image Turbo bf16 at 1 MP (the seam blend needs no model)' },
+    maxBatch: 8, vram: { estMB: 13800, basis: 'Z-Image Turbo bf16 at 1 MP' },
     info: { prompt: 'What kind of grunge: "concrete stains", "fine scratches", "rust patches", "dust and dirt". The words for a flat, tileable black-and-white mask are added for you.' },
   }, workflow: g };
 }
@@ -527,11 +557,14 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // with a pipe or a trim strip; told what the surface is, it carries the tiles on instead.
   const notes = n('PrimitiveString', { value: wf['7'].inputs.prompt }, 'Your notes #prompt');
   wf['7'].inputs.prompt = L(notes);
-  const z = zimage(n, 'Seam prompt', 'seamless continuous texture, same material, same pattern and scale, flat lighting, the pattern carries straight on across, no pipes, no trim, no borders, no frames, no objects, no text');
-  wf[z.pos].inputs.text = L(n('StringConcatenate', { string_a: L(notes), string_b: wf[z.pos].inputs.text, delimiter: '. ' }, 'Seam prompt: your notes + seamless'));
+  const z = zimage(n, 'Seamless prompt', SEAMLESS_WORDS);
+  wf[z.pos].inputs.text = L(n('StringConcatenate', { string_a: L(notes), string_b: wf[z.pos].inputs.text, delimiter: '. ' }, 'Seamless prompt: your notes + seamless words'));
   const even = evenLight(n, L(snap));
-  const seam = seamFix(n, L(even), { mode: 'both', model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae), steps: 8, denoise: 1, patch: FULL, bandDiv: 6 }); // batch 25: full ControlNet; batch 27: wider band (a sixth of the short side)
-  const tile = n('ComfySwitchNode', { switch: true, on_false: L(snap), on_true: L(seam.out) }, 'Make it tile (on / off)');
+  const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
+  const bl = seamFix(n, L(even), { mode: 'blend' });
+  const useAI = n('PrimitiveBoolean', { value: true }, 'Method: AI redraw (true) / blend (false)');
+  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(bl.out), on_true: L(red.out) }, 'AI redraw or blend');
+  const tile = n('ComfySwitchNode', { switch: true, on_false: L(snap), on_true: L(pickM) }, 'Make it tile (on / off)');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
   const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(tile) }, 'Upscale 4x (model)');
   const fit = n('ResizeImagesByLongerEdge', { images: L(up), longer_edge: 2048 }, 'Texture size');
@@ -539,7 +572,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const p = q.preset.params;
   files['wf-photo-texture'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Photo to Texture', menuPath: 'Textures/Photo to Texture', menuOrder: 0,
-    source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal), then the Make Seamless repaint / blend and a model upscale.', output: 'image',
+    source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal), then the Make Seamless redraw / blend and a model upscale.', output: 'image',
     description: 'A phone photo of a surface in, a flat tiling texture out: the surface you name is cropped out, straightened and evened out (Qwen Image Edit 2511), then made seamless and sized to 1K / 2K / 4K. Say what to keep and what to lose, e.g. "flatten the dented panel underneath, keep the chipped paint and every chip".',
     promptDefault: 'Use the main surface in the photo and keep all of its own detail, colours and pattern',
     assistant: 'This preset turns a photo of a surface into a flat tiling texture with an image-EDIT model. The prompt box does NOT describe a picture: it holds short edit notes saying what to keep and what to remove or change about the surface, as one or two imperative sentences. Example: "Flatten the dented metal panel underneath so the surface is perfectly flat and straight; keep the chipped paint and every chip exactly as it is." Separate the surface the user wants (paint, rust, wood grain, chips, stains) from the shape or object it sits on (dents, curves, bolts, edges, perspective). Name the surface to keep (e.g. "the grey wall tiles"): the app crops to it, straightens it and removes shadows, highlights and reflections, so do not repeat that. No style words, no camera words.',
@@ -551,13 +584,14 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
     // "filling the whole image edge to edge" keep it in.
     promptFormat: { template: '{text}. Show only that surface as a flat texture swatch: a straight-on, orthographic close-up of it alone, filling the whole image edge to edge, with nothing else visible (crop out anything that is not that surface). Pattern lines such as grout, joints, planks or bricks run perfectly horizontal and vertical, with no perspective. Same size, colours, pattern and detail as in the photo. Even, diffuse lighting: no shadows, highlights or reflections.' },
     params: {
-      tiling: tilingParam(n, seam, { off: tile }),
-      even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, when: { param: 'tiling', notIn: ['off'] }, info: 'Removes large-scale light and shadow left in the photo (one side lighter than the other) before it is made to tile, so the light and dark sides do not meet in a visible step. Small detail is kept.' },
-      method: { node: seam.method, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI repaint' }, when: { param: 'tiling', notIn: ['off'] }, info: 'AI repaint redraws the seam so shapes join up (planks, tiles, bricks, chips). Blend fades the picture over the seam: instant, best for noise-like surfaces.' },
+      tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec], off: tile }),
+      even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, when: { param: 'tiling', notIn: ['off'] }, info: 'Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept.' },
+      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, when: { param: 'tiling', notIn: ['off'] }, info: 'AI redraw: Z-Image redraws the whole texture so it tiles, with no lines or darker bands at the joins and the same colour everywhere. Blend: fades the picture over itself at the joins: instant, best for noise-like surfaces.' },
+      strength: strengthParam(red.ks, { when: { param: 'tiling', notIn: ['off'] } }),
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of the finished texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
       lightning: p.lightning, steps: p.steps,
     },
-    maxBatch: 2, vram: { estMB: 26700, basis: 'batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080 - batch 25: the full 6.7 GB ControlNet instead of the 2 GB lite one' }, files: [...(q.preset.files || []), { folder: 'model_patches', file: FULL }], gguf: q.preset.gguf,
+    maxBatch: 2, vram: { estMB: 22000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit, then Z-Image Turbo for the seamless redraw (one at a time)' }, files: q.preset.files, gguf: q.preset.gguf,
     info: { image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
   }, workflow: wf };
 }

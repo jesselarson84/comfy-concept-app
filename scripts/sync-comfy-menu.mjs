@@ -12,7 +12,8 @@
 // that file (named in the preset's "source"); everything else is opened from an
 // API-format copy of the preset's graph (web/workflows/api/<id>.json). Entries
 // of the pack that no preset uses (e.g. MoGe) stay in AI Models as they were.
-// After installing, reload the ComfyUI page (no restart needed: web files only).
+// After installing, reload the ComfyUI page. Batch 28: the pack also has Python nodes
+// (seamless.py): restart ComfyUI when they are new or changed.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,7 +81,7 @@ function main() {
     const keep = new Set(fs.readdirSync(path.join(WEB, 'api')));
     const tApi = path.join(target, 'web/workflows/api');
     for (const f of fs.readdirSync(tApi)) if (!keep.has(f)) fs.rmSync(path.join(tApi, f));
-    console.log(`installed into ${target} - reload the ComfyUI page`);
+    console.log(`installed into ${target} - reload the ComfyUI page (restart ComfyUI if seamless.py is new or changed)`);
   }
 }
 

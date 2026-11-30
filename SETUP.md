@@ -117,7 +117,7 @@ git --version    # any version
 | **ComfyUI-VibeVoice** (wildminder) | VibeVoice TTS |
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 
-- [ ] *(Optional)* Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Run this after section 5, then reload ComfyUI:
+- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
 
   ```powershell
   cd <app-folder>

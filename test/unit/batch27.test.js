@@ -51,16 +51,16 @@ function evalSeam(wf, outId, input, W, H) {
 }
 
 test('batch 27: Grunge Map seam (blend): the edges wrap, and the fix never puts the picture\'s own edges side by side', () => {
-  const p = read('wf-grunge-map');
+  // batch 27 tested this on Grunge Map; batch 28 draws Grunge Map tiling from the start, and the
+  // offset blend lives on as Make Seamless's (and Photo to Texture's) Blend method
+  const p = read('wf-make-seamless');
   for (const [tiling, wantX, wantY] of [['both', true, true], ['x', true, false], ['y', false, true]]) {
-    const wf = applyPresetParams(p.preset, p.workflow, defaults(p.preset, { tiling }));
+    const wf = applyPresetParams(p.preset, p.workflow, defaults(p.preset, { tiling, method: false, even: false }));
     // feed a picture whose every pixel says where it came from: "x,y"
     const W = 240, H = 160;
     const pic = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => `${x},${y}`));
-    const dec = byTitle(wf, 'VAE Decode');
-    wf[dec] = { class_type: 'INPUT', inputs: {}, _meta: { title: 'in' } };
-    const yuv = byTitle(wf, 'Grayscale (luma)');
-    const out = evalSeam(wf, wf[yuv].inputs.image[0], pic, W, H);
+    wf[byTitle(wf, 'Snap to multiple of 16')] = { class_type: 'INPUT', inputs: {}, _meta: { title: 'in' } };
+    const out = evalSeam(wf, byTitle(wf, 'AI redraw or blend'), pic, W, H);
     const at = (x, y) => out[y][x];
     const nb = (a, b) => { // two pixels that came from neighbouring source pixels
       const [ax, ay] = a.split(',').map(Number), [bx, by] = b.split(',').map(Number);
@@ -85,15 +85,20 @@ test('batch 27: Tiling setting on the three seamless workflows; Even out lightin
     const p = read(id); const t = p.preset.params.tiling;
     assert.deepEqual(t.options.filter((o) => o !== 'off'), ['both', 'x', 'y'], id);
     const wf = applyPresetParams(p.preset, p.workflow, defaults(p.preset, { tiling: 'x' }));
+    // batch 28: the wrap-around model and the seamless decode follow the setting (and the blend passes, where there are any)
+    const dirs = t.set.x.filter((s) => s.input === 'direction').map((s) => wf[s.node]);
+    assert.deepEqual(dirs.map((n) => [n.class_type, n.inputs.direction]).sort(), [['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], id);
     const flags = t.set.x.filter((s) => s.input === 'value').map((s) => wf[s.node].inputs.value);
-    assert.deepEqual(flags, [true, false], `${id}: horizontal only`);
+    if (id !== 'wf-grunge-map') assert.deepEqual(flags, [true, false], `${id}: blend passes horizontal only`);
   }
   const ms = read('wf-make-seamless');
-  assert.equal(ms.preset.params.even.default, false, 'your own texture: off by default');
+  assert.equal(ms.preset.params.even.default, true, 'batch 28: even colour by default');
   assert.equal(read('wf-photo-texture').preset.params.even.default, true, 'a phone photo: on by default');
   const ks = Object.entries(ms.workflow).filter(([, n]) => n.class_type === 'KSampler').map(([k]) => k);
-  assert.equal(ks.length, 3, 'horizontal band, vertical band, corners');
-  const st = ms.preset.params.steps; assert.deepEqual([st.node, ...st.also.map((a) => a.node)].sort(), ks.sort());
+  assert.equal(ks.length, 1, 'batch 28: one whole-picture redraw, no band repaints');
+  assert.equal(ms.workflow[ks[0]].inputs.model[0], Object.keys(ms.workflow).find((k) => ms.workflow[k].class_type === 'ConceptSeamlessModel'), 'the redraw goes through the wrap-around model');
+  assert.equal(ms.preset.params.strength.default, 0.7);
+  assert.ok(!Object.values(ms.workflow).some((n) => /ZImageFunControlnet|ModelPatchLoader/.test(n.class_type)), 'no ControlNet any more');
   const even = ms.workflow[ms.preset.params.even.node];
   assert.equal(even.class_type, 'ComfySwitchNode');
   assert.ok(Object.values(ms.workflow).some((n) => n.class_type === 'ColorTransfer'), 'colours put back after evening out');
