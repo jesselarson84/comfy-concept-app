@@ -5,7 +5,7 @@
   "menuPath": "3D/Pixal3D Image to Model",
   "source": "ComfyUI-AIWorkflowMenu 3d/pixal3d_trellis2_image_to_model.json (converted to API format with the ComfyUI 1.59.10 frontend); preview-only branches removed",
   "output": "3d",
-  "description": "Textured, remeshed and baked GLB from one object picture (Pixal3D int8 + TRELLIS.2 VAEs). Slow.",
+  "description": "Textured, remeshed and baked GLB from one object picture (Pixal3D int8 + TRELLIS.2 bf16 full quality, int8 on small GPUs, + TRELLIS.2 VAEs). Slow.",
   "params": {
    "model": {
     "node": "316",
@@ -72,8 +72,8 @@
     "node": "3",
     "input": "cfg",
     "type": "number",
-    "min": 1.0,
-    "max": 10.0,
+    "min": 1,
+    "max": 10,
     "step": 0.5,
     "default": 7.5,
     "label": "Structure guidance",
@@ -95,8 +95,8 @@
     "node": "18",
     "input": "cfg",
     "type": "number",
-    "min": 1.0,
-    "max": 10.0,
+    "min": 1,
+    "max": 10,
     "step": 0.5,
     "default": 7.5,
     "label": "Shape guidance",
@@ -184,10 +184,20 @@
   "heavy": true,
   "vram": {
    "estMB": 12500,
-   "basis": "weights: 4.1 GB int8 Pixal3D + 4 GB TRELLIS.2 int8 (switch) + 2x VAEs 1.6 GB + DINOv3-L fp32 1.2 GB + birefnet; 1536 upsample stage peaks highest"
+   "basis": "batch 29: TRELLIS.2 bf16 (10.3 GB) instead of int8 (5.3 GB) - weights: 4.1 GB int8 Pixal3D + 4 GB TRELLIS.2 int8 (switch) + 2x VAEs 1.6 GB + DINOv3-L fp32 1.2 GB + birefnet; 1536 upsample stage peaks highest",
+   "measuredMB": 13400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 29): peak while running; ComfyUI also fills free VRAM with its cache",
+   "measuredTime": "74 s with TRELLIS.2 bf16 (default settings)"
   },
   "info": {
    "image": "A picture of one object (a photo or a render). The model builds a textured 3D model of it."
+  },
+  "gguf": {
+   "node": "40",
+   "unet_name": "trellis_2_int8_convrot.safetensors",
+   "classType": "UNETLoader",
+   "estMB": 12500,
+   "basis": "batch 29: the int8 TRELLIS.2 (5.3 GB) on GPUs under 12 GB or when the bf16 file is not installed"
   }
  },
  "workflow": {
@@ -332,12 +342,12 @@
   },
   "40": {
    "inputs": {
-    "unet_name": "trellis_2_int8_convrot.safetensors",
+    "unet_name": "trellis_2_bf16.safetensors",
     "weight_dtype": "default"
    },
    "class_type": "UNETLoader",
    "_meta": {
-    "title": "Load Diffusion Model",
+    "title": "Load Diffusion Model (TRELLIS.2 bf16)",
     "cnr_id": "comfy-core",
     "ver": "0.33.0"
    }

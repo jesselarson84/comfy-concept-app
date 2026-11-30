@@ -124,6 +124,12 @@
    "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf",
    "estMB": 16000,
    "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
+  },
+  "lora": {
+   "family": "qwen-edit",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

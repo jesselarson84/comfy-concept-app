@@ -97,6 +97,12 @@
   },
   "info": {
    "prompt": "Describe the picture. FLUX.2 follows long, detailed prompts well and can write short text you put in quotes."
+  },
+  "lora": {
+   "family": "flux2",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

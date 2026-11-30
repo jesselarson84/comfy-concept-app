@@ -18,15 +18,32 @@
 export const DEFAULT_PRESET = 'ai:z-image-turbo';
 
 export const LEGACY_PRESETS = Object.freeze({
-  'fast-concept': { to: 'ai:klein-4b-t2i', label: 'Fast concept', toLabel: 'FLUX.2 Klein 4B Text to Image' },
-  'from-reference-image': { to: 'ai:klein-4b-edit', label: 'From reference image', toLabel: 'FLUX.2 Klein 4B Image Edit' },
+  // batch 29: Klein 4B is retired too, so they go to its successors
+  'fast-concept': { to: 'ai:z-image-turbo', label: 'Fast concept', toLabel: 'Z-Image Turbo Text to Image' },
+  'from-reference-image': { to: 'ai:qwen-edit-2511', label: 'From reference image', toLabel: 'Qwen Image Edit 2511' },
+  // batch 29: presets taken out because a better one does the same job (workflows/retired)
+  'ai:klein-4b-t2i': { to: 'ai:z-image-turbo', label: 'FLUX.2 Klein 4B Text to Image', toLabel: 'Z-Image Turbo Text to Image', retired: true },
+  'ai:flux1-schnell-gguf': { to: 'ai:z-image-turbo', label: 'FLUX.1 Schnell', toLabel: 'Z-Image Turbo Text to Image', retired: true },
+  'ai:flux1-dev-gguf': { to: 'ai:flux2-dev-t2i', label: 'FLUX.1 Dev', toLabel: 'FLUX.2 Dev Text to Image', retired: true },
+  'ai:klein-4b-edit': { to: 'ai:qwen-edit-2511', label: 'FLUX.2 Klein 4B Image Edit', toLabel: 'Qwen Image Edit 2511', retired: true },
+  'ai:qwen-edit-2509': { to: 'ai:qwen-edit-2511', label: 'Qwen Image Edit 2509', toLabel: 'Qwen Image Edit 2511', retired: true },
+  'ai:klein-4b-inpaint': { to: 'ai:flux1-fill-inpaint', label: 'FLUX.2 Klein 4B Inpaint', toLabel: 'FLUX.1 Fill Inpaint', retired: true },
+  'ai:wan22-5b-ti2v': { to: 'ai:wan22-14b-t2v', label: 'Wan 2.2 5B', toLabel: 'Wan 2.2 14B Text to Video', retired: true },
+  'ai:seedvr2-3b-video': { to: 'ai:seedvr2-7b-video', label: 'SeedVR2 3B Video Upscale', toLabel: 'SeedVR2 7B Video Upscale', retired: true },
+  'ai:realesrgan-video': { to: 'ai:seedvr2-7b-video', label: 'Real-ESRGAN Video Upscale', toLabel: 'SeedVR2 7B Video Upscale', retired: true },
 });
 
 export const isLegacyPreset = (id) => typeof id === 'string' && Object.hasOwn(LEGACY_PRESETS, id);
 
-/** Old preset id -> current id; anything else is returned unchanged. */
-export function resolvePresetId(id) {
-  return isLegacyPreset(id) ? LEGACY_PRESETS[id].to : id;
+/**
+ * Old preset id -> current id; anything else is returned unchanged.
+ * Batch 29: a retired preset that is still in the given list (an old live folder, the
+ * tests) stays itself.
+ */
+export function resolvePresetId(id, workflows = null) {
+  if (!isLegacyPreset(id)) return id;
+  if (LEGACY_PRESETS[id].retired && Array.isArray(workflows) && workflows.some((w) => w?.id === id)) return id;
+  return LEGACY_PRESETS[id].to;
 }
 
 /**
@@ -36,7 +53,7 @@ export function resolvePresetId(id) {
  */
 export function presetLabel(id, workflows = []) {
   if (!id || typeof id !== 'string') return '';
-  const now = resolvePresetId(id);
+  const now = resolvePresetId(id, workflows);
   const w = Array.isArray(workflows) ? workflows.find((x) => x?.id === now) : null;
   if (isLegacyPreset(id)) return `${w?.label || LEGACY_PRESETS[id].toLabel} (was ${LEGACY_PRESETS[id].label})`;
   return w?.label || id;
@@ -69,6 +86,7 @@ export function remapReference(reference, slots = []) {
  * entry, and so data/history.json, is never changed).
  */
 export function migrateHistoryEntry(e) {
-  if (!e || typeof e !== 'object' || !isLegacyPreset(e.workflow)) return e;
+  // batch 29: retired presets are resolved by the client against its list (resolvePresetId)
+  if (!e || typeof e !== 'object' || !isLegacyPreset(e.workflow) || LEGACY_PRESETS[e.workflow].retired) return e;
   return { ...e, workflow: resolvePresetId(e.workflow), legacyWorkflow: e.workflow };
 }

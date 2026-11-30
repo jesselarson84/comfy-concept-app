@@ -68,6 +68,12 @@
   "info": {
    "prompt": "The edit instruction: say what to change and what to keep (\"change the car to blue, keep the background\"). Name things by what they look like.",
    "image": "The picture to edit. The result keeps roughly its shape (Kontext picks the nearest size it works best at)."
+  },
+  "lora": {
+   "family": "flux1",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

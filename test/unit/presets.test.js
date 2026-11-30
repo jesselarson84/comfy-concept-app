@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { startStack, GPU_5080, ROOT } from './helpers.js';
+import { startStack, GPU_5080, ROOT, presetFile } from './helpers.js';
 import { validatePreset, clampPresetValues, applyPresetParams, formatPrompt, checkInstalled, vramFit, dropEmptyOptional } from '../../app/js/lib/presets.js';
 import { decideFreeBeforeQueue, workflowNeedMB, DEFAULT_MEMORY_CONFIG } from '../../app/js/lib/memory-profiles.js';
 import { splitOutputs, fileKind } from '../../app/js/lib/outputs.js';
 import { validateGraph } from '../../app/js/lib/graph-validate.js';
 
 const AI_DIR = path.join(ROOT, 'workflows', 'ai');
-const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(path.join(AI_DIR, id + '.json'), 'utf8')));
+const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 const objectInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/object-info.json'), 'utf8'));
 const models = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/models.json'), 'utf8'));
 const j = (r) => r.json();
@@ -31,10 +31,13 @@ const BATCH8 = ['wf-photo-to-3d', 'wf-voice-line-swap', 'wf-voice-line-sfx', 'wf
 const BATCH14 = ['flux1-fill-inpaint', 'flux1-fill-outpaint', 'wf-concept-pose', 'wf-concept-flux', 'wf-concept-qwen'];
 // batch 26: models for 16 GB cards (RTX 5080)
 const BATCH26 = ['wan22-14b-t2v', 'wan22-14b-i2v', 'flux1-kontext', 'flux2-dev-t2i', 'seedvr2-7b-video', 'hunyuanvideo15-t2v', 'hunyuanvideo15-i2v'];
+// batch 29: taken out (a better preset does the same job); the files live on in workflows/retired
+const RETIRED_29 = ['flux1-dev-gguf', 'flux1-schnell-gguf', 'klein-4b-t2i', 'klein-4b-edit', 'klein-4b-inpaint', 'qwen-edit-2509', 'wan22-5b-ti2v', 'seedvr2-3b-video', 'realesrgan-video'];
 
 test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edit 2511 + Klein Inpaint in) + Chatterbox + VibeVoice, prefixes under concept-app/', () => {
   const ids = fs.readdirSync(AI_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
-  assert.deepEqual(ids, [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26].sort());
+  assert.deepEqual(ids, [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26].filter((x) => !RETIRED_29.includes(x)).sort());
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), [...RETIRED_29].sort());
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);
@@ -103,7 +106,7 @@ test('TTS presets: Chatterbox uses the real node inputs; VibeVoice wraps plain t
   for (const k of Object.keys(node.inputs)) if (!Array.isArray(node.inputs[k])) assert.ok(k in { ...objectInfo.ChatterboxTTS.input.required, ...objectInfo.ChatterboxTTS.input.optional }, `ChatterboxTTS.${k}`);
   const vv = load('tts-vibevoice');
   const vn = Object.values(vv.workflow).find((n) => n.class_type === 'VibeVoiceTTS');
-  assert.equal(vn.inputs.model_name, 'VibeVoice-1.5B');
+  assert.equal(vn.inputs.model_name, 'VibeVoice-7B'); // batch 29: the 7B is the default
   assert.equal(vn.inputs.force_offload, true);
   for (const k of Object.keys(vn.inputs)) if (!Array.isArray(vn.inputs[k])) assert.ok(k in { ...objectInfo.VibeVoiceTTS.input.required, ...objectInfo.VibeVoiceTTS.input.optional }, `VibeVoiceTTS.${k}`);
   assert.equal(formatPrompt(vv.manifest, 'Hello there.'), '[1] Hello there.');
@@ -146,10 +149,11 @@ test('/api/workflows: availability is computed live; Wan 2.2 5B and ACE-Step 1.5
   assert.equal(avail(workflows, 'wan22-5b-ti2v').status, 'unavailable');
   assert.equal(avail(workflows, 'wan22-5b-ti2v').label, 'needs download');
   assert.equal(avail(workflows, 'ace-step-15').label, 'needs download');
-  assert.match(avail(workflows, 'ace-step-15').reason, /acestep_v1\.5_turbo/);
+  assert.match(avail(workflows, 'ace-step-15').reason, /acestep_v1\.5_xl_sft_bf16/); // batch 29: the XL model
   for (const id of ['qwen-2512-t2i', 'qwen-edit-2509', 'z-image-turbo']) { assert.equal(avail(workflows, id).status, 'offload', id); assert.equal(avail(workflows, id).label, '', id); }
   assert.doesNotMatch(JSON.stringify(workflows.map((w) => w.availability)), /RAM offload|tight on|slow/);
-  for (const id of ['upscale-4x-model', 'tts-chatterbox', 'tts-vibevoice']) assert.equal(avail(workflows, id).status, 'ok', id);
+  for (const id of ['upscale-4x-model', 'tts-chatterbox']) assert.equal(avail(workflows, id).status, 'ok', id);
+  assert.equal(avail(workflows, 'tts-vibevoice').status, 'offload', 'batch 29: the 7B model does not fit an 11 GB card whole');
   // the enum of upscale models only offers installed files
   const up = workflows.find((w) => w.id === 'ai:upscale-4x-model');
   for (const o of up.ai.params.model.options) assert.ok(models.upscale_models.includes(o), o);
@@ -170,7 +174,7 @@ test('5080 (16 GB): klein / Pixal3D fit; Qwen 2512 fits too (batch 25: measured 
   try {
     const { workflows } = await j(await fetch(r.base + '/api/workflows'));
     assert.equal(avail(workflows, 'klein-4b-t2i').status, 'ok');
-    assert.equal(avail(workflows, 'pixal3d-trellis2').status, 'ok');
+    assert.equal(avail(workflows, 'pixal3d-trellis2').status, 'tight'); // batch 29: TRELLIS.2 bf16, 13.4 GB peak measured on the 5080
     assert.equal(avail(workflows, 'qwen-2512-t2i').status, 'ok'); // batch 25: 11.1 GB peak measured on the RTX 5080
   } finally { await r.close(); }
   const d = await startStack({ comfyDown: true });

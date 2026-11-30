@@ -54,6 +54,9 @@ import { ActionMenu } from './ui/action-menu.js';
 import { speechSupport } from './lib/speech.js';
 import { SettingsSheet, resetOnClose } from './ui/settings-sheet.js';
 import { aspectLabel } from './lib/aspect.js';
+import { LoraRow } from './ui/lora-picker.js';
+import { injectLoras } from './lib/loras.js';
+import { LoraTrainer } from './ui/lora-train.js';
 
 // Batch 22: shown in ComfyUI's left sidebar (the "Concept" tab of the ComfyUI add-on,
 // comfyui/ComfyUI-AIWorkflowMenu/web/concept_sidebar.js, opens /?in=comfy). The URL is
@@ -74,6 +77,9 @@ if (resetOnClose() && !sessionStorage.getItem('conceptAlive')) {
 }
 try { sessionStorage.setItem('conceptAlive', '1'); } catch { /* private mode */ }
 const panel = new PromptPanel();
+// Batch 29: LoRAs (picker under the prompt) and LoRA training (full-screen, trained on the PC)
+const loraTrainer = new LoraTrainer({ toast: (m, ms) => toast(m, ms), onDone: () => loraRow.setWorkflow(current) });
+const loraRow = new LoraRow({ root: $('#lora-row'), onTrain: () => loraTrainer.open({ family: loraRow.family }) });
 const refs = new ReferenceSlots($('#refs'), comfy);
 const fileInputs = new FileInputs($('#file-inputs'), comfy);
 // Inpaint presets (manifest.mask): the painted mask for the picture in mask.image.
@@ -193,7 +199,7 @@ const viewer = new Viewer({
     // Switch back to the preset that made it (if it still exists). Results made
     // with the retired Fast concept / From reference image presets map to the
     // Klein 4B presets (lib/legacy-presets.js; history.json is not rewritten).
-    const wid = resolvePresetId(it.meta?.legacyWorkflow || it.meta?.workflow);
+    const wid = resolvePresetId(it.meta?.legacyWorkflow || it.meta?.workflow, workflows);
     if (wid && wid !== current?.id && workflows.some((w) => w.id === wid)) { if (isLocked()) return busy(); selectPreset(wid); }
     if (it.meta?.reference && typeof it.meta.reference === 'object') {
       const slots = current?.ok ? current.controls?.images || [] : [];
@@ -203,6 +209,7 @@ const viewer = new Viewer({
     }
     if (typeof it.meta?.mask === 'string' && current?.ai?.mask) { maskSlot.value = it.meta.mask; paintMask(); }
     panel.reuse(it.meta || {});
+    if (Array.isArray(it.meta?.loras)) loraRow.picks = it.meta.loras; // batch 29
     toast(`Prompt + seed ${it.meta?.seed ?? ''} loaded`);
   },
   onUseAsReference: (it) => useAsReference(it.image, it.historyId),
@@ -257,7 +264,7 @@ $('#btn-history').addEventListener('click', () => {
 
 // ---- non-image results: 3D viewer, audio player, file sheet ------------------
 /** Model name for a preset id (old ids map to today's presets). */
-function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(id)) || workflows.find((x) => x.id === id); if (w) return w.short || w.label; const s = String(id || ''); return s.startsWith('desktop:') ? `PC · ${s.slice(8)}` : s.replace(/^(ai|user|graph):/, ''); }
+function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(id, workflows)) || workflows.find((x) => x.id === id); if (w) return w.short || w.label; const s = String(id || ''); return s.startsWith('desktop:') ? `PC · ${s.slice(8)}` : s.replace(/^(ai|user|graph):/, ''); }
 // Batch 10: the 3D / video / audio / file viewers' ⋮ menu: Save… (Drive or this phone) and Share.
 const fileHooks = { onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f) };
 const modelViewer = new ModelViewer(fileHooks);
@@ -439,6 +446,7 @@ function selectPreset(id, { remember = true } = {}) {
   picker.setCurrent(current);
   if (id && current && remember) localStorage.setItem('preset', id);
   panel.setWorkflow(current);
+  loraRow.setWorkflow(current); // batch 29
   // Optional slots (Wan start frame, Chatterbox voice sample) can stay empty.
   const optional = new Set((current?.ok ? current.ai?.optional || [] : []).map((o) => o.node));
   const m = current?.ok ? current.ai : null; // (i) texts: lib/setting-info.js
@@ -503,7 +511,7 @@ function startEdit(row) {
   if (editing) endEdit(true);
   const j = row.jobs[0], meta = j.meta || {};
   editing = { ids: row.ids, index: row.index, label: row.label, prev: { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value } };
-  const wid = resolvePresetId(meta.workflow);
+  const wid = resolvePresetId(meta.workflow, workflows);
   if (wid && wid !== current?.id && workflows.some((w) => w.id === wid)) selectPreset(wid, { remember: false });
   if (meta.reference && typeof meta.reference === 'object') {
     const slots = current?.ok ? current.controls?.images || [] : [];
@@ -512,6 +520,7 @@ function startEdit(row) {
   }
   if (typeof meta.mask === 'string' && current?.ai?.mask) { maskSlot.value = meta.mask; paintMask(); }
   panel.reuse(meta);
+  if (Array.isArray(meta.loras)) loraRow.picks = meta.loras; // batch 29
   panel.setSeed(j.randomSeed ? undefined : meta.seed);
   panel.setBatch(row.jobs.length);
   paintEdit();
@@ -599,6 +608,7 @@ async function buildRun({ prompts = null } = {}) {
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
       workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow);
+      if (ai.lora && loraRow.picks.length) workflow = injectLoras(workflow, ai.lora, loraRow.picks); // batch 29
       dropEmptyOptional(ai, workflow, new Set([...Object.keys(refs.values).filter((n) => refs.values[n]), ...fileInputs.filled()]));
     }
     if (upscaleModel) workflow = withUpscale(workflow, upscaleModel, upscale);
@@ -613,6 +623,7 @@ async function buildRun({ prompts = null } = {}) {
         source: Object.values(refs.values).map((r) => refSources.get(r)).find(Boolean),
         project: getCurrentProject() || undefined, // batch 12: this device's pick (No project by default)
         claudeGraph: current.claudeGraph, // batch 19: a Claude workflow travels with its results (save it later)
+        loras: ai?.lora && loraRow.picks.length ? loraRow.picks : undefined, // batch 29
       },
     };
   });
@@ -775,8 +786,8 @@ async function handleLaunchParams() {
   if (q.get('text') && !q.get('ref')) panel.setPrompt(q.get('text'));
   const ref = q.get('ref');
   if (ref) {
-    // Auto-switch to a preset with a reference slot: FLUX.2 Klein 4B Image Edit
-    // (it replaced "From reference image"), else any usable preset with one.
+    // Auto-switch to a preset with a reference slot: Qwen Image Edit 2511 (batch 29;
+    // was FLUX.2 Klein 4B Image Edit), else any usable preset with one.
     const editId = resolvePresetId('from-reference-image');
     const hasSlot = (w) => usable(w) && w.controls?.images?.length;
     const target = workflows.find((w) => w.id === editId && hasSlot(w)) || workflows.find(hasSlot);

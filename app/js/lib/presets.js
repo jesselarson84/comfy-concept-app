@@ -138,6 +138,8 @@ export function validatePreset(id, file) {
       mask: m.mask ? { node: String(m.mask.node), input: 'image', image: String(m.mask.image) } : null,
       info: { ...(m.info || {}) },
       heavy: m.heavy === true, gguf: m.gguf && wf[m.gguf.node] && typeof m.gguf.unet_name === 'string' ? { ...m.gguf, node: String(m.gguf.node) } : null,
+      // batch 29: which LoRAs fit and the model loaders they go on (lib/loras.js)
+      lora: m.lora && typeof m.lora.family === 'string' && Array.isArray(m.lora.nodes) && m.lora.nodes.every((x) => wf[String(x)]) ? { family: m.lora.family, nodes: m.lora.nodes.map(String) } : null,
     },
     workflow: wf,
   };

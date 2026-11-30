@@ -197,15 +197,15 @@ test('paste an image into the reference slot', async () => {
   await page.waitForFunction(() => window.conceptApp.refs.values['10'] === 'pasted.png');
 });
 
-test('Android share target flow: POST /share -> redirect -> FLUX.2 Klein 4B Image Edit preselected', async () => {
+test('Android share target flow: POST /share -> redirect -> Qwen Image Edit 2511 preselected (batch 29)', async () => {
   await pick('basic-txt2img');
   const fd = new FormData();
   fd.append('image', new Blob([pngBytes()], { type: 'image/png' }), 'Screenshot_share.png');
   const r = await fetch(s.base + '/share', { method: 'POST', body: fd, redirect: 'manual' });
   await page.goto(s.base + r.headers.get('location'));
-  // From reference image is retired: a share lands in the Klein 4B Image Edit slot (node 76).
-  await page.waitForFunction(() => window.conceptApp?.current?.id === 'ai:klein-4b-edit');
-  await page.waitForFunction(() => window.conceptApp.refs.values['76'] === 'Screenshot_share.png');
+  // Batch 29: a share lands in the Qwen Image Edit 2511 slot (node 6); Klein 4B is retired.
+  await page.waitForFunction(() => window.conceptApp?.current?.id === 'ai:qwen-edit-2511');
+  await page.waitForFunction(() => window.conceptApp.refs.values['6'] === 'Screenshot_share.png');
   await page.waitForFunction(() => document.querySelector('.ref-preview')?.naturalWidth > 0);
   assert.equal(new URL(page.url()).search, '', 'URL cleaned');
   // Also: a real form POST navigation from the page (what Chrome does) lands in the app.

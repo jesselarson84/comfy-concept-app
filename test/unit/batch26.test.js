@@ -4,13 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './helpers.js';
+import { ROOT, presetFile } from './helpers.js';
 import { applyPresetParams, validatePreset, dropEmptyOptional, modelRefs } from '../../app/js/lib/presets.js';
 import { detectControls } from '../../app/js/lib/workflow-detect.js';
 import { validateGraph } from '../../app/js/lib/graph-validate.js';
 
 const IDS = ['wan22-14b-t2v', 'wan22-14b-i2v', 'flux1-kontext', 'flux2-dev-t2i', 'seedvr2-7b-video', 'hunyuanvideo15-t2v', 'hunyuanvideo15-i2v'];
-const read = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/ai', id + '.json'), 'utf8'));
+const read = (id) => JSON.parse(fs.readFileSync(presetFile(id), 'utf8'));
 const objectInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/object-info.json'), 'utf8'));
 const models = JSON.parse(fs.readFileSync(path.join(ROOT, 'config/models.json'), 'utf8')).models;
 const defaults = (pr, over = {}) => ({ ...Object.fromEntries(Object.entries(pr.params).map(([k, p]) => [k, p.default])), ...over });

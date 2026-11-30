@@ -11,14 +11,16 @@ import { oldHistory, oldChats } from '../fixtures/legacy-state.js';
 
 const j = async (r) => { assert.ok(r.ok, `HTTP ${r.status}`); return r.json(); };
 
-test('legacy ids map: Fast concept -> Klein 4B T2I, From reference image -> Klein 4B Image Edit; others unchanged', () => {
+test('legacy ids map (batch 29: Klein 4B is retired): Fast concept -> Z-Image Turbo, From reference image -> Qwen Image Edit 2511; retired presets -> their successors unless still listed; others unchanged', () => {
   assert.equal(DEFAULT_PRESET, 'ai:z-image-turbo'); // batch 17: the fresh-client default
-  assert.equal(resolvePresetId('fast-concept'), 'ai:klein-4b-t2i');
-  assert.equal(resolvePresetId('from-reference-image'), 'ai:klein-4b-edit');
-  for (const id of ['ai:flux1-dev-gguf', 'user:abc', 'action:upscale', 'builder:test', 'my-import', '', undefined, null, 'constructor', '__proto__', 'toString']) assert.equal(resolvePresetId(id), id);
+  assert.equal(resolvePresetId('fast-concept'), 'ai:z-image-turbo');
+  assert.equal(resolvePresetId('from-reference-image'), 'ai:qwen-edit-2511');
+  assert.equal(resolvePresetId('ai:flux1-dev-gguf'), 'ai:flux2-dev-t2i');
+  assert.equal(resolvePresetId('ai:flux1-dev-gguf', [{ id: 'ai:flux1-dev-gguf' }]), 'ai:flux1-dev-gguf', 'a retired preset still in the list stays');
+  for (const id of ['ai:z-image-turbo', 'user:abc', 'action:upscale', 'builder:test', 'my-import', '', undefined, null, 'constructor', '__proto__', 'toString']) assert.equal(resolvePresetId(id), id);
   assert.equal(isLegacyPreset('toString'), false);
-  assert.equal(presetLabel('fast-concept'), 'FLUX.2 Klein 4B Text to Image (was Fast concept)');
-  assert.equal(presetLabel('from-reference-image', [{ id: 'ai:klein-4b-edit', label: 'Klein Edit (live)' }]), 'Klein Edit (live) (was From reference image)');
+  assert.equal(presetLabel('fast-concept'), 'Z-Image Turbo Text to Image (was Fast concept)');
+  assert.equal(presetLabel('from-reference-image', [{ id: 'ai:qwen-edit-2511', label: 'Qwen Edit (live)' }]), 'Qwen Edit (live) (was From reference image)');
   assert.equal(presetLabel('ai:x', [{ id: 'ai:x', label: 'X' }]), 'X');
   assert.equal(presetLabel('my-import'), 'my-import');
   assert.equal(presetLabel(undefined), '');
@@ -37,7 +39,7 @@ test('migrateHistoryEntry returns a mapped copy and never touches the stored ent
   const e = oldHistory().entries[1];
   const frozen = JSON.stringify(e);
   const m = migrateHistoryEntry(e);
-  assert.equal(m.workflow, 'ai:klein-4b-edit');
+  assert.equal(m.workflow, 'ai:qwen-edit-2511');
   assert.equal(m.legacyWorkflow, 'from-reference-image');
   assert.deepEqual(m.reference, { 10: 'old-ref.png' }, 'reference kept as recorded (the client re-targets it to the slot)');
   assert.equal(JSON.stringify(e), frozen);
@@ -55,18 +57,18 @@ test('old data/history.json loads; entries come back mapped (legacyWorkflow kept
   const before = fs.readFileSync(file);
   const { sessions } = await j(await fetch(s.base + '/api/history'));
   const by = Object.fromEntries(sessions.flatMap((x) => x.entries).map((e) => [e.id, e]));
-  assert.equal(by.h_oldfast0001.workflow, 'ai:klein-4b-t2i');
+  assert.equal(by.h_oldfast0001.workflow, 'ai:z-image-turbo');
   assert.equal(by.h_oldfast0001.legacyWorkflow, 'fast-concept');
-  assert.equal(by.h_oldref00001.workflow, 'ai:klein-4b-edit');
+  assert.equal(by.h_oldref00001.workflow, 'ai:qwen-edit-2511');
   assert.equal(by.h_oldref00001.strength, 0.6);
   assert.equal(by.h_oldup000001.workflow, 'action:upscale');
   assert.equal(by.h_oldup000001.legacyWorkflow, undefined);
   const favs = (await j(await fetch(s.base + '/api/history?favorites=1'))).sessions.flatMap((x) => x.entries);
-  assert.deepEqual(favs.map((e) => [e.id, e.workflow]), [['h_oldfast0001', 'ai:klein-4b-t2i']]);
+  assert.deepEqual(favs.map((e) => [e.id, e.workflow]), [['h_oldfast0001', 'ai:z-image-turbo']]);
   assert.deepEqual(fs.readFileSync(file), before, 'history.json untouched by GET');
   // A user action (favourite) saves the entry as it was stored, not the mapped copy.
   const r = await j(await fetch(s.base + '/api/history/h_oldref00001', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ favorite: true }) }));
-  assert.equal(r.workflow, 'ai:klein-4b-edit');
+  assert.equal(r.workflow, 'ai:qwen-edit-2511');
   await new Promise((res) => setTimeout(res, 100));
   const stored = JSON.parse(fs.readFileSync(file, 'utf8')).entries.find((e) => e.id === 'h_oldref00001');
   assert.equal(stored.workflow, 'from-reference-image', 'stored id unchanged');
@@ -89,8 +91,8 @@ test('retired preset files left in workflows/ are not listed; the Klein presets 
   assert.ok(ids.includes('ai:klein-4b-t2i') && ids.includes('ai:klein-4b-edit'));
   assert.ok(!workflows.some((w) => !w.ai), 'no folder presets in this stack');
   assert.ok(!workflows.some((w) => w.group === 'App'));
-  const edit = workflows.find((w) => w.id === 'ai:klein-4b-edit');
-  assert.deepEqual(edit.controls.images.map((i) => i.node), ['76'], 'the slot old references are re-targeted to');
+  const edit = workflows.find((w) => w.id === 'ai:qwen-edit-2511');
+  assert.deepEqual(edit.controls.images.map((i) => i.node), ['6'], 'the slot old references are re-targeted to (batch 29: Qwen Image Edit 2511)');
 });
 
 test('memory before-queue still answers for an old workflow id (old queued state)', async () => {

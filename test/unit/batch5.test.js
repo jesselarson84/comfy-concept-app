@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { renderSize, finalSize, withUpscale, pickUpscaleModel, resolutionApplies, normRes } from '../../app/js/lib/resolution.js';
 import { validatePreset } from '../../app/js/lib/presets.js';
+import { presetFile } from './helpers.js';
 
 const read = (rel) => fs.readFileSync(new URL('../../' + rel, import.meta.url), 'utf8');
 
@@ -53,7 +54,7 @@ test('the picker applies to text-to-image presets only; their size cap is 2048 s
   assert.equal(resolutionApplies({ ok: true, controls: { width: [], height: [] }, ai: { output: 'image' } }), false, 'edit preset (size from the picture)');
   assert.equal(resolutionApplies({ ok: true, controls: ctl }), false, 'folder graph without a manifest');
   for (const id of ['klein-4b-t2i', 'z-image-turbo', 'flux1-dev-gguf', 'flux1-schnell-gguf', 'qwen-2512-t2i']) {
-    const p = validatePreset(id, JSON.parse(read(`workflows/ai/${id}.json`)));
+    const p = validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8'))); // batch 29: some are retired
     assert.equal(p.ok, true, p.error);
     assert.equal(p.manifest.size.max, 2048, id);
   }
@@ -61,7 +62,7 @@ test('the picker applies to text-to-image presets only; their size cap is 2048 s
 
 test('node view: subgraph ids ("75:68") become plain numbers with links renumbered', async () => {
   const { canvasIds } = await import('../../app/js/ui/node-view.js');
-  const g = JSON.parse(read('workflows/ai/klein-4b-t2i.json')).workflow;
+  const g = JSON.parse(read('workflows/retired/klein-4b-t2i.json')).workflow;
   const out = canvasIds(g);
   assert.ok(Object.keys(out).every((k) => /^\d+$/.test(k)));
   assert.equal(Object.keys(out).length, Object.keys(g).filter((k) => !k.startsWith('_')).length);

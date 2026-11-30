@@ -53,7 +53,7 @@ test('persistable: only active jobs that reached ComfyUI are kept for catch-up a
 // ---- item 5: memory items --------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, startStack, GPU_5080 } from './helpers.js';
+import { ROOT, startStack, GPU_5080, presetFile } from './helpers.js';
 import { textEncoderOnCpu, tiledVaeDecode, wantTiledDecode, isOom, isHeavy, ggufPath, TILED_INPUTS } from '../../app/js/lib/memory-options.js';
 import { decideBeforeQueue, DEFAULT_MEMORY_CONFIG } from '../../app/js/lib/memory-profiles.js';
 import { validatePreset, checkInstalled } from '../../app/js/lib/presets.js';
@@ -62,7 +62,7 @@ import { validateGraph } from '../../app/js/lib/graph-validate.js';
 const readJson = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
 const objectInfo = readJson('test/fixtures/object-info.json');
 const models = readJson('test/fixtures/models.json');
-const preset = (id) => validatePreset(id, readJson(`workflows/ai/${id}.json`));
+const preset = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 const [small, large] = DEFAULT_MEMORY_CONFIG.profiles;
 
 test('CPU text encoder: CLIPLoader / DualCLIPLoader get device "cpu" (an input they really have); nothing else changes', () => {

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { GraphPresetStore, placement, cleanGraph, outputKind } from '../../server/graph-presets.js';
 import { startStack } from './helpers.js';
 
-const klein = () => JSON.parse(fs.readFileSync(new URL('../../workflows/ai/klein-4b-t2i.json', import.meta.url), 'utf8')).workflow;
+const klein = () => JSON.parse(fs.readFileSync(new URL('../../workflows/retired/klein-4b-t2i.json', import.meta.url), 'utf8')).workflow;
 const j = async (r) => ({ status: r.status, body: await r.json() });
 const send = (base, method, url, body) => fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(j);
 

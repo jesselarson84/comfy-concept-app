@@ -131,6 +131,23 @@ export function createGemma({ getOllamaUrl, getComfyUrl, model = 'gemma3:12b', k
     return reply('prompt', p, 'Wrote a prompt from your reference.');
   }
 
+  /**
+   * Batch 29: a training caption for one picture of a LoRA set. Character / object: what
+   * changes between pictures (pose, clothes, setting, light), not what the LoRA should learn,
+   * starting with the trigger word. Style: what is shown, ending with "in <trigger> style".
+   */
+  async function caption({ image, trigger = '', kind = 'character' }) {
+    const img = await picture(image);
+    const t = String(trigger || '').replace(/[^\w -]/g, '').trim().slice(0, 40) || 'subject';
+    const style = kind === 'style';
+    const system = style
+      ? `Write a training caption for a style LoRA. Describe what the picture shows (subjects, setting, composition) in one plain sentence, but NOT its art style, colours or technique, and end with "in ${t} style". Answer with JSON {"prompt": "..."} only.`
+      : `Write a training caption for a LoRA of one character or object. Start with "photo of ${t}". Then, in one plain sentence, describe only what can change between pictures: pose, expression, clothes, setting, framing and light. Do not describe the character's own fixed features (face, body, colours, shape). Answer with JSON {"prompt": "..."} only.`;
+    const p = cleanPrompt((await ask({ system, user: 'Caption this picture.', images: [img], format: SCHEMA_PROMPT, temperature: 0.3 })).prompt);
+    if (!p) throw err(502, 'Gemma could not caption the picture. Try again.');
+    return { caption: p };
+  }
+
   /** One idea -> n different prompts (one per picture of the batch). */
   async function variations({ prompt, n = 4, form = {} }) {
     const base = clip(prompt, 2000);
@@ -171,5 +188,5 @@ export function createGemma({ getOllamaUrl, getComfyUrl, model = 'gemma3:12b', k
     return reply('prompt', p, 'Rewrote the prompt from your notes.');
   }
 
-  return { status, write, describe, variations, rank, revise, model };
+  return { status, write, describe, variations, rank, revise, caption, model };
 }

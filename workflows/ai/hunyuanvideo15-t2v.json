@@ -136,6 +136,12 @@
   "info": {
    "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style. HunyuanVideo can also write short text you put in quotes.",
    "negative": "This version is guidance-distilled (it runs at guidance 1), so a negative prompt has little effect."
+  },
+  "lora": {
+   "family": "hunyuan15",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

@@ -42,7 +42,7 @@ export function choosePreset(workflows, { keep, saved } = {}) {
   const list = Array.isArray(workflows) ? workflows : [];
   for (const [source, raw] of [['keep', keep], ['saved', saved]]) {
     if (!raw || typeof raw !== 'string') continue;
-    const id = resolvePresetId(raw);
+    const id = resolvePresetId(raw, list);
     if (list.some((w) => w.id === id && w.ok)) return { id, source };
   }
   return { id: defaultPreset(list), source: 'default' };
