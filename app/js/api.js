@@ -87,3 +87,12 @@ export async function askClaude(body) {
   if (!r.ok) throw Object.assign(new Error(data.error || `Claude failed (${r.status})`), { code: data.code, status: r.status });
   return data;
 }
+
+// Batch 23: Gemma (local, in Ollama on the PC). task: write | describe | variations | rank | revise.
+export const getGemma = () => req('GET', '/api/gemma');
+export async function askGemma(task, body) {
+  const r = await fetch(`/api/gemma/${task}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error || `Gemma failed (${r.status})`), { code: data.code, status: r.status });
+  return data;
+}

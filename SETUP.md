@@ -47,7 +47,7 @@ Commands are for **PowerShell** on the PC unless a step says otherwise.
 | 7 | [Keep it running](#7-keep-it-running) | Optional (recommended) |
 | 8 | [Reach it from your phone with Tailscale](#8-reach-it-from-your-phone-with-tailscale) | Required for phone use |
 | 9 | [Install it on the phone or tablet](#9-install-it-on-the-phone-or-tablet) | Required for phone use |
-| 10 | [Claude features](#10-claude-features) | Optional |
+| 10 | [Claude features](#10-claude-features) (and the free local Gemma) | Optional |
 | 11 | [Troubleshooting](#11-troubleshooting) | |
 
 ---
@@ -426,6 +426,25 @@ It uses the **Anthropic API**, which is billed separately from a Claude.ai subsc
 **Done when:** the Claude button shows in the bottom-right corner, and asking it a question gets an answer.
 
 **If it fails:** see [Claude errors](#claude-no-api-key-the-api-key-was-refused-or-monthly-limit-reached).
+
+### Gemma, the free local helper (optional)
+
+Gemma runs on your own PC through **Ollama**. It writes and varies prompts, describes a reference picture, picks the best of a batch, rewrites a prompt from your notes, and captions results so Files can be searched. It needs about 8 GB of GPU memory; the app never runs it while ComfyUI is generating.
+
+- [ ] Install Ollama from https://ollama.com/download and start it.
+- [ ] Download the model:
+
+  ```powershell
+  ollama pull gemma3:12b
+  ```
+
+**Done when**
+
+```powershell
+(Invoke-WebRequest http://127.0.0.1:3100/api/gemma -UseBasicParsing).Content   # "available": true
+```
+
+**If it fails:** `"reason"` in that answer says what is missing (Ollama not running, or the model not pulled).
 
 ## 11. Troubleshooting
 

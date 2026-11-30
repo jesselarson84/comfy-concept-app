@@ -1139,3 +1139,18 @@ body:has(.prompt-editor:not([hidden])) .claude-fab { display: none; }
 .cl-savebar-no { background: transparent; color: #c9c9cd; border: 1px solid #3a3b3f; }
 /* Batch 22: inside ComfyUI's sidebar the real node graph is right beside the app: no node-view button */
 .in-comfy #btn-canvas { display: none; }
+/* ==== Batch 23: Gemma (local) ==== */
+.results-head .pick-best { margin-left: auto; margin-right: 12px; }
+.results-head .pick-best[hidden] { display: none; }
+.thumb.rank-best { outline: 2px solid #12C2AA; outline-offset: -2px; }
+.thumb.rank-best .thumb-label { background: #12C2AA; color: #062b26; font-weight: 700; }
+.thumb.rank-flag { opacity: .7; }
+.gm-icon { color: #9B7CF0; }
+.gm-sheet { max-height: 86dvh; display: flex; flex-direction: column; gap: 10px; }
+.gm-sheet .sheet-title { display: flex; align-items: center; gap: 8px; }
+.gm-hint { margin: 0; font-size: 13px; }
+.gm-vars { display: grid; gap: 8px; overflow-y: auto; min-height: 0; }
+.gm-var-row { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.gm-n { width: 22px; height: 22px; border-radius: 11px; background: var(--c-card); color: var(--c-muted); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 8px; }
+.gm-var { width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; border: 1px solid var(--c-border); border-radius: var(--r-lg); background: var(--c-input); color: var(--c-fg); font: inherit; font-size: 14px; line-height: 1.4; padding: 8px 10px; }
+.vd-caption { font-size: 14px; line-height: 1.45; }

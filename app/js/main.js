@@ -47,7 +47,8 @@ import { withUpscale, pickUpscaleModel, RESOLUTIONS } from './lib/resolution.js'
 import { ProjectChip, ProjectSheet, loadProjects, projectLabel, getCurrentProject } from './ui/projects.js';
 import { PcCard } from './ui/pc-card.js';
 import { BatchSheet, rowsOf } from './ui/batch-sheet.js';
-import { ClaudeSheet, ChatSheet, AskSheet, VariationsSheet, downscale, wantsVariations, claudeLogo } from './ui/claude.js';
+import { ClaudeSheet, ChatSheet, AskSheet, VariationsSheet, downscale, wantsVariations, claudeLogo, MODEL_NAMES } from './ui/claude.js';
+import { VariationsSheet as GemmaVariationsSheet, ChangeSheet, gemmaIcon } from './ui/gemma.js';
 import { ActionMenu } from './ui/action-menu.js';
 import { speechSupport } from './lib/speech.js';
 import { SettingsSheet, resetOnClose } from './ui/settings-sheet.js';
@@ -212,6 +213,9 @@ const viewer = new Viewer({
   // Batch 16: ⋮ Ask Claude about this (only while Use Claude is on).
   onAskClaude: (it) => openAsk('fix', [{ image: it.image, historyId: it.historyId, meta: it.meta || {} }]),
   claudeOn: () => claudeOn(),
+  // Batch 23: Gemma rewrites this result's prompt from your notes (Make more → Change it…).
+  onChangeIt: (it) => openChangeIt(it),
+  gemmaOn: () => gemmaOn(),
   // Batch 19: a result of a Claude workflow that is not saved yet -> Save workflow as preset.
   claudeUnsaved: (it) => !!it?.meta?.claudeGraph?.graph && !claudeSaved(it.meta.claudeGraph.key),
   onSaveWorkflow: (it) => saveClaudeWorkflow(it.meta.claudeGraph),
@@ -462,9 +466,9 @@ async function beforeComfyQueue(workflowId) {
 }
 
 // ---- generate --------------------------------------------------------------
-async function generate() {
+async function generate({ prompts = null } = {}) {
   if (isLocked()) return busy();
-  const r = await buildRun();
+  const r = await buildRun({ prompts });
   if (r?.jobs) await startRun(r.workflowId, r.jobs);
 }
 
@@ -553,7 +557,8 @@ async function updateEdited() {
 }
 
 /** The jobs for the form as it is now ({ workflowId, jobs, seedMode }), or null after saying what is missing. */
-async function buildRun() {
+/** @param o.prompts  batch 23: one prompt per picture (Gemma's variations); the batch is their count. */
+async function buildRun({ prompts = null } = {}) {
   if (!current?.ok || !current.workflow) return toast(current?.availability?.reason || 'Pick a usable preset first', 6000);
   if (current.availability?.status === 'unavailable') return toast(`Unavailable: ${current.availability.reason}`, 8000);
   const c = current.controls;
@@ -577,18 +582,19 @@ async function buildRun() {
     if (!upscaleModel) return toast('4K needs an upscale model (e.g. 4x-UltraSharp) in ComfyUI/models/upscale_models', 8000);
   }
   // AI Workflow presets: every value is clamped to the preset's range (notes say what changed).
-  let params = {}, batch = v.batch;
+  let params = {}, batch = prompts?.length || v.batch;
   if (ai) {
-    const r = clampPresetValues(ai, { params: v.params, width: size.width, height: size.height, batch: v.batch });
+    const r = clampPresetValues(ai, { params: v.params, width: size.width, height: size.height, batch });
     params = r.params; batch = r.batch ?? v.batch;
     if (r.size) size = r.size;
     if (r.notes.length) toast(r.notes.join('; '), 6000);
   }
   const prompt = ai ? formatPrompt(ai, v.prompt) : v.prompt;
   const seeds = c.seed.length ? batchSeeds(batch, v.seedMode, v.seed) : Array.from({ length: batch }, () => undefined);
+  const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
-  const jobs = seeds.map((seed) => {
-    const values = { ...v, prompt, seed, ...size, images: refs.values, outputPrefix, batchSize: 1 };
+  const jobs = seeds.map((seed, i) => {
+    const values = { ...v, prompt: promptOf(i), seed, ...size, images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
       workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow);
@@ -598,7 +604,7 @@ async function buildRun() {
     return {
       workflow,
       meta: {
-        workflow: current.id, prompt: v.prompt, negative: v.negative || undefined, seed, aspect: v.aspect, res: v.res,
+        workflow: current.id, prompt: prompts?.[i] || v.prompt, negative: v.negative || undefined, seed, aspect: v.aspect, res: v.res,
         width: size.width * upscale, height: size.height * upscale, renderWidth: upscale > 1 ? size.width : undefined, renderHeight: upscale > 1 ? size.height : undefined, steps: v.steps, strength: v.strength, params: ai ? params : undefined, output: ai?.output,
         reference: c.images.length ? Object.fromEntries(c.images.map((s) => [s.node, refs.values[s.node]])) : undefined,
         mask: maskSlot.value || undefined,
@@ -704,6 +710,8 @@ function paintThumbs() {
   setRunStatus({ current: pr.current, total: pr.total, running: locked && pr.total > 0, done: pr.done });
   $('#results-count').textContent = queue.items.length ? `${queue.items.filter((i) => i.image).length} / ${queue.items.length}` : '';
   $('#results').classList.toggle('empty', !queue.items.length);
+  // Batch 23: Gemma's Pick best, once there are two finished pictures.
+  $('#btn-pick-best').hidden = !gemmaOn() || locked || live().filter((x) => x.status === 'done' && x.image).length < 2;
 }
 let raf = 0;
 queue.addEventListener('change', () => {
@@ -796,7 +804,15 @@ const claudeOn = () => !!claudeStatus?.enabled;
 const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); } });
 const askSheet = new AskSheet();
 const variationsSheet = new VariationsSheet();
-const claudeSheet = new ClaudeSheet({ defaultModel: () => claudeStatus?.defaultModel || 'haiku' });
+// Batch 23: Gemma (local, in Ollama) - free prompt help next to Claude.
+let gemmaStatus = null;
+const gemmaOn = () => !!gemmaStatus?.available;
+async function loadGemma() { try { gemmaStatus = await api.getGemma(); } catch { gemmaStatus = null; } paintThumbs(); }
+// The prompt maker: Gemma (when Ollama has it) and Claude's models (while Use Claude is on).
+const claudeSheet = new ClaudeSheet({
+  defaultModel: () => (claudeOn() ? claudeStatus?.defaultModel || 'haiku' : 'gemma'),
+  engines: () => [...(gemmaOn() ? ['gemma'] : []), ...(claudeOn() ? Object.keys(MODEL_NAMES) : [])],
+});
 const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'haiku' });
 // The floating Ask Claude button: bottom right on every screen while Use Claude is on.
 const claudeFab = h('button.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(24));
@@ -839,12 +855,14 @@ async function claudeAsk(body) {
  * (listening at once). Batch 19: Claude writes only that text, no settings.
  */
 function openPromptHelp({ listen = false, field = 'prompt' } = {}) {
-  if (!claudeOn()) return;
+  if (!claudeOn() && !gemmaOn()) return;
   if (isLocked()) return busy();
   claudeSheet.open({
     mode: field === 'negative' ? 'negative' : 'prompt', listen,
     onAsk: (text, model) => {
       if (isLocked()) throw new Error('Wait for the run to finish first');
+      // Batch 23: Gemma writes only that prompt (local, free).
+      if (model === 'gemma') return api.askGemma('write', { field, text, form: formForClaude() });
       // "6 takes, vary the light" in the prompt's box: variations into the batch (always Opus)
       const mode = field === 'negative' ? 'negative' : wantsVariations(text) ? 'variations' : 'prompt';
       return claudeAsk({ mode, model, text, form: formForClaude() });
@@ -898,6 +916,80 @@ function openAsk(mode, items) {
   });
 }
 
+// ---- Batch 23: Gemma (local) features --------------------------------------------
+/** Takes down a long "working…" toast. */
+const hideToast = () => document.getElementById('toast')?.classList.remove('show');
+const promptMakerSub = (what) => (claudeOn() && gemmaOn() ? `Claude or Gemma writes ${what}` : gemmaOn() ? `Gemma writes ${what} (free, on your PC)` : `Claude writes ${what}`);
+/** Gemma's answers: a busy ComfyUI (409) says to wait; everything else as it comes. */
+async function gemmaAsk(task, body) {
+  if (isLocked()) throw new Error('Wait for the run to finish first');
+  return api.askGemma(task, body);
+}
+/** The first picture loaded in a slot, as a ComfyUI /view ref (input folder). */
+function firstRefImage() {
+  const ref = Object.values(refs.values || {}).find((x) => typeof x === 'string' && x);
+  if (!ref) return null;
+  const i = ref.lastIndexOf('/');
+  return { filename: i >= 0 ? ref.slice(i + 1) : ref, subfolder: i >= 0 ? ref.slice(0, i) : '', type: 'input' };
+}
+/** "Prompt from reference": Gemma looks at the loaded picture and writes a prompt. */
+async function promptFromReference() {
+  const image = firstRefImage();
+  if (!image) return toast('Load a picture first');
+  if (isLocked()) return busy();
+  toast('Gemma is looking at your picture…', 60000);
+  let r;
+  try { r = await gemmaAsk('describe', { image, form: formForClaude() }); } catch (e) { toast(e.message, 8000); return; }
+  await applyClaude(r);
+  toast('Prompt written from your reference');
+}
+/** "Vary per picture…": Gemma writes one prompt per picture of the batch; Run runs them. */
+const gemmaVariations = new GemmaVariationsSheet();
+async function varyPerPicture() {
+  if (isLocked()) return busy();
+  const v = panel.values();
+  if (!v.prompt.trim()) return toast('Write the idea in the prompt first');
+  const n = Math.max(2, Math.min(8, v.batch > 1 ? v.batch : 4));
+  toast(`Gemma is writing ${n} prompts…`, 60000);
+  let r;
+  try { r = await gemmaAsk('variations', { prompt: v.prompt, n, form: formForClaude() }); } catch (e) { toast(e.message, 8000); return; }
+  hideToast();
+  gemmaVariations.open({ prompts: r.prompts, onRun: (prompts) => generate({ prompts }) });
+}
+/** "Pick best": Gemma scores this session's finished pictures against their prompts. */
+async function pickBest() {
+  const items = queue.items.filter((x) => !x.deleted && x.status === 'done' && x.image);
+  if (items.length < 2) return toast('Make at least two pictures first');
+  if (isLocked()) return busy();
+  const btn = $('#btn-pick-best');
+  btn.disabled = true; btn.textContent = 'Picking…';
+  try {
+    const r = await gemmaAsk('rank', { items: items.map((it) => ({ image: it.image, prompt: it.meta?.prompt || '' })) });
+    const best = Math.max(...r.ranks.map((x) => x.score));
+    items.forEach((it, i) => { const x = r.ranks[i]; if (x) it.rank = { ...x, best: x.score === best && best >= 6, flag: x.score <= 4 }; });
+    const flagged = items.filter((it) => it.rank?.flag);
+    toast(`Best: ${items.filter((it) => it.rank?.best).length} marked (${best}/10)${flagged.length ? `. ${flagged.length} with problems: ${flagged[0].rank.note || 'low score'}` : ''}`, 8000);
+  } catch (e) { toast(e.message, 8000); } finally { btn.disabled = false; btn.textContent = 'Pick best'; paintThumbs(); }
+}
+$('#btn-pick-best').addEventListener('click', () => pickBest());
+/** Viewer ⋮ "Change it…": Gemma rewrites the result's prompt from your notes. */
+const changeSheet = new ChangeSheet();
+function openChangeIt(it) {
+  if (!gemmaOn()) return;
+  changeSheet.open({
+    item: it,
+    onAsk: (feedback) => gemmaAsk('revise', { image: it.image, prompt: it.meta?.prompt || '', feedback, form: formForClaude() }),
+    onDone: async (r) => {
+      if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
+      if (historyView.on) { historyView.close(); await afterBack(); }
+      if (nodeView.on) nodeView.hide();
+      viewer.hooks.onReuse(it); // that result's preset, seed and settings
+      await applyClaude(r);   // + the new prompt (marked)
+      toast('New prompt from your notes: press Run');
+    },
+  });
+}
+
 // ---- Batch 17: the ⋮ menus of the prompt and the negative prompt -----------------
 const fieldMenu = new ActionMenu();
 /** A short "Prompt cleared · Undo" message at the bottom. */
@@ -934,8 +1026,11 @@ function openEditor(field = 'prompt') {
 }
 $('#prompt-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarget, [
   { items: [
-    { act: 'write-prompt', icon: claudeLogo(18), label: 'Write prompt…', sub: 'Claude writes the prompt', hidden: !claudeOn(), fn: () => openPromptHelp() },
-    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; Claude writes it', hidden: !claudeOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true }) },
+    { act: 'write-prompt', icon: claudeLogo(18), label: 'Write prompt…', sub: promptMakerSub('the prompt'), hidden: !claudeOn() && !gemmaOn(), fn: () => openPromptHelp() },
+    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: (!claudeOn() && !gemmaOn()) || !speechSupport(), fn: () => openPromptHelp({ listen: true }) },
+    // Batch 23: Gemma only (local, free).
+    { act: 'prompt-from-ref', icon: 'i-image', label: 'Prompt from reference', sub: 'Gemma describes your picture', hidden: !gemmaOn() || !firstRefImage(), fn: () => promptFromReference() },
+    { act: 'vary-per-picture', icon: 'i-shuffle', label: 'Vary per picture…', sub: 'Gemma writes one prompt per picture of the batch', hidden: !gemmaOn(), fn: () => varyPerPicture() },
   ] },
   { items: [
     { act: 'expand', icon: 'i-maximize-2', label: 'Expand', fn: () => openEditor() },
@@ -945,8 +1040,8 @@ $('#prompt-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarge
 // Batch 19: the same options as Prompt (Claude writes only the negative prompt), plus Remove.
 $('#neg-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarget, [
   { items: [
-    { act: 'write-prompt', icon: claudeLogo(18), label: 'Write prompt…', sub: 'Claude writes the negative prompt', hidden: !claudeOn(), fn: () => openPromptHelp({ field: 'negative' }) },
-    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; Claude writes it', hidden: !claudeOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true, field: 'negative' }) },
+    { act: 'write-prompt', icon: claudeLogo(18), label: 'Write prompt…', sub: promptMakerSub('the negative prompt'), hidden: !claudeOn() && !gemmaOn(), fn: () => openPromptHelp({ field: 'negative' }) },
+    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: (!claudeOn() && !gemmaOn()) || !speechSupport(), fn: () => openPromptHelp({ listen: true, field: 'negative' }) },
   ] },
   { items: [
     { act: 'expand', icon: 'i-maximize-2', label: 'Expand', fn: () => openEditor('negative') },
@@ -1094,6 +1189,7 @@ async function start() {
   await loadWorkflows();
   loadMemorySettings();
   await loadClaude();
+  await loadGemma();
   await handleLaunchParams();
   // Jobs still active when the page was dropped (Android background): back in
   // the strip and locked, results caught up from /history.
@@ -1116,4 +1212,4 @@ async function start() {
 start();
 // For tests and poking around from DevTools.
 window.conceptApp = { savePreset, maskSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
-  lock, resume, connBanner, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, askSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };
+  lock, resume, connBanner, gemma: { get status() { return gemmaStatus; }, variations: gemmaVariations, change: changeSheet, pickBest, loadGemma }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, askSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

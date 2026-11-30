@@ -132,10 +132,13 @@ class Sheet {
   close() { this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
 }
 
-function modelSwitch(get, set) {
+/** Batch 23: the prompt maker's engines: Gemma (local, free) and Claude's models. */
+export const ENGINE_NAMES = { gemma: 'Gemma', ...MODEL_NAMES };
+
+function modelSwitch(get, set, keys = Object.keys(MODEL_NAMES)) {
   const seg = h('div.cl-seg', { role: 'radiogroup', 'aria-label': 'Model' });
   const paint = () => { for (const b of seg.children) { const on = b.dataset.model === get(); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } };
-  seg.append(...Object.entries(MODEL_NAMES).map(([k, label]) => h('button', { type: 'button', role: 'radio', dataset: { model: k }, onclick: () => { set(k); paint(); } }, label)));
+  seg.append(...keys.map((k) => h('button', { type: 'button', role: 'radio', dataset: { model: k }, onclick: () => { set(k); paint(); } }, ENGINE_NAMES[k] || k)));
   paint();
   return seg;
 }
@@ -148,32 +151,39 @@ function modelSwitch(get, set) {
  * open({ mode, listen, onAsk(text, model) -> reply, onApplied(reply) })
  */
 export class ClaudeSheet extends Sheet {
-  constructor({ defaultModel = () => 'haiku' } = {}) { super(); this.defaultModel = defaultModel; this.model = null; }
+  /**
+   * engines() -> the choices of the prompt maker, e.g. ['gemma', 'haiku', 'sonnet', 'opus']
+   * (batch 23: Gemma when Ollama has it, Claude's models while Use Claude is on).
+   */
+  constructor({ defaultModel = () => 'haiku', engines = () => Object.keys(MODEL_NAMES) } = {}) { super(); this.defaultModel = defaultModel; this.engines = engines; this.model = null; }
 
   open({ mode = 'prompt', listen: talkNow = false, onAsk, onApplied }) {
-    this.model ||= this.defaultModel();
     const question = mode === 'question';
+    const keys = question ? Object.keys(MODEL_NAMES) : this.engines();
+    this.model ||= this.defaultModel();
+    if (!keys.includes(this.model)) this.model = keys.includes(this.defaultModel()) ? this.defaultModel() : keys[0];
+    const who = () => (this.model === 'gemma' ? 'Gemma' : 'Claude');
     // Batch 19: the Negative prompt's ⋮ has the same Write / Talk prompt; Claude writes only that text.
     const negative = mode === 'negative';
     const title = question ? 'Ask Claude' : negative ? 'Write negative prompt' : 'Write prompt';
     const out = h('div.cl-out', { hidden: true });
-    const talk = new TalkInput({ placeholder: question ? 'Ask about Comfy…' : negative ? 'What should stay out of the picture?' : 'Tell Claude what you want…', onSend: async (text) => {
+    const talk = new TalkInput({ placeholder: question ? 'Ask about Comfy…' : negative ? 'What should stay out of the picture?' : 'Say what you want…', onSend: async (text) => {
       talk.busy = true;
       out.hidden = false;
-      out.replaceChildren(h('div.cl-you', {}, text), h('div.cl-wait', {}, claudeLogo(14), h('span', {}, question ? 'Claude is thinking…' : negative ? 'Claude is writing the negative prompt…' : 'Claude is writing the prompt…')));
+      out.replaceChildren(h('div.cl-you', {}, text), h('div.cl-wait', {}, claudeLogo(14), h('span', {}, question ? 'Claude is thinking…' : `${who()} is writing the ${negative ? 'negative prompt' : 'prompt'}…`)));
       try {
         const r = await onAsk(text, this.model);
         if (!question && r.actions?.length) { this.close(); await onApplied(r); return; }
         out.replaceChildren(h('div.cl-you', {}, text), h('div.cl-text', {}, r.reply),
-          h('span.cl-cost', {}, `${r.modelName || MODEL_NAMES[r.model] || ''} · ${fmtCost(r.costUsd)}${question ? ' · answers only, never changes the form' : ''}`));
+          h('span.cl-cost', {}, `${r.modelName || ENGINE_NAMES[r.model] || ''} · ${r.model === 'gemma' ? 'free, on your PC' : fmtCost(r.costUsd)}${question ? ' · answers only, never changes the form' : ''}`));
       } catch (e) { out.replaceChildren(h('div.cl-you', {}, text), h('div.cl-error', { role: 'alert' }, e.message)); }
       talk.busy = false;
     } });
     const el = h('div.sheet.claude-sheet', { role: 'dialog', 'aria-label': title, dataset: { mode } },
       h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, claudeLogo(18), title), modelSwitch(() => this.model, (k) => { this.model = k; })),
+      h('div.cl-sheet-head', {}, h('span.cl-title', {}, claudeLogo(18), title), modelSwitch(() => this.model, (k) => { this.model = k; }, keys)),
       out, talk.root,
-      question ? null : h('span.cl-hint', {}, negative ? 'Claude writes only the negative prompt; nothing else changes. You press Run.' : 'Claude writes only the prompt; nothing else changes. You press Run.'));
+      question ? null : h('span.cl-hint', {}, `${negative ? 'Only the negative prompt' : 'Only the prompt'} is written; nothing else changes. You press Run. Gemma is free and runs on your PC; Claude is sharper and costs a little.`));
     this.show(el);
     this.talk = talk;
     if (talkNow && talk.speech) talk.startListening(); else setTimeout(() => talk.ta.focus(), 50);

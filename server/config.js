@@ -22,6 +22,8 @@ export function loadConfig(overrides = {}) {
     outputSubfolder: 'concept-app',
     // Local Ollama for the History tagger (server/tagger.js). Stays on localhost.
     ollamaUrl: 'http://127.0.0.1:11434',
+    // Batch 23: the local model for prompt help, Pick best and History captions / tags.
+    gemmaModel: 'gemma3:12b',
     // GPU sharing between ComfyUI and Ollama: profiles picked from the detected
     // VRAM (see config/memory-profiles.json and server/memory.js).
     memoryProfilesFile: 'config/memory-profiles.json',

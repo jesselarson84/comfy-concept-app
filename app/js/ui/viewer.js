@@ -267,6 +267,8 @@ export class Viewer {
         { act: 'reuse', icon: 'i-rotate-ccw', label: 'Reuse settings', sub: 'Its prompt, seed and model', hidden: !this.hooks.onReuse, fn: run((cur) => { this.close(); this.hooks.onReuse(cur); }) },
         // Batch 16: only while Use Claude is on (Settings).
         { act: 'ask-claude', icon: claudeLogo(18), label: 'Ask Claude about this', sub: 'Fix it on the form', hidden: !this.hooks.onAskClaude || !this.hooks.claudeOn?.(), fn: run((cur) => this.hooks.onAskClaude(cur)) },
+        // Batch 23: Gemma rewrites this picture's prompt from your notes (local, free).
+        { act: 'change-it', icon: 'i-sparkles', label: 'Change it…', sub: 'Say what to change; Gemma rewrites the prompt', hidden: !this.hooks.onChangeIt || !this.hooks.gemmaOn?.() || !it.image, fn: run((cur) => this.hooks.onChangeIt(cur)) },
         // Batch 19: made by a workflow Claude built that is not saved yet -> keep it as a preset.
         { act: 'save-workflow', icon: 'i-save', label: 'Save workflow as preset', sub: `${it.meta?.claudeGraph?.name || "Claude's workflow"} · not saved yet`, hidden: !this.hooks.onSaveWorkflow || !this.hooks.claudeUnsaved?.(it), fn: run((cur) => this.hooks.onSaveWorkflow(cur)) },
       ] },
@@ -337,6 +339,9 @@ export class Viewer {
       facts.length ? h('div.vd-sec', {}, 'Info') : null,
       facts.length ? h('div.vd-facts', {}, ...facts.map(([k, v, wide]) => h(`div.vd-fact${wide ? '.wide' : ''}`, {}, h('span.vd-k', {}, k), h('span.vd-v', {}, String(v))))) : null,
       saved ? h('div.vd-sec', {}, 'Saved to') : null, saved,
+      // batch 23: the tagger's one-line caption (Gemma)
+      it.tagsBy?.caption ? h('div.vd-sec', {}, 'Caption') : null,
+      it.tagsBy?.caption ? h('div.vd-card.vd-caption', {}, it.tagsBy.caption) : null,
       tags.length ? h('div.vd-sec', {}, 'Tags') : null,
       tags.length ? h('div.viewer-tags.vd-tags', {}, ...tags.map((t) => this.#tagBtn(t)) /* batch 19: no colored dots */) : null,
     ].filter(Boolean));

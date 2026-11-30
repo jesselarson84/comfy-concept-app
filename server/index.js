@@ -11,6 +11,7 @@
 //   /api/events     GET   Server-Sent Events ("workflows" when the folder changes)
 //   /share          POST  Android share target
 //   /api/ollama/unload POST  unload Ollama models (keep_alive 0) now
+//   /api/gemma      GET status; /api/gemma/{write,describe,variations,rank,revise} POST (batch 23, server/gemma.js)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
 //   /api/memory/settings GET, POST {textEncoderCpu}  the memory switch (data/memory-settings.json)
@@ -50,6 +51,7 @@ import { HistoryStore } from './history.js';
 import { createOllama } from './ollama.js';
 import { createHardware, readGpuBusy } from './hardware.js';
 import { createTagger } from './tagger.js';
+import { createGemma } from './gemma.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
 import { readBody, parseMultipart } from './multipart.js';
@@ -103,7 +105,10 @@ export function createApp(cfg, opts = {}) {
   const memory = createMemory({ cfg, hardware, ollama, getComfyUrl: () => cfg.comfyUrl, ...(env ? { env } : {}) });
   const comfyInfo = createComfyInfo({ getComfyUrl: () => cfg.comfyUrl });
   // Batch 9: History tags in the background, only while the GPU is quiet (no game, no ComfyUI job).
-  const tagger = createTagger({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, getOllamaUrl: () => cfg.ollamaUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.tagger || {}) });
+  // Batch 23: the tagger also writes a one-line caption, on the same local Gemma as the prompt helper.
+  const tagger = createTagger({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, getOllamaUrl: () => cfg.ollamaUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), log, model: cfg.gemmaModel, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.tagger || {}) });
+  // Batch 23: Gemma (local, Ollama) as a free prompt helper; never while ComfyUI is generating.
+  const gemma = createGemma({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.gemmaModel, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   const presets = new PresetStore(path.join(cfg.workflowsDir, 'ai'));
   const graphPresets = new GraphPresetStore(cfg.dataDir); // saved from the node view (Save as preset)
   const sseClients = new Set();
@@ -438,6 +443,16 @@ export function createApp(cfg, opts = {}) {
         if (p === '/api/claude/ask' && req.method === 'POST') return json(res, 200, await claude.ask(body));
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       return json(res, 404, { error: 'Unknown API route' });
+    }
+    // ---- Batch 23: Gemma (local prompt helper) ----
+    if (p === '/api/gemma' && req.method === 'GET') return json(res, 200, await gemma.status());
+    {
+      const gm = /^\/api\/gemma\/(write|describe|variations|rank|revise)$/.exec(p);
+      if (gm && req.method === 'POST') {
+        let body = {};
+        try { const t = (await readBody(req, 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+        try { return json(res, 200, await gemma[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
+      }
     }
     if (p === '/api/ollama/unload' && req.method === 'POST') return json(res, 200, await ollama.unloadAll());
     if (p === '/api/memory/settings' && req.method === 'GET') return json(res, 200, memory.getSettings());
