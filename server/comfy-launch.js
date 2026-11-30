@@ -11,7 +11,7 @@
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 
 /** The program to start, or null when none is configured / found. */
 export function launchPath(cfg, env = process.env) {
@@ -24,8 +24,9 @@ export function launchPath(cfg, env = process.env) {
 /**
  * @param o.probe()   async -> { ok } is ComfyUI answering
  * @param o.start(exe) test seam; default: spawn detached
+ * @param o.isRunning(exe) test seam; default: tasklist (is the program's window open?)
  */
-export function createComfyLauncher({ cfg, probe, env = process.env, exists = (p) => fs.existsSync(p), start, log = () => {} }) {
+export function createComfyLauncher({ cfg, probe, env = process.env, exists = (p) => fs.existsSync(p), start, isRunning, log = () => {} }) {
   let startedAt = 0;
   const run = start || ((exe) => { const c = spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) }); c.on('error', (e) => log('launch:', e.message)); c.unref(); });
 
@@ -44,5 +45,19 @@ export function createComfyLauncher({ cfg, probe, env = process.env, exists = (p
     return { started: true };
   }
 
-  return { launch };
+  /**
+   * Batch 25: is the program itself open? (Comfy Desktop can be open on its home
+   * screen without starting ComfyUI; the phone then says so instead of just waiting.)
+   */
+  const running = isRunning || ((exe) => new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(null);
+    execFile('tasklist', ['/FI', `IMAGENAME eq ${path.basename(exe)}`, '/NH', '/FO', 'CSV'], { windowsHide: true, timeout: 5000 }, (e, out) => resolve(e ? null : String(out).toLowerCase().includes(path.basename(exe).toLowerCase())));
+  }));
+  async function status() {
+    const exe = launchPath(cfg, env);
+    const comfy = (await probe()).ok;
+    return { comfyRunning: comfy, desktopRunning: exe ? await running(exe) : null, startedAt: startedAt || null };
+  }
+
+  return { launch, status };
 }

@@ -99,3 +99,5 @@ export async function askGemma(task, body) {
 
 // Batch 24: start Comfy Desktop on the PC (when ComfyUI is not running).
 export const launchComfy = () => req('POST', '/api/comfy/launch', {});
+/** Batch 25: { comfyRunning, desktopRunning } - is Comfy Desktop open but not starting ComfyUI? */
+export const launchStatus = () => req('GET', '/api/comfy/launch');

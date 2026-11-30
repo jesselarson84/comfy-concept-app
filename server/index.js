@@ -220,6 +220,7 @@ export function createApp(cfg, opts = {}) {
       const probe = await probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500);
       return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes });
     }
+    if (p === '/api/comfy/launch' && req.method === 'GET') return json(res, 200, await launcher.status());
     if (p === '/api/comfy/launch' && req.method === 'POST') { try { return json(res, 200, await launcher.launch()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/workflows' && req.method === 'GET') return json(res, 200, await allWorkflows({ fresh: url.searchParams.get('fresh') === '1' }));
     // ---- Save as preset (node view) ----
