@@ -52,7 +52,8 @@
     "wf-concept-pose",
     "wf-grunge-map",
     "wf-make-seamless",
-    "wf-photo-texture"
+    "wf-photo-texture",
+    "flux1-kontext"
    ],
    "required": true,
    "group": "Image"
@@ -136,7 +137,8 @@
    "presets": [
     "klein-4b-t2i",
     "klein-4b-edit",
-    "klein-4b-inpaint"
+    "klein-4b-inpaint",
+    "flux2-dev-t2i"
    ],
    "required": false,
    "group": "Image"
@@ -184,7 +186,8 @@
     "flux1-schnell-gguf",
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
-    "wf-concept-flux"
+    "wf-concept-flux",
+    "flux1-kontext"
    ],
    "required": false,
    "group": "Image"
@@ -198,7 +201,8 @@
     "flux1-schnell-gguf",
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
-    "wf-concept-flux"
+    "wf-concept-flux",
+    "flux1-kontext"
    ],
    "required": false,
    "group": "Image"
@@ -304,7 +308,9 @@
     "wf-concept-qwen",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting"
+    "wf-remove-lighting",
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
    ],
    "required": false,
    "group": "Image"
@@ -330,7 +336,8 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors",
    "presets": [
-    "seedvr2-7b-image"
+    "seedvr2-7b-image",
+    "seedvr2-7b-video"
    ],
    "required": false,
    "group": "Image"
@@ -341,7 +348,51 @@
    "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors",
    "presets": [
     "seedvr2-7b-image",
-    "seedvr2-3b-video"
+    "seedvr2-3b-video",
+    "seedvr2-7b-video"
+   ],
+   "required": false,
+   "group": "Image"
+  },
+  {
+   "file": "flux1-dev-kontext_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/flux1-kontext-dev_ComfyUI/resolve/main/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors",
+   "presets": [
+    "flux1-kontext"
+   ],
+   "required": false,
+   "group": "Image",
+   "license": "FLUX.1 [dev] non-commercial"
+  },
+  {
+   "file": "flux2_dev_fp8mixed.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/diffusion_models/flux2_dev_fp8mixed.safetensors",
+   "presets": [
+    "flux2-dev-t2i"
+   ],
+   "required": false,
+   "group": "Image",
+   "license": "FLUX.2 [dev] non-commercial",
+   "note": "35.5 GB: most of it runs from system RAM, so it needs 64 GB+ of RAM."
+  },
+  {
+   "file": "mistral_3_small_flux2_fp8.safetensors",
+   "folder": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/text_encoders/mistral_3_small_flux2_fp8.safetensors",
+   "presets": [
+    "flux2-dev-t2i"
+   ],
+   "required": false,
+   "group": "Image"
+  },
+  {
+   "file": "Flux2TurboComfyv2.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/loras/Flux2TurboComfyv2.safetensors",
+   "presets": [
+    "flux2-dev-t2i"
    ],
    "required": false,
    "group": "Image"
@@ -543,7 +594,9 @@
    "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
    "presets": [
     "wan22-5b-ti2v",
-    "wf-flipbook"
+    "wf-flipbook",
+    "wan22-14b-t2v",
+    "wan22-14b-i2v"
    ],
    "required": false,
    "group": "Video"
@@ -554,6 +607,197 @@
    "url": "https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
    "presets": [
     "seedvr2-3b-video"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+   "presets": [
+    "wan22-14b-t2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
+   "presets": [
+    "wan22-14b-t2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+   "presets": [
+    "wan22-14b-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+   "presets": [
+    "wan22-14b-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors",
+   "presets": [
+    "wan22-14b-t2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors",
+   "presets": [
+    "wan22-14b-t2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+   "presets": [
+    "wan22-14b-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+   "presets": [
+    "wan22-14b-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "wan_2.1_vae.safetensors",
+   "folder": "vae",
+   "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors",
+   "presets": [
+    "wan22-14b-t2v",
+    "wan22-14b-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "hunyuanvideo1.5_480p_i2v_cfg_distilled_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_480p_i2v_cfg_distilled_fp8_scaled.safetensors",
+   "presets": [
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "hunyuanvideo1.5_720p_sr_distilled_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_720p_sr_distilled_fp8_scaled.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video",
+   "note": "Only for the 720p upscale option."
+  },
+  {
+   "file": "hunyuanvideo15_latent_upsampler_720p.safetensors",
+   "folder": "latent_upscale_models",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/latent_upscale_models/hunyuanvideo15_latent_upsampler_720p.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video",
+   "note": "Only for the 720p upscale option."
+  },
+  {
+   "file": "hunyuanvideo1.5_1080p_sr_distilled_fp8_scaled.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_1080p_sr_distilled_fp8_scaled.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video",
+   "note": "Only for the 1080p upscale option."
+  },
+  {
+   "file": "hunyuanvideo15_latent_upsampler_1080p.safetensors",
+   "folder": "latent_upscale_models",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/latent_upscale_models/hunyuanvideo15_latent_upsampler_1080p.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video",
+   "note": "Only for the 1080p upscale option."
+  },
+  {
+   "file": "byt5_small_glyphxl_fp16.safetensors",
+   "folder": "text_encoders",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "hunyuanvideo15_vae_fp16.safetensors",
+   "folder": "vae",
+   "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors",
+   "presets": [
+    "hunyuanvideo15-t2v",
+    "hunyuanvideo15-i2v"
+   ],
+   "required": false,
+   "group": "Video"
+  },
+  {
+   "file": "sigclip_vision_patch14_384.safetensors",
+   "folder": "clip_vision",
+   "url": "https://huggingface.co/Comfy-Org/sigclip_vision_384/resolve/main/sigclip_vision_patch14_384.safetensors",
+   "presets": [
+    "hunyuanvideo15-i2v"
    ],
    "required": false,
    "group": "Video"
