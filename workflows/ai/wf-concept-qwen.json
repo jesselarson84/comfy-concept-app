@@ -5,7 +5,7 @@
   "label": "Concept Looks (Qwen-Image)",
   "menuPath": "Concept/Concept Looks (Qwen-Image)",
   "menuOrder": 5,
-  "source": "Batch 14: Qwen-Image 2512 fp8 + Lightning 4-step LoRA + InstantX Qwen-Image-ControlNet-Union; guides from Canny, Depth Anything 3 or DWPose.",
+  "source": "Batch 14: Qwen-Image 2512 (Q4_K_S GGUF since the fp8 file gave noise on the RTX 5080) + Lightning 4-step LoRA + InstantX Qwen-Image-ControlNet-Union; guides from Canny, Depth Anything 3 or DWPose.",
   "output": "image",
   "description": "Keeps the layout of a render or photo and changes the look from the prompt, with Qwen-Image 2512: very good at following long prompts and at lettering. Guide by edges, depth, a depth pass or a person's pose.",
   "params": {
@@ -130,7 +130,7 @@
   "maxBatch": 4,
   "vram": {
    "estMB": 24500,
-   "basis": "Qwen-Image 2512 fp8 20.4 GB + InstantX ControlNet 3.3 GB + 7B fp8 text encoder (offloaded after encode); ComfyUI keeps what does not fit on the GPU in system RAM",
+   "basis": "Qwen-Image 2512 Q4_K_S GGUF 12.3 GB + InstantX ControlNet 3.3 GB + 7B fp8 text encoder (offloaded after encode); ComfyUI keeps what does not fit on the GPU in system RAM",
    "measuredMB": 9600,
    "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
@@ -142,12 +142,11 @@
  "workflow": {
   "1": {
    "inputs": {
-    "unet_name": "qwen_image_2512_fp8_e4m3fn.safetensors",
-    "weight_dtype": "default"
+    "unet_name": "qwen-image-2512-Q4_K_S.gguf"
    },
-   "class_type": "UNETLoader",
+   "class_type": "UnetLoaderGGUF",
    "_meta": {
-    "title": "Load Diffusion Model"
+    "title": "Unet Loader (GGUF)"
    }
   },
   "2": {

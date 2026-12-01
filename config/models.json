@@ -152,21 +152,12 @@
    "group": "Image"
   },
   {
-   "file": "qwen_image_2512_fp8_e4m3fn.safetensors",
-   "folder": "diffusion_models",
-   "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
-   "presets": [
-    "wf-concept-qwen"
-   ],
-   "required": false,
-   "group": "Image"
-  },
-  {
    "file": "qwen-image-2512-Q4_K_S.gguf",
    "folder": "diffusion_models",
    "url": "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf",
    "presets": [
-    "qwen-2512-t2i"
+    "qwen-2512-t2i",
+    "wf-concept-qwen"
    ],
    "required": false,
    "group": "Image"
