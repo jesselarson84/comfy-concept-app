@@ -48,7 +48,8 @@ Commands are for **PowerShell** on the PC unless a step says otherwise.
 | 8 | [Reach it from your phone with Tailscale](#8-reach-it-from-your-phone-with-tailscale) | Required for phone use |
 | 9 | [Install it on the phone or tablet](#9-install-it-on-the-phone-or-tablet) | Required for phone use |
 | 10 | [Claude features](#10-claude-features) (and the free local Gemma) | Optional |
-| 11 | [Troubleshooting](#11-troubleshooting) | |
+| 11 | [LoRA training (AI Toolkit)](#11-lora-training-ai-toolkit) | Optional |
+| 12 | [Troubleshooting](#12-troubleshooting) | |
 
 ---
 
@@ -332,6 +333,7 @@ Opening http://127.0.0.1:3100/ on the PC shows the form with the preset picker a
   | `port` | The app's own port (use the same port in section 8) | `3100` |
   | `comfyOutputDir` | ComfyUI's `<output>` folder; needed to delete from **Files** and for *From Comfy UI* | found automatically when possible |
   | `comfyLaunchPath` | The program **Launch ComfyUI** starts when ComfyUI is not running | Comfy Desktop's default install (`%LOCALAPPDATA%\Programs\Comfy Desktop\Comfy Desktop.exe`) |
+  | `aiToolkitDir` | AI Toolkit's folder, for LoRA training (section 11) | none: ComfyUI's slow training node |
 
   The full list of settings is in README.md under **Run it**.
 - [ ] Restart the app (`stop-app.bat`, then `npm start`).
@@ -467,7 +469,42 @@ Gemma runs on your own PC through **Ollama**. It writes and varies prompts, desc
 
 **If it fails:** `"reason"` in that answer says what is missing (Ollama not running, or the model not pulled).
 
-## 11. Troubleshooting
+## 11. LoRA training (AI Toolkit)
+
+*+ LoRA › Train new* trains a LoRA on the PC. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo takes about an hour and Wan 2.2 (video) two to three hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+
+- [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
+- [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
+
+  ```powershell
+  git clone https://github.com/ostris/ai-toolkit.git D:\Tools\ai-toolkit
+  cd D:\Tools\ai-toolkit
+  py -3.12 -m venv venv
+  .\venv\Scripts\python.exe -m pip install torch==2.13.0 torchvision==0.28.0 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cu130
+  .\venv\Scripts\python.exe -m pip install -r requirements.txt
+  ```
+
+- [ ] Tell the app where it is, in `config.local.json`:
+
+  ```json
+  { "aiToolkitDir": "D:\\Tools\\ai-toolkit" }
+  ```
+
+- [ ] Restart the app.
+
+AI Toolkit uses the model files ComfyUI already has (it reads ComfyUI's models folder). The first Z-Image run downloads the Z-Image training adapter and text encoder files; the first Wan 2.2 run downloads Wan's 4-bit helper and text encoder (several GB). If ComfyUI's folders are not found, set `"comfyInputDir"`, `"comfyOutputDir"` and `"comfyModelsDir"` in `config.local.json`.
+
+While a LoRA trains, ComfyUI cannot make pictures (one graphics card). The finished LoRA is saved to ComfyUI's `output/loras/concept/<model>/` and shows up in the LoRA picker.
+
+**Done when**
+
+```powershell
+(Invoke-WebRequest http://127.0.0.1:3100/api/train/status -UseBasicParsing).Content   # "available": true
+```
+
+**If it fails:** a training error is shown on the Train screen. The full log is AI Toolkit's own output; the job file is in the app's `data/training/` folder.
+
+## 12. Troubleshooting
 
 ### ComfyUI not reachable
 

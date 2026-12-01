@@ -38,14 +38,19 @@ export function loraFamily(file) {
 
 /** A readable name: the file name without folders and extension, separators as spaces. */
 export function loraName(file) {
-  const base = String(file || '').replace(/\\/g, '/').split('/').pop().replace(/\.(safetensors|pt|ckpt|bin)$/i, '');
+  const base = String(file || '').replace(/\\/g, '/').split('/').pop().replace(/\.(safetensors|pt|ckpt|bin)$/i, '').replace(/_high_noise$/i, ''); // a Wan 2.2 pair by its name
   return base.replace(/[_]+/g, ' ').trim() || String(file);
 }
 
 /** LoRAs that fit a family, helpers left out: [{ file, name, family, mine }] (mine = trained in the app). */
 export function lorasFor(list, family) {
-  return (Array.isArray(list) ? list : [])
-    .filter((f) => typeof f === 'string' && !HELPERS.test(f))
+  const all = (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string');
+  const set = new Set(all);
+  return all
+    .filter((f) => !HELPERS.test(f))
+    // a Wan 2.2 pair (name_high_noise + name_low_noise, as the app trains them) is one entry:
+    // the high-noise file stands for both (injectLoras gives each model its half)
+    .filter((f) => !(LOW.test(f) && set.has(f.replace(LOW, '_high_noise'))))
     .map((file) => ({ file, name: loraName(file), family: loraFamily(file), mine: /(^|[\\/])concept[\\/]/i.test(file) }))
     .filter((l) => l.family === family)
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
@@ -54,6 +59,16 @@ export function lorasFor(list, family) {
 /** How many installed LoRAs are for other models (the picker says so). */
 export function otherCount(list, family) {
   return (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string' && !HELPERS.test(f) && loraFamily(f) !== family).length;
+}
+
+const HIGH = /_high_noise(?=\.safetensors$)/i, LOW = /_low_noise(?=\.safetensors$)/i;
+
+/** The half of a Wan 2.2 LoRA pair for this loader: the low-noise model gets name_low_noise. */
+export function pairFor(file, unetName) {
+  const lowModel = /low[_-]?noise/i.test(String(unetName || ''));
+  if (lowModel && HIGH.test(file)) return file.replace(HIGH, '_low_noise');
+  if (!lowModel && /high[_-]?noise/i.test(String(unetName || '')) && LOW.test(file)) return file.replace(LOW, '_high_noise');
+  return file;
 }
 
 const isLink = (v, id, slot = 0) => Array.isArray(v) && String(v[0]) === String(id) && v[1] === slot;
@@ -76,7 +91,7 @@ export function injectLoras(workflow, spec, picks) {
     let prev = [String(loader), 0];
     for (const p of list) {
       const id = freeId();
-      wf[id] = { class_type: 'LoraLoaderModelOnly', inputs: { model: prev, lora_name: p.file, strength_model: Math.round(Number(p.strength) * 100) / 100 }, _meta: { title: `LoRA: ${loraName(p.file)}` } };
+      wf[id] = { class_type: 'LoraLoaderModelOnly', inputs: { model: prev, lora_name: pairFor(p.file, wf[loader].inputs?.unet_name), strength_model: Math.round(Number(p.strength) * 100) / 100 }, _meta: { title: `LoRA: ${loraName(p.file)}` } };
       prev = [id, 0];
     }
     for (const [id, k] of users) wf[id].inputs[k] = prev;
@@ -84,24 +99,33 @@ export function injectLoras(workflow, spec, picks) {
   return wf;
 }
 
-// ---- training (batch 29) ---------------------------------------------------------
-/** Models a LoRA can be trained for on a 16 GB card, with what they load. */
+// ---- training (batch 29; AI Toolkit since batch 30, server/trainer.js) -------------
+/**
+ * Models a LoRA can be trained for on a 16 GB card. px: picture size it trains at;
+ * secPerStep: measured on the RTX 5080 with AI Toolkit (batch 30); toolkit: AI Toolkit
+ * can train it. unet/clip/vae: what ComfyUI's own training node loads (the fallback
+ * when AI Toolkit is not set up; Z-Image only, about 25 s a step at 512 px).
+ */
 export const TRAINABLE = {
-  zimage: { label: 'Z-Image Turbo', unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
+  zimage: { label: 'Z-Image Turbo', px: 1024, secPerStep: 2.7, loadSec: 120, toolkit: true, unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
+  wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 4, loadSec: 360, toolkit: true },
 };
 
 /** "Keeper (my character)" -> "keeper-my-character" (file and folder names). */
 export const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'lora';
 
-/**
- * Training steps for a set of pictures: 40 per picture, 600-1200. Measured on the RTX 5080
- * (batch 29): about 25 s per step at 512 px (Z-Image does not fit whole in 16 GB while it
- * trains), so a set takes 4-8 hours: an overnight job.
- */
-export const trainSteps = (n) => Math.max(600, Math.min(1200, Math.round((Number(n) || 0) * 40 / 50) * 50));
-export const SECONDS_PER_STEP = 25;
-/** Hours a training run takes, rounded to the half hour. */
-export const trainHours = (steps) => Math.max(0.5, Math.round(steps * SECONDS_PER_STEP / 1800) / 2);
+/** Training steps for a set of pictures: 100 per picture, 1500-3000 (AI Toolkit). */
+export const trainSteps = (n) => Math.max(1500, Math.min(3000, Math.round((Number(n) || 0) * 100 / 50) * 50));
+/** The ComfyUI training node's steps (fallback): 40 per picture, 600-1200; about 25 s each. */
+export const comfySteps = (n) => Math.max(600, Math.min(1200, Math.round((Number(n) || 0) * 40 / 50) * 50));
+export const COMFY_SECONDS_PER_STEP = 25;
+/** Minutes a run takes (plus loading the model: 2 min Z-Image, 6 min Wan), rounded to 5. */
+export const trainMinutes = (family, steps, { toolkit = true } = {}) => {
+  const sec = toolkit ? (TRAINABLE[family]?.secPerStep || 4) * steps + (TRAINABLE[family]?.loadSec || 180) : COMFY_SECONDS_PER_STEP * steps;
+  return Math.max(5, Math.round(sec / 300) * 5);
+};
+/** "about 1 h 30 min" */
+export const durationText = (min) => (min < 60 ? `about ${min} min` : `about ${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`);
 
 /**
  * The ComfyUI graph that trains a LoRA from input/<folder> (pictures + .txt captions)
@@ -110,7 +134,7 @@ export const trainHours = (steps) => Math.max(0.5, Math.round(steps * SECONDS_PE
  */
 export function trainingGraph({ family, folder, slug, steps, rank = 16, learningRate = 0.0002, seed = 1 }) {
   const m = TRAINABLE[family];
-  if (!m) throw new Error(`LoRAs cannot be trained for ${FAMILIES[family] || family} here`);
+  if (!m?.unet) throw new Error(`LoRAs cannot be trained for ${FAMILIES[family] || family} here`);
   return {
     1: { class_type: 'UNETLoader', inputs: { unet_name: m.unet, weight_dtype: 'default' }, _meta: { title: 'Model to train on' } },
     2: { class_type: 'CLIPLoader', inputs: { clip_name: m.clip, type: m.clipType, device: 'default' }, _meta: { title: 'Text encoder' } },
