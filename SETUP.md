@@ -471,7 +471,7 @@ Gemma runs on your own PC through **Ollama**. It writes and varies prompts, desc
 
 ## 11. LoRA training (AI Toolkit)
 
-*+ LoRA › Train new* trains a LoRA on the PC. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo takes about an hour and Wan 2.2 (video) two to three hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+*+ LoRA › Train new* trains a LoRA on the PC. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
