@@ -2,6 +2,15 @@ plugins {
     id 'com.android.application'
 }
 
+// comfy.serverUrl from android/local.properties (git-ignored), or empty.
+def localServerUrl() {
+    def f = rootProject.file('local.properties')
+    if (!f.exists()) return ''
+    def p = new Properties()
+    f.withInputStream { p.load(it) }
+    return (p.getProperty('comfy.serverUrl') ?: '').trim().replace('"', '').replace('\\', '')
+}
+
 android {
     namespace = 'app.jesse.comfyconcept'
     // 37 = the SDK platform installed on the PC (android-37.0); targetSdk stays 35.
@@ -11,8 +20,15 @@ android {
         applicationId = 'app.jesse.comfyconcept'
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
+        versionCode = 6
         versionName = '1.0'
+        // Your server address, built in so Android's Clear data does not lose it.
+        // Set comfy.serverUrl=https://... in android/local.properties (git-ignored).
+        buildConfigField 'String', 'SERVER_URL', "\"${localServerUrl()}\""
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     buildTypes {

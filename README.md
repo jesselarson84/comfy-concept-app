@@ -262,7 +262,7 @@ The top bar's **Import** button can:
 
 The file is uploaded to ComfyUI's input folder. **What next?** then lists only the presets that take that kind of file, and the one you pick gets the file in its slot. Audio slots also have their own **Record** button.
 
-The Android app needs **versionCode 3** for live video and the microphone: video uses `ACTION_VIDEO_CAPTURE` (still no CAMERA permission), and `RECORD_AUDIO` is granted to the server's page only. The APK can be installed from `/download/comfy-ui.apk` on the server: copy the build to `app/download/` (git-ignored). The service worker leaves `/download/` alone.
+The Android app needs **versionCode 3** for live video and the microphone: video uses `ACTION_VIDEO_CAPTURE` (still no CAMERA permission), and `RECORD_AUDIO` is granted to the server's page only. The APK can be installed from `/download/comfy-ui.apk` on the server: copy the build to `app/download/` (git-ignored). The service worker leaves `/download/` alone. **versionCode 6** builds the server address in from `android/local.properties` (`comfy.serverUrl`, git-ignored), so clearing the app's data no longer loses it.
 
 ControlNet files go in `models/model_patches`, from alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1:
 - `…-2.1-2602-8steps.safetensors`: full, 6.7 GB.

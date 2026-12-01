@@ -35,10 +35,22 @@ final class ServerConfig {
         return good != null ? good : DEFAULT_URL;
     }
 
-    /** The last address whose server answered, or null. Never the placeholder. */
+    /**
+     * The last address whose server answered, else the address built into the app, or
+     * null. Never the placeholder.
+     */
     static String getLastGood(Context c) {
         String good = normalize(prefs(c).getString(KEY_LAST_GOOD, null));
-        return good != null && !DEFAULT_URL.equals(good) ? good : null;
+        return good != null && !DEFAULT_URL.equals(good) ? good : builtIn();
+    }
+
+    /**
+     * The address built into the app (android/local.properties, comfy.serverUrl), or null.
+     * Android's Clear data wipes the saved addresses; this one survives it.
+     */
+    static String builtIn() {
+        String u = normalize(BuildConfig.SERVER_URL);
+        return u != null && !DEFAULT_URL.equals(u) ? u : null;
     }
 
     static void setLastGood(Context c, String url) {
@@ -52,7 +64,7 @@ final class ServerConfig {
     }
 
     static boolean isConfirmed(Context c) {
-        return prefs(c).getBoolean(KEY_CONFIRMED, false);
+        return prefs(c).getBoolean(KEY_CONFIRMED, false) || builtIn() != null;
     }
 
     static void setConfirmed(Context c) {
