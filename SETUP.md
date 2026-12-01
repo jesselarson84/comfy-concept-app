@@ -110,7 +110,7 @@ git --version    # any version
 
 | Node pack | Needed for |
 |---|---|
-| **ComfyUI-GGUF** (city96) | FLUX.1 Fill (and its GGUF fallbacks), Qwen Image Edit 2511, Concept Looks (FLUX.1 Dev), Remove Lighting, Photo to Texture, Photo to 3D Model |
+| **ComfyUI-GGUF** (city96) | FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (FLUX.1 Dev), Concept Looks (Qwen-Image), Remove Lighting, Photo to Texture, Photo to 3D Model |
 | **comfyui_controlnet_aux** (Fannovel16) | Concept Looks (Pose, FLUX.1 Dev, Qwen-Image). It downloads its own pose-detector files on first use. |
 | **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill |
 | **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
@@ -189,8 +189,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `flux1-fill-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q5_K_S.gguf) | FLUX.1 Fill (inpaint, outpaint) |
 | Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 Fill, Concept Looks (FLUX.1 Dev), FLUX.1 Kontext |
 | Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 Fill, Concept Looks (FLUX.1 Dev), FLUX.1 Kontext |
-| Optional | `qwen_image_2512_fp8_e4m3fn.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors) | Concept Looks (Qwen-Image) |
-| Optional | `qwen-image-2512-Q4_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf) | Qwen 2512 (its fp8 file gave noise on the RTX 5080) |
+| Optional | `qwen-image-2512-Q4_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf) | Qwen 2512, Concept Looks (Qwen-Image) (the fp8 file gave noise on the RTX 5080) |
 | Optional | `Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors) | Qwen 2512, Concept Looks (Qwen-Image) |
 | Optional | `qwen_image_edit_2511_fp8mixed.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `qwen-image-edit-2511-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model |

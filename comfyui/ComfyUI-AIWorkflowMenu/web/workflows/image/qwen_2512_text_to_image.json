@@ -4,14 +4,14 @@
   "nodes": [
     {
       "id": 1,
-      "type": "UNETLoader",
+      "type": "UnetLoaderGGUF",
       "pos": [
         0,
         0
       ],
       "size": [
         320,
-        120
+        60
       ],
       "flags": {},
       "order": 0,
@@ -28,11 +28,10 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "UNETLoader"
+        "Node name for S&R": "UnetLoaderGGUF"
       },
       "widgets_values": [
-        "qwen_image_2512_fp8_e4m3fn.safetensors",
-        "default"
+        "qwen-image-2512-Q4_K_S.gguf"
       ]
     },
     {
@@ -71,7 +70,7 @@
       },
       "widgets_values": [
         "Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors",
-        1.0
+        1
       ]
     },
     {
@@ -345,10 +344,10 @@
         0,
         "randomize",
         4,
-        1.0,
+        1,
         "euler",
         "simple",
-        1.0
+        1
       ]
     },
     {
