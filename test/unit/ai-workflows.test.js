@@ -113,7 +113,11 @@ test('ComfyUI menus: AI Models (sub sections like the app) and AI Workflows; UI 
   assert.equal(e('Textures/Make Seamless').format, 'api');
   assert.equal(e('Textures/Make Seamless').menu, 'workflows');
   assert.ok(apiFiles['api/wf-make-seamless.json']['1'], 'API graph written for the pack');
-  assert.ok(e('Video/Text to Video/Wan 2.2 5B'), 'batch 27: Video has sub sections too');
+  assert.ok(e('Video/Text to Video/Wan 2.2 14B'), 'batch 27: Video has sub sections too');
+  // after batch 29: the retired presets' UI files are gone, so the menu no longer lists them
+  for (const p of ['Image/Text to Image/FLUX.1 Schnell', 'Image/Text to Image/FLUX.1 Dev', 'Image/Text to Image/FLUX.2 Klein 4B', 'Image/Image Edit/FLUX.2 Klein 4B', 'Image/Image Edit/Qwen Image Edit 2509', 'Video/Text to Video/Wan 2.2 5B', 'Video/Upscale/SeedVR2 3B', 'Video/Upscale/Real-ESRGAN']) assert.equal(e(p), undefined, p);
+  const stale = buildManifest({ presets, packEntries: [...pack.entries, { menu: 'models', path: 'Image/Text to Image/Old', file: 'image/old.json' }], hasFile: (f) => f !== 'image/old.json' });
+  assert.equal(stale.manifest.entries.find((x) => x.path === 'Image/Text to Image/Old'), undefined, 'pack entry whose file was deleted is dropped');
   assert.ok(e('Audio/Text to Speech/Chatterbox'), 'batch 27: and Audio');
   assert.ok(e('3D/MoGe Image to Mesh'), 'pack-only entry kept in AI Models');
   assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 18);

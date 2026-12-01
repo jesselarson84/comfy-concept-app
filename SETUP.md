@@ -125,6 +125,8 @@ git --version    # any version
   node scripts/sync-comfy-menu.mjs --install "<custom_nodes>"
   ```
 
+  Run it again after each update of the app: it also removes menu entries for presets that were taken out.
+
 **Done when:** after a ComfyUI restart, each pack you installed is listed as installed in *Manager* → *Custom Nodes Manager*. Once the app runs (section 5), the presets that use it are no longer greyed out with **missing node**.
 
 **If it fails:** ComfyUI's log names the pack that failed to load. Reinstall it from the Manager, or use *Try fix*.
