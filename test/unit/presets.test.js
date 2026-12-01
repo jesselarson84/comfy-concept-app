@@ -169,13 +169,13 @@ test('availability follows the live model list: a removed file makes the preset 
   } finally { await r.close(); }
 });
 
-test('5080 (16 GB): klein / Pixal3D fit; Qwen 2512 fits too (batch 25: measured on the 5080); ComfyUI down: "unknown", app still lists presets', async () => {
+test('5080 (16 GB): klein / Pixal3D fit; Qwen 2512 fits too (Q4_K_S GGUF, measured on the 5080); ComfyUI down: "unknown", app still lists presets', async () => {
   const r = await startStack({ gpu: GPU_5080 });
   try {
     const { workflows } = await j(await fetch(r.base + '/api/workflows'));
     assert.equal(avail(workflows, 'klein-4b-t2i').status, 'ok');
     assert.equal(avail(workflows, 'pixal3d-trellis2').status, 'tight'); // batch 29: TRELLIS.2 bf16, 13.4 GB peak measured on the 5080
-    assert.equal(avail(workflows, 'qwen-2512-t2i').status, 'ok'); // batch 25: 11.1 GB peak measured on the RTX 5080
+    assert.equal(avail(workflows, 'qwen-2512-t2i').status, 'ok'); // Q4_K_S GGUF, fully on the RTX 5080 (12.5 GB)
   } finally { await r.close(); }
   const d = await startStack({ comfyDown: true });
   try {

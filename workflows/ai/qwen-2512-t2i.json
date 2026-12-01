@@ -6,7 +6,7 @@
   "menuOrder": 3,
   "source": "ComfyUI-AIWorkflowMenu image/qwen_2512_text_to_image.json (converted to API format with the ComfyUI 1.59.10 frontend)",
   "output": "image",
-  "description": "Qwen-Image 2512 (fp8) with the 4-step Lightning LoRA. Strong text rendering and layouts.",
+  "description": "Qwen-Image 2512 (Q4_K_S GGUF) with the 4-step Lightning LoRA. Strong text rendering and layouts.",
   "size": {
    "base": [
     1664,
@@ -118,16 +118,11 @@
   },
   "maxBatch": 4,
   "vram": {
-   "estMB": 21500,
-   "basis": "weights: 20.4 GB fp8 UNet + 7B fp8 text encoder (offloaded after encode) + LoRA; peak while sampling ~20-21 GB",
-   "measuredMB": 11100,
-   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
-  },
-  "gguf": {
-   "node": "1",
-   "unet_name": "qwen-image-2512-Q5_K_M.gguf",
-   "estMB": 16000,
-   "basis": "14.3 GB Q5_K_M GGUF UNet (UnetLoaderGGUF) instead of the 20.4 GB fp8 + LoRA + activations; used on the small-GPU profile"
+   "estMB": 14000,
+   "basis": "weights: 12.3 GB Q4_K_S GGUF UNet + 7B fp8 text encoder (offloaded after encode) + LoRA. The fp8 file gave noise in ComfyUI 0.46 on the RTX 5080 (even without the LoRA); the Q5_K_M GGUF was clean but did not fit, and with the LoRA ran at ~110 s per step",
+   "measuredMB": 12500,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI 0.46.4 --fast: the GGUF loads fully on the GPU (11.9 GB in ComfyUI's log) plus room for sampling at 1024x1024; ~1.8 s per step",
+   "measuredTime": "15 s with the model load, about 7 s of sampling (4 steps, 1024x1024)"
   },
   "info": {
    "prompt": "Describe the picture you want. Qwen-Image is strong at text and layouts: put any words that should appear in the picture in quotes.",
@@ -143,12 +138,11 @@
  "workflow": {
   "1": {
    "inputs": {
-    "unet_name": "qwen_image_2512_fp8_e4m3fn.safetensors",
-    "weight_dtype": "default"
+    "unet_name": "qwen-image-2512-Q4_K_S.gguf"
    },
-   "class_type": "UNETLoader",
+   "class_type": "UnetLoaderGGUF",
    "_meta": {
-    "title": "Load Diffusion Model"
+    "title": "Unet Loader (GGUF)"
    }
   },
   "2": {

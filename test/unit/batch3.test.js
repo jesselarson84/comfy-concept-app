@@ -108,8 +108,8 @@ test('heavy jobs: Pixal3D is flagged; >= 12 GB counts; heavy = keep_alive 0 unlo
   assert.equal(decideBeforeQueue({ profile: small, ollamaModels: loaded, needMB: 3000 }).unload, true);
 });
 
-test('GGUF loader path: Qwen 2512 / 2509 use their Q5_K_M GGUF on the small GPU, keep fp8 on the large one', () => {
-  for (const [id, file] of [['qwen-2512-t2i', 'qwen-image-2512-Q5_K_M.gguf'], ['qwen-edit-2509', 'Qwen-Image-Edit-2509-Q5_K_M.gguf']]) {
+test('GGUF loader path: Qwen 2509 uses its Q5_K_M GGUF on the small GPU, keeps fp8 on the large one', () => {
+  for (const [id, file] of [['qwen-edit-2509', 'Qwen-Image-Edit-2509-Q5_K_M.gguf']]) {
     const p = preset(id);
     const s = ggufPath(p.workflow, p.manifest, { objectInfo, profileId: 'small' });
     assert.equal(s.loader, 'gguf', id);
@@ -126,6 +126,17 @@ test('GGUF loader path: Qwen 2512 / 2509 use their Q5_K_M GGUF on the small GPU,
     const oi2 = structuredClone(objectInfo); oi2.UNETLoader.input.required.unet_name[0] = [];
     assert.equal(ggufPath(p.workflow, p.manifest, { objectInfo: oi2, profileId: 'large' }).loader, 'gguf');
   }
+});
+
+test('Qwen 2512: the Q4_K_S GGUF on every GPU (its fp8 file gave noise on the RTX 5080), Lightning LoRA on it, valid and installed', () => {
+  const p = preset('qwen-2512-t2i');
+  assert.ok(p.ok, p.error);
+  assert.deepEqual(p.workflow['1'], { inputs: { unet_name: 'qwen-image-2512-Q4_K_S.gguf' }, class_type: 'UnetLoaderGGUF', _meta: { title: 'Unet Loader (GGUF)' } });
+  assert.deepEqual(p.workflow['2'].inputs.model, ['1', 0], 'Lightning LoRA on the GGUF');
+  assert.equal(p.manifest.gguf, null, 'no separate small-GPU file');
+  assert.ok(!JSON.stringify(p.workflow).includes('fp8_e4m3fn.safetensors'));
+  assert.deepEqual(validateGraph(p.workflow, objectInfo), []);
+  assert.equal(checkInstalled(p.workflow, { objectInfo, models }).ok, true);
 });
 
 test('Qwen Image Edit 2511: Q5_K_M GGUF + 2511 Lightning LoRA (not the 2509 one) at 4 steps, cfg 1; template nodes; valid', () => {
