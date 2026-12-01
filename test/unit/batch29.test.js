@@ -45,7 +45,7 @@ test('picked LoRAs go right after the model loader; everything that used it (als
   for (const id of ['z-image-turbo', 'flux2-dev-t2i', 'qwen-2512-t2i', 'qwen-edit-2511', 'flux1-kontext', 'flux1-fill-inpaint', 'wan22-14b-i2v', 'hunyuanvideo15-t2v', 'hunyuanvideo15-i2v']) {
     const p = read(id);
     assert.ok(p.preset.lora?.family, id);
-    for (const n of p.preset.lora.nodes) assert.match(p.workflow[n].class_type, /UNETLoader/, `${id} ${n}`);
+    for (const n of p.preset.lora.nodes) assert.match(p.workflow[n].class_type, /UNETLoader|UnetLoaderGGUF/, `${id} ${n}`);
   }
 });
 
