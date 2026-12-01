@@ -26,7 +26,7 @@ const WEB = path.join(PACK, 'web/workflows');
 /** Pack files written by an earlier sync: everything under api/. */
 const isGenerated = (file) => file.startsWith('api/');
 
-export function buildManifest({ presets, packEntries }) {
+export function buildManifest({ presets, packEntries, hasFile = () => true }) {
   const entries = [];
   const usedFiles = new Set();
   const apiFiles = {};
@@ -43,8 +43,9 @@ export function buildManifest({ presets, packEntries }) {
     const leaf = m.menuPath.split('/').slice(folders.length).join('/').replace(/ \(needs download\)$/, '').replace(/\//g, '⁄');
     entries.push({ menu, path: [...folders, leaf].join('/'), file, format: ui ? 'ui' : 'api', preset: `ai:${p.id}`, order: m.menuOrder });
   }
-  // the pack's own entries no preset uses stay in AI Models
-  for (const e of packEntries) if (!isGenerated(e.file) && !usedFiles.has(e.file) && !entries.some((x) => x.file === e.file)) entries.push({ menu: 'models', path: e.path, file: e.file, format: 'ui', order: 999 });
+  // the pack's own entries no preset uses stay in AI Models, unless their file was
+  // deleted (retired presets, so the menu stops opening graphs whose models are gone)
+  for (const e of packEntries) if (!isGenerated(e.file) && hasFile(e.file) && !usedFiles.has(e.file) && !entries.some((x) => x.file === e.file)) entries.push({ menu: 'models', path: e.path, file: e.file, format: 'ui', order: 999 });
   const groupOrder = (menu) => (menu === 'workflows' ? WORKFLOW_GROUPS : GROUPS);
   entries.sort((a, b) => a.menu.localeCompare(b.menu) || groupOrder(a.menu).indexOf(a.path.split('/')[0]) - groupOrder(b.menu).indexOf(b.path.split('/')[0]) || a.path.split('/').slice(0, -1).join('/').localeCompare(b.path.split('/').slice(0, -1).join('/')) || a.order - b.order);
   return {
@@ -66,7 +67,7 @@ function main() {
     .map((f) => validatePreset(f.slice(0, -5), JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))))
     .filter((p) => { if (!p.ok) console.warn(`skipped ${p.id}: ${p.error}`); return p.ok; });
   const old = JSON.parse(fs.readFileSync(path.join(WEB, 'manifest.json'), 'utf8'));
-  const { manifest, apiFiles } = buildManifest({ presets, packEntries: old.entries || [] });
+  const { manifest, apiFiles } = buildManifest({ presets, packEntries: old.entries || [], hasFile: (f) => fs.existsSync(path.join(WEB, f)) });
   fs.rmSync(path.join(WEB, 'api'), { recursive: true, force: true });
   fs.mkdirSync(path.join(WEB, 'api'), { recursive: true });
   for (const [file, wf] of Object.entries(apiFiles)) fs.writeFileSync(path.join(WEB, file), JSON.stringify(wf, null, 1) + '\n');
@@ -77,10 +78,12 @@ function main() {
   if (i > 0) {
     const target = path.join(process.argv[i + 1], 'ComfyUI-AIWorkflowMenu');
     fs.cpSync(PACK, target, { recursive: true, force: true });
-    // drop generated files the repo no longer has
-    const keep = new Set(fs.readdirSync(path.join(WEB, 'api')));
-    const tApi = path.join(target, 'web/workflows/api');
-    for (const f of fs.readdirSync(tApi)) if (!keep.has(f)) fs.rmSync(path.join(tApi, f));
+    // drop workflow files the repo no longer has (generated api/ files and retired UI files)
+    const tWeb = path.join(target, 'web/workflows');
+    for (const f of fs.readdirSync(tWeb, { recursive: true })) {
+      const t = path.join(tWeb, f);
+      if (f.endsWith('.json') && fs.statSync(t).isFile() && !fs.existsSync(path.join(WEB, f))) fs.rmSync(t);
+    }
     console.log(`installed into ${target} - reload the ComfyUI page (restart ComfyUI if seamless.py is new or changed)`);
   }
 }

@@ -60,18 +60,6 @@
     },
     {
       "menu": "models",
-      "path": "Image/Image Edit/FLUX.2 Klein 4B",
-      "file": "image/flux2_klein_4b_image_edit.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
-      "path": "Image/Image Edit/Qwen Image Edit 2509",
-      "file": "image/qwen_image_edit_2509.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
       "path": "Image/Inpainting/FLUX.1 Fill",
       "file": "api/flux1-fill-inpaint.json",
       "format": "api",
@@ -104,24 +92,6 @@
       "file": "api/flux2-dev-t2i.json",
       "format": "api",
       "preset": "ai:flux2-dev-t2i"
-    },
-    {
-      "menu": "models",
-      "path": "Image/Text to Image/FLUX.2 Klein 4B",
-      "file": "image/flux2_klein_4b_text_to_image.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
-      "path": "Image/Text to Image/FLUX.1 Dev",
-      "file": "image/flux1_dev_gguf.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
-      "path": "Image/Text to Image/FLUX.1 Schnell",
-      "file": "image/flux1_schnell_gguf.json",
-      "format": "ui"
     },
     {
       "menu": "models",
@@ -167,28 +137,10 @@
     },
     {
       "menu": "models",
-      "path": "Video/Text to Video/Wan 2.2 5B",
-      "file": "video/wan22_5b_ti2v.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
       "path": "Video/Upscale/SeedVR2 7B",
       "file": "api/seedvr2-7b-video.json",
       "format": "api",
       "preset": "ai:seedvr2-7b-video"
-    },
-    {
-      "menu": "models",
-      "path": "Video/Upscale/SeedVR2 3B",
-      "file": "video/seedvr2_3b_video_upscale.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
-      "path": "Video/Upscale/Real-ESRGAN",
-      "file": "video/realesrgan_video_upscale.json",
-      "format": "ui"
     },
     {
       "menu": "models",
