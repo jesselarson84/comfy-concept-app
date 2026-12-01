@@ -12,6 +12,7 @@
 //   /share          POST  Android share target
 //   /api/ollama/unload POST  unload Ollama models (keep_alive 0) now
 //   /api/comfy/launch POST  start Comfy Desktop on this PC when ComfyUI is not running (batch 24)
+//   /api/train      POST {family, folder, slug, name, steps} start AI Toolkit; /api/train/status GET; /api/train/stop POST (batch 30, server/trainer.js)
 //   /api/gemma      GET status; /api/gemma/{write,describe,variations,rank,revise,caption} POST (batch 23; caption batch 29, server/gemma.js)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
@@ -54,6 +55,7 @@ import { createHardware, readGpuBusy } from './hardware.js';
 import { createTagger } from './tagger.js';
 import { createGemma } from './gemma.js';
 import { createComfyLauncher } from './comfy-launch.js';
+import { createTrainer } from './trainer.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
 import { readBody, parseMultipart } from './multipart.js';
@@ -113,6 +115,8 @@ export function createApp(cfg, opts = {}) {
   // Batch 24: Launch ComfyUI from the phone (starts Comfy Desktop on this PC).
   const launcher = createComfyLauncher({ cfg, probe: () => probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500), log, ...(opts.launchComfy ? { start: opts.launchComfy, exists: () => true } : {}) });
   const gemma = createGemma({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.gemmaModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  // Batch 30: Train a LoRA runs AI Toolkit on this PC (server/trainer.js).
+  const trainer = opts.trainer || createTrainer({ cfg, getComfyUrl: () => cfg.comfyUrl, ollama, log, ...(env ? { env } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   const presets = new PresetStore(path.join(cfg.workflowsDir, 'ai'));
   const graphPresets = new GraphPresetStore(cfg.dataDir); // saved from the node view (Save as preset)
   const sseClients = new Set();
@@ -459,6 +463,14 @@ export function createApp(cfg, opts = {}) {
         try { const t = (await readBody(req, 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
         try { return json(res, 200, await gemma[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       }
+    }
+    // ---- Batch 30: LoRA training (AI Toolkit) ----
+    if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, trainer.status());
+    if (p === '/api/train/stop' && req.method === 'POST') return json(res, 200, trainer.stop());
+    if (p === '/api/train' && req.method === 'POST') {
+      let body = {};
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { return json(res, 202, await trainer.start(body)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     if (p === '/api/ollama/unload' && req.method === 'POST') return json(res, 200, await ollama.unloadAll());
     if (p === '/api/memory/settings' && req.method === 'GET') return json(res, 200, memory.getSettings());

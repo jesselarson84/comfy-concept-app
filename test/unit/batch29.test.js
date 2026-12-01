@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, startStack } from './helpers.js';
-import { loraFamily, lorasFor, otherCount, injectLoras, trainingGraph, slugify, trainSteps } from '../../app/js/lib/loras.js';
+import { loraFamily, lorasFor, otherCount, injectLoras, trainingGraph, slugify, comfySteps } from '../../app/js/lib/loras.js';
 import { resolvePresetId } from '../../app/js/lib/legacy-presets.js';
 import { ggufPath } from '../../app/js/lib/memory-options.js';
 
@@ -60,7 +60,7 @@ test('LoRA training: ComfyUI\'s own training nodes on Z-Image; saved where the p
   assert.equal(loraFamily('concept/zimage/keeper_00001_.safetensors'), 'zimage');
   assert.throws(() => trainingGraph({ family: 'flux2', folder: 'x', slug: 'x', steps: 10 }), /cannot be trained/);
   assert.equal(slugify('Keeper (my character)'), 'keeper-my-character');
-  assert.deepEqual([trainSteps(5), trainSteps(20), trainSteps(40)], [600, 800, 1200]);
+  assert.deepEqual([comfySteps(5), comfySteps(20), comfySteps(40)], [600, 800, 1200], 'ComfyUI node fallback');
 });
 
 test('batch 29: the outclassed presets are out of the app; old picks and history go to their successors', async () => {
