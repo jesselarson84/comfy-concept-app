@@ -17,14 +17,14 @@
 //
 // Spend: every reply's real cost (usage x the model's price) is added to
 // data/claude-spend.json for the current month; once the monthly limit
-// (Settings, default $20) is reached, Claude requests are refused until the
+// (Settings, default $50) is reached, Claude requests are refused until the
 // 1st of next month.
 //
 //   GET  /api/claude            settings + key status (never the key) + spend
-//   POST /api/claude            { enabled?, limitUsd?, defaultModel? }
+//   POST /api/claude            { enabled?, limitUsd?, defaultModel?, maxPictures? }
 //   POST /api/claude/key        { key }   save (or replace) the key on this PC
 //   DELETE /api/claude/key
-//   POST /api/claude/ask        { mode, model, text, form, pictures, chat }
+//   POST /api/claude/ask        { mode, model, text, form, pictures, pictureTotal, chat, screen }
 //
 // Batch 19 modes:
 //   prompt / negative - the ⋮ of Prompt / Negative prompt: Claude writes ONLY that
@@ -32,9 +32,17 @@
 //   chat              - the floating Claude button: a ComfyUI-only chat. The phone
 //                       sends the earlier turns (chat: [{ role, text }]); Claude may
 //                       answer, pick a preset and set fields / preset settings, and
-//                       build a one-off workflow (Opus; Haiku / Sonnet hand that part
-//                       to Opus with build_workflow). No pictures, never runs.
+//                       build a one-off workflow (Opus; Sonnet hands that part
+//                       to Opus with build_workflow). Never runs.
 //   fix / files / variations / question - as before.
+//
+// Batch 31: the chat is the ONE place for Claude in the app. It is told which
+// screen is showing (screen: { id, label, context }) and gets that screen's
+// pictures (Files selection, the viewer's picture, training pictures), up to the
+// "pictures per message" setting (default 12; 1-200, all in one request: the API
+// takes up to 600 a request). Chat may also load pictures, add variations to the
+// batch (not started) and, on the LoRA Train tab only, write the job's preview
+// prompts (set_sample_prompts). Haiku is gone: Opus 5.5 (default) or Sonnet 5.5.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,16 +50,20 @@ import { validateGraph } from '../app/js/lib/graph-validate.js';
 import { clampParams, comboOptions } from '../app/js/lib/presets.js';
 import { matches, entryTags } from '../app/js/lib/history-filter.js';
 import { RATIOS, ASPECT_GRID } from '../app/js/lib/aspect.js';
+import { cleanPrompts } from '../app/js/lib/loras.js';
 
-export const MODELS = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5' };
-const NAMES = { 'claude-haiku-5-5': 'Haiku', 'claude-sonnet-5-5': 'Sonnet', 'claude-opus-5-5': 'Opus' };
+export const MODELS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5' };
+const NAMES = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-opus-5-5': 'Opus 5.5' };
 /** $ per million tokens: input, output, cache write (5 min), cache read. */
 export const PRICES = {
-  'claude-haiku-5-5': { in: 0.10, out: 0.50, write: 0.125, read: 0.01 },
   'claude-sonnet-5-5': { in: 2, out: 10, write: 2.5, read: 0.10 },
   'claude-opus-5-5': { in: 4, out: 20, write: 5, read: 0.20 },
 };
-export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 20, defaultModel: 'haiku' };
+export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 };
+/** Batch 31: the "pictures per message" setting goes up to this (one request; the API takes 600). */
+export const MAX_PICTURES = 200;
+/** Screens the chat knows (batch 31). */
+export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'settings'];
 const MAX_SEED = 2 ** 50;
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
@@ -102,12 +114,19 @@ export class KeyStore {
 
 export class ClaudeSettings {
   constructor(dataDir) { this.file = path.join(dataDir, 'claude-settings.json'); }
-  get() { return { ...DEFAULT_SETTINGS, ...readJson(this.file, {}) }; }
+  get() {
+    const s = { ...DEFAULT_SETTINGS, ...readJson(this.file, {}) };
+    if (!MODELS[s.defaultModel]) s.defaultModel = 'opus'; // batch 31: a saved Haiku (gone) becomes Opus
+    const n = Math.round(Number(s.maxPictures));
+    s.maxPictures = Number.isFinite(n) ? Math.min(MAX_PICTURES, Math.max(1, n)) : DEFAULT_SETTINGS.maxPictures;
+    return s;
+  }
   set(patch = {}) {
     const s = this.get();
     if ('enabled' in patch) s.enabled = !!patch.enabled;
     if ('limitUsd' in patch) { const n = Number(patch.limitUsd); if (!Number.isFinite(n) || n < 0 || n > 10000) throw err(400, 'Monthly limit must be between $0 and $10,000'); s.limitUsd = Math.round(n * 100) / 100; }
     if ('defaultModel' in patch) { if (!MODELS[patch.defaultModel]) throw err(400, 'Unknown model'); s.defaultModel = patch.defaultModel; }
+    if ('maxPictures' in patch) { const n = Number(patch.maxPictures); if (!Number.isInteger(n) || n < 1 || n > MAX_PICTURES) throw err(400, `Pictures per message must be a whole number from 1 to ${MAX_PICTURES}`); s.maxPictures = n; }
     writeJson(this.file, s);
     return s;
   }
@@ -199,18 +218,21 @@ Building a one-off workflow (only when no preset fits, e.g. more reference pictu
 - propose_graph checks it against the user's ComfyUI. If it returns errors, fix them. After 3 failed tries, stop and say plainly that you could not build it.`;
 
 const CHAT = `
-CHAT MODE (the floating Claude button). Talk with the user about ComfyUI and this app only; politely decline anything else.
+CHAT MODE (the Claude button, bottom right on every screen). Talk with the user about ComfyUI and this app only; politely decline anything else.
+- Each message starts with [Screen: ...] and what is on that screen (the form, the node graph, the selected files, the open picture, the user's LoRAs, the LoRA training job, or the settings). Use it: "this", "these" and "them" mean what is on that screen.
 - Answer questions plainly: 1-5 short sentences, no markdown, no lists.
 - When the user asks you to set something up, do it on the form: pick a preset and set fields and preset settings with set_form / set_preset_settings. Only change the form when the user asks for it in this chat.
-- You cannot load pictures. If the preset needs pictures, tell the user to add them on the form.
-- You never run anything; the user presses Run.
-- After changing the form, say in one short sentence what you set. Your reply is always shown.`;
+- Pictures attached to the message are numbered in the order the user picked them. Fix a picture by changing the form (keep its seed unless you say why); merge looks or load them into the preset's slots with load_pictures; "N takes / variations" go into the batch with add_variations (not started).
+- Videos, audio and 3D files are described by name, type and the settings they were made with; you cannot see or hear them.
+- On the LoRA Train screen you can write the job's preview prompts with set_sample_prompts (they start with the trigger word). That only fills in the fields; you never start, queue or stop training.
+- You never run, queue, delete or start anything; the user does that.
+- After changing something, say in one short sentence what you set. Your reply is always shown.`;
 
 const CHAT_HANDOFF = `
 - When no preset can do what the user wants, call build_workflow with a full description of the workflow. A bigger model builds it and loads it into the form.`;
 
 const CHAT_BUILD = `
-- In chat no pictures are attached: give every picture input a LoadImage node with image "example.png". The user loads the picture on the form.`;
+- Use "picture:N" for an attached picture. A picture input with no attached picture gets a LoadImage node with image "example.png"; the user loads it on the form.`;
 
 const NO_BUILD = `
 If the request needs a custom workflow that no preset offers, say so and suggest asking again from Files or the viewer (which use the bigger model).`;
@@ -229,22 +251,24 @@ export const READ_TOOLS = ['get_form', 'list_presets', 'get_preset', 'search_his
 /** Batch 19: what each kind of request may use (besides the look-only tools). */
 const MODE_TOOLS = {
   prompt: ['write_prompt'],
-  chat: ['set_form', 'set_preset_settings', 'build_workflow', 'get_preset_graph', 'node_info', 'propose_graph'],
+  chat: ['set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'build_workflow', 'get_preset_graph', 'node_info', 'propose_graph'],
 };
 
 /**
  * The tools of one request. kind: 'full' (fix / files / variations), 'question'
  * (look only), 'prompt' (write the prompt or negative only), 'chat'.
- * build: Opus may build workflows; a Haiku / Sonnet chat gets build_workflow instead.
+ * build: Opus may build workflows; a Sonnet chat gets build_workflow instead.
+ * screen (batch 31, chat only): 'lora-train' adds set_sample_prompts.
  */
-export function toolsFor(build, readOnly = false, kind = readOnly ? 'question' : 'full') {
+export function toolsFor(build, readOnly = false, kind = readOnly ? 'question' : 'full', screen = null) {
   const all = allTools(build);
   if (kind === 'question') return all.filter((t) => READ_TOOLS.includes(t.name));
   if (kind === 'prompt' || kind === 'chat') {
     const extra = MODE_TOOLS[kind].filter((n) => kind !== 'chat' || (build ? n !== 'build_workflow' : !['get_preset_graph', 'node_info', 'propose_graph'].includes(n)));
+    if (kind === 'chat' && screen === 'lora-train') extra.push('set_sample_prompts');
     return all.filter((t) => READ_TOOLS.includes(t.name) || extra.includes(t.name));
   }
-  return all.filter((t) => !['write_prompt', 'build_workflow'].includes(t.name));
+  return all.filter((t) => !['write_prompt', 'build_workflow', 'set_sample_prompts'].includes(t.name));
 }
 
 function allTools(build) {
@@ -259,6 +283,7 @@ function allTools(build) {
     { name: 'load_pictures', description: 'Put pictures into the preset\'s picture slots, in slot order. Each item is an attached picture number or a history_id.', input_schema: obj({ pictures: { type: 'array', items: { anyOf: [{ type: 'integer', description: 'attached picture number' }, { type: 'string', description: 'history id' }] } } }, ['pictures']) },
     { name: 'add_variations', description: 'Add 1-12 jobs to the user\'s batch (NOT started). Each job = the current form plus its own changes; each must differ in a real way.', input_schema: obj({ jobs: { type: 'array', maxItems: 12, items: obj({ label: { type: 'string', description: 'Short name, e.g. "Moonlit fog, low angle"' }, ...FIELD_PROPS, settings: { type: 'object', description: 'preset settings key -> value' } }, ['label']) } }, ['jobs']) },
     { name: 'write_prompt', description: 'Write the text this request is about (the prompt, or the negative prompt). The only change you can make here.', input_schema: obj({ text: { type: 'string', description: 'The full new text' } }, ['text']) },
+    { name: 'set_sample_prompts', description: 'LoRA Train screen only: write the training job\'s preview prompts (1-6, each starting with the trigger word) into its editable fields. Fills in the fields only; never starts training.', input_schema: obj({ prompts: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'string' } } }, ['prompts']) },
     { name: 'build_workflow', description: 'Hand off to a bigger model that builds a one-off ComfyUI workflow and loads it into the form. Only when no preset can do it.', input_schema: obj({ what: { type: 'string', description: 'Everything the workflow must do, from the chat' } }, ['what']) },
   ];
   if (build) tools.push(
@@ -319,7 +344,8 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
 
   /**
    * One request from the phone. -> { reply, actions, model, costUsd, spentUsd, limitUsd, steps }
-   * mode: prompt / question (model from the switch) | fix | files | variations (always Opus)
+   * mode: prompt / question / chat / fix / files / variations; the model comes from the
+   * chat's switch or the Settings default (batch 31: Opus 5.5 or Sonnet 5.5, no Haiku).
    * question: answers only, with the look-only tools; the form is never changed.
    */
   async function ask(body = {}) {
@@ -328,7 +354,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const sp = spend.status(s.limitUsd);
     if (sp.limitReached) throw err(429, `Monthly limit reached: about $${sp.spentUsd.toFixed(2)} of $${s.limitUsd.toFixed(2)} used. Claude is back on ${sp.resetsOn}.`, { code: 'limit' });
     const mode = ['prompt', 'negative', 'chat', 'question', 'fix', 'files', 'variations'].includes(body.mode) ? body.mode : 'prompt';
-    const key = ['prompt', 'negative', 'chat', 'question'].includes(mode) ? (MODELS[body.model] ? body.model : s.defaultModel) : 'opus';
+    const key = MODELS[body.model] ? body.model : s.defaultModel;
     const model = MODELS[key];
     const readOnly = mode === 'question';
     // Batch 19: Write prompt (Prompt / Negative prompt) writes that text only, never builds.
@@ -337,7 +363,10 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const text = String(body.text || '').trim().slice(0, 4000);
     if (!text) throw err(400, 'Say what you want first');
     const form = body.form && typeof body.form === 'object' ? body.form : {};
-    const pics = (kind === 'chat' ? [] : Array.isArray(body.pictures) ? body.pictures : []).slice(0, 8).map((p, i) => ({
+    // Batch 31: the chat takes pictures too, up to the "pictures per message" setting (tap order).
+    const sent = Array.isArray(body.pictures) ? body.pictures : [];
+    const pictureTotal = Math.max(sent.length, Number.isInteger(body.pictureTotal) ? body.pictureTotal : 0);
+    const pics = sent.slice(0, s.maxPictures).map((p, i) => ({
       n: i + 1, media: /^image\/(jpeg|png|webp)$/.test(p?.media) ? p.media : 'image/jpeg',
       data: typeof p?.data === 'string' && p.data.length < 7_000_000 ? p.data.replace(/^data:[^,]*,/, '') : null,
       image: safeImage(p?.image), meta: p?.meta && typeof p.meta === 'object' ? p.meta : {},
@@ -353,6 +382,10 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const chat = kind === 'chat' ? (Array.isArray(body.chat) ? body.chat : []).filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.text === 'string' && m.text.trim())
       .slice(-30).map((m) => ({ role: m.role, text: m.text.slice(0, 4000) })) : [];
     const current = () => presetOf(formChanges.preset || presetId);
+    // Batch 31: which screen the chat was opened on, and what is on it.
+    const screen = kind === 'chat' && body.screen && SCREENS.includes(body.screen.id)
+      ? { id: body.screen.id, label: String(body.screen.label || body.screen.id).slice(0, 80), context: String(body.screen.context || '').slice(0, 20000) } : null;
+    let samplePrompts = null;
 
     const tools = {
       get_form: () => ({ ...form, ...formChanges, preset: formChanges.preset || presetId, settings: { ...(form.settings || {}), ...(params || {}) }, attachedPictures: pics.length }),
@@ -425,6 +458,13 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
         }
         return `OK: ${variations.length} job(s) will be added to the batch, not started${notes.length ? ` (${notes.join('; ')})` : ''}`;
       },
+      set_sample_prompts: ({ prompts }) => {
+        if (screen?.id !== 'lora-train') throw new Error('only on the LoRA Train screen');
+        const list_ = cleanPrompts(prompts);
+        if (!list_.length) throw new Error('give 1-6 prompts');
+        samplePrompts = list_;
+        return `OK: ${list_.length} preview prompt(s) written into the job's fields. Training is not started.`;
+      },
       write_prompt: ({ text: t }) => {
         const field = mode === 'negative' ? 'negative' : 'prompt';
         if (field === 'negative' && current()?.ok && !current().controls?.negative?.length) throw new Error('the form\'s preset has no negative prompt');
@@ -436,7 +476,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
         const transcript = [...chat, { role: 'user', text }].map((m) => `${m.role === 'user' ? 'User' : 'You'}: ${m.text}`).join('\n');
         const r = await runLoop({
           key: 'opus', toolDefs: cached(toolsFor(true, false, 'chat')), system: systemFor('chat', true), maxSteps: 14, effort: 'high',
-          messages: [{ role: 'user', content: [{ type: 'text', text: `Build a one-off workflow for this chat and load it into the form.\n\nThe chat so far:\n${transcript}\n\nWhat to build: ${String(what || '').slice(0, 2000)}\n[form preset: ${formChanges.preset || presetId || 'none'}]` }] }],
+          messages: [{ role: 'user', content: [...pictureBlocks(), { type: 'text', text: `Build a one-off workflow for this chat and load it into the form.\n\nThe chat so far:\n${transcript}\n\nWhat to build: ${String(what || '').slice(0, 2000)}\n[form preset: ${formChanges.preset || presetId || 'none'}]` }] }],
         });
         usedOpus = true;
         return graph ? `Built "${graph.name}" and loaded it into the form. ${r.reply}` : `Not built: ${r.reply}`;
@@ -477,20 +517,29 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     function cached(defs) { defs[defs.length - 1] = { ...defs[defs.length - 1], cache_control: { type: 'ephemeral' } }; return defs; }
     /** Frozen per kind of request (same bytes every time, so it caches). */
     function systemFor(k, b) { return [{ type: 'text', text: SYSTEM + (k === 'chat' ? CHAT + (b ? BUILD + CHAT_BUILD : CHAT_HANDOFF) : b ? BUILD : NO_BUILD), cache_control: { type: 'ephemeral' } }]; }
-    const toolDefs = cached(toolsFor(build, readOnly, kind));
-    const content = [];
-    for (const p of pics) {
-      if (!p.data) continue;
-      content.push({ type: 'text', text: `Picture ${p.n}${p.meta?.prompt ? ` (made with preset ${p.meta.workflow || '?'}, seed ${p.meta.seed ?? '?'}${p.meta.width ? `, ${p.meta.width}x${p.meta.height}` : ''}${p.meta.steps ? `, ${p.meta.steps} steps` : ''}; prompt: ${String(p.meta.prompt).slice(0, 600)})` : ''}:` });
-      content.push({ type: 'image', source: { type: 'base64', media_type: p.media, data: p.data } });
+    const toolDefs = cached(toolsFor(build, readOnly, kind, screen?.id));
+    /** The attached pictures as message blocks (numbered, with how each was made). */
+    function pictureBlocks() {
+      const out = [];
+      for (const p of pics) {
+        if (!p.data) continue;
+        const made = p.meta?.prompt ? ` (made with preset ${p.meta.workflow || '?'}, seed ${p.meta.seed ?? '?'}${p.meta.width ? `, ${p.meta.width}x${p.meta.height}` : ''}${p.meta.steps ? `, ${p.meta.steps} steps` : ''}; prompt: ${String(p.meta.prompt).slice(0, 600)})`
+          : p.meta?.caption ? ` (training picture; caption: ${String(p.meta.caption).slice(0, 600)})` : '';
+        out.push({ type: 'text', text: `Picture ${p.n}${made}:` });
+        out.push({ type: 'image', source: { type: 'base64', media_type: p.media, data: p.data } });
+      }
+      return out;
     }
+    const content = pictureBlocks();
     const lead = mode === 'question' ? 'QUESTION ONLY: answer it (you may look things up with the tools), change nothing. Answer in 1-5 short plain sentences, no markdown. '
       : mode === 'prompt' ? 'WRITE THE PROMPT ONLY: write it with write_prompt, then stop. Change nothing else (no preset, size or settings). '
       : mode === 'negative' ? 'WRITE THE NEGATIVE PROMPT ONLY: write what to keep out of the picture with write_prompt, then stop. Change nothing else. '
       : mode === 'fix' ? 'Fix this result (change the form so the next run is better). '
       : mode === 'files' ? `The user picked ${pics.length} picture(s) in Files, numbered in the order they tapped them. `
         : mode === 'variations' ? 'Make variations into the batch. ' : '';
-    content.push({ type: 'text', text: `${lead}[form preset: ${presetId || 'none'}]\n${text}` });
+    const over = pictureTotal > pics.length ? `${pictureTotal} pictures are picked but only the first ${pics.length} (in tap order) are attached: the "pictures per message" limit in Settings. Say so in your reply. ` : '';
+    const where = screen ? `[Screen: ${screen.label}]\n${screen.context ? `${screen.context}\n` : ''}` : '';
+    content.push({ type: 'text', text: `${where}${lead}${over}[form preset: ${presetId || 'none'}]\n${text}` });
     // One-shot requests start fresh; batch 19: the chat sends its earlier turns as plain text.
     const messages = [...chat.map((m) => ({ role: m.role, content: m.text })), { role: 'user', content }];
     if (messages[0].role !== 'user') messages.shift();
@@ -508,7 +557,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
           cache_control: { type: 'ephemeral' }, // the conversation so far, re-read on every tool step
           thinking: { type: 'adaptive' }, output_config: { effort },
           // Opus / Sonnet: a declined request is retried on the fallback model by the API.
-          ...(k !== 'haiku' ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+          betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         };
         let res;
         try { res = await c.beta.messages.create(req); } catch (e) { const d = describeError(e, sdk); log(`claude: ${d.message}`); throw err(d.status, d.message); }
@@ -536,9 +585,9 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
       return { reply };
     }
 
-    const effort = key === 'haiku' ? 'low' : key === 'sonnet' ? 'medium' : kind === 'prompt' || kind === 'chat' ? 'medium' : 'high';
+    const effort = key === 'sonnet' || kind === 'prompt' || kind === 'chat' ? 'medium' : 'high';
     const { reply } = await runLoop({ key, toolDefs, system: systemFor(kind, build), messages, maxSteps: build ? 14 : 8, effort });
-    function formChangesClear() { for (const k of Object.keys(formChanges)) delete formChanges[k]; params = null; pictures = null; variations.length = 0; graph = null; }
+    function formChangesClear() { for (const k of Object.keys(formChanges)) delete formChanges[k]; params = null; pictures = null; variations.length = 0; graph = null; samplePrompts = null; }
 
     const actions = [];
     if (readOnly) formChangesClear(); // belt and braces: a question never changes the form
@@ -547,8 +596,9 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     if (params) actions.push({ type: 'settings', preset: current()?.id, values: params });
     if (pictures) actions.push({ type: 'pictures', pictures });
     if (variations.length) actions.push({ type: 'variations', preset: current()?.id, jobs: variations });
+    if (samplePrompts) actions.push({ type: 'samplePrompts', prompts: samplePrompts });
     const after = spend.status(s.limitUsd);
-    return { reply: reply || 'Done.', actions, model: key, modelName: NAMES[model] + (usedOpus ? ' + Opus' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
+    return { reply: reply || 'Done.', actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.5' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 
   return { status, ask, keys, spend, settings };

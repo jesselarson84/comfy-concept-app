@@ -266,7 +266,7 @@ export class Viewer {
         // Reuse: its prompt, seed and settings back into the form.
         { act: 'reuse', icon: 'i-rotate-ccw', label: 'Reuse settings', sub: 'Its prompt, seed and model', hidden: !this.hooks.onReuse, fn: run((cur) => { this.close(); this.hooks.onReuse(cur); }) },
         // Batch 16: only while Use Claude is on (Settings).
-        { act: 'ask-claude', icon: claudeLogo(18), label: 'Ask Claude about this', sub: 'Fix it on the form', hidden: !this.hooks.onAskClaude || !this.hooks.claudeOn?.(), fn: run((cur) => this.hooks.onAskClaude(cur)) },
+        { act: 'ask-claude', icon: claudeLogo(18), label: 'Ask Claude about this', sub: 'Opens the Claude chat with this picture', hidden: !this.hooks.onAskClaude || !this.hooks.claudeOn?.(), fn: run((cur) => this.hooks.onAskClaude(cur)) },
         // Batch 23: Gemma rewrites this picture's prompt from your notes (local, free).
         { act: 'change-it', icon: 'i-sparkles', label: 'Change it…', sub: 'Say what to change; Gemma rewrites the prompt', hidden: !this.hooks.onChangeIt || !this.hooks.gemmaOn?.() || !it.image, fn: run((cur) => this.hooks.onChangeIt(cur)) },
         // Batch 19: made by a workflow Claude built that is not saved yet -> keep it as a preset.

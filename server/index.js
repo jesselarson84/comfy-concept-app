@@ -13,6 +13,9 @@
 //   /api/ollama/unload POST  unload Ollama models (keep_alive 0) now
 //   /api/comfy/launch POST  start Comfy Desktop on this PC when ComfyUI is not running (batch 24)
 //   /api/train      POST {family, folder, slug, name, steps} start AI Toolkit; /api/train/status GET; /api/train/stop POST (batch 30, server/trainer.js)
+//   Batch 31 - the LoRA Manager: /api/train/queue GET; POST /api/train/jobs (queue one), /remove {id},
+//                   /order {ids}, /schedule {at|null}, /start (now), /clear; /api/loras GET, /check, /delete,
+//                   /import (raw .safetensors), /keep {key, step}, /samples/<slug>/<file> (server/lora-library.js)
 //   /api/gemma      GET status; /api/gemma/{write,describe,variations,rank,revise,caption} POST (batch 23; caption batch 29, server/gemma.js)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
@@ -36,12 +39,13 @@
 //   /api/schedule          GET   the batch; POST /api/schedule/jobs {jobs}, DELETE /api/schedule/jobs/:id,
 //                          POST /api/schedule/order {ids}, /start {at|null}, /stop, /clear
 //   Batch 16 - Claude (server/claude.js; the API key stays on the PC):
-//   /api/claude            GET settings + key status (never the key) + this month's spend; POST {enabled, limitUsd, defaultModel}
-//   /api/claude/key        POST {key} / DELETE     /api/claude/ask  POST {mode, model, text, memory, form, pictures}
+//   /api/claude            GET settings + key status (never the key) + this month's spend; POST {enabled, limitUsd, defaultModel, maxPictures}
+//   /api/claude/key        POST {key} / DELETE     /api/claude/ask  POST {mode, model, text, chat, form, pictures, pictureTotal, screen}
 //   /scripts/* /extensions/* /assets/* -> ComfyUI too (custom-node extensions
 //                   that import from the ComfyUI root instead of /comfy/)
 // Binds 127.0.0.1 only. Remote access = `tailscale serve` in front of it.
 // -----------------------------------------------------------------------------
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +60,7 @@ import { createTagger } from './tagger.js';
 import { createGemma } from './gemma.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
+import { createLoraLibrary, LoraMeta } from './lora-library.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
 import { readBody, parseMultipart } from './multipart.js';
@@ -116,7 +121,11 @@ export function createApp(cfg, opts = {}) {
   const launcher = createComfyLauncher({ cfg, probe: () => probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500), log, ...(opts.launchComfy ? { start: opts.launchComfy, exists: () => true } : {}) });
   const gemma = createGemma({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.gemmaModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   // Batch 30: Train a LoRA runs AI Toolkit on this PC (server/trainer.js).
-  const trainer = opts.trainer || createTrainer({ cfg, getComfyUrl: () => cfg.comfyUrl, ollama, log, ...(env ? { env } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  // Batch 31: a queue that lives through a restart (data/training/queue.json), and the
+  // LoRA Manager's Library (server/lora-library.js; what the app knows: data/loras.json).
+  const loraMeta = new LoraMeta(cfg.dataDir);
+  const trainer = opts.trainer || createTrainer({ cfg, getComfyUrl: () => cfg.comfyUrl, ollama, meta: loraMeta, log, ...(env ? { env } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.trainerOptions || {}) });
+  const loraLibrary = createLoraLibrary({ cfg, getComfyUrl: () => cfg.comfyUrl, meta: loraMeta, trainer, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), unlink: opts.unlink, wait: opts.wait });
   const presets = new PresetStore(path.join(cfg.workflowsDir, 'ai'));
   const graphPresets = new GraphPresetStore(cfg.dataDir); // saved from the node view (Save as preset)
   const sseClients = new Set();
@@ -126,7 +135,7 @@ export function createApp(cfg, opts = {}) {
 
   // Batch 12: desktop ComfyUI jobs into History (+ their workflows), and batches run by the PC.
   const sam = createSam({ getComfyUrl: () => cfg.comfyUrl, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.sam || {}) }); // batch 14: Select in the mask editor
-  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
+  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
   const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
@@ -442,9 +451,10 @@ export function createApp(cfg, opts = {}) {
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 16: Claude (the key never leaves the PC) ----
+    // Batch 31: 100 MB body: up to 200 pictures a message (1024 px JPEGs).
     if (p === '/api/claude' || p.startsWith('/api/claude/')) {
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 40 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 100 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
       try {
         if (p === '/api/claude' && req.method === 'GET') return json(res, 200, claude.status());
         if (p === '/api/claude' && req.method === 'POST') { claude.settings.set(body); return json(res, 200, claude.status()); }
@@ -464,13 +474,43 @@ export function createApp(cfg, opts = {}) {
         try { return json(res, 200, await gemma[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       }
     }
-    // ---- Batch 30: LoRA training (AI Toolkit) ----
+    // ---- Batch 30: LoRA training (AI Toolkit); batch 31: a queue with a start time ----
     if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, trainer.status());
-    if (p === '/api/train/stop' && req.method === 'POST') return json(res, 200, trainer.stop());
-    if (p === '/api/train' && req.method === 'POST') {
+    if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, trainer.view());
+    if (p.startsWith('/api/train') && req.method === 'POST') {
+      let body = {};
+      try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try {
+        if (p === '/api/train') return json(res, 202, await trainer.start(body)); // batch 30: start one now
+        if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body));
+        if (p === '/api/train/stop') return json(res, 200, trainer.stop());
+        if (p === '/api/train/remove') return json(res, 200, await trainer.remove(String(body.id || '')));
+        if (p === '/api/train/order') return json(res, 200, trainer.order(body.ids));
+        if (p === '/api/train/schedule') return json(res, 200, trainer.schedule(body.at ?? null));
+        if (p === '/api/train/start') return json(res, 200, await trainer.startNow());
+        if (p === '/api/train/clear') return json(res, 200, trainer.clearFinished());
+      } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      return json(res, 404, { error: 'Unknown API route' });
+    }
+    // ---- Batch 31: the LoRA Manager's Library ----
+    if (p === '/api/loras' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.list()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
+    if (p === '/api/loras/check' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.check(url.searchParams.get('slug'))); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
+    if (p === '/api/loras/import' && req.method === 'POST') {
+      try { return json(res, 201, await loraLibrary.importFile(req, { family: url.searchParams.get('family'), name: url.searchParams.get('name'), replace: url.searchParams.get('replace') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+    }
+    if ((p === '/api/loras/delete' || p === '/api/loras/keep') && req.method === 'POST') {
       let body = {};
       try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
-      try { return json(res, 202, await trainer.start(body)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      try { return json(res, 200, p === '/api/loras/delete' ? await loraLibrary.remove(body.keys) : await loraLibrary.keep(String(body.key || ''), body.step)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+    }
+    {
+      const sm = /^\/api\/loras\/samples\/([a-z0-9-]+)\/([^/]+)$/.exec(p);
+      if (sm && req.method === 'GET') {
+        const f = loraLibrary.sampleFile(sm[1], decodeURIComponent(sm[2]));
+        if (!f) return json(res, 404, { error: 'Not found' });
+        res.writeHead(200, { 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg', 'Cache-Control': 'max-age=86400' });
+        return fs.createReadStream(f).pipe(res);
+      }
     }
     if (p === '/api/ollama/unload' && req.method === 'POST') return json(res, 200, await ollama.unloadAll());
     if (p === '/api/memory/settings' && req.method === 'GET') return json(res, 200, memory.getSettings());

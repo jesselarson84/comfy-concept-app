@@ -61,7 +61,7 @@ Commands are for **PowerShell** on the PC unless a step says otherwise.
 
 **Steps**
 
-- [ ] A Windows PC with an **NVIDIA GPU**. The presets were tuned on 11 GB (RTX 2080 Ti); the app warns when a preset is tight on your card.
+- [ ] A Windows PC with an **NVIDIA GPU**. This PC has an **RTX 5080 (16 GB)**; the presets also run on 11 GB cards (they were first tuned on an RTX 2080 Ti), and the app warns when a preset is tight on your card.
 - [ ] **Node.js 22 or newer** from https://nodejs.org (the LTS installer).
 - [ ] **git** from https://git-scm.com/download/win
 - [ ] **Disk space:** about 20 GB for the minimum models; the full set is well over 150 GB.
@@ -431,7 +431,7 @@ On the phone, with Tailscale connected, `https://<pc-name>.<tailnet>.ts.net/` sh
 
 **Optional.** Claude is off by default, and everything else works without it.
 
-**Goal:** Claude can write prompts, fix results and chat about ComfyUI (the floating button bottom right), within a spend limit you set.
+**Goal:** the Claude button (bottom right, on every screen) can set up the form, fix results, work with selected Files and help with LoRA training, within a spend limit you set.
 
 It uses the **Anthropic API**, which is billed separately from a Claude.ai subscription and is prepaid.
 
@@ -441,11 +441,12 @@ It uses the **Anthropic API**, which is billed separately from a Claude.ai subsc
 - [ ] **Buy credits** on the console's Billing page. Requests stop when they run out.
 - [ ] Make a **separate Workspace** for this app and give it a **monthly spend limit**. This is your backstop.
 - [ ] Create an **API key in that Workspace** and copy it (it starts with `sk-ant-`).
-- [ ] In the app: **Settings** (gear, top right) → **Claude** → paste the key → **Save** → turn on **Use Claude**.
+- [ ] In the app: **Settings** (gear, top right) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
   - The key is stored only on the PC, in `data\claude-key.json` (git-ignored). The phone never sees it.
   - Alternatively, set the `ANTHROPIC_API_KEY` environment variable on the PC before starting the app.
-- [ ] Set the app's **Monthly limit** in the same card (default **$20**). The app adds up the real cost of each request and pauses Claude for the rest of the month once the limit is reached.
-- [ ] *(Optional)* Choose which model Claude starts on: Haiku is cheapest, Opus is strongest. Fixing pictures, variations and building workflows always use Opus.
+- [ ] Set the app's **Monthly limit** in the same card (default **$50**). The app adds up the real cost of each request and pauses Claude for the rest of the month once the limit is reached.
+- [ ] *(Optional)* The **Model**: Opus 5.5 (default, strongest) or Sonnet 5.5 (about half the price). Building a workflow always uses Opus 5.5.
+- [ ] *(Optional)* **Pictures per message** (default 12, up to 200): how many selected pictures go with each message. The card shows what they add to each message (about $0.0055 a picture on Opus 5.5); raise it for a one-off job, then lower it again.
 
 **Done when:** the Claude button shows in the bottom-right corner, and asking it a question gets an answer.
 
@@ -472,7 +473,7 @@ Gemma runs on your own PC through **Ollama**. It writes and varies prompts, desc
 
 ## 11. LoRA training (AI Toolkit)
 
-*+ LoRA › Train new* trains a LoRA on the PC. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (puzzle button in the top bar, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
@@ -493,9 +494,11 @@ Gemma runs on your own PC through **Ollama**. It writes and varies prompts, desc
 
 - [ ] Restart the app.
 
+Nothing else to set up for batch 31's queue, checkpoints and preview pictures: the queue lives in the app's `data/training/queue.json`, LoRA records in `data/loras.json` (both git-ignored), checkpoints go next to the LoRA in `output/loras/concept/<model>/`, and preview pictures in `data/training/<name>/samples/`. Preview pictures add time to a run (the Train tab shows how much).
+
 AI Toolkit uses the model files ComfyUI already has (it reads ComfyUI's models folder). The first Z-Image run downloads the Z-Image training adapter and text encoder files; the first Wan 2.2 run downloads Wan's 4-bit helper and text encoder (several GB). If ComfyUI's folders are not found, set `"comfyInputDir"`, `"comfyOutputDir"` and `"comfyModelsDir"` in `config.local.json`.
 
-While a LoRA trains, ComfyUI cannot make pictures (one graphics card). The finished LoRA is saved to ComfyUI's `output/loras/concept/<model>/` and shows up in the LoRA picker.
+While a LoRA trains, ComfyUI cannot make pictures (one graphics card): the app shows a banner and Run says so; queued jobs wait for ComfyUI to finish before training starts. The finished LoRA is saved to ComfyUI's `output/loras/concept/<model>/` and shows up in the LoRA picker.
 
 **Done when**
 
@@ -503,7 +506,7 @@ While a LoRA trains, ComfyUI cannot make pictures (one graphics card). The finis
 (Invoke-WebRequest http://127.0.0.1:3100/api/train/status -UseBasicParsing).Content   # "available": true
 ```
 
-**If it fails:** a training error is shown on the Train screen. The full log is AI Toolkit's own output; the job file is in the app's `data/training/` folder.
+**If it fails:** a failed job shows its error and the last lines of the log in the LoRA Manager's **Queue** tab. The full log is AI Toolkit's own output; the job file is in the app's `data/training/` folder.
 
 ## 12. Troubleshooting
 

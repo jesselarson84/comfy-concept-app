@@ -33,7 +33,7 @@ test('prompt maker with Claude off: Gemma only; it writes the prompt (free) and 
   const before_ = await app(() => ({ ...window.conceptApp.panel.state }));
   await menu('#prompt-more', 'write-prompt');
   await page.waitForSelector('.claude-sheet[data-mode="prompt"]');
-  assert.deepEqual(await page.$$eval('.claude-sheet .cl-seg button', (b) => b.map((x) => x.dataset.model)), ['gemma'], 'Claude is off: Gemma only');
+  assert.equal(await page.locator('.claude-sheet .cl-seg').count(), 0, 'Gemma only: no switch');
   await page.fill('.claude-sheet .cl-input', 'a lighthouse in a storm');
   await page.click('.claude-sheet [data-act="send"]');
   await page.waitForFunction(() => !document.querySelector('.claude-sheet'));
@@ -42,13 +42,13 @@ test('prompt maker with Claude off: Gemma only; it writes the prompt (free) and 
   assert.equal(st.aspect, before_.aspect); assert.equal(st.batch, before_.batch);
 });
 
-test('with Claude on: the switch offers Gemma and Claude\'s models', async () => {
+test('batch 31: with Claude on the prompt maker is still Gemma only (Claude lives in the one chat button)', async () => {
   await fetch(s.base + '/api/claude/key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'sk-ant-test-0123456789abcdefghijklmnop' }) });
   await fetch(s.base + '/api/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
   await app(() => window.conceptApp.claude.loadClaude());
   await menu('#prompt-more', 'write-prompt');
-  await page.waitForSelector('.claude-sheet .cl-seg');
-  assert.deepEqual(await page.$$eval('.claude-sheet .cl-seg button', (b) => b.map((x) => x.dataset.model)), ['gemma', 'haiku', 'sonnet', 'opus']);
+  await page.waitForSelector('.claude-sheet[data-mode="prompt"]');
+  assert.equal(await page.locator('.claude-sheet .cl-seg, .claude-sheet .claude-logo').count(), 0);
   await page.screenshot({ path: path.join(SHOTS, 'b23-prompt-maker.png') });
   await app(() => window.conceptApp.claude.sheet.close());
 });

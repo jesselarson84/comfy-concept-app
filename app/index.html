@@ -27,13 +27,18 @@
       <button id="btn-canvas" class="btn icon toggle-btn" type="button" aria-pressed="false" aria-controls="node-view" aria-label="Node view (ComfyUI canvas)" title="Node view (ComfyUI canvas)"><i class="i i-nodes"></i></button>
       <!-- Files toggle (batch 5 History; batch 13 renamed it Files): like the node view, it swaps what is under the top bar -->
       <button id="btn-history" class="btn icon toggle-btn" type="button" aria-pressed="false" aria-controls="history-host" aria-label="Files" title="Files"><i class="i i-folder"></i></button>
+      <!-- Batch 31: the LoRA Manager (ui/lora-manager.js): Library, Train, overnight Queue; a toggle like Files -->
+      <button id="btn-lora" class="btn icon toggle-btn" type="button" aria-pressed="false" aria-controls="lora-host" aria-label="LoRAs" title="LoRAs"><i class="i i-puzzle"></i></button>
       <!-- Batch 16: Settings (Claude: on/off, API key on the PC, monthly limit, default model; ui/settings-sheet.js) -->
       <button id="btn-settings" class="btn icon" type="button" aria-label="Settings" title="Settings"><i class="i i-settings"></i></button>
     </header>
     <section id="history-host" class="history-host" aria-label="Files" hidden></section>
+    <section id="lora-host" class="history-host lora-host" aria-label="LoRAs" hidden></section>
     <div id="picker" class="picker-pop" role="listbox" aria-label="Workflow presets" hidden></div>
     <div id="picker-scrim" class="picker-scrim" hidden></div>
     <div id="banner" class="banner" hidden></div>
+    <!-- Batch 31: "Training … on the PC" while a LoRA has the graphics card -->
+    <div id="train-banner" class="train-banner" role="status" hidden></div>
     <!-- ComfyUI's own page in an iframe, created on the first toggle and then only hidden/shown -->
     <section id="node-view" class="node-view" aria-label="ComfyUI node view" hidden></section>
 

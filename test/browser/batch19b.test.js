@@ -25,7 +25,7 @@ before(async () => {
   s.mock.files.set('output/concept-app/c1.png', pngBytes());
   await s.app.history.add({ workflow: 'ai:z-image-turbo', prompt: 'a cache icon', images: [{ filename: 'c1.png', subfolder: 'concept-app', type: 'output' }], project: cache.id });
   await j('POST', '/api/claude/key', { key: 'sk-ant-test-0123456789abcdefghijklmnop' });
-  await j('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'haiku' });
+  await j('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'opus' });
   browser = await launch();
   const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   page = await ctx.newPage();
@@ -53,24 +53,16 @@ test('workflow picker: the picked row is highlighted, with no ✓', async () => 
   await app(() => window.conceptApp.picker.close?.());
 });
 
-test('Negative prompt ⋮: Write prompt / Talk prompt / Expand like Prompt, plus Remove; Claude writes only the negative prompt', async () => {
+test('Negative prompt ⋮: Expand like Prompt, plus Remove; batch 31: no Claude in it (Write prompt is Gemma only, not installed here)', async () => {
   await page.click('#preset-btn'); await page.click('#picker .ent[data-preset="ai:flux1-dev-gguf"]').catch(() => {});
   await app(() => window.conceptApp.picker.close?.());
   await app(() => { const w = window.conceptApp.workflows.find((x) => x.ok && x.controls?.negative?.length); window.conceptApp.selectPreset(w.id, { remember: false }); window.conceptApp.panel.setNegOn(true); });
   await page.click('#neg-more');
   const acts = await page.$$eval('.amenu [data-act]', (b) => b.map((x) => x.dataset.act));
-  for (const a of ['write-prompt', 'expand', 'remove-negative']) assert.ok(acts.includes(a), a);
-  await page.click('.amenu [data-act="write-prompt"]');
-  await page.waitForSelector('.claude-sheet[data-mode="negative"]');
-  const before_ = await app(() => window.conceptApp.panel.state);
-  await resetClaude();
-  await page.fill('.claude-sheet .cl-input', 'keep it clean');
-  await page.click('.claude-sheet [data-act="send"]');
-  await page.waitForFunction(() => !document.querySelector('.claude-sheet'));
-  const st = await app(() => window.conceptApp.panel.state);
-  assert.equal(st.negative, 'blurry, low detail, watermark');
-  assert.equal(st.prompt, before_.prompt); assert.equal(st.aspect, before_.aspect);
-  assert.equal((await claudeReqs())[0].body.tools.at(-1).name, 'write_prompt');
+  for (const a of ['expand', 'remove-negative']) assert.ok(acts.includes(a), a);
+  assert.ok(!acts.includes('write-prompt'), 'no Claude here');
+  await page.keyboard.press('Escape');
+  await app(() => window.conceptApp.panel.applyChanges({ negative: 'blurry, low detail, watermark' }));
   // Expand opens the negative prompt full screen
   await page.click('#neg-more'); await page.click('.amenu [data-act="expand"]');
   await page.waitForSelector('.prompt-editor:not([hidden]) .pe-text, #prompt-editor .pe-text');
@@ -78,7 +70,7 @@ test('Negative prompt ⋮: Write prompt / Talk prompt / Expand like Prompt, plus
   await page.click('.pe-done');
 });
 
-test('the floating Claude chat sets up the form when asked (and closes Files behind it)', async () => {
+test('the Claude chat sets up the form when asked; from Files it keeps Files open and offers Show the form', async () => {
   await app(() => sessionStorage.removeItem('claudeChat.v1'));
   await toggleFiles(page);
   await resetClaude();
@@ -89,10 +81,11 @@ test('the floating Claude chat sets up the form when asked (and closes Files beh
   await page.waitForSelector('.claude-sheet .cl-changed');
   assert.equal(await app(() => window.conceptApp.current.id), 'ai:klein-4b-t2i');
   assert.equal(await app(() => window.conceptApp.panel.state.prompt), 'a lighthouse at dawn');
-  assert.equal(await app(() => window.conceptApp.historyView.on), false, 'Files closed so the form shows behind the chat');
+  assert.equal(await app(() => window.conceptApp.historyView.on), true, 'batch 31: Files stays (its selection too)');
   assert.equal(await page.isVisible('.claude-sheet'), true, 'the chat stays open');
   await page.screenshot({ path: path.join(SHOTS, 'b19b-chat.png') });
-  await app(() => window.conceptApp.claude.chat.close());
+  await page.click('.claude-sheet [data-act="show-form"]');
+  await page.waitForFunction(() => !window.conceptApp.historyView.on && !document.querySelector('.claude-sheet'));
 });
 
 test('a Claude workflow: Save bar after its first run, ⋮ Save workflow as preset in Make more; saving hides both', async () => {
