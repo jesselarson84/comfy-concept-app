@@ -28,7 +28,7 @@ test('ComfyUI canvas is the node view toggle in the top bar (batch 4; was the me
 test('picker has no App presets section; aspect is a ratio grid button (batch 8); SW cache bumped', async () => {
   const { SECTIONS, sectionOf } = await import('../../app/js/ui/workflow-picker.js').catch(() => ({}));
   if (SECTIONS) {
-    assert.deepEqual(SECTIONS.map((x) => x.key), ['3D', 'Image', 'Video', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
+    assert.deepEqual(SECTIONS.map((x) => x.key), ['Image', 'Video', '3D', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
     assert.equal(sectionOf({ id: 'my-import' }), 'My presets');
   } else assert.doesNotMatch(read('app/js/ui/workflow-picker.js'), /App presets/);
   const html = read('app/index.html');
@@ -38,7 +38,7 @@ test('picker has no App presets section; aspect is a ratio grid button (batch 8)
   assert.doesNotMatch(html, /id="aspect-ratio"|data-orient=/);
   assert.doesNotMatch(html, /data-ratio=/);
   assert.match(html, /id="aspect-size"/);
-  assert.match(read('app/sw.js'), /const VERSION = 'shell-v47';/); // batch 19 (bumped each batch)
+  assert.match(read('app/sw.js'), /const VERSION = 'shell-v48';/); // batch 19 (bumped each batch)
   assert.match(read('app/sw.js'), /'\/js\/lib\/resolution\.js'/);
   assert.match(read('app/sw.js'), /'\/js\/lib\/preset-choice\.js'/);
   assert.match(read('app/sw.js'), /'\/js\/lib\/legacy-presets\.js'/);

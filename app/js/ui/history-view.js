@@ -422,7 +422,9 @@ export class HistoryView {
     // Batch 19: always by project. Folder groups (most recently used first) stay open;
     // the projects in them (also most recent first) are collapsible and start collapsed.
     const body = byProject(shown, projectsCache()).flatMap((b) => {
-      const secs = b.projects.map((p) => this.#section(p.label, p.entries, { sub: p.sub, cls: p.id ? '' : '.unsorted', key: p.id || 'unsorted' }));
+      // batch 32: a project holds its folders (as deep as they go), each collapsible like the project
+      const secs = b.projects.map((p) => (p.id ? this.#folderSection(p.label, folderTree(p.entries, filtering ? [] : p.folders), { sub: p.sub, key: p.id, depth: 0 })
+        : this.#section(p.label, p.entries, { sub: p.sub, cls: '.unsorted', key: 'unsorted' })));
       if (!b.head) return secs;
       const n = b.projects.reduce((a, p) => a + p.entries.length, 0);
       const hd = h('div.hgroup', { dataset: { group: b.head } }, h('i.i.i-folder'), h('span.hg-name', {}, b.head), h('span.hg-n', {}, `${b.projects.length} ${b.projects.length === 1 ? 'project' : 'projects'} · ${n}`));
@@ -433,11 +435,20 @@ export class HistoryView {
     this.paintSelection();
   }
 
+  /** Batch 32: a project or a folder in it: its own pictures, then its folders (open ones only). */
+  #folderSection(label, node, { sub = '', key, pid = key, depth = 0 }) {
+    const open = this.openProjects.has(key);
+    const kids = open ? node.kids.map((k) => this.#folderSection(k.name, k, { key: `${pid}/${k.path}`, pid, depth: depth + 1 })) : [];
+    const all = node.all.filter((e) => e.images.length || e.files?.length).map((e) => e.id);
+    return this.#section(label, node.entries, { sub, key, depth, children: kids, count: node.count, allIds: all, folder: depth > 0, empty: !node.count });
+  }
+
   /**
    * One project's tiles with its header and select-all circle. Batch 19: tapping the
    * header opens / closes it (closed at first); a closed project builds no tiles.
+   * Batch 32: children = its folders' sections; count and allIds include everything below.
    */
-  #section(label, entries, { sub = '', cls = '', key = '' } = {}) {
+  #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false } = {}) {
     {
       const open = this.openProjects.has(key);
       const s = { label, entries };
@@ -445,11 +456,11 @@ export class HistoryView {
       const items = s.entries.filter((e) => e.images.length).map((e) => ({
         key: e.id, historyId: e.id, image: e.images[0], favorite: e.favorite, status: 'done', tags: [...new Set(entryTags(e))], at: e.createdAt,
         meta: { prompt: e.prompt, negative: e.negative, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, width: e.width, height: e.height, steps: e.steps, strength: e.strength, reference: e.reference, action: e.action, parent: e.parent, promptId: e.promptId, claudeGraph: e.claudeGraph },
-        project: e.project ?? null, drive: driveInfo(e, projectsCache()), tagsBy: e.tags || null,
+        project: e.project ?? null, folder: e.folder || '', drive: driveInfo(e, projectsCache()), tagsBy: e.tags || null,
       }));
       // Non-image results (3D .glb, audio, video) open the 3D viewer / audio player / file sheet.
       const files = s.entries.filter((e) => !e.images.length && e.files?.length);
-      const ids = [...items.map((i) => i.historyId), ...files.map((e) => e.id)];
+      const ids = allIds || [...items.map((i) => i.historyId), ...files.map((e) => e.id)];
       const check = () => h('span.sel-check', { 'aria-hidden': 'true' }, h('i.i.i-check'));
       const tiles = !open ? [] : [
         ...items.map((it, i) => {
@@ -469,12 +480,16 @@ export class HistoryView {
         }),
       ];
       const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
-      return h(`section.history-session${cls}${open ? '' : '.closed'}`, { dataset: { ids: JSON.stringify(ids), ...(key ? { project: key } : {}) } },
+      const n = count ?? s.entries.length;
+      return h(`section.history-session${cls}${folder ? '.hfolder' : ''}${open ? '' : '.closed'}`, { style: depth ? `--depth:${depth}` : undefined, dataset: { ids: JSON.stringify(ids), ...(key ? { project: key } : {}), ...(folder ? { folder: key } : {}) } },
         h('h3', { role: 'button', tabindex: 0, 'aria-expanded': String(open), onclick: flip, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } } },
           h(`i.i.hp-ch.${open ? 'i-chevron-down' : 'i-chevron-right'}`, { 'aria-hidden': 'true' }),
-          h('span.day', {}, s.label, sub ? h('small.proj-sub', {}, sub) : null), h('small.day-n', {}, String(s.entries.length)),
-          h('button.sel-all', { type: 'button', 'aria-label': `Select all from ${s.label}`, onclick: (e) => { e.stopPropagation(); this.toggleGroup(ids); } }, h('i.i.i-check'))),
-        open ? h('div.thumbs.grid', {}, tiles) : null);
+          folder ? h('i.i.i-folder.hf-icon', { 'aria-hidden': 'true' }) : null,
+          h('span.day', {}, s.label, sub ? h('small.proj-sub', {}, sub) : null), h('small.day-n', {}, String(n)),
+          ids.length ? h('button.sel-all', { type: 'button', 'aria-label': `Select all from ${s.label}`, onclick: (e) => { e.stopPropagation(); this.toggleGroup(ids); } }, h('i.i.i-check')) : null),
+        open && tiles.length ? h('div.thumbs.grid', {}, tiles) : null,
+        open && empty ? h('p.muted.hf-empty', {}, 'Empty. Move pictures here, or pick this folder for new outputs.') : null,
+        ...(open ? children : []));
     }
   }
 }
@@ -502,13 +517,46 @@ export function byProject(entries, data, now = new Date()) {
     const key = head ? `g:${head}` : `p:${id}`;
     if (!blocks.has(key)) blocks.set(key, { head, latest: 0, projects: [] });
     const b = blocks.get(key);
-    b.projects.push({ id, label: p.name, sub: `${dayLabel(new Date(list[0].createdAt), now)}${p.missing ? ' · folder not found on Drive' : ''}`, entries: list, latest: list[0].createdAt });
+    b.projects.push({ id, label: p.name, sub: `${dayLabel(new Date(list[0].createdAt), now)}${p.missing ? ' · folder not found on Drive' : ''}`, entries: list, latest: list[0].createdAt, folders: p.folders || [] });
     b.latest = Math.max(b.latest, list[0].createdAt);
   }
   const out = [...blocks.values()].sort((a, b) => b.latest - a.latest);
   for (const b of out) b.projects.sort((x, y) => y.latest - x.latest);
   if (per.has(null)) out.push({ head: null, projects: [{ id: null, label: 'Unsorted', sub: `In ${data?.root || 'ACTIVE'}/__Comfy UI · select some to move them into a project`, entries: per.get(null) }] });
   return out;
+}
+
+/**
+ * Batch 32: a project's entries as a folder tree (entry.folder "Yachts/Night").
+ * Node = { name, path, entries (its own, newest first), kids (sub folders, most
+ * recent first), count (everything below it too), all (every entry below it) }.
+ * folders: the project's known folders, so an empty one still shows.
+ */
+export function folderTree(entries, folders = []) {
+  const make = (name, path) => ({ name, path, entries: [], children: new Map() });
+  const root = make('', '');
+  const node = (f) => {
+    let n = root; const acc = [];
+    for (const part of String(f || '').split('/').filter(Boolean)) {
+      acc.push(part);
+      const k = part.toLowerCase();
+      if (!n.children.has(k)) n.children.set(k, make(part, acc.join('/')));
+      n = n.children.get(k);
+    }
+    return n;
+  };
+  for (const f of folders) node(f);
+  for (const e of entries) node(e.folder).entries.push(e);
+  const fin = (n) => {
+    n.entries.sort((a, b) => b.createdAt - a.createdAt);
+    n.kids = [...n.children.values()].map(fin).sort((a, b) => b.latest - a.latest || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    n.count = n.entries.length + n.kids.reduce((a, k) => a + k.count, 0);
+    n.latest = Math.max(n.entries[0]?.createdAt || 0, ...n.kids.map((k) => k.latest));
+    n.all = [...n.entries, ...n.kids.flatMap((k) => k.all)];
+    delete n.children;
+    return n;
+  };
+  return fin(root);
 }
 
 /** Batch 11: where an entry's (first) output is filed on Drive, for the viewer's Details. */
@@ -518,12 +566,13 @@ export function driveInfo(e, data) {
   const rec = e.filed?.[`${f.subfolder || ''}/${f.filename}`];
   const root = data?.root || 'ACTIVE';
   const p = (id) => data?.projects.find((x) => x.id === id);
-  const base = (id) => (id && p(id) ? `${root}/${[...p(id).group, p(id).name].join('/')}/__comfy outputs` : `${root}/__Comfy UI`);
+  const base = (id, d) => (id && p(id) ? `${root}/${[...p(id).group, p(id).name].join('/')}/__comfy outputs${d ? '/' + d : ''}` : `${root}/__Comfy UI`);
   if (!rec) return { state: 'waiting', path: '' };
-  if (rec.s === 'missing') return { state: 'missing', path: `${base(rec.p)}/${rec.f}` };
+  const at = `${base(rec.p, rec.d)}/${rec.f}`;
+  if (rec.s === 'missing') return { state: 'missing', path: at };
   if (rec.s === 'gone') return { state: 'gone', path: '' };
-  if ((rec.p ?? null) !== (e.project ?? null)) return { state: 'moving', path: `${base(rec.p)}/${rec.f}` };
-  return { state: 'ok', path: `${base(rec.p)}/${rec.f}` };
+  if ((rec.p ?? null) !== (e.project ?? null) || (rec.d || '') !== (e.project ? e.folder || '' : '')) return { state: 'moving', path: at }; // batch 32: or another folder
+  return { state: 'ok', path: at };
 }
 
 /** Today / Yesterday / Sat, Jun 20 (with the year when it is not this year). */

@@ -1513,13 +1513,13 @@
   },
   "class_type": "EmptyImage",
   "_meta": {
-   "title": "ORM (AO, roughness, metal): red: colour"
+   "title": "RMA (roughness, metallic, AO): red: colour"
   }
  },
  "88": {
   "inputs": {
    "image1": [
-    "86",
+    "79",
     0
    ],
    "image2": [
@@ -1531,7 +1531,7 @@
   },
   "class_type": "ImageBlend",
   "_meta": {
-   "title": "ORM (AO, roughness, metal): red"
+   "title": "RMA (roughness, metallic, AO): red"
   }
  },
  "89": {
@@ -1545,17 +1545,17 @@
     1
    ],
    "batch_size": 1,
-   "color": 65280
+   "color": 255
   },
   "class_type": "EmptyImage",
   "_meta": {
-   "title": "ORM (AO, roughness, metal): green: colour"
+   "title": "RMA (roughness, metallic, AO): blue: colour"
   }
  },
  "90": {
   "inputs": {
    "image1": [
-    "79",
+    "86",
     0
    ],
    "image2": [
@@ -1567,7 +1567,7 @@
   },
   "class_type": "ImageBlend",
   "_meta": {
-   "title": "ORM (AO, roughness, metal): green"
+   "title": "RMA (roughness, metallic, AO): blue"
   }
  },
  "91": {
@@ -1585,7 +1585,7 @@
   },
   "class_type": "ImageBlend",
   "_meta": {
-   "title": "ORM (AO, roughness, metal): R+G"
+   "title": "RMA (roughness, metallic, AO): R+B"
   }
  },
  "92": {
@@ -1655,7 +1655,7 @@
  },
  "97": {
   "inputs": {
-   "filename_prefix": "concept-app/pbr_orm",
+   "filename_prefix": "concept-app/pbr_rma",
    "images": [
     "91",
     0
@@ -1663,7 +1663,7 @@
   },
   "class_type": "SaveImage",
   "_meta": {
-   "title": "Save ORM"
+   "title": "Save RMA"
   }
  }
 }

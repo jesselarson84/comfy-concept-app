@@ -82,6 +82,8 @@ export class HistoryStore {
       // Batch 11: the project (projects.js id) it belongs to; null = Unsorted.
       // source: the History entry its reference picture came from ("Use as reference").
       project: typeof input.project === 'string' && input.project ? input.project : null,
+      // Batch 32: the folder inside the project ("Yachts/Night"); '' = the project itself.
+      folder: input.project && typeof input.folder === 'string' ? input.folder : '',
       source: typeof input.source === 'string' && input.source ? input.source : undefined,
       // Batch 12: where the job came from when not this app's form ("desktop" ComfyUI, "schedule").
       origin: ['desktop', 'schedule'].includes(input.origin) ? input.origin : undefined,
@@ -135,11 +137,13 @@ export class HistoryStore {
     return e;
   }
 
-  /** Batch 11: move entries to a project (null = Unsorted); the filer moves their files. */
-  async setProject(ids, project) {
+  /** Batch 11: move entries to a project (null = Unsorted); the filer moves their files.
+   *  Batch 32: and to a folder inside it ('' = the project itself). */
+  async setProject(ids, project, folder = '') {
     const set = new Set(ids);
+    const d = project ? folder || '' : '';
     let n = 0;
-    for (const e of this.data.entries) if (set.has(e.id) && (e.project ?? null) !== (project || null)) { e.project = project || null; n++; }
+    for (const e of this.data.entries) if (set.has(e.id) && ((e.project ?? null) !== (project || null) || (e.folder || '') !== d)) { e.project = project || null; e.folder = d; n++; }
     if (n) await this.#save();
     return n;
   }

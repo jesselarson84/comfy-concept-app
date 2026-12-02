@@ -2,8 +2,8 @@
  "preset": {
   "kind": "workflow",
   "group": "VFX",
-  "label": "Flipbook Sheet",
-  "menuPath": "VFX/Flipbook Sheet",
+  "label": "VFX Flipbook Sheet",
+  "menuPath": "VFX/VFX Flipbook Sheet",
   "menuOrder": 1,
   "source": "Comfy UI Ideas doc, VFX Sprites and Grunge Maps: flipbook sprite sheets, route 1 (Wan video, frames tiled). Graph from the Wan 2.2 5B preset.",
   "output": "image",
@@ -17,7 +17,7 @@
     704
    ],
    "min": 480,
-   "max": 1280,
+   "max": 1024,
    "multiple": 32
   },
   "params": {
@@ -40,9 +40,9 @@
     "label": "Sheet",
     "control": "seg",
     "labels": {
-     "16": "4Ã—4",
-     "36": "6Ã—6",
-     "64": "8Ã—8"
+     "16": "4×4",
+     "36": "6×6",
+     "64": "8×8"
     },
     "info": "How many frames go into the sheet (a square grid). More frames play smoother but each one is smaller in the texture."
    },
@@ -70,7 +70,7 @@
      "512": "512"
     },
     "format": "px",
-    "info": "Size of each frame in the sheet. 4Ã—4 at 256 gives a 1024 sheet; 8Ã—8 at 256 a 2048 sheet."
+    "info": "Size of each frame in the sheet. 4×4 at 256 gives a 1024 sheet; 8×8 at 256 a 2048 sheet."
    },
    "frames": {
     "node": "55",

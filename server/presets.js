@@ -5,7 +5,7 @@
 // installed is hard-coded here.
 import fs from 'node:fs';
 import path from 'node:path';
-import { validatePreset, presetAvailability, comboOptions } from '../app/js/lib/presets.js';
+import { validatePreset, presetAvailability, comboOptions, applyPresetParams, checkInstalled } from '../app/js/lib/presets.js';
 import { detectControls } from '../app/js/lib/workflow-detect.js';
 import { checkFsFiles, fsDirHasModel } from './comfy-info.js';
 import { ggufPath, isHeavy } from '../app/js/lib/memory-options.js';
@@ -56,14 +56,15 @@ export class PresetStore {
       // GGUF loader path (Qwen presets): Q5_K_M through UnetLoaderGGUF on the small GPU.
       const v = ggufPath(p.workflow, p.manifest, { objectInfo: live.objectInfo, profileId: opts?.profileId });
       const pv = { ...p, workflow: v.workflow, manifest: v.manifest };
-      const manifest = withInputDefaults(pv, withInstalledOptions(pv, live.objectInfo, live), live.objectInfo);
+      let manifest = withInputDefaults(pv, withInstalledOptions(pv, live.objectInfo, live), live.objectInfo);
+      manifest = withInstalledBranches(pv, manifest, live);
       manifest.heavy = isHeavy(manifest);
       const controls = presetControls(v.workflow, manifest);
       return {
         id, file: `ai/${p.id}.json`, label: manifest.label, description: manifest.description, kind: manifest.kind, group: manifest.group,
         subgroup: manifest.subgroup, short: manifest.short, menuOrder: manifest.menuOrder,
         ok: true, controls, workflow: v.workflow, ai: manifest, loader: v.loader,
-        availability: presetAvailability({ ...pv, manifest }, live, hw, opts),
+        availability: presetAvailability({ ...pv, manifest, workflow: manifest.branches ? applyPresetParams(manifest, v.workflow, {}) : v.workflow }, live, hw, opts),
       };
     });
   }
@@ -102,6 +103,18 @@ export function withInstalledOptions(p, objectInfo, info = {}) {
     params[k] = keep.length ? { ...d, options: keep, default: keep.includes(d.default) ? d.default : keep[0] } : d;
   }
   return { ...p.manifest, params };
+}
+
+/** Batch 32: a preset with model branches (Concept Looks) keeps only the models that are
+ *  installed; each one is checked on its own pruned graph. None installed: keep the list
+ *  (availability then says what is missing). */
+export function withInstalledBranches(p, manifest, info) {
+  const b = manifest.branches;
+  if (!b || !info?.objectInfo) return manifest;
+  const d = manifest.params[b.param];
+  const keep = d.options.filter((o) => checkInstalled(applyPresetParams(manifest, p.workflow, { [b.param]: o }), info, manifest.files).ok);
+  if (!keep.length || keep.length === d.options.length) return manifest;
+  return { ...manifest, params: { ...manifest.params, [b.param]: { ...d, options: keep, default: keep.includes(d.default) ? d.default : keep[0] } } };
 }
 
 /** File slots with a default file (e.g. VibeVoice's voice sample): is that file in ComfyUI's input folder right now? */

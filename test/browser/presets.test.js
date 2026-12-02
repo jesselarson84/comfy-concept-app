@@ -61,7 +61,7 @@ test('header says Comfy UI; Run button is the only blue element; picker has 3D /
   assert.match(await page.textContent('#preset-crumb'), /Image/);
   await page.click('#preset-btn');
   const sections = await page.$$eval('#picker .grp', (els) => els.map((e) => e.dataset.section));
-  assert.deepEqual(sections, ['3D', 'Image', 'Video', 'Audio'], 'no App presets section');
+  assert.deepEqual(sections, ['Image', 'Video', '3D', 'Audio'], 'no App presets section');
   assert.doesNotMatch(await page.textContent('#picker'), /App presets|Fast concept|From reference image/);
   const wan = page.locator('#picker .ent[data-preset="ai:wan22-5b-ti2v"]');
   // Rows show the name (+ batch 8: a short hint of what it needs, not on unavailable rows); no tags, no header note; unavailable rows are grayed out.

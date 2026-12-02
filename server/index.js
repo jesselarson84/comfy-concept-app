@@ -75,7 +75,7 @@ import { defaultPreset } from '../app/js/lib/preset-choice.js';
 import { historyOutputs, comfyOutputDir, createOutputDirCache, scanAppFolder, mergeOutputs, deleteAppFile } from './outputs.js';
 import { FolderStore } from './folders.js';
 import { saveToDrive, listDriveFolders, makeDriveFolder } from './drive.js';
-import { ProjectStore, KIND_DIRS } from './projects.js';
+import { ProjectStore, KIND_DIRS, cleanFolder } from './projects.js';
 import { createFiler } from './filer.js';
 import { createPcSync } from './pc-sync.js';
 import { createScheduler } from './scheduler.js';
@@ -365,8 +365,10 @@ export function createApp(cfg, opts = {}) {
       const from = history.get(body?.parent?.historyId) || history.get(body?.source);
       // Batch 12: else the project picked on that device (the app starts every load on No project).
       const project = from ? (from.project ?? null) : (typeof body?.project === 'string' && projects.get(body.project) ? body.project : null);
-      if (project) projects.touch(project);
-      const e = await history.add({ ...body, project, source: from && history.get(body?.source) ? body.source : undefined });
+      // Batch 32: and its folder inside that project (from the parent picture, else the device's pick).
+      const folder = !project ? '' : from ? from.folder || '' : cleanFolder(body?.folder) || '';
+      if (project) { projects.touch(project); if (folder) projects.noteFolder(project, folder); }
+      const e = await history.add({ ...body, project, folder, source: from && history.get(body?.source) ? body.source : undefined });
       if (e.images.length || e.files.length) filer.kick();
       return json(res, 201, e);
     }
@@ -428,22 +430,27 @@ export function createApp(cfg, opts = {}) {
           }
           return json(res, 200, {
             available: projects.available(), root: path.basename(projects.root),
-            projects: list.map((x) => ({ id: x.id, name: x.name, path: x.rel, group: x.group, missing: x.missing, lastUsedAt: x.lastUsedAt || 0, count: counts.get(x.id) || 0, lastAt: lastAt.get(x.id) || 0 })),
+            projects: list.map((x) => ({ id: x.id, name: x.name, path: x.rel, group: x.group, missing: x.missing, lastUsedAt: x.lastUsedAt || 0, count: counts.get(x.id) || 0, lastAt: lastAt.get(x.id) || 0, folders: x.folders || [] })),
             unsorted: { count: unsorted }, filing: filer.status(),
           });
         }
         if (p === '/api/projects/browse' && req.method === 'GET') return json(res, 200, projects.browse(url.searchParams.get('path') || ''));
         if (p === '/api/projects' && req.method === 'POST') return json(res, 201, await projects.mark(body.path));
         if (p === '/api/projects/new' && req.method === 'POST') return json(res, 201, await projects.create(body.parent || '', body.name));
+        // Batch 32: folders inside a project
+        if (p === '/api/projects/folders' && req.method === 'GET') return json(res, 200, { folders: await projects.folders(url.searchParams.get('project') || '') });
+        if (p === '/api/projects/folder' && req.method === 'POST') return json(res, 201, await projects.addFolder(body.project, body.path));
         if (p === '/api/projects/move' && req.method === 'POST') {
           const target = body.project || null;
           if (target && !projects.get(target)) return json(res, 404, { error: 'No such project' });
+          const folder = target ? cleanFolder(body.folder) : '';
+          if (folder === null) return json(res, 400, { error: 'Bad folder' });
           const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && history.get(x)).slice(0, 2000) : [];
           if (!ids.length) return json(res, 400, { error: 'Nothing to move' });
           // What was made from them (upscales, 3D, references) moves along.
           const all = history.descendants(ids);
-          const moved = await history.setProject(all, target);
-          if (target) await projects.touch(target);
+          const moved = await history.setProject(all, target, folder);
+          if (target) { await projects.touch(target); if (folder) await projects.noteFolder(target, folder); }
           filer.kick();
           return json(res, 200, { moved, ids: all });
         }

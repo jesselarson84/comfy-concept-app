@@ -29,11 +29,12 @@ function ensurePop() {
 function place(btn) {
   const r = btn.getBoundingClientRect();
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
-  const w = Math.min(320, vw - 16);
+  const w = Math.min(pop.classList.contains('card') ? 380 : 320, vw - 16);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2))}px`;
   const below = r.bottom + 6, hgt = pop.offsetHeight || 120;
-  pop.style.top = `${below + hgt > vh - 8 && r.top - hgt - 6 > 8 ? r.top - hgt - 6 : below}px`;
+  const top = below + hgt > vh - 8 && r.top - hgt - 6 > 8 ? r.top - hgt - 6 : below;
+  pop.style.top = `${Math.max(8, Math.min(top, vh - hgt - 8))}px`; // batch 32: a tall card stays on screen
 }
 
 export function closeInfo() {
@@ -49,12 +50,23 @@ export function openInfo(btn, label, text) {
   if (owner === btn) { closeInfo(); return; }
   closeInfo();
   pop.parts.title.textContent = label;
-  pop.parts.body.textContent = text;
+  if (text instanceof Node) pop.parts.body.replaceChildren(text); else pop.parts.body.textContent = text; // batch 32: a card (preset ⓘ)
+  pop.classList.toggle('card', text instanceof Node);
   pop.hidden = false;
   owner = btn;
   btn.setAttribute('aria-expanded', 'true');
   btn.classList.add('on');
   place(btn);
+}
+
+/** Batch 32: the ⓘ on a preset row in the picker; the card is built when it opens. */
+export function presetInfoButton(name, build) {
+  const b = h('button.info-btn.preset-info', {
+    type: 'button', 'aria-label': `About ${name}`, 'aria-expanded': 'false', 'aria-controls': 'info-pop', 'aria-haspopup': 'dialog',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); openInfo(b, name, build()); },
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }, // not the row's Enter (Escape still closes)
+  }, h('i.i.i-info', { 'aria-hidden': 'true' }));
+  return b;
 }
 
 /** The (i) button for a setting; null when there is no text (nothing to show). */

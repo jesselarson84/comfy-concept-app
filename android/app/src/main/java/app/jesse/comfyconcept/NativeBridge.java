@@ -62,6 +62,13 @@ public final class NativeBridge {
         });
     }
 
+    /** Batch 32: the reference image "Gallery" button: the next file chooser is the photo picker. */
+    @JavascriptInterface
+    public void galleryNext() {
+        if (!allowed) return;
+        activity.galleryUntil = System.currentTimeMillis() + 5000;
+    }
+
     @JavascriptInterface
     public void keepAwake(final boolean on) {
         if (!allowed) return;

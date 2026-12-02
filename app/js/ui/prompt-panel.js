@@ -36,11 +36,14 @@ export class PromptPanel {
       res, seedField: $('#seed-field'), seedLock: $('#seed-lock'), seed: $('#seed'), seedDice: $('#seed-dice'),
       params: $('#params'), paramsOpen: $('#params-open'), settings: $('#settings'), batchField: $('#batch-field'),
     };
-    this.state = { prompt: '', negative: '', negOn: false, batch: 4, aspect: '1:1', res: '1k', seedMode: 'random', seed: 0, strength: null, steps: {}, expose: {}, params: {}, ...this.#load() };
+    const saved = this.#load();
+    this.state = { prompt: '', negative: '', negOn: false, batch: 1, aspect: '1:1', res: '1k', seedMode: 'random', seed: 0, strength: null, steps: {}, expose: {}, params: {}, b32: !Object.keys(saved).length, ...saved };
     // Saved state from before the ratio chips: square/portrait/landscape -> chips.
     this.state.aspect = aspectKey(parseAspect(this.state.aspect));
     this.state.res = normRes(this.state.res);
     this.state.params ||= {};
+    // Batch 32: the default batch is 1; a device that kept the old default of 4 starts on 1 once.
+    if (!this.state.b32) { this.state.batch = 1; this.state.b32 = true; this.save(); }
     this.#wire();
     this.#paint();
   }

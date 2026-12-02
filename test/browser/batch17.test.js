@@ -159,7 +159,7 @@ test('Reset to defaults when the app closes: off keeps the form; on starts a fre
   await p2.goto(s.base + '/'); await p2.waitForFunction(() => window.conceptApp?.current);
   assert.equal(await p2.inputValue('#prompt'), '');
   assert.equal(await p2.evaluate(() => window.conceptApp.current.id), 'ai:z-image-turbo');
-  assert.equal(await p2.evaluate(() => window.conceptApp.panel.state.batch), 4);
+  assert.equal(await p2.evaluate(() => window.conceptApp.panel.state.batch), 1);
   await p2.close();
   await page.evaluate(() => localStorage.setItem('conceptResetOnClose', '0'));
 });

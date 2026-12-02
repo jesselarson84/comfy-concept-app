@@ -250,13 +250,13 @@ test('banner: resume() hides it and starts a fresh grace period', () => {
 
 // ---- D. an info text for every control every bundled workflow exposes -------------
 
-test('info: every control of every bundled AI preset (30 models + 18 workflows; batch 26 added 7) has a plain-language text', async () => {
+test('info: every control of every bundled AI preset (batch 32: 47 with the retired ones) has a plain-language text', async () => {
   const st = await startStack({ folderWorkflows: false });
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows.filter((w) => w.id.startsWith('ai:'));
     const files = fs.readdirSync(path.join(st.wfDir, 'ai')).filter((f) => f.endsWith('.json'));
-    assert.equal(files.length, 48);
-    assert.equal(list.length, 48, 'all 48 presets are listed');
+    assert.equal(files.length, 47);
+    assert.equal(list.length, 47, 'all 47 presets are listed');
     const missing = [];
     for (const w of list) {
       assert.ok(w.ok, `${w.id}: ${w.error}`);
@@ -334,7 +334,7 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
     assert.equal(z.short, 'Z-Image Turbo'); assert.equal(z.label, 'Z-Image Turbo Text to Image', 'the full name is unchanged (history, chat, legacy mapping)');
     const { pickerLayout } = await import('../../app/js/ui/workflow-picker.js');
     const lay = pickerLayout(list);
-    assert.deepEqual(lay.map((x) => x.sec.key), ['3D', 'Image', 'Video', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
+    assert.deepEqual(lay.map((x) => x.sec.key), ['Image', 'Video', '3D', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
     const img = lay.find((x) => x.sec.key === 'Image');
     assert.deepEqual(img.subs.map((x) => x.name), ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'], 'Upscale last');
     assert.equal(img.rows.length, 0); assert.equal(img.count, 15); // batch 26: + FLUX.2 Dev, FLUX.1 Kontext

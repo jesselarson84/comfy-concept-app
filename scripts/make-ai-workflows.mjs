@@ -176,6 +176,10 @@ function seamlessRedraw(n, img, o) {
   const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: o.vae, direction: 'both', wrap: 8 }, 'Seamless: decode (wrapped edges)');
   return { out: dec, ks, sm, dec };
 }
+// Batch 32: Blend is the default seam fix. Tested on a grey patchwork carpet photo: the AI redraw
+// turned it into coloured gravel at every strength (0.7 to 0.2), with or without a description;
+// Blend kept the carpet and tiled.
+const SEAM_INFO = 'Blend (default): fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere. Works on any surface, and is the one to use for fine grain (carpet, fabric, gravel, concrete), which the AI redraw repaints into something else. AI redraw: Z-Image redraws the whole texture so it tiles, with no soft band at the joins; use it for surfaces with clear structure (tiles, bricks, planks).';
 const SEAMLESS_WORDS = 'seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text';
 const strengthParam = (ks, extra = {}) => ({ node: ks, input: 'denoise', type: 'number', min: 0.4, max: 0.85, step: 0.05, default: 0.7, label: 'Redraw strength', control: 'slider', info: 'How much of the texture is redrawn so it tiles. 0.7 (tested on a tile photo) tiles cleanly and keeps the look of the original; lower stays closer to the original (the edges may tile less cleanly); higher redraws more freely.', ...extra });
 
@@ -270,20 +274,20 @@ const files = {};
   const even = evenLight(n, L(snap));
   const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
   const bl = seamFix(n, L(even), { mode: 'blend' });
-  const useAI = n('PrimitiveBoolean', { value: true }, 'Method: AI redraw (true) / blend (false)');
+  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / blend (false)'); // batch 32: Blend by default
   const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(bl.out), on_true: L(red.out) }, 'AI redraw or blend');
   const s = { out: pickM };
   n('SaveImage', { filename_prefix: 'concept-app/texture_seamless', images: L(s.out) }, 'Save Image');
   files['wf-make-seamless'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Make Seamless', menuPath: 'Textures/Make Seamless', menuOrder: 3,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend', output: 'image',
-    description: 'Makes a texture tile, left-right, top-bottom or both. AI redraw (default): Z-Image redraws the whole texture with a model that cannot see edges, so it continues across them with the same colour everywhere. Blend: the classic offset blend, no AI.',
+    description: 'Makes a texture tile, left-right, top-bottom or both. Blend (default): the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; best for structured surfaces (tiles, bricks, planks), as it repaints fine grain.',
     promptDefault: 'the same material as the picture',
     promptFormat: { template: `{text}, ${SEAMLESS_WORDS}` },
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048], default: 1024, label: 'Working size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, info: 'Size of the long side while the seam is repainted, and of the result. 2K keeps more detail but takes about four times as long.' },
       tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec] }),
-      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Method', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, span2: true, info: 'AI redraw: Z-Image redraws the whole texture so it tiles, with no lines or darker bands at the joins and the same colour everywhere; best for anything with structure (tiles, bricks, planks) and for photos. Blend: fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere, best for noise-like surfaces.' },
+      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: false, label: 'Method', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, span2: true, info: SEAM_INFO },
       strength: strengthParam(red.ks, { when: { param: 'method', is: true } }),
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) first, so the colour is the same across the whole texture. Small detail is kept.' },
       steps: { node: red.ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: true }, info: 'Refinement passes for the redraw. Z-Image Turbo is made for about 8.' },
@@ -337,14 +341,14 @@ const files = {};
   add('74', 'SaveImage', { filename_prefix: 'concept-app/flipbook', images: ['73', 0] }, 'Save Image');
   const p = w.preset.params;
   files['wf-flipbook'] = { preset: {
-    kind: 'workflow', group: 'VFX', label: 'Flipbook Sheet', menuPath: 'VFX/Flipbook Sheet', menuOrder: 1,
+    kind: 'workflow', group: 'VFX', label: 'VFX Flipbook Sheet', menuPath: 'VFX/VFX Flipbook Sheet', menuOrder: 1, // batch 32: was Flipbook Sheet
     source: 'Comfy UI Ideas doc, VFX Sprites and Grunge Maps: flipbook sprite sheets, route 1 (Wan video, frames tiled). Graph from the Wan 2.2 5B preset.', output: 'image',
     description: 'Smoke, fire, dust or sparks as a flipbook texture sheet for Unreal particle materials: a short Wan 2.2 clip on black, evenly spaced frames tiled into a grid. Use it additive, or remove the black.',
     promptFormat: { template: 'Close-up VFX element: {text}. Large, filling most of the frame, it grows and changes shape over time, full life cycle from start to end. Isolated on a pure black background, centered, static locked-off camera, no camera movement.' },
     size: { base: [704, 704], min: 480, max: 1024, multiple: 32 },
     params: {
-      grid: { node: '70', input: 'num_frames', also: [{ node: '72', input: 'values.a' }], type: 'enum', options: [16, 36, 64], default: 16, label: 'Sheet', control: 'seg', labels: { 16: '4Ã—4', 36: '6Ã—6', 64: '8Ã—8' }, info: 'How many frames go into the sheet (a square grid). More frames play smoother but each one is smaller in the texture.' },
-      cell: { node: '73', input: 'cell_width', also: [{ node: '73', input: 'cell_height' }], type: 'enum', options: [128, 256, 512], default: 256, label: 'Frame size', control: 'seg', labels: { 128: '128', 256: '256', 512: '512' }, format: 'px', info: 'Size of each frame in the sheet. 4Ã—4 at 256 gives a 1024 sheet; 8Ã—8 at 256 a 2048 sheet.' },
+      grid: { node: '70', input: 'num_frames', also: [{ node: '72', input: 'values.a' }], type: 'enum', options: [16, 36, 64], default: 16, label: 'Sheet', control: 'seg', labels: { 16: '4×4', 36: '6×6', 64: '8×8' }, info: 'How many frames go into the sheet (a square grid). More frames play smoother but each one is smaller in the texture.' },
+      cell: { node: '73', input: 'cell_width', also: [{ node: '73', input: 'cell_height' }], type: 'enum', options: [128, 256, 512], default: 256, label: 'Frame size', control: 'seg', labels: { 128: '128', 256: '256', 512: '512' }, format: 'px', info: 'Size of each frame in the sheet. 4×4 at 256 gives a 1024 sheet; 8×8 at 256 a 2048 sheet.' },
       frames: { ...p.frames, min: 33, default: 81, info: 'Length of the clip the frames are picked from. Longer clips show more of the motion (a whole puff of smoke) but take longer to make.' },
       steps: p.steps, cfg: p.cfg, shift: p.shift,
     },
@@ -354,6 +358,9 @@ const files = {};
 }
 
 // ---- Concept / Concept Looks (edges + depth) ---------------------------------
+// Batch 32: these two Z-Image graphs (and the Pose / FLUX.1 Dev / Qwen-Image ones, now in
+// workflows/retired) are put together into one Concept Looks preset further down.
+const concept = {};
 for (const mode of ['edges', 'depth']) {
   const { g, n } = graph();
   const z = zimage(n, 'Look #prompt');
@@ -386,7 +393,7 @@ for (const mode of ['edges', 'depth']) {
   if (canny) {
     params.detail = { node: canny, input: 'low_threshold', type: 'number', min: 0.05, max: 0.6, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', info: 'Which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.' };
   }
-  files[`wf-concept-${mode}`] = { preset: {
+  concept[mode] = { preset: {
     kind: 'workflow', group: 'Concept', label: mode === 'edges' ? 'Concept Looks (Edges)' : 'Concept Looks (Depth)', menuPath: `Concept/Concept Looks (${mode === 'edges' ? 'Edges' : 'Depth'})`, menuOrder: mode === 'edges' ? 1 : 2,
     source: 'Comfy UI Ideas doc, ControlNet Concept Iteration (authored). Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (alibaba-pai).', output: 'image',
     description: mode === 'edges'
@@ -426,10 +433,11 @@ const contrast = (n, img, factor, t) => n('AdjustContrast', { images: img, facto
 const solid = (n, s, color, t) => n('EmptyImage', { width: L(s.w, INT), height: L(s.h, INT), batch_size: 1, color }, t);
 const tint = (n, img, s, color, t) => n('ImageBlend', { image1: img, image2: L(solid(n, s, color, `${t}: colour`)), blend_factor: 1, blend_mode: 'multiply' }, t);
 const screen = (n, a, b, t) => n('ImageBlend', { image1: a, image2: b, blend_factor: 1, blend_mode: 'screen' }, t);
-/** Three grey maps into the R, G, B channels of one image (b may be null = black). */
+/** Three grey maps into the R, G, B channels of one image (g or b may be null = black). */
 function packRGB(n, s, r, g, b, t) {
-  let out = screen(n, L(tint(n, r, s, 0xFF0000, `${t}: red`)), L(tint(n, g, s, 0x00FF00, `${t}: green`)), `${t}: R+G`);
-  if (b) out = screen(n, L(out), L(tint(n, b, s, 0x0000FF, `${t}: blue`)), `${t}: R+G+B`);
+  let out = tint(n, r, s, 0xFF0000, `${t}: red`);
+  if (g) out = screen(n, L(out), L(tint(n, g, s, 0x00FF00, `${t}: green`)), `${t}: R+G`);
+  if (b) out = screen(n, L(out), L(tint(n, b, s, 0x0000FF, `${t}: blue`)), `${t}: R+${g ? 'G+' : ''}B`);
   return out;
 }
 /** Cavity AO from a height map: crevices (below their surroundings) darken, flat stays white. */
@@ -466,15 +474,16 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const normal = packRGB(n, s, L(gx), L(green), L(solid(n, s, 0xFFFFFF, 'Normal: blue = up')), 'Normal map');
   const rough = n('AdjustBrightness', { images: L(contrast(n, L(n('ImageInvert', { image: L(hp) }, 'Roughness: dark = rough')), 1.4, 'Roughness: spread')), factor: 1 }, 'Roughness level');
   const ao = cavityAO(n, L(height), s);
-  const orm = packRGB(n, s, L(ao), L(rough), null, 'ORM (AO, roughness, metal)');
+  // batch 32: RMA instead of ORM (R = roughness, G = metallic, B = AO); no metal from a photo, so G is black
+  const rma = packRGB(n, s, L(rough), null, L(ao), 'RMA (roughness, metallic, AO)');
   save(n, L(fit), 'pbr_basecolor', 'Save base colour'); save(n, L(normal), 'pbr_normal', 'Save normal');
   save(n, L(height), 'pbr_height', 'Save height'); save(n, L(rough), 'pbr_roughness', 'Save roughness');
-  save(n, L(ao), 'pbr_ao', 'Save AO'); save(n, L(orm), 'pbr_orm', 'Save ORM');
+  save(n, L(ao), 'pbr_ao', 'Save AO'); save(n, L(rma), 'pbr_rma', 'Save RMA');
   const strength = [gx, gy].map((id) => ({ node: String(id), input: 'factor' }));
   files['wf-pbr-maps'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'PBR Maps', menuPath: 'Textures/PBR Maps', menuOrder: 5,
     source: 'Comfy UI Ideas doc, PBR textures: single-image material extraction. Classic image-based method (like Materialize / CrazyBump), core nodes only.', output: 'image',
-    description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an ORM map packed for Unreal (R = AO, G = roughness, B = metal). Worked out from the picture itself, no AI: instant, local, fine for client work. Normal and height are solid; roughness and AO are a starting point to refine.',
+    description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Normal and height are solid; roughness and AO are a starting point to refine.',
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Map size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of every map (the base colour is resized to match).' },
       normal: { node: strength[0].node, input: 'factor', also: [strength[1]], type: 'number', min: 1, max: 2, step: 0.1, default: 2, label: 'Normal strength', control: 'slider', info: 'How deep the surface detail looks in the normal map. Lower for subtle surfaces (painted plaster), higher for strong relief (brick, bark).' },
@@ -501,15 +510,19 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const gFlip = n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(ch, 1), on_true: L(gFlip) }, 'Normal convention (DirectX / OpenGL)');
   const normal = packRGB(n, s, L(ch, 0), L(green), L(ch, 2), 'Normal map');
-  const ao = cavityAO(n, L(height), s);
-  const orm = packRGB(n, s, L(ao), L(est, 2), L(est, 3), 'ORM (AO, roughness, metal)');
+  // CHORD's roughness, metalness and height come out mask-shaped ([b,h,w]); Image Blur and
+  // Image Blend need [b,h,w,c], so they go through the app add-on's Grey Map to Image first
+  const rgb = (link, what) => n('ConceptGreyToImage', { image: link }, `${what}: as image`);
+  const heightImg = rgb(L(height), 'Height'), rough = rgb(L(est, 2), 'Roughness'), metal = rgb(L(est, 3), 'Metalness');
+  const ao = cavityAO(n, L(heightImg), s);
+  const rma = packRGB(n, s, L(rough), L(metal), L(ao), 'RMA (roughness, metallic, AO)'); // batch 32: RMA, not ORM
   save(n, L(est, 0), 'chord_basecolor', 'Save base colour'); save(n, L(normal), 'chord_normal', 'Save normal');
   save(n, L(height), 'chord_height', 'Save height'); save(n, L(est, 2), 'chord_roughness', 'Save roughness');
-  save(n, L(est, 3), 'chord_metalness', 'Save metalness'); save(n, L(ao), 'chord_ao', 'Save AO'); save(n, L(orm), 'chord_orm', 'Save ORM');
+  save(n, L(est, 3), 'chord_metalness', 'Save metalness'); save(n, L(ao), 'chord_ao', 'Save AO'); save(n, L(rma), 'chord_rma', 'Save RMA');
   files['wf-pbr-chord'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'PBR Maps (CHORD)', menuPath: 'Textures/PBR Maps (CHORD)', menuOrder: 6,
     source: 'Ubisoft La Forge CHORD (ComfyUI-Chord nodes, chord_v1.safetensors). Research-only license.', output: 'image',
-    description: 'AI material estimation with Ubisoft\'s CHORD: base colour (lighting removed), normal, height, roughness and metalness from one texture, plus AO and an Unreal ORM map. Best quality, but the license is research-only: personal work, not client or broadcast work.',
+    description: 'AI material estimation with Ubisoft\'s CHORD: base colour (lighting removed), normal, height, roughness and metalness from one texture, plus AO and an Unreal RMA map (R = roughness, G = metallic, B = AO). Best quality, but the license is research-only: personal work, not client or broadcast work.',
     params: {
       green: { node: green, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Normal for', control: 'seg', labels: { false: 'OpenGL', true: 'Unreal (DirectX)' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
     },
@@ -563,7 +576,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const even = evenLight(n, L(snap));
   const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
   const bl = seamFix(n, L(even), { mode: 'blend' });
-  const useAI = n('PrimitiveBoolean', { value: true }, 'Method: AI redraw (true) / blend (false)');
+  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / blend (false)'); // batch 32: Blend by default
   const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(bl.out), on_true: L(red.out) }, 'AI redraw or blend');
   const tile = n('ComfySwitchNode', { switch: true, on_false: L(snap), on_true: L(pickM) }, 'Make it tile (on / off)');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
@@ -587,7 +600,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
     params: {
       tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec], off: tile }),
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, when: { param: 'tiling', notIn: ['off'] }, info: 'Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept.' },
-      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: true, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, when: { param: 'tiling', notIn: ['off'] }, info: 'AI redraw: Z-Image redraws the whole texture so it tiles, with no lines or darker bands at the joins and the same colour everywhere. Blend: fades the picture over itself at the joins: instant, best for noise-like surfaces.' },
+      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: false, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, when: { param: 'tiling', notIn: ['off'] }, info: SEAM_INFO },
       strength: strengthParam(red.ks, { when: { param: 'tiling', notIn: ['off'] } }),
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of the finished texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
       lightning: p.lightning, steps: p.steps,
@@ -710,7 +723,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   n('SaveAudio', { filename_prefix: 'concept-app/voice_line_swap', audio: L(vc) }, 'Save Audio');
   const tp = moveParams(t.preset.params, id);
   files['wf-voice-line-swap'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Voice Line in Any Voice', menuPath: 'Sound/Voice Line in Any Voice', menuOrder: 1,
+    kind: 'workflow', group: 'Sound', label: 'Voice from Prompt', menuPath: 'Sound/Voice from Prompt', menuOrder: 1, // batch 32: was Voice Line in Any Voice
     source: 'Batch 8 (1123 Change List): Chatterbox TTS then Chatterbox voice conversion (as the Voice Swap preset).', output: 'audio',
     description: 'Type a line; Chatterbox speaks it, then the voice is swapped to your target voice sample (voice conversion). Only use voices you have permission to use.',
     inputs: [{ kind: 'audio', node: target, input: 'audio', label: 'Target voice' }],
@@ -724,47 +737,8 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   }, workflow: g };
 }
 
-// ---- Sound / Voice Line over a Sound Bed (batch 8) ----------------------------------
-// Chatterbox TTS line + a Stable Audio 3 sound effect / ambience under it, mixed.
-{
-  const t = read('tts-chatterbox.json'), sfx = read('sa3-small-sfx.json');
-  const { g, n } = graph();
-  const tid = graft(g, t.workflow, 't', {});
-  delete g[tid('2')];
-  g[tid('1')]._meta.title = 'Line to speak #prompt';
-  const sid = graft(g, sfx.workflow, 's', {});
-  const save = Object.keys(sfx.workflow).find((k) => sfx.workflow[k].class_type === 'SaveAudioAdvanced');
-  delete g[sid(save)];
-  const sfxPrompt = Object.keys(sfx.workflow).find((k) => /#prompt/.test(sfx.workflow[k]._meta.title));
-  g[sid(sfxPrompt)]._meta.title = 'Sound under the line';
-  g[sid(sfxPrompt)].inputs.text = 'quiet room tone';
-  const dec = Object.keys(sfx.workflow).find((k) => sfx.workflow[k].class_type === 'VAEDecodeAudio');
-  const lead = n('EmptyAudio', { duration: 0.5, sample_rate: 24000, channels: 1 }, 'Lead-in silence');
-  const line = n('AudioConcat', { audio1: L(lead), audio2: [tid('1'), 0], direction: 'after' }, 'Line after the lead-in');
-  const vol = n('AudioAdjustVolume', { audio: [sid(dec), 0], volume: -12 }, 'Sound level');
-  // The TTS line comes out loudness-normalized near full scale: -3 dB leaves room
-  // for the sound under it (tested: the mix hit 1.0 without it).
-  const lineVol = n('AudioAdjustVolume', { audio: L(line), volume: -3 }, 'Voice headroom');
-  const mix = n('AudioMerge', { audio1: L(vol), audio2: L(lineVol), merge_method: 'add' }, 'Mix');
-  n('SaveAudio', { filename_prefix: 'concept-app/voice_line_sfx', audio: L(mix) }, 'Save Audio');
-  const tp = moveParams(t.preset.params, tid), sp = moveParams(sfx.preset.params, sid);
-  files['wf-voice-line-sfx'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Voice Line with Sound', menuPath: 'Sound/Voice Line with Sound', menuOrder: 2,
-    source: 'Batch 8 (1123 Change List): Chatterbox TTS + Stable Audio 3 Small SFX, mixed with ComfyUI\'s audio nodes.', output: 'audio',
-    description: 'A spoken line with a sound effect or ambience under it: Chatterbox speaks the text, Stable Audio 3 makes the sound, and the two are mixed. The result is as long as the sound, so set Length longer than the line.',
-    params: {
-      sound: { node: sid(sfxPrompt), input: 'text', type: 'text', default: 'quiet room tone', label: 'Sound under the line', open: true, info: 'The sound effect or ambience to put under the line: "rain on a tin roof", "busy tavern chatter", "radio static with faint beeps".' },
-      seconds: { ...sp.seconds, label: 'Length', info: 'Length of the result in seconds. The sound fills it; the line is cut off if it runs longer, so leave a second or two spare.' },
-      level: { node: vol, input: 'volume', type: 'int', min: -30, max: 0, step: 1, default: -12, label: 'Sound level', control: 'slider', format: 'dB', info: 'How loud the sound is under the voice, in dB. -12 sits well under speech; closer to 0 is louder.' },
-      delay: { node: lead, input: 'duration', type: 'number', min: 0, max: 10, step: 0.25, default: 0.5, label: 'Line starts at', control: 'slider', format: 's', info: 'When the voice comes in, in seconds from the start of the sound.' },
-      voice: tp.voice, exaggeration: tp.exaggeration,
-    },
-    maxBatch: 4, vram: { estMB: 7500, basis: 'Chatterbox (3.5 GB) + Stable Audio 3 Small SFX with T5Gemma (~4 GB)' }, files: [...(t.preset.files || []), ...(sfx.preset.files || [])],
-    inputs: [{ kind: 'audio', node: tid('3'), input: 'audio', label: 'Voice sample', optional: true }],
-    optional: [{ node: tid('3'), drop: [{ node: tid('1'), input: 'audio_prompt' }] }],
-    info: { prompt: 'The line to speak, as you want it said. Punctuation shapes the delivery.', audio: 'Optional: a few seconds of clean speech to copy the voice from. Leave empty to use the built-in voice.' },
-  }, workflow: g };
-}
+// Batch 32: "Voice Line with Sound" (wf-voice-line-sfx, a line mixed over a sound bed) is gone:
+// Jesse wants voice and sound effects kept separate.
 
 // ---- Sound / Sound Effect Set (batch 8) -----------------------------------------------
 // One description, several takes in one run (the latent batch), to pick from.
@@ -776,16 +750,150 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   wf[save].inputs.filename_prefix = 'concept-app/sfx_set';
   const p = sfx.preset.params;
   files['wf-sfx-set'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Sound Effect Set', menuPath: 'Sound/Sound Effect Set', menuOrder: 3,
+    kind: 'workflow', group: 'Sound', label: 'Sound FX from Prompt', menuPath: 'Sound/Sound FX from Prompt', menuOrder: 2, // batch 32: was Sound Effect Set
     source: 'Batch 8 (1123 Change List): the Stable Audio 3 Small SFX preset with a latent batch.', output: 'audio',
     description: 'One description, several different takes of the sound in one run (Stable Audio 3 Small SFX), to pick the best from.',
     params: {
-      takes: { node: lat, input: 'batch_size', type: 'enum', options: [2, 4, 8], default: 4, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run.' },
+      takes: { node: lat, input: 'batch_size', type: 'enum', options: [1, 2, 4, 8], default: 4, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run (1 = just one).' }, // batch 32: 1 added
       seconds: p.seconds, steps: p.steps,
     },
     maxBatch: 1, vram: sfx.preset.vram, files: sfx.preset.files,
     info: { prompt: 'Describe the sound and where it happens: "wooden door creak, slow", "laser zap, short", "footsteps on gravel".' },
   }, workflow: wf };
+}
+
+// ---- Concept / Concept Looks (batch 32: five presets in one) -------------------------
+// One entry with two settings: Guide (Edges / Depth / Depth pass / Pose) and Model
+// (Z-Image Turbo / Qwen-Image / FLUX.1 Dev). The five old graphs are grafted in whole
+// (Z-Image edges, depth and pose, FLUX.1 Dev, Qwen-Image) around one picture and one
+// prompt, and switches pick the branch. The manifest's "pruneSwitches" makes the app
+// resolve those switches before queueing and drop every branch that is not used, so
+// ComfyUI only sees (and checks the files of) the model you picked; "branches" makes the
+// server keep only the models that are installed (lib/presets.js).
+{
+  const g = {};
+  let next = 1;
+  const n = (class_type, inputs, title) => { const id = `c${next++}`; g[id] = { inputs, class_type, _meta: { title } }; return id; };
+  const img = n('LoadImage', { image: 'example.png' }, 'Render or photo #image');
+  const prompt = n('PrimitiveString', { value: '' }, 'Look #prompt');
+  const guideSet = n('PrimitiveString', { value: 'edges' }, 'Guide by (setting)');
+  const modelSet = n('PrimitiveString', { value: 'zimage' }, 'Model (setting)');
+  const src = {
+    ze: concept.edges, zd: concept.depth, zp: read('wf-concept-pose.json'),
+    fx: read('wf-concept-flux.json'), qw: read('wf-concept-qwen.json'),
+  };
+  const out = {}, ids = {}, P = {};
+  for (const [pre, f] of Object.entries(src)) {
+    const wf = f.workflow;
+    const load = Object.keys(wf).find((k) => wf[k].class_type === 'LoadImage');
+    const saveK = Object.keys(wf).find((k) => wf[k].class_type === 'SaveImage');
+    const id = graft(g, wf, `${pre}_`, { [load]: [img, 0], [saveK]: null });
+    const pk = Object.keys(wf).find((k) => /#prompt/.test(wf[k]._meta.title));
+    g[id(pk)].inputs.text = [prompt, 0];
+    g[id(pk)]._meta.title = wf[pk]._meta.title.replace(/\s*#prompt/, '');
+    out[pre] = [id(wf[saveK].inputs.images[0]), 0];
+    ids[pre] = id; P[pre] = f.preset.params;
+  }
+  // which branch: Z-Image edges / depth / pose by the guide, then FLUX or Qwen by the model
+  const zDepth = n('ComfySwitchNode', { switch: false, on_false: out.ze, on_true: out.zd }, 'Z-Image: edges or depth');
+  const zPose = n('ComfySwitchNode', { switch: false, on_false: [zDepth, 0], on_true: out.zp }, 'Z-Image: or pose');
+  const isFlux = n('ComfySwitchNode', { switch: false, on_false: [zPose, 0], on_true: out.fx }, 'Model: or FLUX.1 Dev');
+  const isQwen = n('ComfySwitchNode', { switch: false, on_false: [isFlux, 0], on_true: out.qw }, 'Model: or Qwen-Image');
+  n('SaveImage', { filename_prefix: 'concept-app/concept_looks', images: [isQwen, 0] }, 'Save Image');
+  const mv = (pre, t) => ({ ...t, node: ids[pre](t.node) });
+  const zdSource = ids.zd(P.zd.source.node);
+  const guideFor = (v) => [
+    { node: zDepth, input: 'switch', value: v === 'depth' || v === 'pass' },
+    { node: zPose, input: 'switch', value: v === 'pose' },
+    { node: zdSource, input: 'switch', value: v === 'depth' },
+    ...P.fx.guide.set[v].map((t) => mv('fx', t)), { node: ids.fx(P.fx.guide.node), input: 'value', value: v },
+    ...P.qw.guide.set[v].map((t) => mv('qw', t)), { node: ids.qw(P.qw.guide.node), input: 'value', value: v },
+  ];
+  const GUIDES = ['edges', 'depth', 'pass', 'pose'];
+  const zOnly = { param: 'model', is: 'zimage' };
+  const params = {
+    model: {
+      node: modelSet, input: 'value', type: 'enum', options: ['zimage', 'qwen', 'flux'], default: 'zimage', label: 'Model', control: 'seg', span2: true,
+      labels: { zimage: 'Z-Image Turbo', qwen: 'Qwen-Image', flux: 'FLUX.1 Dev' },
+      set: {
+        zimage: [{ node: isFlux, input: 'switch', value: false }, { node: isQwen, input: 'switch', value: false }],
+        qwen: [{ node: isFlux, input: 'switch', value: false }, { node: isQwen, input: 'switch', value: true }],
+        flux: [{ node: isFlux, input: 'switch', value: true }, { node: isQwen, input: 'switch', value: false }],
+      },
+      info: 'Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. Qwen-Image: strong at following the prompt and at text, 4 steps with its Lightning LoRA. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work.',
+    },
+    guide: {
+      node: guideSet, input: 'value', type: 'enum', options: GUIDES, default: 'edges', label: 'Guide by', control: 'seg', span2: true,
+      labels: { edges: 'Edges', depth: 'Depth', pass: 'Depth pass', pose: 'Pose' },
+      set: Object.fromEntries(GUIDES.map((v) => [v, guideFor(v)])),
+      info: 'What the picture keeps from your render or photo. Edges: outlines and panel lines (canny). Depth: the shapes and distances, worked out from a normal render. Depth pass: the picture already is a depth pass (white near) from Cinema 4D or Redshift. Pose: a person\'s pose, so a figure keeps its stance in a new look.',
+    },
+    strength: {
+      node: ids.ze(P.ze.strength.node), input: 'strength', also: [mv('zd', { node: P.zd.strength.node, input: 'strength' }), mv('zp', { node: P.zp.strength.node, input: 'strength' }), mv('fx', { node: P.fx.strength.node, input: 'strength' }), mv('qw', { node: P.qw.strength.node, input: 'strength' })],
+      type: 'number', min: 0.3, max: 1.2, step: 0.05, default: 0.75, label: 'Follow layout', control: 'slider',
+      modes: { param: 'model', values: { zimage: { default: 0.75 }, flux: { default: P.fx.strength.default }, qwen: { default: P.qw.strength.default } } },
+      info: 'How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. 0.65-0.9 is the usual range; pose works well up to 1.0.',
+    },
+    release: {
+      node: ids.ze(P.ze.release.node), input: 'end_percent', also: [mv('zd', { node: P.zd.release.node, input: 'end_percent' }), mv('zp', { node: P.zp.release.node, input: 'end_percent' }), mv('fx', { node: P.fx.release.node, input: 'end_percent' }), mv('qw', { node: P.qw.release.node, input: 'end_percent' })],
+      type: 'number', min: 0.4, max: 1, step: 0.05, default: 1, label: 'Release at', control: 'slider',
+      modes: { param: 'model', values: { zimage: { default: 1 }, flux: { default: P.fx.release.default }, qwen: { default: P.qw.release.default } } },
+      info: 'When the guide lets go, as a share of the steps. 1 = guided to the end. Lower (0.6-0.8) lets the last steps add free detail on top of the fixed layout.',
+    },
+    detail: {
+      node: ids.ze(P.ze.detail.node), input: 'low_threshold', also: [mv('fx', { node: P.fx.detail.node, input: 'low_threshold' }), mv('qw', { node: P.qw.detail.node, input: 'low_threshold' })],
+      type: 'number', min: 0.05, max: 0.6, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', when: { param: 'guide', is: 'edges' },
+      info: 'Edges only: which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.',
+    },
+    pose: { ...mv('zp', P.zp.source), label: 'Pose from', when: { all: [zOnly, { param: 'guide', is: 'pose' }] } },
+    patch: { ...mv('ze', P.ze.patch), also: [mv('zd', { node: P.zd.patch.node, input: 'name' }), mv('zp', { node: P.zp.patch.node, input: 'name' })], when: zOnly },
+    steps: {
+      node: ids.ze(P.ze.steps.node), input: 'steps', also: [mv('zd', { node: P.zd.steps.node, input: 'steps' }), mv('zp', { node: P.zp.steps.node, input: 'steps' }), mv('fx', { node: P.fx.steps.node, input: 'steps' })],
+      type: 'int', min: 6, max: 40, default: 8, label: 'Steps', control: 'stepper', when: { param: 'model', in: ['zimage', 'flux'] },
+      modes: { param: 'model', values: { zimage: { min: 6, max: 12, default: 8 }, flux: { min: 12, max: 40, default: 24 } } },
+      info: 'Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30. (Qwen-Image runs 4 with its Lightning LoRA.)',
+    },
+    guidance: { ...mv('fx', P.fx.guidance), when: { param: 'model', is: 'flux' } },
+  };
+  // the old branch-level "Pose from" default stays: a photo (DWPose finds the pose)
+  files['wf-concept-looks'] = { preset: {
+    kind: 'workflow', group: 'Concept', label: 'Concept Looks', menuPath: 'Concept/Concept Looks', menuOrder: 1,
+    source: 'Batch 32: the five Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0; Qwen-Image 2512 + InstantX ControlNet Union (Depth Anything 3, DWPose).', output: 'image',
+    description: 'Keeps the camera and layout of a Cinema 4D greybox, a Redshift frame, a depth pass or a photo of a person, and changes the look from the prompt. Pick what it follows (edges, depth, a depth pass or a pose) and which model draws it (Z-Image Turbo fast, Qwen-Image, or FLUX.1 Dev non-commercial).',
+    params, maxBatch: 8, pruneSwitches: true, branches: { param: 'model' },
+    vram: { estMB: 20500, basis: 'the biggest of the three: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM' },
+    gguf: src.fx.preset.gguf ? { ...src.fx.preset.gguf, node: ids.fx(src.fx.preset.gguf.node) } : undefined,
+    info: { image: 'A frame from Cinema 4D (greybox or rough Redshift lighting), a depth pass (white near, black far), or a photo of a person for Pose. Its shape (fitted to about 1 MP) is the shape of the result.', prompt: 'The look: materials, lighting and mood, e.g. "broadcast studio set, brushed steel, warm LED strips, glossy black floor, haze". Ten variations of one camera angle: raise Batch.' },
+  }, workflow: g };
+  if (!files['wf-concept-looks'].preset.gguf) delete files['wf-concept-looks'].preset.gguf;
+}
+
+// ---- Sound / Change My Voice (batch 32) -----------------------------------------------
+// Record a line, describe the voice you want. Qwen3-TTS VoiceDesign (TTS Audio Suite's
+// Voice Designer) makes a short sample in the described voice; Chatterbox voice conversion
+// then turns your recording into that voice, keeping your timing, pacing and inflection.
+{
+  const { g, n } = graph();
+  const rec = n('LoadAudio', { audio: 'recording.wav' }, 'Your recording');
+  const desc = n('PrimitiveString', { value: '' }, 'Voice to sound like #prompt');
+  const eng = n('Qwen3TTSEngineNode', { model_variant: 'Voice Design - 1.7B VoiceDesign', device: 'auto', voice_preset: 'None (Zero-shot / Custom)', language: 'English', instruct: '', top_k: 50, top_p: 1, temperature: 0.9, repetition_penalty: 1.05, max_new_tokens: 2048 }, 'Qwen3-TTS engine (VoiceDesign)');
+  const design = n('UnifiedVoiceDesignerNode', { TTS_engine: L(eng), reference_text: 'The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.', seed: 0, voice_instruction: L(desc) }, 'Design the voice (sample)');
+  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(rec), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
+  n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(vc) }, 'Save Audio');
+  files['wf-change-my-voice'] = { preset: {
+    kind: 'workflow', group: 'Sound', label: 'Change My Voice', menuPath: 'Sound/Change My Voice', menuOrder: 3,
+    source: 'Batch 32: Qwen3-TTS 1.7B VoiceDesign (TTS Audio Suite Voice Designer) makes a sample of the described voice, then Chatterbox voice conversion (as Chatterbox Voice Swap).', output: 'audio',
+    description: 'Record yourself saying a line, then describe the voice you want ("gravelly old pirate", "bright young woman, British"). Your timing, pacing and inflection stay exactly as you performed them; only the voice changes.',
+    inputs: [{ kind: 'audio', node: rec, input: 'audio', label: 'Your recording' }],
+    params: {
+      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 0.7, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the described voice. Higher sounds more like it but can lose naturalness; 0.7 is the default.' },
+      passes: { node: vc, input: 'refinement_passes', type: 'int', min: 1, max: 5, default: 1, label: 'Passes', control: 'stepper', info: 'Runs the conversion again on its own result to move further toward the voice. More than 3 or so starts to distort.' },
+      language: { node: eng, input: 'language', type: 'enum', options: ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Japanese', 'Korean', 'Chinese', 'Russian'], default: 'English', label: 'Voice language', control: 'select', info: 'The language the designed voice speaks in its sample. Pick the language of your recording, so the accent fits.' },
+    },
+    promptDefault: 'A warm, clear adult voice with natural pacing',
+    maxBatch: 4, vram: { estMB: 9000, basis: 'Qwen3-TTS 1.7B VoiceDesign (~4.5 GB in bf16), then Chatterbox S3Gen + voice encoder (~3.5 GB)' },
+    info: { audio: 'Your recording: the line performed exactly the way you want it (record it with the Record button, dry, in a quiet room).', prompt: 'Describe the voice to end up with: age, gender, accent, tone, texture. E.g. "a gravelly old pirate, deep and rough", "a bright, friendly young woman with a light British accent". Raise Batch to hear a few different takes on the voice.' },
+  }, workflow: g };
 }
 
 for (const [id, f] of Object.entries(files)) fs.writeFileSync(path.join(OUT, `${id}.json`), JSON.stringify(f, null, 1) + '\n');

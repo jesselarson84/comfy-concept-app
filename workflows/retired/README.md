@@ -14,3 +14,13 @@ The app does not read this folder. The files stay because:
 | FLUX.2 Klein 4B Inpaint | FLUX.1 Fill |
 | Wan 2.2 5B | Wan 2.2 14B |
 | SeedVR2 3B Video Upscale, Real-ESRGAN Video Upscale | SeedVR2 7B Video Upscale |
+
+Batch 32 (2026-12-02): the five Concept Looks presets became one, **Concept Looks**, with a Guide by picker
+(Edges / Depth / Depth pass / Pose) and a Model picker (Z-Image Turbo / Qwen-Image / FLUX.1 Dev).
+`wf-concept-pose.json`, `wf-concept-flux.json` and `wf-concept-qwen.json` stay here because
+`scripts/make-ai-workflows.mjs` builds the merged preset from them. Voice Line with Sound was removed (no replacement).
+
+| Retired | Use instead |
+|---|---|
+| Concept Looks (Edges / Depth / Pose / FLUX.1 Dev / Qwen-Image) | Concept Looks |
+| Voice Line with Sound | Voice from Prompt + Sound FX from Prompt |

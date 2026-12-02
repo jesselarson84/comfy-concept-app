@@ -36,12 +36,12 @@ test('viewer: hidden controls take no space, so the picture area is the whole sc
 
 test('No project by default: picked per device for this load only, never shared, never changed by moving', () => {
   const p = read('app/js/ui/projects.js');
-  assert.match(p, /let current = null;/);
+  assert.match(p, /let current = null, currentFolder = '';/); // batch 32: and the folder inside it
   assert.doesNotMatch(read('app/js/api.js'), /setCurrentProject/);
   assert.match(read('app/js/main.js'), /project: getCurrentProject\(\) \|\| undefined/);
   assert.doesNotMatch(read('server/index.js'), /setCurrent|\/api\/projects\/current/);
-  // Move to… (ProjectSheet with move: true) only resolves an id; only the chip sets `current`
-  assert.equal((p.match(/current = id \|\| null/g) || []).length, 1);
+  // Move to… (ProjectSheet with move: true) only resolves { project, folder }; only the chip sets `current`
+  assert.equal((p.match(/current = to\.project \|\| null/g) || []).length, 1);
 });
 
 test('stats colours: tag kinds, model colour slots by first use (not rank), real colours for colour tags', () => {

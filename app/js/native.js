@@ -45,3 +45,12 @@ export function setRunStatus({ current = 0, total = 0, running = false, done = 0
   runKey = key;
   try { bridge().runStatus(current | 0, total | 0, !!running, done | 0); } catch { /* bridge refused */ }
 }
+
+/**
+ * Batch 32: the next file chooser opens the phone's photo gallery straight away
+ * (no camera, no file browser). Returns false without the bridge (old app or PWA).
+ */
+export function galleryNext() {
+  if (!has('galleryNext')) return false;
+  try { bridge().galleryNext(); return true; } catch { return false; }
+}

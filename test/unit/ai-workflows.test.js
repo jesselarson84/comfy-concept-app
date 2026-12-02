@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validatePreset, formatPrompt, KINDS, GROUPS, WORKFLOW_GROUPS, menuParts } from '../../app/js/lib/presets.js';
+import { validatePreset, applyPresetParams, formatPrompt, KINDS, GROUPS, WORKFLOW_GROUPS, menuParts } from '../../app/js/lib/presets.js';
 import { SECTIONS, TABS, tabOf, pickerLayout } from '../../app/js/ui/workflow-picker.js';
 import { buildManifest } from '../../scripts/sync-comfy-menu.mjs';
 import { startStack, ROOT, presetFile } from './helpers.js';
@@ -17,7 +17,7 @@ const WF = ids.filter((id) => id.startsWith('wf-'));
 test('kinds: every preset is a model or a workflow; workflows live in task sections, models in output sections', () => {
   assert.deepEqual(KINDS, ['model', 'workflow']);
   assert.deepEqual(WORKFLOW_GROUPS, ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
-  assert.equal(WF.length, 18); // batch 14: Concept Looks Pose / FLUX.1 Dev / Qwen-Image
+  assert.equal(WF.length, 14); // batch 32: the five Concept Looks are one; Voice Line with Sound out, Change My Voice in
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);
@@ -33,26 +33,28 @@ test('kinds: every preset is a model or a workflow; workflows live in task secti
 test('the seven workflows: sections, outputs, what the user fills in', () => {
   const by = Object.fromEntries(WF.map((id) => [id, load(id).manifest]));
   assert.deepEqual(Object.fromEntries(WF.map((id) => [id, by[id].group])), {
-    'wf-concept-depth': 'Concept', 'wf-concept-edges': 'Concept', 'wf-flipbook': 'VFX', 'wf-grunge-map': 'Textures',
+    'wf-concept-looks': 'Concept', 'wf-flipbook': 'VFX', 'wf-grunge-map': 'Textures',
     'wf-make-seamless': 'Textures', 'wf-remove-lighting': 'Textures', 'wf-texture-upscale': 'Textures',
     'wf-photo-texture': 'Textures', 'wf-pbr-maps': 'Textures', 'wf-pbr-chord': 'Textures', 'wf-depth-normal': 'Textures',
     // batch 8
-    'wf-photo-to-3d': '3D Assets', 'wf-voice-line-swap': 'Sound', 'wf-voice-line-sfx': 'Sound', 'wf-sfx-set': 'Sound',
-    // batch 14
-    'wf-concept-pose': 'Concept', 'wf-concept-flux': 'Concept', 'wf-concept-qwen': 'Concept',
+    'wf-photo-to-3d': '3D Assets', 'wf-voice-line-swap': 'Sound', 'wf-sfx-set': 'Sound',
+    // batch 32
+    'wf-change-my-voice': 'Sound',
   });
-  const OUT = { 'wf-photo-to-3d': '3d', 'wf-voice-line-swap': 'audio', 'wf-voice-line-sfx': 'audio', 'wf-sfx-set': 'audio' };
+  const OUT = { 'wf-photo-to-3d': '3d', 'wf-voice-line-swap': 'audio', 'wf-change-my-voice': 'audio', 'wf-sfx-set': 'audio' };
   for (const id of WF) {
     assert.equal(by[id].output, OUT[id] || 'image', id);
     assert.equal(menuParts(by[id].group, by[id].menuPath, by[id].label).subgroup, null, `${id}: no sub sections`);
     assert.ok(by[id].description.length > 60, id);
   }
   // ControlNet presets name both downloaded patch files; seam fixes use the lite one
-  const ce = load('wf-concept-edges');
+  const cl = load('wf-concept-looks');
+  const ce = { manifest: cl.manifest, workflow: applyPresetParams(cl.manifest, cl.workflow, { model: 'zimage', guide: 'edges' }) };
   assert.deepEqual(ce.manifest.params.patch.options.map((o) => /lite/.test(o)), [false, true]);
   assert.equal(ce.workflow[ce.manifest.params.patch.node].class_type, 'ModelPatchLoader');
   assert.equal(Object.values(ce.workflow).filter((n) => n.class_type === 'Canny').length, 1);
-  assert.equal(Object.values(load('wf-concept-depth').workflow).filter((n) => n.class_type === 'Canny').length, 0, 'the depth pass is used as it is');
+  const pass = applyPresetParams(cl.manifest, cl.workflow, { model: 'zimage', guide: 'pass' });
+  assert.equal(Object.values(pass).filter((n) => n.class_type === 'Canny').length, 0, 'the depth pass is used as it is');
   // Make Seamless (batch 28): AI redraw of the whole picture through the wrap-around model, or the
   // offset blend, through a lazy switch; no ControlNet any more
   const ms = load('wf-make-seamless');
@@ -61,7 +63,7 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   assert.equal(sw.class_type, 'PrimitiveBoolean');
   const pick = Object.values(ms.workflow).find((n) => n.class_type === 'ComfySwitchNode' && JSON.stringify(n.inputs.switch) === JSON.stringify([ms.manifest.params.method.node, 0]));
   assert.equal(ms.workflow[pick.inputs.on_true[0]].class_type, 'ConceptVAEDecodeSeamless', 'AI redraw = the seamless decode of the redraw');
-  assert.deepEqual([ms.manifest.params.method.default, ms.manifest.params.strength.default], [true, 0.7]);
+  assert.deepEqual([ms.manifest.params.method.default, ms.manifest.params.strength.default], [false, 0.7], 'batch 32: Blend by default');
   assert.deepEqual(ms.manifest.params.strength.when, { param: 'method', is: true }, 'redraw settings dim with Blend');
   // Grunge Map (batch 28): drawn tiling from the start, no seam step and no ControlNet
   const gm = load('wf-grunge-map');
@@ -120,7 +122,7 @@ test('ComfyUI menus: AI Models (sub sections like the app) and AI Workflows; UI 
   assert.equal(stale.manifest.entries.find((x) => x.path === 'Image/Text to Image/Old'), undefined, 'pack entry whose file was deleted is dropped');
   assert.ok(e('Audio/Text to Speech/Chatterbox'), 'batch 27: and Audio');
   assert.ok(e('3D/MoGe Image to Mesh'), 'pack-only entry kept in AI Models');
-  assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 18);
+  assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 14);
   // the committed manifest is what the sync script makes from today's presets
   assert.deepEqual(pack, manifest, 'run: node scripts/sync-comfy-menu.mjs');
   for (const [f, wf] of Object.entries(apiFiles)) assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'comfyui/ComfyUI-AIWorkflowMenu/web/workflows', f), 'utf8')), wf, f);
@@ -144,4 +146,17 @@ test('API: /api/workflows says each preset\'s kind; saved presets can go into wo
     assert.equal(saved.group, 'Textures');
     assert.equal(tabOf(saved), 'workflow');
   } finally { await s.close(); }
+});
+
+test('PBR Maps (CHORD): grey maps go through Grey Map to Image before Image Blur / Image Blend', () => {
+  // ComfyUI-Chord returns roughness, metalness and height as [b,h,w]; the image nodes need [b,h,w,c]
+  const wf = load('wf-pbr-chord').workflow;
+  const grey = (l) => Array.isArray(l) && ((wf[l[0]].class_type === 'ChordMaterialEstimation' && l[1] >= 2) || wf[l[0]].class_type === 'ChordNormalToHeight');
+  for (const [id, node] of Object.entries(wf)) {
+    if (node.class_type === 'SaveImage' || node.class_type === 'ConceptGreyToImage') continue;
+    for (const [k, v] of Object.entries(node.inputs)) assert.ok(!grey(v), `node ${id} (${node.class_type}) input ${k} takes a raw CHORD grey map`);
+  }
+  assert.equal(Object.values(wf).filter((n) => n.class_type === 'ConceptGreyToImage').length, 3);
+  const py = fs.readFileSync(path.join(ROOT, 'comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), 'utf8');
+  assert.match(py, /from \.texture_maps import/);
 });

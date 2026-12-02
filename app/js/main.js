@@ -44,7 +44,7 @@ import { NodeView } from './ui/node-view.js';
 import { SavePresetSheet } from './ui/save-preset.js';
 import { textEncoderOnCpu, tiledVaeDecode, hasVaeDecode, wantTiledDecode, isOom } from './lib/memory-options.js';
 import { withUpscale, pickUpscaleModel, RESOLUTIONS } from './lib/resolution.js';
-import { ProjectChip, ProjectSheet, loadProjects, projectLabel, getCurrentProject } from './ui/projects.js';
+import { ProjectChip, ProjectSheet, loadProjects, projectLabel, getCurrentProject, getCurrentFolder } from './ui/projects.js';
 import { PcCard } from './ui/pc-card.js';
 import { BatchSheet, rowsOf } from './ui/batch-sheet.js';
 import { ClaudeSheet, ChatSheet, VariationsSheet, downscale, downscaleBlob, claudeLogo } from './ui/claude.js';
@@ -103,10 +103,10 @@ async function moveToProject(ids) {
   const to = await projectSheet.pick({ title: `Move ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to…`, move: true });
   if (to === undefined) return false;
   try {
-    const r = await api.moveToProject(ids, to);
+    const r = await api.moveToProject(ids, to.project, to.folder); // batch 32: any folder inside the project
     await loadProjects().catch(() => {});
     const extra = r.ids.length - ids.length;
-    toast(`Moved to ${projectLabel(to)}${extra > 0 ? ` (+${extra} made from them)` : ''}`);
+    toast(`Moved to ${projectLabel(to.project, to.folder)}${extra > 0 ? ` (+${extra} made from them)` : ''}`);
     projectChip.paint();
     return true;
   } catch (e) { toast(e.message, 6000); return false; }
@@ -266,6 +266,8 @@ const loraManager = new LoraManager({
   onChange: () => { picker.close(); paintThumbs(); pollTraining(); },
   onLorasChanged: () => loraRow.setWorkflow(current),
   claudeOn: () => claudeOn(),
+  // batch 32: training pictures from ComfyUI's results (several at once)
+  fromComfy: (max, onPickMany) => outputPicker.open({ session: sessionImages, multi: true, max, onPickMany }),
 });
 /** Open the LoRA Manager (switching over from Files or the node view takes over their Back entry). */
 async function openLoras(o = {}) {
@@ -286,7 +288,7 @@ async function pollTraining() {
   trainBanner.hidden = !t;
   if (t) {
     const left = t.value > 5 && t.startedAt ? Math.round((Date.now() - t.startedAt) / t.value * (t.max - t.value) / 60000) : null;
-    trainBanner.replaceChildren(h('i.i.i-puzzle', { 'aria-hidden': 'true' }),
+    trainBanner.replaceChildren(h('i.i.i-lora-stack', { 'aria-hidden': 'true' }),
       h('span.tb-text', {}, h('b', {}, `Training "${t.name}" on the PC`), h('small', {}, `${t.value ? `Step ${t.value} of ${t.max}` : 'Loading the model'}${left !== null ? ` · about ${Math.max(1, left)} min left` : ''}. ComfyUI can't make pictures until it is done.`)),
       loraManager.on ? null : h('button.btn', { type: 'button', dataset: { act: 'open-queue' }, onclick: () => openLoras({ tab: 'queue' }) }, 'Queue'));
   }
@@ -667,6 +669,7 @@ async function buildRun({ prompts = null } = {}) {
         // Batch 11: made from a History picture -> the server files it in that picture's project.
         source: Object.values(refs.values).map((r) => refSources.get(r)).find(Boolean),
         project: getCurrentProject() || undefined, // batch 12: this device's pick (No project by default)
+        folder: getCurrentFolder() || undefined, // batch 32: and the folder inside it
         claudeGraph: current.claudeGraph, // batch 19: a Claude workflow travels with its results (save it later)
         loras: ai?.lora && loraRow.picks.length ? loraRow.picks : undefined, // batch 29
       },

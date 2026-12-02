@@ -50,7 +50,10 @@ export const getProjects = () => req('GET', '/api/projects');
 export const browseProjects = (path = '') => req('GET', `/api/projects/browse?${new URLSearchParams({ path })}`);
 export const markProject = (path) => req('POST', '/api/projects', { path });
 export const newProject = (name, parent = '') => req('POST', '/api/projects/new', { name, parent });
-export const moveToProject = (ids, project) => req('POST', '/api/projects/move', { ids, project: project || null });
+export const moveToProject = (ids, project, folder = '') => req('POST', '/api/projects/move', { ids, project: project || null, folder: project ? folder || '' : '' });
+// batch 32: folders inside a project
+export const getProjectFolders = (project) => req('GET', `/api/projects/folders?${new URLSearchParams({ project })}`);
+export const newProjectFolder = (project, path) => req('POST', '/api/projects/folder', { project, path });
 // Batch 12: desktop ComfyUI in the app, and batches the PC runs later.
 export const getPcNow = () => req('GET', '/api/pc/now');
 export const getPcJob = (promptId) => req('GET', `/api/pc/job/${encodeURIComponent(promptId)}`);

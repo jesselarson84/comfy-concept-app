@@ -113,7 +113,7 @@ test('Use as reference (current preset has no image input): short list of 3D + I
   await menuAct(page, '.viewer', 'reference');
   await page.waitForSelector('.preset-chooser:not([hidden]) .ent');
   const ids = await page.$$eval('.preset-chooser .ent', (els) => els.map((e) => e.dataset.preset));
-  assert.deepEqual(ids, ['ai:hunyuan3d-21', 'ai:pixal3d-trellis2', 'ai:klein-4b-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511']);
+  assert.deepEqual(ids, ['ai:klein-4b-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:hunyuan3d-21', 'ai:pixal3d-trellis2']);
   assert.ok(!ids.some((id) => /upscale|seedvr/.test(id)), 'upscalers are not offered');
   assert.equal(await page.isVisible('.viewer'), false);
   await shot('use-as-reference-list');

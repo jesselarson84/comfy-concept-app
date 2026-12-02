@@ -177,7 +177,7 @@
      false,
      true
     ],
-    "default": true,
+    "default": false,
     "label": "Seam fix",
     "control": "seg",
     "labels": {
@@ -190,7 +190,7 @@
       "off"
      ]
     },
-    "info": "AI redraw: Z-Image redraws the whole texture so it tiles, with no lines or darker bands at the joins and the same colour everywhere. Blend: fades the picture over itself at the joins: instant, best for noise-like surfaces."
+    "info": "Blend (default): fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere. Works on any surface, and is the one to use for fine grain (carpet, fabric, gravel, concrete), which the AI redraw repaints into something else. AI redraw: Z-Image redraws the whole texture so it tiles, with no soft band at the joins; use it for surfaces with clear structure (tiles, bricks, planks)."
    },
    "strength": {
     "node": "47",
@@ -1737,7 +1737,7 @@
   },
   "93": {
    "inputs": {
-    "value": true
+    "value": false
    },
    "class_type": "PrimitiveBoolean",
    "_meta": {

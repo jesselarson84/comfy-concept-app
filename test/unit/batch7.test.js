@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { validatePreset, formatPrompt, paramActive } from '../../app/js/lib/presets.js';
+import { validatePreset, formatPrompt, paramActive, applyPresetParams } from '../../app/js/lib/presets.js';
 import { kindOf, presetsFor } from '../../app/js/ui/import-sheet.js';
 import { recordingType, extFor } from '../../app/js/lib/recorder.js';
 import { ROOT, startStack, presetFile } from './helpers.js';
@@ -62,11 +62,11 @@ test('Photo to Texture: your notes go into the edit with lighting removal; tilin
   assert.equal(nodes(p, 'SaveImage').length, 1);
 });
 
-test('PBR Maps (image math): six maps, wrap-around slopes, DirectX by default, ORM packed, no model', () => {
+test('PBR Maps (image math): six maps, wrap-around slopes, DirectX by default, RMA packed, no model', () => {
   const p = load('wf-pbr-maps');
   assert.ok(p.ok, p.error);
   const saves = nodes(p, 'SaveImage').map(([, n]) => n.inputs.filename_prefix.split('/').pop());
-  assert.deepEqual(saves, ['pbr_basecolor', 'pbr_normal', 'pbr_height', 'pbr_roughness', 'pbr_ao', 'pbr_orm']);
+  assert.deepEqual(saves, ['pbr_basecolor', 'pbr_normal', 'pbr_height', 'pbr_roughness', 'pbr_ao', 'pbr_rma']);
   assert.equal(p.manifest.vram.estMB < 1000, true);
   assert.ok(!Object.values(p.workflow).some((n) => /Loader|Sampler/.test(n.class_type)), 'no model, no sampler');
   assert.equal(p.manifest.params.green.default, true, 'Unreal (DirectX) green by default');
@@ -91,12 +91,14 @@ test('Depth + Normal and Concept Looks (Depth): MoGe, depth estimated from a ren
   const d = load('wf-depth-normal');
   assert.ok(d.ok, d.error);
   assert.deepEqual(d.manifest.params.convention.options, ['normal_directx', 'normal_opengl']);
-  const c = load('wf-concept-depth');
-  assert.equal(c.manifest.label, 'Concept Looks (Depth)');
-  const sw = c.workflow[c.manifest.params.source.node];
-  assert.equal(sw.class_type, 'ComfySwitchNode');
-  assert.equal(c.manifest.params.source.default, false, 'a real depth pass is the default');
-  assert.equal(c.workflow[sw.inputs.on_true[0]].class_type, 'DA3Render'); // batch 14: Depth Anything 3 (was MoGe)
+  // batch 32: Concept Looks is one preset; Guide by Depth (estimated) / Depth pass (as it is)
+  const c = load('wf-concept-looks');
+  assert.equal(c.manifest.label, 'Concept Looks');
+  assert.deepEqual(c.manifest.params.guide.options, ['edges', 'depth', 'pass', 'pose']);
+  const est = applyPresetParams(c.manifest, c.workflow, { model: 'zimage', guide: 'depth' });
+  assert.ok(Object.values(est).some((n) => /MoGe|DA3/.test(n.class_type)), 'Depth estimates the depth');
+  const pass = applyPresetParams(c.manifest, c.workflow, { model: 'zimage', guide: 'pass' });
+  assert.ok(!Object.values(pass).some((n) => /MoGe|DA3|Canny/.test(n.class_type)), 'Depth pass is used as it is');
   for (const p of [d, c]) for (const [, n] of nodes(p, 'MoGeInference')) assert.equal(n.inputs.refine_steps, 0, 'required input');
 });
 
@@ -136,7 +138,7 @@ test('Android: video capture through the camera app, microphone for the server p
   assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
   assert.match(manifest, /android\.media\.action\.VIDEO_CAPTURE/);
   assert.doesNotMatch(manifest, /android\.permission\.CAMERA"/, 'still no CAMERA permission (the camera app takes the picture)');
-  assert.match(read('android/app/build.gradle'), /versionCode = 5/); // batch 8: no run notification, document picker; batch 27: keeps the last working address
+  assert.match(read('android/app/build.gradle'), /versionCode = 7/); // batch 32: Gallery opens the photo picker; batch 8: no run notification, document picker; batch 27: keeps the last working address
   // no byte-order marks (Gradle refuses build files that start with one)
   for (const f of ['android/app/build.gradle', 'app/sw.js', 'app/styles.css']) assert.notEqual(fs.readFileSync(path.join(ROOT, f))[0], 0xEF, f);
 });

@@ -31,6 +31,13 @@ export const LEGACY_PRESETS = Object.freeze({
   'ai:wan22-5b-ti2v': { to: 'ai:wan22-14b-t2v', label: 'Wan 2.2 5B', toLabel: 'Wan 2.2 14B Text to Video', retired: true },
   'ai:seedvr2-3b-video': { to: 'ai:seedvr2-7b-video', label: 'SeedVR2 3B Video Upscale', toLabel: 'SeedVR2 7B Video Upscale', retired: true },
   'ai:realesrgan-video': { to: 'ai:seedvr2-7b-video', label: 'Real-ESRGAN Video Upscale', toLabel: 'SeedVR2 7B Video Upscale', retired: true },
+  // batch 32: the five Concept Looks presets are one now (guide + model pickers); voice + sound bed is gone
+  'ai:wf-concept-edges': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Edges)', toLabel: 'Concept Looks', retired: true },
+  'ai:wf-concept-depth': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Depth)', toLabel: 'Concept Looks', retired: true },
+  'ai:wf-concept-pose': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Pose)', toLabel: 'Concept Looks', retired: true },
+  'ai:wf-concept-flux': { to: 'ai:wf-concept-looks', label: 'Concept Looks (FLUX.1 Dev)', toLabel: 'Concept Looks', retired: true },
+  'ai:wf-concept-qwen': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Qwen-Image)', toLabel: 'Concept Looks', retired: true },
+  'ai:wf-voice-line-sfx': { to: 'ai:wf-voice-line-swap', label: 'Voice Line with Sound', toLabel: 'Voice from Prompt', retired: true },
 });
 
 export const isLegacyPreset = (id) => typeof id === 'string' && Object.hasOwn(LEGACY_PRESETS, id);

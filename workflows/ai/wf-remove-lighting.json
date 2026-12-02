@@ -112,17 +112,19 @@
   "maxBatch": 4,
   "vram": {
    "estMB": 22000,
-   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080"
-  },
-  "info": {
-   "image": "A photo texture with lighting baked in (shadows, hot spots, reflections).",
-   "prompt": "Leave empty to use the built-in instruction (shown in the box). Type your own to change what is removed, e.g. \"remove the shadow in the top left only\"."
+   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080",
+   "measuredMB": 10400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
   "gguf": {
    "node": "1",
    "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf",
    "estMB": 16000,
    "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
+  },
+  "info": {
+   "image": "A photo texture with lighting baked in (shadows, hot spots, reflections).",
+   "prompt": "Leave empty to use the built-in instruction (shown in the box). Type your own to change what is removed, e.g. \"remove the shadow in the top left only\"."
   }
  },
  "workflow": {

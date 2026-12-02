@@ -2,8 +2,8 @@
  "preset": {
   "kind": "workflow",
   "group": "Sound",
-  "label": "Voice Line in Any Voice",
-  "menuPath": "Sound/Voice Line in Any Voice",
+  "label": "Voice from Prompt",
+  "menuPath": "Sound/Voice from Prompt",
   "menuOrder": 1,
   "source": "Batch 8 (1123 Change List): Chatterbox TTS then Chatterbox voice conversion (as the Voice Swap preset).",
   "output": "audio",

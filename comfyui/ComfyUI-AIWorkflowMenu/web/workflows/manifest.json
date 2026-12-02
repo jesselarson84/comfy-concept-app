@@ -241,42 +241,14 @@
     },
     {
       "menu": "workflows",
-      "path": "Concept/Concept Looks (Edges)",
-      "file": "api/wf-concept-edges.json",
+      "path": "Concept/Concept Looks",
+      "file": "api/wf-concept-looks.json",
       "format": "api",
-      "preset": "ai:wf-concept-edges"
+      "preset": "ai:wf-concept-looks"
     },
     {
       "menu": "workflows",
-      "path": "Concept/Concept Looks (Depth)",
-      "file": "api/wf-concept-depth.json",
-      "format": "api",
-      "preset": "ai:wf-concept-depth"
-    },
-    {
-      "menu": "workflows",
-      "path": "Concept/Concept Looks (Pose)",
-      "file": "api/wf-concept-pose.json",
-      "format": "api",
-      "preset": "ai:wf-concept-pose"
-    },
-    {
-      "menu": "workflows",
-      "path": "Concept/Concept Looks (FLUX.1 Dev)",
-      "file": "api/wf-concept-flux.json",
-      "format": "api",
-      "preset": "ai:wf-concept-flux"
-    },
-    {
-      "menu": "workflows",
-      "path": "Concept/Concept Looks (Qwen-Image)",
-      "file": "api/wf-concept-qwen.json",
-      "format": "api",
-      "preset": "ai:wf-concept-qwen"
-    },
-    {
-      "menu": "workflows",
-      "path": "VFX/Flipbook Sheet",
+      "path": "VFX/VFX Flipbook Sheet",
       "file": "api/wf-flipbook.json",
       "format": "api",
       "preset": "ai:wf-flipbook"
@@ -290,24 +262,24 @@
     },
     {
       "menu": "workflows",
-      "path": "Sound/Voice Line in Any Voice",
+      "path": "Sound/Voice from Prompt",
       "file": "api/wf-voice-line-swap.json",
       "format": "api",
       "preset": "ai:wf-voice-line-swap"
     },
     {
       "menu": "workflows",
-      "path": "Sound/Voice Line with Sound",
-      "file": "api/wf-voice-line-sfx.json",
-      "format": "api",
-      "preset": "ai:wf-voice-line-sfx"
-    },
-    {
-      "menu": "workflows",
-      "path": "Sound/Sound Effect Set",
+      "path": "Sound/Sound FX from Prompt",
       "file": "api/wf-sfx-set.json",
       "format": "api",
       "preset": "ai:wf-sfx-set"
+    },
+    {
+      "menu": "workflows",
+      "path": "Sound/Change My Voice",
+      "file": "api/wf-change-my-voice.json",
+      "format": "api",
+      "preset": "ai:wf-change-my-voice"
     }
   ]
 }

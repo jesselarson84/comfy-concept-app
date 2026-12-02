@@ -26,6 +26,8 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 # -> app\build\outputs\apk\debug\app-debug.apk
 ```
 
+**Gallery (version 7, batch 32):** the web app calls `AndroidBridge.galleryNext()` just before it opens its picture input; the next image chooser then goes straight to the photo picker (`MediaStore.ACTION_PICK_IMAGES` on Android 13+, `ACTION_PICK` before), with no camera and no file browser. Other picture inputs keep the usual chooser.
+
 **Your server address (version 6):** put `comfy.serverUrl=https://<your-pc>.<tailnet>.ts.net` in `android/local.properties` (git-ignored) before building. The app then starts on that address without asking, and Android's *Clear data* no longer loses it (it wipes the saved address, not the built-in one). Settings can still change it. Without the line the app asks on first start, as before.
 
 Why the toolchain moved from AGP 8.7.3 / Gradle 8.9 / compileSdk 35: Gradle 8.9 cannot run on Android Studio's bundled JBR (Java 25), and the PC's SDK has only the android-37.0 platform, so the old pins would have needed a different JDK plus an SDK download. AGP 9.3.3 and Gradle 9.7.1 are the versions Android Studio already had in its Gradle cache. The only build warning is that `android.useAndroidX=false` is deprecated (AGP 10 will drop the option; the app uses no AndroidX anyway).
