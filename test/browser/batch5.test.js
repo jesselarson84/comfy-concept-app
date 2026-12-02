@@ -32,7 +32,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
 const shot = (name) => page.screenshot({ path: path.join(SHOTS, `b5-${name}.png`) });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const idle = () => page.waitForFunction(() => !document.querySelector('#btn-generate').disabled && window.conceptApp.queue.active.length === 0, null, { timeout: 20000 });
 /** Click Run and wait until the run's jobs are queued and finished (4K first asks ComfyUI for its upscale models). */
 async function run() { const n = await app(() => window.conceptApp.queue.items.length); await page.click('#btn-generate'); await page.waitForFunction((n) => window.conceptApp.queue.items.length > n, n, { timeout: 10000 }); await idle(); }

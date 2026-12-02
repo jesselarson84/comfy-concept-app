@@ -30,7 +30,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
 const shot = (name) => page.screenshot({ path: path.join(SHOTS, `b4-${name}.png`), fullPage: false });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const idle = () => page.waitForFunction(() => !document.querySelector('#btn-generate').disabled && window.conceptApp.queue.active.length === 0, null, { timeout: 20000 });
 async function setBatch(n) { await page.fill('#batch', String(n)); await page.locator('#batch').dispatchEvent('change'); }
 
@@ -241,7 +241,7 @@ test('E: the picker splits Image into Text to Image / Image Edit / Inpainting / 
     '## Upscale', 'ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
   await page.locator('#picker [data-sub="Text to Image"]').scrollIntoViewIfNeeded();
   await shot('picker-subsections');
-  await page.click('#picker .ent[data-preset="ai:klein-4b-inpaint"]');
+  await page.click('#picker .ent[data-preset="ai:klein-4b-inpaint"] .nm');
   await page.waitForFunction(() => window.conceptApp.current?.id === 'ai:klein-4b-inpaint');
   assert.equal(await page.textContent('#preset-crumb'), 'Inpainting');
   assert.equal(await page.textContent('#preset-name'), 'FLUX.2 Klein 4B');

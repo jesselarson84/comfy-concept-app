@@ -28,7 +28,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
 const shot = (name) => page.screenshot({ path: path.join(SHOTS, `b15-${name}.png`) });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const ctl = (key) => `#params .ctl:has([data-param="${key}"])`;
 /** Tap the middle of an element (a real touch on the page, wherever the scrim is). */
 async function tapOn(sel) { const b = await page.locator(sel).boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }

@@ -83,7 +83,7 @@
   "vram": {
    "estMB": 15500,
    "basis": "weights: 14 GB Q4 GGUF (part offloaded to system RAM) + 26 GB Gemma encoder (swapped) + VAEs + upscaler",
-   "measuredTime": "55 s for 49 frames at 768x512 with sound (batch 33 smoke test)"
+   "measuredTime": "62 s for 49 frames at 768x512 with sound (batch 33 PC test); the default 121 frames takes longer"
   },
   "info": {
    "prompt": "Describe the shot and the sound: subject, action, camera movement, lighting, and what you hear (\"its feet clank on the concrete\"). LTX-2.5 makes the sound from the same prompt.",

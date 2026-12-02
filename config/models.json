@@ -748,7 +748,7 @@
   {
    "file": "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
    "folder": "unet",
-   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
    "presets": [
     "ltx25-i2v",
     "ltx25-t2v"
@@ -760,7 +760,7 @@
   {
    "file": "gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
    "folder": "text_encoders",
-   "url": "",
+   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
    "presets": [
     "ltx25-i2v",
     "ltx25-t2v"
@@ -772,7 +772,7 @@
   {
    "file": "ltx-2.5-video-vae-conv-bf16.safetensors",
    "folder": "vae",
-   "url": "",
+   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors",
    "presets": [
     "ltx25-i2v",
     "ltx25-t2v"
@@ -784,7 +784,7 @@
   {
    "file": "ltx-2.5-audio-vae-bf16.safetensors",
    "folder": "vae",
-   "url": "",
+   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors",
    "presets": [
     "ltx25-i2v",
     "ltx25-t2v"
@@ -796,7 +796,7 @@
   {
    "file": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
    "folder": "latent_upscale_models",
-   "url": "",
+   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
    "presets": [
     "ltx25-i2v",
     "ltx25-t2v"
@@ -808,7 +808,7 @@
   {
    "file": "flux-3-image-klein-Q8_0.gguf",
    "folder": "unet",
-   "url": "",
+   "url": "https://huggingface.co/unsloth/flux-3-image-klein-GGUF/resolve/main/flux-3-image-klein-Q8_0.gguf",
    "presets": [
     "flux3-klein-edit",
     "flux3-klein-t2i"
@@ -820,7 +820,7 @@
   {
    "file": "qwen3vl_4b_bf16.safetensors",
    "folder": "text_encoders",
-   "url": "",
+   "url": "https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/main/text_encoders/qwen3vl_4b_bf16.safetensors",
    "presets": [
     "flux3-klein-edit",
     "flux3-klein-t2i"
@@ -831,7 +831,7 @@
   {
    "file": "flux3-klein-vae.safetensors",
    "folder": "vae",
-   "url": "",
+   "url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/main/split_files/vae/flux2-vae.safetensors",
    "presets": [
     "flux3-klein-edit",
     "flux3-klein-t2i"

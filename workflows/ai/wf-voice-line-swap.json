@@ -45,7 +45,7 @@
   "vram": {
    "estMB": 8000,
    "basis": "weights: 4.6 GB VoxCPM2 + audio VAE",
-   "measuredTime": "about 15 s per short line (batch 33 smoke test: two lines in 31 s)"
+   "measuredTime": "5 s for a short line from a description, 11 s cloning a sample (batch 33 PC test)"
   },
   "files": [
    {

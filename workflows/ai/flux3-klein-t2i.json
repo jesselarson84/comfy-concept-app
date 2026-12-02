@@ -61,7 +61,7 @@
   "vram": {
    "estMB": 10500,
    "basis": "weights: 6.1 GB Q8 GGUF + 8.9 GB Qwen3-VL 4B bf16 encoder (unloaded after encode) + flux3 VAE",
-   "measuredTime": "16 to 20 s for 1024x1024 at 15 steps (batch 33 smoke test)"
+   "measuredTime": "13 s for 1024x1024 at 15 steps (batch 33 PC test)"
   },
   "info": {
    "prompt": "Describe the picture: subject, setting, lighting, style. Long, detailed prompts work well.",

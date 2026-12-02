@@ -44,7 +44,7 @@ test('fresh client with My presets present opens on FLUX.2 Klein 4B Text to Imag
     assert.equal((await p.textContent('#preset-crumb')).trim(), 'Text to Image');
     assert.equal(await p.evaluate(() => localStorage.getItem('preset')), null);
     // Returning user: pick a My presets entry, reload -> still there.
-    await p.click('#preset-btn'); await p.click('#picker .ent[data-preset="basic-txt2img"]');
+    await p.click('#preset-btn'); await p.click('#picker .ent[data-preset="basic-txt2img"] .nm');
     await p.waitForFunction(() => window.conceptApp.current?.id === 'basic-txt2img');
     assert.equal(await p.evaluate(() => localStorage.getItem('preset')), 'basic-txt2img');
     await p.reload(); await p.waitForFunction(() => window.conceptApp?.current);

@@ -97,7 +97,8 @@
   "maxBatch": 8,
   "vram": {
    "estMB": 11000,
-   "basis": "as FLUX 3 Klein Text to Image, plus the reference latents"
+   "basis": "as FLUX 3 Klein Text to Image, plus the reference latents",
+   "measuredTime": "15 s with one picture, 29 s with two (batch 33 PC test)"
   },
   "info": {
    "prompt": "The edit instruction: say what to change and what to keep (\"make the jacket red, keep the face\"). With two pictures, say what to take from each (\"put the hat from picture 2 on the person\").",
