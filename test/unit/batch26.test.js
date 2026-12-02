@@ -32,7 +32,7 @@ test('batch 26: every new preset validates, saves under concept-app/ and only us
 });
 
 test('batch 26: config/models.json lists every model file the new presets load', () => {
-  for (const id of IDS) {
+  for (const id of IDS.filter((x) => fs.existsSync(path.join(ROOT, 'workflows/ai', x + '.json')))) { // batch 33: Kontext / FLUX.2 Dev retired
     for (const r of modelRefs(read(id).workflow)) {
       const m = models.find((x) => x.file === r.file);
       assert.ok(m, `${id}: ${r.file} missing from models.json`);

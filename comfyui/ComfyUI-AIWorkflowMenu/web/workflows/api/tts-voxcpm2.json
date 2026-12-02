@@ -1,0 +1,60 @@
+{
+ "1": {
+  "inputs": {
+   "model_name": "VoxCPM2",
+   "lora_name": "None",
+   "text": "Hello. This is the new voice model, speaking at forty eight kilohertz.",
+   "voice_design": "",
+   "cfg": 2,
+   "steps": 10,
+   "normalize_text": false,
+   "seed": 11,
+   "force_offload": false,
+   "device": "cuda",
+   "dtype": "auto",
+   "voice_config": [
+    "3",
+    0
+   ]
+  },
+  "class_type": "VoxCPM_TTS",
+  "_meta": {
+   "title": "Speak #prompt"
+  }
+ },
+ "2": {
+  "inputs": {
+   "audio": [
+    "1",
+    0
+   ],
+   "filename_prefix": "concept-app/voxcpm2"
+  },
+  "class_type": "SaveAudio",
+  "_meta": {
+   "title": "Save Audio"
+  }
+ },
+ "3": {
+  "inputs": {
+   "trim_silence": true,
+   "reference_audio": [
+    "4",
+    0
+   ]
+  },
+  "class_type": "VoxCPM_VoiceCloning",
+  "_meta": {
+   "title": "Voice cloning"
+  }
+ },
+ "4": {
+  "inputs": {
+   "audio": "verify-voice.flac"
+  },
+  "class_type": "LoadAudio",
+  "_meta": {
+   "title": "Voice sample (optional)"
+  }
+ }
+}

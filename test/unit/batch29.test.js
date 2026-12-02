@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, startStack } from './helpers.js';
+import { ROOT, startStack, presetFile } from './helpers.js';
 import { loraFamily, lorasFor, otherCount, injectLoras, trainingGraph, slugify, comfySteps } from '../../app/js/lib/loras.js';
 import { resolvePresetId } from '../../app/js/lib/legacy-presets.js';
 import { ggufPath } from '../../app/js/lib/memory-options.js';
 
-const read = (id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'workflows/ai', id + '.json'), 'utf8'));
+const read = (id) => JSON.parse(fs.readFileSync(presetFile(id), 'utf8')); // batch 33: some are retired now
 const objectInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/object-info.json'), 'utf8'));
 
 test('LoRAs are sorted by the model they are for; the presets\' own speed-up LoRAs are never offered', () => {

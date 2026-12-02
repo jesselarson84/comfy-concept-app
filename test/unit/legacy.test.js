@@ -15,7 +15,7 @@ test('legacy ids map (batch 29: Klein 4B is retired): Fast concept -> Z-Image Tu
   assert.equal(DEFAULT_PRESET, 'ai:z-image-turbo'); // batch 17: the fresh-client default
   assert.equal(resolvePresetId('fast-concept'), 'ai:z-image-turbo');
   assert.equal(resolvePresetId('from-reference-image'), 'ai:qwen-edit-2511');
-  assert.equal(resolvePresetId('ai:flux1-dev-gguf'), 'ai:flux2-dev-t2i');
+  assert.equal(resolvePresetId('ai:flux1-dev-gguf'), 'ai:flux3-klein-t2i');
   assert.equal(resolvePresetId('ai:flux1-dev-gguf', [{ id: 'ai:flux1-dev-gguf' }]), 'ai:flux1-dev-gguf', 'a retired preset still in the list stays');
   for (const id of ['ai:z-image-turbo', 'user:abc', 'action:upscale', 'builder:test', 'my-import', '', undefined, null, 'constructor', '__proto__', 'toString']) assert.equal(resolvePresetId(id), id);
   assert.equal(isLegacyPreset('toString'), false);

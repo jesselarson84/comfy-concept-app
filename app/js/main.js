@@ -98,6 +98,13 @@ const busy = () => { toast('Running'); };
 const projectChip = new ProjectChip($('#project-row'));
 const projectSheet = new ProjectSheet();
 /** Move History entries (and what was made from them) to a project picked in the sheet. */
+/** Batch 33: presets that render at a fraction of the size and upscale in the graph (LTX-2.5: half, then 2x). */
+function graphSize(ai, size) {
+  const k = ai?.size?.latentScale;
+  if (!k || !size.width) return size;
+  const m = Math.max(8, Math.round((ai.size.multiple || 64) * k));
+  return { width: Math.round((size.width * k) / m) * m, height: Math.round((size.height * k) / m) * m };
+}
 async function moveToProject(ids, target) {
   if (!ids.length) return false;
   // batch 33: a drag-and-drop in Files already knows where to (target); otherwise ask
@@ -652,7 +659,7 @@ async function buildRun({ prompts = null } = {}) {
   const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
   const jobs = seeds.map((seed, i) => {
-    const values = { ...v, prompt: promptOf(i), seed, ...size, images: refs.values, outputPrefix, batchSize: 1 };
+    const values = { ...v, prompt: promptOf(i), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
       workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow);

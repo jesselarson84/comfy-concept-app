@@ -1,0 +1,395 @@
+{
+ "preset": {
+  "group": "Image",
+  "label": "FLUX 3 Klein Image Edit",
+  "menuPath": "Image/Image Edit/FLUX 3 Klein",
+  "menuOrder": 2,
+  "source": "Batch 33: the FLUX 3 Klein smoke-test settings with ReferenceLatent picture conditioning (as the FLUX.2 Klein edit template); a second picture is optional",
+  "output": "image",
+  "description": "Edit a picture by describing the change (FLUX 3 Image Klein, Q8 GGUF, 15 steps). Add a second picture to combine things from both. FLUX Kommunity License: the model is non-commercial, but you may use its outputs commercially while your yearly revenue is under US$5M.",
+  "params": {
+   "steps": {
+    "node": "7",
+    "input": "steps",
+    "type": "int",
+    "min": 8,
+    "max": 30,
+    "default": 16,
+    "label": "Steps",
+    "control": "stepper",
+    "info": "How many refinement passes. 16 is what the FLUX 3 Klein edit template uses; fewer is faster but rougher."
+   },
+   "sampler": {
+    "node": "7",
+    "input": "sampler_name",
+    "type": "enum",
+    "options": [
+     "euler",
+     "er_sde",
+     "res_multistep",
+     "dpmpp_2m"
+    ],
+    "default": "euler",
+    "label": "Sampler",
+    "control": "select",
+    "info": "The method used to take each step. euler is what the FLUX 3 Klein edit template uses."
+   },
+   "scheduler": {
+    "node": "7",
+    "input": "scheduler",
+    "type": "enum",
+    "options": [
+     "simple",
+     "beta",
+     "normal"
+    ],
+    "default": "simple",
+    "label": "Scheduler",
+    "control": "select"
+   },
+   "megapixels": {
+    "node": "11",
+    "input": "megapixels",
+    "type": "enum",
+    "options": [
+     0.5,
+     1.0,
+     1.5,
+     2.0
+    ],
+    "default": 1.0,
+    "label": "Size",
+    "control": "select",
+    "labels": {
+     "0.5": "0.5 MP",
+     "1": "1 MP",
+     "1.5": "1.5 MP",
+     "2": "2 MP"
+    },
+    "also": [
+     {
+      "node": "21",
+      "input": "megapixels"
+     }
+    ],
+    "info": "Size of the result. The picture is scaled to this many megapixels (1 MP is about 1024 × 1024) and keeps its own shape. Bigger is sharper but slower."
+   }
+  },
+  "optional": [
+   {
+    "node": "20",
+    "with": [
+     "21",
+     "22"
+    ],
+    "drop": [
+     {
+      "node": "31",
+      "input": "latent"
+     },
+     {
+      "node": "33",
+      "input": "latent"
+     }
+    ]
+   }
+  ],
+  "maxBatch": 8,
+  "vram": {
+   "estMB": 11000,
+   "basis": "as FLUX 3 Klein Text to Image, plus the reference latents"
+  },
+  "info": {
+   "prompt": "The edit instruction: say what to change and what to keep (\"make the jacket red, keep the face\"). With two pictures, say what to take from each (\"put the hat from picture 2 on the person\").",
+   "image": "The picture to edit. The result keeps its shape (scaled to the Size setting). The second picture is optional."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "unet_name": "flux-3-image-klein-Q8_0.gguf"
+   },
+   "class_type": "UnetLoaderGGUF",
+   "_meta": {
+    "title": "Load FLUX 3 Klein (GGUF Q8)"
+   }
+  },
+  "2": {
+   "inputs": {
+    "clip_name": "qwen3vl_4b_bf16.safetensors",
+    "type": "flux3",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load Qwen3-VL 4B text encoder"
+   }
+  },
+  "3": {
+   "inputs": {
+    "vae_name": "flux3-klein-vae.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "10": {
+   "inputs": {
+    "image": "handbag_white.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "Picture to edit"
+   }
+  },
+  "11": {
+   "inputs": {
+    "image": [
+     "10",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "megapixels": 1,
+    "resolution_steps": 16
+   },
+   "class_type": "ImageScaleToTotalPixels",
+   "_meta": {
+    "title": "Scale to size"
+   }
+  },
+  "12": {
+   "inputs": {
+    "pixels": [
+     "11",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "VAEEncode",
+   "_meta": {
+    "title": "Encode picture"
+   }
+  },
+  "13": {
+   "inputs": {
+    "image": [
+     "11",
+     0
+    ]
+   },
+   "class_type": "GetImageSize",
+   "_meta": {
+    "title": "Picture size"
+   }
+  },
+  "20": {
+   "inputs": {
+    "image": "reference_2.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "Second picture (optional)"
+   }
+  },
+  "21": {
+   "inputs": {
+    "image": [
+     "20",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "megapixels": 1,
+    "resolution_steps": 16
+   },
+   "class_type": "ImageScaleToTotalPixels",
+   "_meta": {
+    "title": "Scale second picture"
+   }
+  },
+  "22": {
+   "inputs": {
+    "pixels": [
+     "21",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "VAEEncode",
+   "_meta": {
+    "title": "Encode second picture"
+   }
+  },
+  "4": {
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "Change the bag color to blue."
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Edit instruction"
+   }
+  },
+  "5": {
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ]
+   },
+   "class_type": "ConditioningZeroOut",
+   "_meta": {
+    "title": "Empty negative"
+   }
+  },
+  "30": {
+   "inputs": {
+    "conditioning": [
+     "4",
+     0
+    ],
+    "latent": [
+     "12",
+     0
+    ]
+   },
+   "class_type": "ReferenceLatent",
+   "_meta": {
+    "title": "Reference: picture"
+   }
+  },
+  "31": {
+   "inputs": {
+    "conditioning": [
+     "30",
+     0
+    ],
+    "latent": [
+     "22",
+     0
+    ]
+   },
+   "class_type": "ReferenceLatent",
+   "_meta": {
+    "title": "Reference: second picture"
+   }
+  },
+  "32": {
+   "inputs": {
+    "conditioning": [
+     "5",
+     0
+    ],
+    "latent": [
+     "12",
+     0
+    ]
+   },
+   "class_type": "ReferenceLatent",
+   "_meta": {
+    "title": "Negative reference: picture"
+   }
+  },
+  "33": {
+   "inputs": {
+    "conditioning": [
+     "32",
+     0
+    ],
+    "latent": [
+     "22",
+     0
+    ]
+   },
+   "class_type": "ReferenceLatent",
+   "_meta": {
+    "title": "Negative reference: second picture"
+   }
+  },
+  "6": {
+   "inputs": {
+    "width": [
+     "13",
+     0
+    ],
+    "height": [
+     "13",
+     1
+    ],
+    "batch_size": 1
+   },
+   "class_type": "EmptyFlux2LatentImage",
+   "_meta": {
+    "title": "Empty Latent (picture size)"
+   }
+  },
+  "7": {
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "positive": [
+     "31",
+     0
+    ],
+    "negative": [
+     "33",
+     0
+    ],
+    "latent_image": [
+     "6",
+     0
+    ],
+    "seed": 3,
+    "steps": 16,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "KSampler"
+   }
+  },
+  "8": {
+   "inputs": {
+    "samples": [
+     "7",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "VAE Decode"
+   }
+  },
+  "9": {
+   "inputs": {
+    "images": [
+     "8",
+     0
+    ],
+    "filename_prefix": "concept-app/flux3_klein_edit"
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save Image"
+   }
+  }
+ }
+}

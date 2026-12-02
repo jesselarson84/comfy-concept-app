@@ -9,16 +9,18 @@
 
 export const ABOUT = {
   // ---- Models: Image ----
-  'z-image-turbo': { steps: ['Reads your prompt', 'Draws the picture in 8 steps (Z-Image Turbo)'], when: 'The everyday text to image: fast and photographic. Use Qwen 2512 for text and layouts, FLUX.2 Dev for the most detail.', time: '5 to 10 s' },
+  'z-image-turbo': { steps: ['Reads your prompt', 'Draws the picture in 8 steps (Z-Image Turbo)'], when: 'The everyday text to image: fast and photographic. Use Qwen 2512 for text and layouts, FLUX 3 Klein for the most detail.', time: '5 to 10 s' },
   'qwen-2512-t2i': { steps: ['Reads your prompt', 'Draws the picture in 4 steps (Qwen-Image 2512 + Lightning)'], when: 'Best when the picture needs readable text, signs or a planned layout. Z-Image Turbo is faster for plain looks.', time: '15 to 25 s' },
-  'flux2-dev-t2i': { steps: ['Reads your prompt', 'Draws the picture (FLUX.2 Dev, 8 steps with Turbo on)', 'Part of the model runs from system RAM'], when: 'The most detail and the best at long prompts. Slower than Z-Image Turbo. Non-commercial license.', time: '1 to 2 min' },
-  'qwen-edit-2511': { steps: ['Reads your picture and the instruction', 'Edits it in 4 steps (Qwen Image Edit 2511 + Lightning)'], when: 'The general picture editor: "make it night", "remove the car". Use FLUX.1 Kontext to keep a face or character exactly the same.', time: '20 to 40 s' },
-  'flux1-kontext': { steps: ['Reads your picture and the instruction', 'Edits it in 20 steps (FLUX.1 Kontext)'], when: 'Edits that must keep faces, characters and style the same. Qwen Image Edit 2511 is faster for everyday edits. Non-commercial license.', time: '40 to 70 s' },
+  'flux3-klein-t2i': { steps: ['Reads your prompt (Qwen3-VL encoder)', 'Draws the picture in 15 steps (FLUX 3 Image Klein, Q8 GGUF)'], when: 'The most detail and the best at long, specific prompts. Z-Image Turbo is quicker for everyday pictures. Outputs are fine for commercial work under US$5M yearly revenue.', time: '15 to 25 s' },
+  'qwen-edit-2511': { steps: ['Reads your picture and the instruction', 'Edits it in 4 steps (Qwen Image Edit 2511 + Lightning)'], when: 'The general picture editor: "make it night", "remove the car". Use FLUX 3 Klein Image Edit to keep a face or character exactly the same.', time: '20 to 40 s' },
+  'flux3-klein-edit': { steps: ['Reads your picture (and the optional second one) and the instruction', 'Edits it in 16 steps (FLUX 3 Image Klein)'], when: 'Edits that must keep faces, characters and style the same, or combine two pictures. Qwen Image Edit 2511 is the everyday editor.', time: '20 to 35 s' },
   'flux1-fill-inpaint': { steps: ['Takes your picture and the area you painted', 'Repaints only that area to match the scene (FLUX.1 Fill)'], when: 'Fix or replace one part of a picture. To change the whole picture use Qwen Image Edit 2511. Non-commercial license.', time: '30 to 60 s' },
   'flux1-fill-outpaint': { steps: ['Adds empty space around your picture', 'Paints the new area to match (FLUX.1 Fill)'], when: 'Make a shot wider or taller. Non-commercial license.', time: '30 to 60 s' },
   'seedvr2-7b-image': { steps: ['Reads your picture', 'Upscales it and restores detail (SeedVR2 7B)'], when: 'Upscale that adds real detail to soft or small pictures. Use 4x Model Upscale for a quick, exact enlargement.', time: '20 to 60 s' },
   'upscale-4x-model': { steps: ['Enlarges your picture 4x with an upscale model'], when: 'Fast and exact (no AI repainting), so logos and text stay the same. SeedVR2 adds more detail.', time: 'a few seconds' },
   // ---- Models: Video ----
+  'ltx25-t2v': { steps: ['Reads your prompt (Gemma encoder)', 'Makes the clip and its sound at half size (LTX-2.5, 8 steps)', 'Upscales it 2x and refines it (3 steps)', 'Saves the video with sound'], when: 'Text to video with synced sound (footsteps, ambience, voices). Wan 2.2 14B makes silent clips.', time: '1 to 3 min' },
+  'ltx25-i2v': { steps: ['Reads your picture and prompt', 'Animates it with sound at half size (LTX-2.5)', 'Upscales it 2x, keeping your picture as the first frame', 'Saves the video with sound'], when: 'Animate a still and get sound with it. Wan 2.2 14B Image to Video makes silent clips.', time: '1 to 3 min' },
   'wan22-14b-t2v': { steps: ['Reads your prompt', 'Makes the clip in two passes (Wan 2.2 14B high + low noise, 4 steps with Lightning)'], when: 'The main text to video. HunyuanVideo 1.5 can upscale to 720p or 1080p.', time: '1 to 2 min per clip' },
   'wan22-14b-i2v': { steps: ['Reads your picture and prompt', 'Animates it in two passes (Wan 2.2 14B, 4 steps with Lightning)'], when: 'Animate a still. HunyuanVideo 1.5 Image to Video can upscale to 720p or 1080p.', time: '1 to 2 min per clip' },
   'hunyuanvideo15-t2v': { steps: ['Reads your prompt', 'Makes the clip at 480p (HunyuanVideo 1.5)', 'Optionally upscales it to 720p or 1080p'], when: 'Text to video with a built-in upscale. Wan 2.2 14B is usually quicker at 480p.', time: '2 to 5 min' },
@@ -30,8 +32,7 @@ export const ABOUT = {
   // ---- Models: Audio ----
   'ace-step-15': { steps: ['Reads your style tags and lyrics', 'Makes the song (ACE-Step 1.5 XL, 50 steps)'], when: 'Songs and music with vocals. For sound effects use Stable Audio 3 SFX.', time: '30 to 90 s' },
   'sa3-small-sfx': { steps: ['Reads your description', 'Makes the sound (Stable Audio 3 Small SFX)'], when: 'One sound effect or ambience. Sound FX from Prompt makes several takes at once to pick from.', time: '5 to 15 s' },
-  'tts-chatterbox': { steps: ['Reads your text', 'Speaks it in the built-in Chatterbox voice'], when: 'Quick English text to speech. VibeVoice for long lines and several speakers.', time: '5 to 20 s' },
-  'tts-vibevoice': { steps: ['Reads your text (speakers marked [1], [2])', 'Clones the voice of the sample', 'Speaks it (VibeVoice)'], when: 'Long lines and conversations between speakers. Chatterbox TTS is quicker for one short line.', time: '30 s to 2 min' },
+  'tts-voxcpm2': { steps: ['Reads your text', 'Clones the voice of your sample, or makes one from your description', 'Speaks it at 48 kHz (VoxCPM2)'], when: 'All text to speech: one line or long reads, 30 languages. Apache license, fine for client work.', time: '10 to 30 s' },
   'chatterbox-voice-swap': { steps: ['Reads your recording', 'Swaps the voice to the target sample (Chatterbox voice conversion)'], when: 'You have a sample of the voice you want. With no sample, use Change My Voice and describe the voice instead.', time: '5 to 15 s' },
   // ---- Workflows: Textures ----
   'wf-texture-upscale': { steps: ['Enlarges the texture with an upscale model', 'Fits it to 1K / 2K / 4K on the long side'], when: 'Bigger texture with no repainting, so logos and text stay exact.', time: 'a few seconds' },
@@ -49,7 +50,7 @@ export const ABOUT = {
   // ---- Workflows: 3D Assets ----
   'wf-photo-to-3d': { steps: ['Cleans up the photo: lighting removed, object alone on a plain background (Qwen Image Edit 2511)', 'Builds the mesh (Hunyuan3D 2.1)', 'Saves a GLB'], when: 'Start from a phone photo. If you already have a clean object picture, Hunyuan3D 2.1 is quicker.', time: '1 to 2 min' },
   // ---- Workflows: Sound ----
-  'wf-voice-line-swap': { steps: ['Speaks the line you type (Chatterbox)', 'Swaps the voice to your target voice sample'], when: 'Type a line and hear it in a voice you have a sample of. To perform the line yourself use Change My Voice or Chatterbox Voice Swap.', time: '10 to 30 s' },
+  'wf-voice-line-swap': { steps: ['Speaks the line you type in the voice of your target sample (VoxCPM2 voice cloning)'], when: 'Type a line and hear it in a voice you have a sample of. To perform the line yourself use Change My Voice or Chatterbox Voice Swap.', time: '10 to 30 s' },
   'wf-change-my-voice': { steps: ['Designs a voice from your description and speaks a sample (Qwen3-TTS VoiceDesign)', 'Converts your recording to that voice (Chatterbox voice conversion)'], when: 'You perform the line and describe the voice. If you have a sample of the voice, Chatterbox Voice Swap uses it directly.', time: '20 to 60 s' },
   'wf-sfx-set': { steps: ['Reads your description', 'Makes several different takes at once (Stable Audio 3 Small SFX)'], when: 'Pick the best of several takes. Stable Audio 3 SFX makes one at a time.', time: '10 to 30 s' },
 };

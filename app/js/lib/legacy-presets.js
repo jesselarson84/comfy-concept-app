@@ -24,7 +24,7 @@ export const LEGACY_PRESETS = Object.freeze({
   // batch 29: presets taken out because a better one does the same job (workflows/retired)
   'ai:klein-4b-t2i': { to: 'ai:z-image-turbo', label: 'FLUX.2 Klein 4B Text to Image', toLabel: 'Z-Image Turbo Text to Image', retired: true },
   'ai:flux1-schnell-gguf': { to: 'ai:z-image-turbo', label: 'FLUX.1 Schnell', toLabel: 'Z-Image Turbo Text to Image', retired: true },
-  'ai:flux1-dev-gguf': { to: 'ai:flux2-dev-t2i', label: 'FLUX.1 Dev', toLabel: 'FLUX.2 Dev Text to Image', retired: true },
+  'ai:flux1-dev-gguf': { to: 'ai:flux3-klein-t2i', label: 'FLUX.1 Dev', toLabel: 'FLUX 3 Klein Text to Image', retired: true }, // batch 33: FLUX.2 Dev is retired too
   'ai:klein-4b-edit': { to: 'ai:qwen-edit-2511', label: 'FLUX.2 Klein 4B Image Edit', toLabel: 'Qwen Image Edit 2511', retired: true },
   'ai:qwen-edit-2509': { to: 'ai:qwen-edit-2511', label: 'Qwen Image Edit 2509', toLabel: 'Qwen Image Edit 2511', retired: true },
   'ai:klein-4b-inpaint': { to: 'ai:flux1-fill-inpaint', label: 'FLUX.2 Klein 4B Inpaint', toLabel: 'FLUX.1 Fill Inpaint', retired: true },
@@ -38,6 +38,12 @@ export const LEGACY_PRESETS = Object.freeze({
   'ai:wf-concept-flux': { to: 'ai:wf-concept-looks', label: 'Concept Looks (FLUX.1 Dev)', toLabel: 'Concept Looks', retired: true },
   'ai:wf-concept-qwen': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Qwen-Image)', toLabel: 'Concept Looks', retired: true },
   'ai:wf-voice-line-sfx': { to: 'ai:wf-voice-line-swap', label: 'Voice Line with Sound', toLabel: 'Voice from Prompt', retired: true },
+  // batch 33: FLUX 3 Klein replaces FLUX.2 Dev and FLUX.1 Kontext (non-commercial model licences);
+  // VoxCPM2 replaces VibeVoice (research use only) and Chatterbox TTS (no longer updated)
+  'ai:flux2-dev-t2i': { to: 'ai:flux3-klein-t2i', label: 'FLUX.2 Dev Text to Image', toLabel: 'FLUX 3 Klein Text to Image', retired: true },
+  'ai:flux1-kontext': { to: 'ai:flux3-klein-edit', label: 'FLUX.1 Kontext', toLabel: 'FLUX 3 Klein Image Edit', retired: true },
+  'ai:tts-vibevoice': { to: 'ai:tts-voxcpm2', label: 'VibeVoice TTS', toLabel: 'VoxCPM2 Text to Speech', retired: true },
+  'ai:tts-chatterbox': { to: 'ai:tts-voxcpm2', label: 'Chatterbox TTS', toLabel: 'VoxCPM2 Text to Speech', retired: true },
 });
 
 export const isLegacyPreset = (id) => typeof id === 'string' && Object.hasOwn(LEGACY_PRESETS, id);

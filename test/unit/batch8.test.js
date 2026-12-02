@@ -163,15 +163,16 @@ test('Photo to 3D Model: Qwen clean-up behind a lazy switch, then the Hunyuan3D 
   assert.deepEqual(preset.params.lightning.when, { param: 'cleanup', is: true });
 });
 
-test('Sound workflows: voice line + swap, a set of sound effect takes; batch 32: Change My Voice', () => {
+test('Sound workflows: voice line in the target voice, a set of sound effect takes; batch 32: Change My Voice', () => {
   const swap = load('wf-voice-line-swap');
   assert.equal(swap.preset.group, 'Sound');
-  const vc = Object.values(swap.workflow).find((n) => n.class_type === 'ChatterboxVC');
-  assert.equal(swap.workflow[vc.inputs.source_audio[0]].class_type, 'ChatterboxTTS', 'the TTS line is what gets swapped');
-  assert.equal(swap.workflow[vc.inputs.target_voice_audio[0]].class_type, 'LoadAudio');
+  // batch 33: VoxCPM2 speaks the line straight in the target voice (was Chatterbox TTS + voice conversion)
+  const tts = Object.values(swap.workflow).find((n) => n.class_type === 'VoxCPM_TTS');
+  const clone = swap.workflow[tts.inputs.voice_config[0]];
+  assert.equal(clone.class_type, 'VoxCPM_VoiceCloning', 'the target sample sets the voice');
+  assert.equal(swap.workflow[clone.inputs.reference_audio[0]].class_type, 'LoadAudio');
   assert.deepEqual(swap.preset.inputs.map((i) => i.label), ['Target voice']);
-  assert.ok(!Object.values(swap.workflow).some((n) => n.class_type === 'ChatterboxTTS' && n.inputs.audio_prompt), 'no voice sample on the TTS side');
-
+  assert.ok(!Object.values(swap.workflow).some((n) => /^Chatterbox/.test(n.class_type)), 'no Chatterbox left');
   assert.equal(swap.preset.label, 'Voice from Prompt');
   // batch 32: Change My Voice - the recording is the source, a designed voice is the target
   const cmv = load('wf-change-my-voice');

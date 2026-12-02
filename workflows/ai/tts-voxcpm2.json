@@ -1,0 +1,145 @@
+{
+ "preset": {
+  "group": "Audio",
+  "label": "VoxCPM2 Text to Speech",
+  "menuPath": "Audio/Text to Speech/VoxCPM2",
+  "menuOrder": 1,
+  "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format",
+  "output": "audio",
+  "description": "Text to speech with VoxCPM2 (48 kHz, 30 languages). Give a voice sample to clone it, or describe the voice in words. Apache 2.0 license (fine for client work). Only clone voices you have permission to use.",
+  "params": {
+   "voice": {
+    "node": "1",
+    "input": "voice_design",
+    "type": "text",
+    "default": "",
+    "label": "Voice description",
+    "control": "text",
+    "span2": true,
+    "info": "Optional: describe the voice in a few words (\"warm, calm male narrator\", \"bright young woman, fast and excited\"). Used when there is no voice sample; with a sample, the sample decides the voice."
+   },
+   "cfg": {
+    "node": "1",
+    "input": "cfg",
+    "type": "number",
+    "min": 1,
+    "max": 4,
+    "step": 0.1,
+    "default": 2,
+    "label": "Adherence (cfg)",
+    "control": "slider",
+    "info": "How closely the speech follows the text and the voice. 2 is the default; higher can sound strained."
+   },
+   "steps": {
+    "node": "1",
+    "input": "steps",
+    "type": "int",
+    "min": 4,
+    "max": 30,
+    "default": 10,
+    "label": "Steps",
+    "control": "stepper",
+    "info": "Refinement passes for the sound. 10 is the default; more is slower and rarely needed."
+   }
+  },
+  "maxBatch": 4,
+  "files": [
+   {
+    "fsFolder": "tts",
+    "file": "VoxCPM/VoxCPM2/model.safetensors"
+   }
+  ],
+  "vram": {
+   "estMB": 8000,
+   "basis": "weights: 4.6 GB VoxCPM2 + audio VAE",
+   "measuredTime": "about 15 s per short line (batch 33 smoke test: two lines in 31 s)"
+  },
+  "inputs": [
+   {
+    "kind": "audio",
+    "node": "4",
+    "input": "audio",
+    "label": "Voice sample (optional)",
+    "optional": true
+   }
+  ],
+  "optional": [
+   {
+    "node": "4",
+    "with": [
+     "3"
+    ],
+    "drop": [
+     {
+      "node": "1",
+      "input": "voice_config"
+     }
+    ]
+   }
+  ],
+  "info": {
+   "prompt": "The text to speak. Punctuation shapes the delivery.",
+   "audio": "Optional: 5 to 15 s of clean speech whose voice is copied. Leave empty to use the voice description (or a default voice)."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "model_name": "VoxCPM2",
+    "lora_name": "None",
+    "text": "Hello. This is the new voice model, speaking at forty eight kilohertz.",
+    "voice_design": "",
+    "cfg": 2,
+    "steps": 10,
+    "normalize_text": false,
+    "seed": 11,
+    "force_offload": false,
+    "device": "cuda",
+    "dtype": "auto",
+    "voice_config": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "VoxCPM_TTS",
+   "_meta": {
+    "title": "Speak #prompt"
+   }
+  },
+  "2": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ],
+    "filename_prefix": "concept-app/voxcpm2"
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  },
+  "3": {
+   "inputs": {
+    "trim_silence": true,
+    "reference_audio": [
+     "4",
+     0
+    ]
+   },
+   "class_type": "VoxCPM_VoiceCloning",
+   "_meta": {
+    "title": "Voice cloning"
+   }
+  },
+  "4": {
+   "inputs": {
+    "audio": "verify-voice.flac"
+   },
+   "class_type": "LoadAudio",
+   "_meta": {
+    "title": "Voice sample (optional)"
+   }
+  }
+ }
+}
