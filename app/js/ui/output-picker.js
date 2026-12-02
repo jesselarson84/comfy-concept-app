@@ -53,7 +53,7 @@ export class OutputPicker {
       if (this.seen.has(k)) continue;
       this.seen.add(k);
       const img = { filename: f.filename, subfolder: f.subfolder || '', type: f.type || 'output' };
-      const tile = h('button.thumb.s-done.op-tile', { type: 'button', title: img.filename, dataset: { file: k }, 'aria-pressed': this.multi ? 'false' : undefined, onclick: () => {
+      const tile = h('button.thumb.s-done.op-tile', { type: 'button', dataset: { file: k }, 'aria-pressed': this.multi ? 'false' : undefined, onclick: () => {
         if (!this.multi) { this.close(); this.onPick?.(img); return; }
         if (this.picked.has(k)) this.picked.delete(k);
         else if (this.picked.size >= this.max) return toast(`Up to ${this.max} pictures`);

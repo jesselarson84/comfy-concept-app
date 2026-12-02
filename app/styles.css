@@ -216,7 +216,7 @@ input[type=range], .switch input { accent-color: var(--c-node-fg); }
 .picker-pop .sub, .pc-list .sub { display: flex; align-items: center; height: 28px; padding: 0 10px 0 34px; margin-top: 2px; color: var(--c-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .picker-pop .grp .cnt { color: var(--c-muted); font-weight: 400; font-size: 12px; }
 .picker-pop .ent { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 34px; border-radius: var(--r-md); color: var(--c-node-fg); cursor: pointer; }
-.picker-pop .ent .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker-pop .ent .nm { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .picker-pop .ent.on { background: var(--c-selected); color: var(--c-fg); }
 .picker-pop .ent:hover:not(.dis):not(.on) { background: var(--c-card); }
 .picker-pop .ent.dis { opacity: .5; cursor: default; }
@@ -511,7 +511,8 @@ input[type=range].sl::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .info-pop .about-head { font-size: 12px; font-weight: 600; color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
 .info-pop .about p { margin: 0; }
 .info-pop .about ol, .info-pop .about ul { margin: 0; padding-left: 20px; }
-.picker-pop .ent .preset-info { margin: 0 -4px 0 0; width: 32px; height: 32px; }
+.picker-pop .ent .preset-info { margin: 0 0 0 -6px; width: 32px; height: 32px; flex: none; }
+.picker-pop .ent .edit { margin-left: auto; } /* batch 33: the ⓘ follows the name; edit stays on the right */
 
 /* ---- batch 4 G: node view (ComfyUI in an iframe under the top bar) ---- */
 .toggle-btn.on, .toggle-btn[aria-pressed="true"] { background: var(--c-selected, var(--raised)); border-color: var(--c-node-border, var(--accent)); color: var(--c-fg, var(--text)); box-shadow: inset 0 0 0 1px var(--c-node-border, var(--accent)); }
@@ -1349,9 +1350,17 @@ body.lora-on .claude-fab { bottom: calc(16px + var(--sab, 0px)); }
 .cl-attach-note { font-size: 11.5px; flex: none; max-width: 70vw; white-space: normal; }
 .cl-goform { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
 /* batch 32: folders inside a project, one step further in per level (more room on a tablet / desktop) */
-.history-session.hfolder { margin-left: 12px; border-left: 1px solid #2e2f33; }
+.history-session.hfolder { margin-left: 12px; } /* batch 33: no guide line or dividers inside a project */
+.hgroup-card .history-session.hfolder + .history-session.hfolder, .hgroup-card .history-session > .history-session.hfolder { border-top: 0; }
 .history-session.hfolder h3 { font-size: 14px; font-weight: 500; padding: 9px 14px 8px 10px; }
 .history-session.hfolder h3 .hf-icon { color: var(--c-muted); width: 15px; height: 15px; }
 .history-session.hfolder .thumbs.grid { padding: 0 8px 8px 10px; }
 .hf-empty { margin: 0; padding: 0 14px 10px 16px; font-size: 13px; }
 @media (min-width: 700px) { .history-session.hfolder { margin-left: 20px; } }
+
+/* Batch 33: drag the selection onto a project / folder / Unsorted in Files */
+.history.dragging { user-select: none; -webkit-user-select: none; }
+.history.dragging .thumb { touch-action: none; }
+.history-session.drop-on > h3 { background: var(--c-selected); outline: 2px solid #8a8b90; outline-offset: -2px; border-radius: var(--r-md); }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: var(--c-card, #2a2b2f); color: var(--c-fg); font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.drag-ghost .i { width: 16px; height: 16px; }

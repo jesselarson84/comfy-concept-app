@@ -70,7 +70,7 @@ test('header says Comfy UI; Run button is the only blue element; picker has 3D /
   assert.ok(await wan.evaluate((e) => e.classList.contains('dis') && Number(getComputedStyle(e).opacity) < 1));
   // Batch 4: Image rows sit in sub sections and show their short name there.
   assert.equal((await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .nm').textContent()).trim(), 'Qwen 2512');
-  assert.equal(await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .hint').textContent(), 'Uses your prompt');
+  assert.equal(await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .hint').count(), 0); // batch 33: no hint text
   assert.equal(await page.locator('#picker .tg').count(), 0);
   assert.equal((await page.textContent('#picker .mt')).trim(), 'AI Workflow');
   assert.doesNotMatch(await page.textContent('#picker'), /tight on|RAM offload|needs download|same list/);

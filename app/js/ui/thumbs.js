@@ -17,7 +17,7 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
         h('img', { alt: '', loading: 'lazy' }), h('span.thumb-bar', {}, h('span.thumb-fill')), h('span.thumb-label'));
     }
     el.className = `thumb s-${it.status}${it.files?.length && !it.image ? ' is-file' : ''}`;
-    el.title = it.error || (it.rank?.note ? `${it.rank.score}/10 · ${it.rank.note}` : '') || it.meta?.prompt || '';
+    el.title = it.error || (it.rank?.note ? `${it.rank.score}/10 · ${it.rank.note}` : '') || ''; // batch 33: no prompt tooltip (it popped up on long-press)
     // batch 23: Gemma's Pick best marks the best picture(s) and flags the ones with problems
     el.classList.toggle('rank-best', !!it.rank?.best); el.classList.toggle('rank-flag', !!it.rank?.flag);
     const img = el.querySelector('img');

@@ -52,7 +52,7 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   assert.equal(await page.locator('#picker .picker-tabs').count(), 0);
   const found = await page.$$eval('#picker .ent[data-preset] .nm', (n) => n.map((x) => x.textContent));
   assert.ok(found.includes('Chatterbox Voice Swap') && found.includes('Voice from Prompt'), found.join());
-  assert.equal(await page.$eval('#picker .ent:has(.nm:text-is("Voice from Prompt")) .hint', (x) => x.textContent), 'Needs a recording');
+  assert.equal(await page.locator('#picker .ent .hint').count(), 0, 'batch 33: no hint text in the rows');
   await page.fill('#picker .picker-search', '');
   assert.equal(await page.locator('#picker .picker-tabs').count(), 1);
 });

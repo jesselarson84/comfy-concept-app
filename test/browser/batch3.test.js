@@ -540,12 +540,12 @@ test('3D tiles: fallback is the source picture, then a neutral 3D placeholder; t
   }
   s.mock.files.set('output/concept-app/hist/src_pic.png', pngBytes());
   await toggleFiles(page);
-  await page.waitForSelector('.history .thumb.is-3d[title="fb_none.glb"]');
-  await page.locator('.history .thumb.is-3d[title="fb_none.glb"]').scrollIntoViewIfNeeded();
+  await page.waitForSelector('.history .thumb.is-3d[data-file="fb_none.glb"]');
+  await page.locator('.history .thumb.is-3d[data-file="fb_none.glb"]').scrollIntoViewIfNeeded();
   await page.waitForTimeout(1500);
-  const srcTile = await page.$eval('.history .thumb.is-3d[title="fb_src.glb"]', (t) => ({ src: t.querySelector('img').getAttribute('src') || '', still: t.classList.contains('has-still'), ph: t.classList.contains('ph-3d') }));
+  const srcTile = await page.$eval('.history .thumb.is-3d[data-file="fb_src.glb"]', (t) => ({ src: t.querySelector('img').getAttribute('src') || '', still: t.classList.contains('has-still'), ph: t.classList.contains('ph-3d') }));
   assert.match(srcTile.src, /src_pic\.png/); assert.equal(srcTile.still, false); assert.equal(srcTile.ph, false);
-  const none = await page.$eval('.history .thumb.is-3d[title="fb_none.glb"]', (t) => ({ ph: t.classList.contains('ph-3d'), still: t.classList.contains('has-still'), label: t.querySelector('.thumb-label').textContent }));
+  const none = await page.$eval('.history .thumb.is-3d[data-file="fb_none.glb"]', (t) => ({ ph: t.classList.contains('ph-3d'), still: t.classList.contains('has-still'), label: t.querySelector('.thumb-label').textContent }));
   assert.deepEqual(none, { ph: true, still: false, label: '3D' });
   await page.evaluate(() => window.conceptApp.historyView.close());
   // Session strip: a finished 3D job tile gets the rendered still.

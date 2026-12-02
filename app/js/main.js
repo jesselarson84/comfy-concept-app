@@ -98,9 +98,10 @@ const busy = () => { toast('Running'); };
 const projectChip = new ProjectChip($('#project-row'));
 const projectSheet = new ProjectSheet();
 /** Move History entries (and what was made from them) to a project picked in the sheet. */
-async function moveToProject(ids) {
+async function moveToProject(ids, target) {
   if (!ids.length) return false;
-  const to = await projectSheet.pick({ title: `Move ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to…`, move: true });
+  // batch 33: a drag-and-drop in Files already knows where to (target); otherwise ask
+  const to = target || await projectSheet.pick({ title: `Move ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to…`, move: true });
   if (to === undefined) return false;
   try {
     const r = await api.moveToProject(ids, to.project, to.folder); // batch 32: any folder inside the project
@@ -248,7 +249,7 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   // Batch 9: model names for History search / filters / stats (old ids map to today's presets).
   labelOf: (id) => labelOf(id),
   // Batch 11: selection bar "Move to project".
-  onMove: (ids) => moveToProject(ids),
+  onMove: (ids, target) => moveToProject(ids, target),
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
 $('#btn-history').addEventListener('click', () => {
