@@ -876,7 +876,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const { g, n } = graph();
   const rec = n('LoadAudio', { audio: 'recording.wav' }, 'Your recording');
   const desc = n('PrimitiveString', { value: '' }, 'Voice to sound like #prompt');
-  const eng = n('Qwen3TTSEngineNode', { model_variant: 'Voice Design - 1.7B VoiceDesign', device: 'auto', voice_preset: 'None (Zero-shot / Custom)', language: 'English', instruct: '', top_k: 50, top_p: 1, temperature: 0.9, repetition_penalty: 1.05, max_new_tokens: 2048 }, 'Qwen3-TTS engine (VoiceDesign)');
+  const eng = n('Qwen3TTSEngineNode', { model_variant: 'Voice Design - 1.7B VoiceDesign', device: 'auto', voice_preset: 'None (Zero-shot / Custom)', language: 'English', instruct: '', top_k: 50, top_p: 1, temperature: 0.9, repetition_penalty: 1.05, max_new_tokens: 2048, runtime_mode: '⚠️ Shared Runtime' }, 'Qwen3-TTS engine (VoiceDesign)');
   const design = n('UnifiedVoiceDesignerNode', { TTS_engine: L(eng), reference_text: 'The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.', seed: 0, voice_instruction: L(desc) }, 'Design the voice (sample)');
   const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(rec), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
   n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(vc) }, 'Save Audio');
