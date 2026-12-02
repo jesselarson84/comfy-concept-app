@@ -17,15 +17,22 @@ export class OutputPicker {
     this.ov.onClose = () => { this.io?.disconnect(); this.token = null; };
     this.grid = h('div.op-grid');
     this.more = h('div.op-more');
-    this.ov.root.append(overlayTop('From Comfy UI', () => this.close()), h('div.op-scroll', {}, this.grid, this.more));
+    // batch 32: pick several (LoRA training pictures): tap to select, then Add
+    this.addBtn = h('button.btn.primary.op-add', { type: 'button', dataset: { act: 'op-add' }, onclick: () => this.#addPicked() }, 'Add');
+    this.bar = h('div.op-bar', { hidden: true }, h('span.op-count.muted'), this.addBtn);
+    this.ov.root.append(overlayTop('From Comfy UI', () => this.close()), h('div.op-scroll', {}, this.grid, this.more), this.bar);
   }
 
   get root() { return this.ov.root; }
   close() { this.ov.close(); }
 
-  /** session: () => [{ filename, subfolder, type }] newest first; onPick(img). */
-  open({ session = () => [], onPick }) {
+  /** session: () => [{ filename, subfolder, type }] newest first; onPick(img).
+   *  Batch 32: multi: true -> tap to select up to max, then Add calls onPickMany([img, ...]). */
+  open({ session = () => [], onPick, multi = false, max = 100, onPickMany }) {
     this.onPick = onPick;
+    Object.assign(this, { multi, max, onPickMany, picked: new Map() });
+    this.bar.hidden = !multi;
+    this.#count();
     this.seen = new Set();
     this.offset = 0; this.done = false; this.loading = false;
     this.grid.replaceChildren();
@@ -46,11 +53,28 @@ export class OutputPicker {
       if (this.seen.has(k)) continue;
       this.seen.add(k);
       const img = { filename: f.filename, subfolder: f.subfolder || '', type: f.type || 'output' };
-      this.grid.append(h('button.thumb.s-done.op-tile', { type: 'button', title: img.filename, dataset: { file: k }, onclick: () => { this.close(); this.onPick?.(img); } },
-        h('img', { src: viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' })));
+      const tile = h('button.thumb.s-done.op-tile', { type: 'button', title: img.filename, dataset: { file: k }, 'aria-pressed': this.multi ? 'false' : undefined, onclick: () => {
+        if (!this.multi) { this.close(); this.onPick?.(img); return; }
+        if (this.picked.has(k)) this.picked.delete(k);
+        else if (this.picked.size >= this.max) return toast(`Up to ${this.max} pictures`);
+        else this.picked.set(k, img);
+        tile.classList.toggle('picked', this.picked.has(k)); tile.setAttribute('aria-pressed', String(this.picked.has(k)));
+        this.#count();
+      } },
+        h('img', { src: viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' }));
+      this.grid.append(tile);
     }
     this.more.textContent = this.grid.children.length || this.loading ? '' : 'Nothing generated yet.';
   }
+
+  #count() {
+    const n = this.picked?.size || 0;
+    this.bar.querySelector('.op-count').textContent = n ? `${n} selected` : 'Tap pictures to select them';
+    this.addBtn.disabled = !n;
+    this.addBtn.textContent = n ? `Add ${n}` : 'Add';
+  }
+
+  #addPicked() { const list = [...this.picked.values()]; if (!list.length) return; this.close(); this.onPickMany?.(list); }
 
   async #page() {
     if (this.loading || this.done || !this.token) return;

@@ -35,14 +35,15 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   await page.waitForSelector('#picker .picker-tab');
   assert.deepEqual(await page.$$eval('#picker .picker-tab', (b) => b.map((x) => x.childNodes[0].textContent)), ['Models', 'Workflows']);
   assert.equal(await tab(), 'model');
-  assert.deepEqual(await sections(), ['3D', 'Image', 'Video', 'Audio']);
+  assert.deepEqual(await sections(), ['Image', 'Video', '3D', 'Audio']);
   await shot('models');
   await page.click('#picker .picker-tab[data-tab="workflow"]');
   assert.equal(await tab(), 'workflow');
   assert.deepEqual(await sections(), ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
   const rows = await page.$$eval('#picker .ent .nm', (n) => n.map((x) => x.textContent));
-  assert.deepEqual(rows, ['Photo to Texture', 'Upscale Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks (Edges)', 'Concept Looks (Depth)', 'Flipbook Sheet', 'Photo to 3D Model', 'Voice Line in Any Voice', 'Voice Line with Sound', 'Sound Effect Set']);
-  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '15');
+  // the test stack also puts the retired presets back (helpers.js), hence the extra Concept Looks rows
+  assert.deepEqual(rows, ['Photo to Texture', 'Upscale Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Concept Looks (Qwen-Image)', 'VFX Flipbook Sheet', 'Photo to 3D Model', 'Voice from Prompt', 'Sound FX from Prompt', 'Change My Voice']);
+  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '17');
   await shot('workflows');
   // tabs stay put while the list scrolls
   assert.equal(await page.$eval('#picker .picker-tabs', (t) => getComputedStyle(t).position), 'sticky');
@@ -50,8 +51,8 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   await page.fill('#picker .picker-search', 'voice');
   assert.equal(await page.locator('#picker .picker-tabs').count(), 0);
   const found = await page.$$eval('#picker .ent[data-preset] .nm', (n) => n.map((x) => x.textContent));
-  assert.ok(found.includes('Chatterbox Voice Swap') && found.includes('Voice Line in Any Voice'), found.join());
-  assert.equal(await page.$eval('#picker .ent:has(.nm:text-is("Voice Line in Any Voice")) .hint', (x) => x.textContent), 'Needs a recording');
+  assert.ok(found.includes('Chatterbox Voice Swap') && found.includes('Voice from Prompt'), found.join());
+  assert.equal(await page.$eval('#picker .ent:has(.nm:text-is("Voice from Prompt")) .hint', (x) => x.textContent), 'Needs a recording');
   await page.fill('#picker .picker-search', '');
   assert.equal(await page.locator('#picker .picker-tabs').count(), 1);
 });

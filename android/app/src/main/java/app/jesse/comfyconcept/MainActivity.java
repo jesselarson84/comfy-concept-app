@@ -87,6 +87,8 @@ public class MainActivity extends Activity {
     private String server;
 
     private ValueCallback<Uri[]> fileCallback;
+    /** Batch 32: until this time the next image file chooser opens the photo gallery (NativeBridge.galleryNext). */
+    volatile long galleryUntil = 0;
     private File cameraFile;
     private Uri cameraUri;
 
@@ -645,6 +647,26 @@ public class MainActivity extends Activity {
         // one capture at a time (one output file): video when the page asks for video only
         Intent capture = videosOnly ? captureIntent(MediaStore.ACTION_VIDEO_CAPTURE, ".mp4") : photo;
 
+        // Batch 32: the "Gallery" button: straight to the phone's photos, no camera and no file browser.
+        boolean gallery = imagesOnly && !params.isCaptureEnabled() && System.currentTimeMillis() < galleryUntil;
+        galleryUntil = 0;
+        if (gallery) {
+            Intent g;
+            if (Build.VERSION.SDK_INT >= 33) {
+                g = new Intent(MediaStore.ACTION_PICK_IMAGES);
+                if (multiple) g.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit());
+            } else {
+                g = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+                g.setType("image/*");
+                if (multiple) g.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+            try {
+                startActivityForResult(g, REQ_FILE_CHOOSER);
+                return;
+            } catch (android.content.ActivityNotFoundException e) {
+                // no gallery app: fall through to the normal chooser
+            }
+        }
         // <input capture>: straight to the camera (the web app's "Camera" / "Record video" buttons).
         if (params.isCaptureEnabled() && capture != null) {
             startActivityForResult(capture, REQ_FILE_CHOOSER);

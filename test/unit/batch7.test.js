@@ -138,7 +138,7 @@ test('Android: video capture through the camera app, microphone for the server p
   assert.match(manifest, /android\.permission\.RECORD_AUDIO/);
   assert.match(manifest, /android\.media\.action\.VIDEO_CAPTURE/);
   assert.doesNotMatch(manifest, /android\.permission\.CAMERA"/, 'still no CAMERA permission (the camera app takes the picture)');
-  assert.match(read('android/app/build.gradle'), /versionCode = 5/); // batch 8: no run notification, document picker; batch 27: keeps the last working address
+  assert.match(read('android/app/build.gradle'), /versionCode = 7/); // batch 32: Gallery opens the photo picker; batch 8: no run notification, document picker; batch 27: keeps the last working address
   // no byte-order marks (Gradle refuses build files that start with one)
   for (const f of ['android/app/build.gradle', 'app/sw.js', 'app/styles.css']) assert.notEqual(fs.readFileSync(path.join(ROOT, f))[0], 0xEF, f);
 });

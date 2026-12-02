@@ -31,10 +31,13 @@ import { confirmDialog } from './history-view.js';
 import { projectLabel, projectById } from './projects.js';
 
 /** [muted 'Apps ›', 'Cache'] for a project id, ['Unsorted'] for none. */
-function projectCrumb(id) {
+function projectCrumb(id, folder = '') {
   const p = projectById(id);
   if (!p) return [h('b', {}, id ? projectLabel(id) : 'Unsorted')];
-  return [p.group.length ? h('span.muted', {}, `${p.group.join(' › ')} ›`) : null, h('b', {}, p.name)].filter(Boolean);
+  // batch 32: a folder inside the project is the bold name, the project goes in the crumb
+  const fp = String(folder || '').split('/').filter(Boolean);
+  const above = [...p.group, ...(fp.length ? [p.name, ...fp.slice(0, -1)] : [])];
+  return [above.length ? h('span.muted', {}, `${above.join(' › ')} ›`) : null, h('b', {}, fp.at(-1) || p.name)].filter(Boolean);
 }
 import { ActionMenu, driveLogo, moreButton } from './action-menu.js';
 import { claudeLogo } from './claude.js';
@@ -326,7 +329,7 @@ export class Viewer {
     const reuse = this.hooks.onReuse ? h('button.vd-btn', { type: 'button', dataset: { act: 'reuse' }, onclick: () => { const cur = this.current(); this.close(); this.hooks.onReuse(cur); } }, h('i.i.i-rotate-ccw'), 'Reuse settings') : null;
     const d = it.drive;
     const saved = d && it.project !== undefined ? h('div.vd-card.vd-saved', {},
-      h('div.vd-crumb', {}, h('i.i.i-folder'), ...projectCrumb(it.project), h('span.spacer'),
+      h('div.vd-crumb', {}, h('i.i.i-folder'), ...projectCrumb(it.project, it.folder), h('span.spacer'),
         h(`span.vd-state.${d.state}`, {}, { ok: '✓ filed', waiting: '⏳ waiting', moving: '⏳ moving', missing: '⚠ not found', gone: 'not filed' }[d.state] || '')),
       h('div.vd-path', {}, d.path || ({ waiting: 'Filed on Drive once Drive and ComfyUI are reachable', moving: 'Moving to its new project', gone: "No longer in ComfyUI's output folder" }[d.state] || ''))) : null;
     const tags = [...new Set(it.tags || [])];

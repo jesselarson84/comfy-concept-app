@@ -18,6 +18,7 @@
 // prompts (setSamplePrompts); it never starts anything.
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
+import { viewUrl } from '../comfy-client.js';
 import { askGemma } from '../api.js';
 import { confirmDialog } from './history-view.js';
 import {
@@ -74,8 +75,8 @@ export class LoraManager {
    * @param o.onLorasChanged() the picker under the prompt reloads its list
    * @param o.claudeOn()       Use Claude is on (the hint on the Train tab)
    */
-  constructor({ host, button, toast, onChange, onLorasChanged, claudeOn } = {}) {
-    Object.assign(this, { host, button, toast: toast || (() => {}), onChange, onLorasChanged, claudeOn: claudeOn || (() => false) });
+  constructor({ host, button, toast, onChange, onLorasChanged, claudeOn, fromComfy } = {}) {
+    Object.assign(this, { host, button, toast: toast || (() => {}), onChange, onLorasChanged, claudeOn: claudeOn || (() => false), fromComfy });
     this.tab = 'library';
     this.toolkit = null;           // AI Toolkit on the PC (null = not asked yet)
     this.lib = null;               // last /api/loras
@@ -332,7 +333,9 @@ export class LoraManager {
     this.body.replaceChildren(h('div.lm-train', {},
       h('div.lt-label', {}, h('span', {}, 'Pictures'), h('span', {}, `${d.files.length} of ${MIN}-${MAX}`)),
       h('div.lt-grid', {}, ...urls.map((u, i) => h('button.lt-pic', { type: 'button', 'aria-label': `Remove picture ${i + 1}`, onclick: () => { d.files.splice(i, 1); this.paint(); } }, h('img', { src: u, alt: '' }))),
-        d.files.length < MAX ? h('button.lt-add', { type: 'button', 'aria-label': 'Add pictures', onclick: () => pick.click() }, '+') : null), pick,
+        d.files.length < MAX ? h('button.lt-add', { type: 'button', 'aria-label': 'Add pictures from this device', title: 'From this device', onclick: () => pick.click() }, '+') : null,
+        // batch 32: or pick several of the app's own results
+        d.files.length < MAX && this.fromComfy ? h('button.lt-add.lt-comfy', { type: 'button', dataset: { act: 'lt-from-comfy' }, 'aria-label': 'Add pictures from Comfy UI', title: 'From Comfy UI', onclick: () => this.addFromComfy() }, h('i.i.i-image', { 'aria-hidden': 'true' }), h('span', {}, 'Comfy UI')) : null), pick,
       h('div.lt-label', {}, 'Name'), name,
       h('div.lt-label', {}, 'What it is'), seg('kind', [['character', 'Character / object'], ['style', 'Style']]),
       h('div.lt-label', {}, 'Base model'), h('div.lt-models', {}, seg('family', this.models().map(([k, m]) => [k, m.label]))),
@@ -340,6 +343,25 @@ export class LoraManager {
       h('p.lt-note', {}, `${video}FLUX.2 is too big to train on a 16 GB card. Gemma writes the captions on the PC; you can check and edit them before training.${this.toolkit === false ? ' AI Toolkit is not set up on the PC, so ComfyUI\'s own (slow) training node trains it: one at a time, no queue.' : ''}`),
       d.error ? h('p.lt-err', { role: 'alert' }, d.error) : null,
       h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lt-captions' }, onclick: () => this.captions() }, 'Next: captions')));
+  }
+
+  /** Batch 32: training pictures from ComfyUI's results, fetched at full resolution. */
+  addFromComfy() {
+    const d = this.draft;
+    this.fromComfy(MAX - d.files.length, async (imgs) => {
+      let failed = 0;
+      for (const img of imgs) {
+        try {
+          const r = await fetch(viewUrl(img));
+          if (!r.ok) throw new Error(String(r.status));
+          const blob = await r.blob();
+          d.files.push(new File([blob], img.filename, { type: blob.type || 'image/png' }));
+        } catch { failed++; }
+      }
+      d.files = d.files.slice(0, MAX);
+      if (failed) this.toast(`${failed} picture${failed > 1 ? 's' : ''} could not be loaded`, 6000);
+      this.paint();
+    });
   }
 
   /** The collapsed Advanced section (AI Toolkit only). */

@@ -7,6 +7,7 @@
 import { h, toast } from './dom.js';
 import { infoButton } from './info-tip.js';
 import { inputViewUrl, viewUrl } from '../comfy-client.js';
+import { galleryNext } from '../native.js';
 
 export class ReferenceSlots {
   constructor(container, comfy, onChange) {
@@ -40,13 +41,28 @@ export class ReferenceSlots {
         h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, label), infoButton(label, slot.info)), set ? h('button.link', { onclick: () => { delete this.values[slot.node]; this.render(this.slots); this.onChange?.(); } }, 'clear') : null),
         h('div.ref-body', {}, preview, empty),
         h('div.ref-buttons', {},
-          h('button.btn', { onclick: () => fileIn.click() }, 'Pick'),
+          h('button.btn', { dataset: { from: 'gallery' }, onclick: () => this.openGallery(slot.node, fileIn) }, 'Gallery'), // batch 32: was "Pick"
           h('button.btn', { onclick: () => camIn.click() }, 'Camera'),
           h('button.btn', { onclick: () => this.pasteFromClipboard(slot.node) }, 'Paste'),
           h('button.btn', { dataset: { from: 'comfy' }, onclick: () => this.onPickFromComfy?.(slot.node) }, 'From Comfy UI')),
         fileIn, camIn);
       this.container.append(box);
     }
+  }
+
+  /** Batch 32: "Gallery" opens the device's pictures straight away (no camera):
+   *  the Android app's photo picker, a desktop file dialog that starts in Pictures,
+   *  else the browser's own image picker. */
+  async openGallery(node, fileIn) {
+    if (galleryNext()) return fileIn.click();
+    if (typeof window.showOpenFilePicker === 'function') {
+      try {
+        const [hnd] = await window.showOpenFilePicker({ startIn: 'pictures', types: [{ description: 'Pictures', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.heic', '.avif'] } }] });
+        if (hnd) this.upload(node, await hnd.getFile());
+      } catch (e) { if (e?.name !== 'AbortError') fileIn.click(); }
+      return;
+    }
+    fileIn.click();
   }
 
   async pasteFromClipboard(node) {

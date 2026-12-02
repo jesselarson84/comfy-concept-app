@@ -11,14 +11,24 @@
 import { h, toast } from './dom.js';
 import { SUBGROUPS } from '../lib/presets.js';
 import { dropdown } from './dropdown.js';
+import { presetInfoButton, closeInfo } from './info-tip.js';
+import { presetAbout } from '../lib/preset-about.js';
+
+/** Batch 32: the ⓘ card (lib/preset-about.js) as elements. */
+function aboutCard(w) {
+  const a = presetAbout(w);
+  return h('div.about', {}, ...a.sections.map((s) => h('div.about-sec', {}, h('div.about-head', {}, s.head),
+    s.list ? h(s.ordered ? 'ol' : 'ul', {}, ...s.list.map((x) => h('li', {}, x))) : h('p', {}, s.text))));
+}
 
 // tab: the picker tab a section is on. Models = one model as it comes;
 // Workflows = multi-step pipelines grouped by task (lib/presets.js KINDS).
 export const TABS = [{ key: 'model', label: 'Models' }, { key: 'workflow', label: 'Workflows' }];
 export const SECTIONS = [
-  { key: '3D', label: '3D', icon: 'i-box', tab: 'model' },
+  // batch 32: Image first, 3D after Video
   { key: 'Image', label: 'Image', icon: 'i-image', tab: 'model' },
   { key: 'Video', label: 'Video', icon: 'i-video', tab: 'model' },
+  { key: '3D', label: '3D', icon: 'i-box', tab: 'model' },
   { key: 'Audio', label: 'Audio', icon: 'i-audio-lines', tab: 'model' },
   { key: 'Textures', label: 'Textures', icon: 'i-layers', tab: 'workflow' },
   { key: 'Concept', label: 'Concept', icon: 'i-sparkles', tab: 'workflow' },
@@ -123,7 +133,7 @@ export class WorkflowPicker {
 
   // Opens on the tab of the current preset.
   open() { const cur = this.items.find((w) => w.id === this.current); if (cur) this.tab = tabOf(cur); this.render(); this.pop.hidden = false; this.scrim.hidden = false; this.btn.classList.add('open'); this.btn.setAttribute('aria-expanded', 'true'); this.pop.querySelector('.ent.on')?.scrollIntoView({ block: 'nearest' }); }
-  close() { this.query = ''; this.search.value = ''; this.pop.hidden = true; this.scrim.hidden = true; this.btn.classList.remove('open'); this.btn.setAttribute('aria-expanded', 'false'); this.editing = null; }
+  close() { closeInfo(); this.query = ''; this.search.value = ''; this.pop.hidden = true; this.scrim.hidden = true; this.btn.classList.remove('open'); this.btn.setAttribute('aria-expanded', 'false'); this.editing = null; }
 
   render() {
     const tabs = h('div.picker-tabs', { role: 'tablist' }, ...TABS.map((t) => h('button.picker-tab', {
@@ -163,6 +173,7 @@ export class WorkflowPicker {
       onclick: (e) => { if (e.target.closest('.edit')) return; if (off) { toast(reason || 'Unavailable', 6000); return; } this.close(); this.onPick(w.id); },
       onkeydown: (e) => { if (e.key === 'Enter' && !off) { this.close(); this.onPick(w.id); } },
     }, h('span.nm', {}, rowName(w)), !off && presetHint(w) ? h('span.hint', {}, presetHint(w)) : null, /* batch 19: no ✓, the highlighted row shows the pick */
+    w.id?.startsWith('ai:') ? presetInfoButton(rowName(w), () => aboutCard(w)) : null, // batch 32
     w.graph ? h('button.edit.btn.text', { type: 'button', 'aria-label': `Rename, move or delete ${w.label}`, onclick: () => { this.editing = w.id; this.render(); } }, h('i.i.i-settings')) : null);
     row.classList.toggle('on', this.current === w.id);
     row.classList.toggle('dis', off);

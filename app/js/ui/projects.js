@@ -9,7 +9,9 @@
 //   browse - ACTIVE's folders: grouping folders open (›), projects show "✓ project",
 //            other folders get "Use". Projects never open (no projects inside projects).
 //   new    - name + "Put it in" (ACTIVE or a grouping folder), then Create project.
-// pick() resolves with a project id, null (No project / Unsorted) or undefined (closed).
+//   folders - batch 32: the folders inside a project, as deep as they go (› on a
+//            project row): open one, "Use" it, or make a "New folder" there.
+// pick() resolves with { project: id | null, folder: '' | 'Yachts/Night' } or undefined (closed).
 import { h, toast } from './dom.js';
 import * as api from '../api.js';
 import { tapOutScrim } from './dropdown.js';
@@ -17,13 +19,16 @@ import { tapOutScrim } from './dropdown.js';
 let cache = null; // last /api/projects answer
 // Batch 12: the project new outputs go to, picked on THIS device. Every load of the
 // app starts on No project (null); moving things never changes it.
-let current = null;
+let current = null, currentFolder = '';
 export const getCurrentProject = () => (current && projectById(current) ? current : null);
+/** Batch 32: the folder inside the current project new outputs go to ('' = the project itself). */
+export const getCurrentFolder = () => (getCurrentProject() ? currentFolder : '');
 export async function loadProjects() { cache = await api.getProjects(); return cache; }
 export const projectsCache = () => cache;
 export function projectById(id) { return id ? cache?.projects.find((p) => p.id === id) || null : null; }
 /** "Apps › Cache" (grouping folders + name), "Unsorted" for null. */
-export function projectLabel(id) { const p = projectById(id); return p ? [...p.group, p.name].join(' › ') : id ? 'Unknown project' : 'Unsorted'; }
+export function projectLabel(id, folder = '') { const p = projectById(id); return p ? [...p.group, p.name, ...String(folder || '').split('/').filter(Boolean)].join(' › ') : id ? 'Unknown project' : 'Unsorted'; }
+const fparts = (f) => String(f || '').split('/').filter(Boolean);
 
 const ago = (t) => {
   if (!t) return '';
@@ -114,11 +119,15 @@ export class ProjectSheet {
     if (live.length) rows.push(h('div.pj-sec', {}, 'Recent'));
     for (const p of live) {
       const on = !this.move && current === p.id;
-      rows.push(this.#row({ icon: 'i-clipboard-list', name: p.name, sub: [p.group.join(' › ') || d.root, `${p.count} ${p.count === 1 ? 'output' : 'outputs'}`, ago(p.lastAt || p.lastUsedAt)].filter(Boolean).join(' · '),
-        on, act: 'project', data: { project: p.id }, end: on ? h('i.i.i-check') : null, click: () => this.finish(p.id) }));
+      // batch 32: › opens the folders inside the project (pick one at any depth, or make one)
+      const into = h('span.btn.icon.pj-into', { role: 'button', tabindex: 0, 'aria-label': `Folders in ${p.name}`, dataset: { act: 'folders' }, onclick: (e) => { e.stopPropagation(); this.showFolders(p, on ? currentFolder : ''); } },
+        h('i.i.i-chevron-right'));
+      const inFolder = on && currentFolder ? `in ${fparts(currentFolder).join(' › ')}` : '';
+      rows.push(this.#row({ icon: 'i-clipboard-list', name: p.name, sub: [inFolder || p.group.join(' › ') || d.root, `${p.count} ${p.count === 1 ? 'output' : 'outputs'}`, ago(p.lastAt || p.lastUsedAt)].filter(Boolean).join(' · '),
+        on, act: 'project', data: { project: p.id }, end: h('span.pj-ends', {}, on ? h('i.i.i-check') : null, into), click: () => this.finish({ project: p.id, folder: '' }) }));
     }
     const noOn = !this.move && !current;
-    rows.push(this.#row({ icon: 'i-circle', name: this.move ? 'Unsorted' : 'No project', sub: `Files go to ${d.root}/__Comfy UI`, on: noOn, act: 'no-project', end: noOn ? h('i.i.i-check') : null, click: () => this.finish(null) }));
+    rows.push(this.#row({ icon: 'i-circle', name: this.move ? 'Unsorted' : 'No project', sub: `Files go to ${d.root}/__Comfy UI`, on: noOn, act: 'no-project', end: noOn ? h('i.i.i-check') : null, click: () => this.finish({ project: null, folder: '' }) }));
     rows.push(h('div.pj-sec', {}, 'Find another'));
     rows.push(this.#row({ icon: 'i-plus', name: 'New project…', sub: 'Makes a new folder on Drive', act: 'new-project', end: h('i.i.i-chevron-right'), click: () => this.showNew() }));
     rows.push(this.#row({ icon: 'i-folder-open', name: `Browse ${d.root}…`, sub: 'Pick any folder, however deep it is', act: 'browse', end: h('i.i.i-chevron-right'), click: () => this.showBrowse('') }));
@@ -136,17 +145,17 @@ export class ProjectSheet {
     const crumb = (label, to, last) => h(`button.df-crumb${last ? '.on' : ''}`, { type: 'button', onclick: () => !last && this.showBrowse(to) }, label);
     const crumbs = h('div.df-crumbs', {}, crumb(r.root, '', !parts.length), ...parts.flatMap((p, i) => [h('span.df-sep', {}, '›'), crumb(p, parts.slice(0, i + 1).join('/'), i === parts.length - 1)]));
     const rows = r.folders.map((f) => {
-      if (f.project) return this.#row({ icon: 'i-clipboard-list', name: f.name, sub: 'Project', act: 'project', data: { project: f.project, folder: f.name }, end: h('span.pj-tag', {}, '✓ project'), click: () => this.finish(f.project) });
+      if (f.project) return this.#row({ icon: 'i-clipboard-list', name: f.name, sub: 'Project', act: 'project', data: { project: f.project, folder: f.name }, end: h('span.pj-tag', {}, '✓ project'), click: () => this.finish({ project: f.project, folder: '' }) });
       const use = h('span.btn.primary.pj-use', { role: 'button', dataset: { act: 'use' }, onclick: async (e) => {
         e.stopPropagation();
-        try { const p = await api.markProject(f.path); toast(`"${p.name}" is a project now`); this.finish(p.id); } catch (err) { toast(err.message, 6000); }
+        try { const p = await api.markProject(f.path); toast(`"${p.name}" is a project now`); this.finish({ project: p.id, folder: '' }); } catch (err) { toast(err.message, 6000); }
       } }, 'Use');
       return this.#row({ name: f.name, sub: f.projects ? `${f.projects} ${f.projects === 1 ? 'project' : 'projects'} inside` : '', act: 'open', data: { folder: f.name },
         end: h('span.pj-ends', {}, f.projects ? null : use, h('i.i.i-chevron-right')), click: () => this.showBrowse(f.path) });
     });
     // The open folder itself as the project (e.g. inside Apps/Cache: "Use Cache as the project").
     const useHere = parts.length && !r.here?.projects ? h('button.btn.primary.pj-here', { type: 'button', dataset: { act: 'use-here' }, onclick: async () => {
-      try { const p = await api.markProject(r.path); toast(`"${p.name}" is a project now`); this.finish(p.id); } catch (err) { toast(err.message, 6000); }
+      try { const p = await api.markProject(r.path); toast(`"${p.name}" is a project now`); this.finish({ project: p.id, folder: '' }); } catch (err) { toast(err.message, 6000); }
     } }, h('i.i.i-check'), `Use "${parts.at(-1)}" as the project`) : null;
     this.body.replaceChildren(...[crumbs, useHere, ...(rows.length ? rows : [h('div.muted.df-msg', {}, 'No sub folders here.')]),
       h('div.muted.pj-note', {}, 'Tap a folder to open it, or "Use" to make it a project. The app makes the "__comfy outputs" folder itself (folders starting with "__" are hidden).')].filter(Boolean));
@@ -169,13 +178,52 @@ export class ProjectSheet {
       const n = name.value.trim();
       if (!n) { name.focus(); return toast('Type a name'); }
       create.disabled = true;
-      try { const p = await api.newProject(n, parent); toast(`Created ${[parent, p.name].filter(Boolean).join('/')}`); this.finish(p.id); } catch (e) { toast(e.message, 6000); create.disabled = false; }
+      try { const p = await api.newProject(n, parent); toast(`Created ${[parent, p.name].filter(Boolean).join('/')}`); this.finish({ project: p.id, folder: '' }); } catch (e) { toast(e.message, 6000); create.disabled = false; }
     } }, 'Create project');
     name.addEventListener('input', paint);
     name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') create.click(); });
     paintGroups(); paint();
     this.body.replaceChildren(h('div.pj-sec', {}, 'Name'), name, h('div.pj-sec', {}, 'Put it in'), list, preview, create);
     setTimeout(() => name.focus(), 0);
+  }
+
+  /**
+   * Batch 32: the folders inside a project at `path` ('' = the project itself):
+   * open a folder (any depth), "Use" the open one, or make a new folder here.
+   */
+  async showFolders(p, path = '') {
+    const parts = fparts(path);
+    this.#title(parts.at(-1) || p.name, () => (parts.length ? this.showFolders(p, parts.slice(0, -1).join('/')) : this.showList()));
+    this.body.replaceChildren(h('div.muted.df-msg', {}, 'Loading…'));
+    let all;
+    try { all = (await api.getProjectFolders(p.id)).folders; } catch (e) { all = p.folders || []; if (!all.length) toast(e.message, 6000); }
+    const crumb = (label, to, last) => h(`button.df-crumb${last ? '.on' : ''}`, { type: 'button', onclick: () => !last && this.showFolders(p, to) }, label);
+    const crumbs = h('div.df-crumbs.pj-crumbs', {}, crumb(p.name, '', !parts.length), ...parts.flatMap((x, i) => [h('span.df-sep', {}, '›'), crumb(x, parts.slice(0, i + 1).join('/'), i === parts.length - 1)]));
+    const low = (s) => s.toLowerCase();
+    const prefix = parts.length ? low(parts.join('/')) + '/' : '';
+    const kids = all.filter((f) => low(f).startsWith(prefix) && !f.slice(prefix.length).includes('/'));
+    const inside = (f) => all.filter((x) => low(x).startsWith(low(f) + '/')).length;
+    const here = this.move ? false : current === p.id && low(currentFolder) === low(parts.join('/'));
+    const use = h('button.btn.primary.pj-here', { type: 'button', dataset: { act: 'use-folder' }, onclick: () => this.finish({ project: p.id, folder: parts.join('/') }) },
+      h('i.i.i-check'), parts.length ? `${this.move ? 'Move to' : 'Use'} "${parts.at(-1)}"` : `${this.move ? 'Move to' : 'Use'} "${p.name}" (no folder)`);
+    const rows = kids.map((f) => {
+      const n = inside(f), name = f.split('/').pop();
+      return this.#row({ name, sub: n ? `${n} ${n === 1 ? 'folder' : 'folders'} inside` : '', act: 'open-folder', data: { folder: f }, end: h('i.i.i-chevron-right'), click: () => this.showFolders(p, f) });
+    });
+    // New folder here: a name box, then Create (made on Drive right away) and open it.
+    const name = h('input.sheet-input.pj-name', { type: 'text', placeholder: 'New folder name', maxlength: 120, 'aria-label': 'New folder name', autocomplete: 'off' });
+    const create = h('button.btn.pj-create', { type: 'button', dataset: { act: 'create-folder' }, onclick: async () => {
+      const n = name.value.trim();
+      if (!n) { name.focus(); return toast('Type a name'); }
+      if (n.includes('/') || n.includes('\\')) return toast('One folder at a time (no / in the name)');
+      if (kids.some((f) => low(f.split('/').pop()) === low(n))) return this.showFolders(p, [...parts, n].join('/'));
+      create.disabled = true;
+      try { await api.newProjectFolder(p.id, [...parts, n].join('/')); await loadProjects().catch(() => {}); this.showFolders(projectById(p.id) || p, [...parts, n].join('/')); } catch (e) { toast(e.message, 6000); create.disabled = false; }
+    } }, h('i.i.i-plus'), 'New folder');
+    name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') create.click(); });
+    this.body.replaceChildren(crumbs, use, ...(rows.length ? rows : [h('div.muted.df-msg', {}, here ? 'New outputs go here. No folders inside yet.' : 'No folders inside yet.')]),
+      h('div.pj-sec', {}, 'New folder here'), h('div.pj-newfolder', {}, name, create),
+      h('div.muted.pj-note', {}, `Folders are made on Drive inside ${p.name}/__comfy outputs, so Drive shows the same folders.`));
   }
 
   finish(v) { const r = this.resolve; this.resolve = null; this.close(); r?.(v); }
@@ -214,20 +262,23 @@ export class ProjectChip {
   paint() {
     const d = projectsCache();
     const p = projectById(getCurrentProject());
-    this.crumb.textContent = p?.group.length ? `${p.group.join(' › ')} ›` : '';
-    this.name.textContent = p ? p.name : 'No project';
+    // batch 32: in a folder the name is the folder, the crumb the project (and folders) above it
+    const fp = p ? fparts(currentFolder) : [];
+    const above = p ? [...p.group, ...(fp.length ? [p.name, ...fp.slice(0, -1)] : [])] : [];
+    this.crumb.textContent = above.length ? `${above.join(' › ')} ›` : '';
+    this.name.textContent = p ? fp.at(-1) || p.name : 'No project';
     this.icon.className = `i ${p ? 'i-clipboard-list' : 'i-circle'}`;
     this.btn.classList.toggle('none', !p);
     const root = d?.root || 'ACTIVE';
     this.where.textContent = d && !d.available ? 'Google Drive is offline: outputs are filed once it is back'
-      : p ? `Saves to ${[...p.group, p.name].join('/')}/__comfy outputs` : `Saves to ${root}/__Comfy UI (Unsorted)`;
+      : p ? `Saves to ${[...p.group, p.name].join('/')}/__comfy outputs${fp.length ? '/' + fp.join('/') : ''}` : `Saves to ${root}/__Comfy UI (Unsorted)`;
   }
 
   async open() {
-    const id = await this.sheet.pick({ title: 'Project', anchor: this.btn }); // batch 19: a dropdown under the button
-    if (id === undefined) return;
-    current = id || null;
+    const to = await this.sheet.pick({ title: 'Project', anchor: this.btn }); // batch 19: a dropdown under the button
+    if (to === undefined) return;
+    current = to.project || null; currentFolder = current ? to.folder || '' : '';
     await this.refresh();
-    toast(id ? `Project: ${projectLabel(id)}` : 'No project: outputs go to Unsorted');
+    toast(current ? `Project: ${projectLabel(current, currentFolder)}` : 'No project: outputs go to Unsorted');
   }
 }

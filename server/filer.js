@@ -8,6 +8,8 @@
 //   entry.filed["<subfolder>/<filename>"] = { p: projectId|null, f: "Images/name.png", s }
 //   s: "ok" | "missing" (moved / renamed / deleted outside the app: never re-filed)
 //      | "gone" (ComfyUI no longer has the file, nothing to copy)
+//   batch 32: d = the folder inside the project ("Yachts/Night"; missing = the project
+//   itself): the file is at <project>\__comfy outputs\<d>\Images\name.png
 // The path is kept relative to the project, so renaming or moving a project
 // folder (found again by its marker, projects.js) does not lose the files.
 //
@@ -23,18 +25,21 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { openUnique, driveKind } from './drive.js';
 import { checkAppOutput, historyOutputs, safeFileName } from './outputs.js';
-import { KIND_DIRS } from './projects.js';
+import { KIND_DIRS, cleanFolder } from './projects.js';
 
 export const fileKey = (f) => `${f.subfolder || ''}/${f.filename}`;
 const outputsOf = (e) => [...(e.images || []), ...(e.files || [])].filter((f) => f && (f.type || 'output') === 'output' && safeFileName(f.filename));
 const exists = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+/** Batch 32: the folder an entry's files belong in ('' = the project itself; Unsorted has none). */
+const folderOf = (e) => (e.project ? cleanFolder(e.folder) || '' : '');
+const sameSpot = (rec, e) => (rec.p ?? null) === (e.project ?? null) && (rec.d || '') === folderOf(e);
 
 export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 'concept-app', log = () => {}, fetchImpl = fetch, intervalMs = 15000, verifyMs = 10 * 60000, perTick = 8 } = {}) {
   let timer = null, busy = false, again = false, lastError = null, lastVerify = 0;
 
   /** Absolute path of a filing record, or null when its project folder is lost. */
   function pathOf(rec) {
-    const base = projects.outputsDir(rec.p ?? null);
+    const base = projects.folderDir(rec.p ?? null, rec.d || '');
     if (!base) return null;
     const parts = String(rec.f || '').split('/');
     if (parts.length !== 2 || !Object.values(KIND_DIRS).includes(parts[0]) || !safeFileName(parts[1])) return null;
@@ -76,13 +81,13 @@ export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 
       let budget = perTick;
       for (const e of [...history.data.entries]) {
         if (budget <= 0) { again = true; break; }
-        const want = e.project ?? null;
+        const want = e.project ?? null, wantD = folderOf(e);
         for (const f of outputsOf(e)) {
           if (budget <= 0) break;
           const key = fileKey(f), rec = e.filed?.[key];
           if (rec && rec.s !== 'ok') continue;
-          if (rec && (rec.p ?? null) === want) continue;
-          const base = projects.outputsDir(want);
+          if (rec && sameSpot(rec, e)) continue;
+          const base = projects.folderDir(want, wantD);
           if (!base) continue; // the project folder is lost for now: wait
           const dir = path.join(base, KIND_DIRS[driveKind(f)] || KIND_DIRS.image);
           if (!rec && checkAppOutput(f, { outputSubfolder, historyFiles })) continue;
@@ -90,13 +95,13 @@ export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 
           try {
             if (!rec) {
               const name = await copyIn(f, dir);
-              await history.setFiled(e.id, key, { p: want, f: `${path.basename(dir)}/${name}`, s: 'ok' });
+              await history.setFiled(e.id, key, { p: want, ...(wantD ? { d: wantD } : {}), f: `${path.basename(dir)}/${name}`, s: 'ok' });
             } else {
               const src = pathOf(rec);
               if (!src) continue; // its old project is lost: move it once that is found again
               if (!exists(src)) { await history.setFiled(e.id, key, { ...rec, s: 'missing' }); continue; }
               const name = moveTo(src, dir, path.basename(src));
-              await history.setFiled(e.id, key, { p: want, f: `${path.basename(dir)}/${name}`, s: 'ok' });
+              await history.setFiled(e.id, key, { p: want, ...(wantD ? { d: wantD } : {}), f: `${path.basename(dir)}/${name}`, s: 'ok' });
             }
             lastError = null;
           } catch (err) {
@@ -140,7 +145,7 @@ export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 
     let waiting = 0, filed = 0, missing = 0;
     for (const e of history.data.entries) for (const f of outputsOf(e)) {
       const rec = e.filed?.[fileKey(f)];
-      if (!rec || (rec.s === 'ok' && (rec.p ?? null) !== (e.project ?? null))) waiting++;
+      if (!rec || (rec.s === 'ok' && !sameSpot(rec, e))) waiting++;
       else if (rec.s === 'ok') filed++;
       else if (rec.s === 'missing') missing++;
     }

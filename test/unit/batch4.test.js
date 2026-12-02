@@ -334,7 +334,7 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
     assert.equal(z.short, 'Z-Image Turbo'); assert.equal(z.label, 'Z-Image Turbo Text to Image', 'the full name is unchanged (history, chat, legacy mapping)');
     const { pickerLayout } = await import('../../app/js/ui/workflow-picker.js');
     const lay = pickerLayout(list);
-    assert.deepEqual(lay.map((x) => x.sec.key), ['3D', 'Image', 'Video', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
+    assert.deepEqual(lay.map((x) => x.sec.key), ['Image', 'Video', '3D', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
     const img = lay.find((x) => x.sec.key === 'Image');
     assert.deepEqual(img.subs.map((x) => x.name), ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'], 'Upscale last');
     assert.equal(img.rows.length, 0); assert.equal(img.count, 15); // batch 26: + FLUX.2 Dev, FLUX.1 Kontext

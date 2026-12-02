@@ -14,6 +14,10 @@
 // Batch 12: which project new outputs go to is picked per device in the app (and
 // starts on No project every load); the app sends it with each run.
 // Folders starting with "." "__" or "$" are never shown or used as projects.
+// Batch 32: folders inside a project, as deep as you like (T-Minus Tequila >
+// Rockets, Yachts > Night): real folders inside "__comfy outputs", each with its
+// own Images | 3D | Video | Audio. A project record keeps them in `folders`
+// ("Yachts/Night"), so an empty one still shows; ones made in Drive are found too.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +36,19 @@ export const goodName = (s) => typeof s === 'string' && !!s && s === s.trim() &&
 /** Folders the app never lists: hidden, system and the app's own "__" folders. */
 export const hiddenDir = (n) => n.startsWith('.') || n.startsWith('__') || n.startsWith('$') || n === 'desktop.ini' || n === 'System Volume Information';
 const splitRel = (rel) => String(rel ?? '').split('/').filter((p) => p !== '');
+const KIND_NAMES = new Set(Object.values(KIND_DIRS).map((k) => k.toLowerCase()));
+export const MAX_FOLDER_DEPTH = 16;
+/** Batch 32: a folder inside a project ("Yachts/Night"; '' = the project itself), or null when not allowed. */
+export function cleanFolder(s) {
+  if (s === undefined || s === null || s === '') return '';
+  if (typeof s !== 'string') return null;
+  const parts = splitRel(s.replace(/\\/g, '/')).map((x) => x.trim().replace(/\s+/g, ' '));
+  if (parts.length > MAX_FOLDER_DEPTH) return null;
+  if (parts.some((x) => !goodName(x) || hiddenDir(x) || KIND_NAMES.has(x.toLowerCase()))) return null;
+  return parts.join('/');
+}
+/** "Yachts/Night" -> ["Yachts", "Yachts/Night"]. */
+const withParents = (f) => splitRel(f).map((_, i, a) => a.slice(0, i + 1).join('/'));
 
 export class ProjectStore {
   constructor(dataDir, { projectsDir = DEFAULT_PROJECTS_DIR, now = Date.now } = {}) {
@@ -186,6 +203,62 @@ export class ProjectStore {
     if (!p || p.missing) return null;
     let dir; try { dir = this.abs(p.rel); } catch { return null; }
     return this.#readMarker(dir)?.id === p.id ? path.join(dir, OUTPUTS_DIR) : null;
+  }
+
+  /** Batch 32: where a folder inside a project keeps its outputs (null when the project folder is lost). */
+  folderDir(id, folder = '') {
+    const base = this.outputsDir(id);
+    if (!base || !id) return base;
+    const f = cleanFolder(folder);
+    if (f === null) return null;
+    return path.join(base, ...splitRel(f));
+  }
+
+  /** Batch 32: remember a folder (and its parents) in the project record, nothing on disk. */
+  async noteFolder(id, folder) {
+    const p = this.get(id), f = cleanFolder(folder);
+    if (!p || !f) return;
+    const have = new Set((p.folders ||= []).map((x) => x.toLowerCase()));
+    let changed = false;
+    for (const x of withParents(f)) if (!have.has(x.toLowerCase())) { p.folders.push(x); have.add(x.toLowerCase()); changed = true; }
+    if (changed) { p.folders.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })); await this.#save(); }
+  }
+
+  /** Batch 32: a new folder inside a project (made on Drive now, so Drive matches the app). */
+  async addFolder(id, folder) {
+    this.#need();
+    const p = this.get(id);
+    if (!p) throw err(404, 'No such project');
+    const f = cleanFolder(folder);
+    if (!f) throw err(400, 'Folder names cannot start with "." or "__", be Images / 3D / Video / Audio, or contain \\ / : * ? " < > |');
+    const dir = this.folderDir(id, f);
+    if (!dir) throw err(404, `The folder of "${p.name}" was not found on Drive`);
+    fs.mkdirSync(dir, { recursive: true });
+    await this.noteFolder(id, f);
+    return { project: id, folder: f, folders: p.folders };
+  }
+
+  /** Batch 32: a project's folders: the ones the app knows plus any made in Drive (a few levels deep). */
+  async folders(id, { depth = 8 } = {}) {
+    const p = this.get(id);
+    if (!p) throw err(404, 'No such project');
+    const base = this.outputsDir(id);
+    if (base) {
+      const found = [];
+      const walk = (dir, rel, d) => {
+        let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const e of ents) {
+          if (!e.isDirectory() || hiddenDir(e.name) || KIND_NAMES.has(e.name.toLowerCase())) continue; // Images | 3D | Video | Audio are output folders, not yours
+          const r = [...rel, e.name];
+          if (cleanFolder(r.join('/')) === null) continue;
+          found.push(r.join('/'));
+          if (d < depth) walk(path.join(dir, e.name), r, d + 1);
+        }
+      };
+      walk(base, [], 1);
+      for (const f of found) await this.noteFolder(id, f);
+    }
+    return p.folders || [];
   }
 
   /** "Apps › Cache" / "Unsorted" (for the viewer's Details). */
