@@ -103,7 +103,8 @@
     "top_p": 1,
     "temperature": 0.9,
     "repetition_penalty": 1.05,
-    "max_new_tokens": 2048
+    "max_new_tokens": 2048,
+    "runtime_mode": "⚠️ Shared Runtime"
    },
    "class_type": "Qwen3TTSEngineNode",
    "_meta": {
