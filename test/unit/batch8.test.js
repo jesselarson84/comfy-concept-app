@@ -163,7 +163,7 @@ test('Photo to 3D Model: Qwen clean-up behind a lazy switch, then the Hunyuan3D 
   assert.deepEqual(preset.params.lightning.when, { param: 'cleanup', is: true });
 });
 
-test('Sound workflows: voice line + swap, voice line over a sound bed, a set of sound effect takes', () => {
+test('Sound workflows: voice line + swap, a set of sound effect takes; batch 32: Change My Voice', () => {
   const swap = load('wf-voice-line-swap');
   assert.equal(swap.preset.group, 'Sound');
   const vc = Object.values(swap.workflow).find((n) => n.class_type === 'ChatterboxVC');
@@ -172,19 +172,21 @@ test('Sound workflows: voice line + swap, voice line over a sound bed, a set of 
   assert.deepEqual(swap.preset.inputs.map((i) => i.label), ['Target voice']);
   assert.ok(!Object.values(swap.workflow).some((n) => n.class_type === 'ChatterboxTTS' && n.inputs.audio_prompt), 'no voice sample on the TTS side');
 
-  const sfx = load('wf-voice-line-sfx');
-  const mix = Object.values(sfx.workflow).find((n) => n.class_type === 'AudioMerge');
-  assert.equal(mix.inputs.merge_method, 'add');
-  assert.equal(sfx.workflow[mix.inputs.audio1[0]].class_type, 'AudioAdjustVolume', 'the sound bed (level set) is the length');
-  const voice = sfx.workflow[mix.inputs.audio2[0]];
-  assert.deepEqual([voice.class_type, voice.inputs.volume], ['AudioAdjustVolume', -3], 'headroom for the sound under it');
-  assert.equal(sfx.workflow[voice.inputs.audio[0]].class_type, 'AudioConcat', 'the line after a lead-in silence');
-  assert.equal(sfx.workflow[sfx.preset.params.sound.node].class_type, 'CLIPTextEncode');
-  assert.equal(sfx.preset.params.sound.open, true, 'the sound description is its own text box');
-  assert.equal(Object.values(sfx.workflow).filter((n) => /^Save/.test(n.class_type)).length, 1);
+  assert.equal(swap.preset.label, 'Voice from Prompt');
+  // batch 32: Change My Voice - the recording is the source, a designed voice is the target
+  const cmv = load('wf-change-my-voice');
+  const cvc = Object.values(cmv.workflow).find((n) => n.class_type === 'ChatterboxVC');
+  assert.equal(cmv.workflow[cvc.inputs.source_audio[0]].class_type, 'LoadAudio', 'your recording keeps its timing');
+  const des = cmv.workflow[cvc.inputs.target_voice_audio[0]];
+  assert.equal(des.class_type, 'UnifiedVoiceDesignerNode');
+  assert.equal(cvc.inputs.target_voice_audio[1], 1, 'preview_audio');
+  assert.equal(cmv.workflow[des.inputs.TTS_engine[0]].inputs.model_variant, 'Voice Design - 1.7B VoiceDesign');
+  assert.equal(cmv.workflow[des.inputs.voice_instruction[0]].class_type, 'PrimitiveString', 'the prompt describes the voice');
 
   const set = load('wf-sfx-set');
   assert.equal(set.workflow[set.preset.params.takes.node].class_type, 'EmptyLatentAudio');
-  assert.deepEqual(set.preset.params.takes.options, [2, 4, 8]);
+  assert.equal(set.preset.label, 'Sound FX from Prompt');
+  assert.deepEqual(set.preset.params.takes.options, [1, 2, 4, 8]);
+  assert.equal(set.preset.params.takes.default, 4);
   assert.equal(set.preset.maxBatch, 1, 'the takes are the batch');
 });

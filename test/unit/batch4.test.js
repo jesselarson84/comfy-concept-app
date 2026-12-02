@@ -250,13 +250,13 @@ test('banner: resume() hides it and starts a fresh grace period', () => {
 
 // ---- D. an info text for every control every bundled workflow exposes -------------
 
-test('info: every control of every bundled AI preset (30 models + 18 workflows; batch 26 added 7) has a plain-language text', async () => {
+test('info: every control of every bundled AI preset (batch 32: 47 with the retired ones) has a plain-language text', async () => {
   const st = await startStack({ folderWorkflows: false });
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows.filter((w) => w.id.startsWith('ai:'));
     const files = fs.readdirSync(path.join(st.wfDir, 'ai')).filter((f) => f.endsWith('.json'));
-    assert.equal(files.length, 48);
-    assert.equal(list.length, 48, 'all 48 presets are listed');
+    assert.equal(files.length, 47);
+    assert.equal(list.length, 47, 'all 47 presets are listed');
     const missing = [];
     for (const w of list) {
       assert.ok(w.ok, `${w.id}: ${w.error}`);

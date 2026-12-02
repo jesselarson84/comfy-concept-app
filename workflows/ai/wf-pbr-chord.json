@@ -7,7 +7,7 @@
   "menuOrder": 6,
   "source": "Ubisoft La Forge CHORD (ComfyUI-Chord nodes, chord_v1.safetensors). Research-only license.",
   "output": "image",
-  "description": "AI material estimation with Ubisoft's CHORD: base colour (lighting removed), normal, height, roughness and metalness from one texture, plus AO and an Unreal ORM map. Best quality, but the license is research-only: personal work, not client or broadcast work.",
+  "description": "AI material estimation with Ubisoft's CHORD: base colour (lighting removed), normal, height, roughness and metalness from one texture, plus AO and an Unreal RMA map (R = roughness, G = metallic, B = AO). Best quality, but the license is research-only: personal work, not client or broadcast work.",
   "params": {
    "green": {
     "node": "10",
@@ -463,13 +463,13 @@
    },
    "class_type": "EmptyImage",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): red: colour"
+    "title": "RMA (roughness, metallic, AO): red: colour"
    }
   },
   "30": {
    "inputs": {
     "image1": [
-     "28",
+     "20",
      0
     ],
     "image2": [
@@ -481,7 +481,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): red"
+    "title": "RMA (roughness, metallic, AO): red"
    }
   },
   "31": {
@@ -499,13 +499,13 @@
    },
    "class_type": "EmptyImage",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): green: colour"
+    "title": "RMA (roughness, metallic, AO): green: colour"
    }
   },
   "32": {
    "inputs": {
     "image1": [
-     "20",
+     "21",
      0
     ],
     "image2": [
@@ -517,7 +517,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): green"
+    "title": "RMA (roughness, metallic, AO): green"
    }
   },
   "33": {
@@ -535,7 +535,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): R+G"
+    "title": "RMA (roughness, metallic, AO): R+G"
    }
   },
   "34": {
@@ -553,13 +553,13 @@
    },
    "class_type": "EmptyImage",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): blue: colour"
+    "title": "RMA (roughness, metallic, AO): blue: colour"
    }
   },
   "35": {
    "inputs": {
     "image1": [
-     "21",
+     "28",
      0
     ],
     "image2": [
@@ -571,7 +571,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): blue"
+    "title": "RMA (roughness, metallic, AO): blue"
    }
   },
   "36": {
@@ -589,7 +589,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): R+G+B"
+    "title": "RMA (roughness, metallic, AO): R+G+B"
    }
   },
   "37": {
@@ -672,7 +672,7 @@
   },
   "43": {
    "inputs": {
-    "filename_prefix": "concept-app/chord_orm",
+    "filename_prefix": "concept-app/chord_rma",
     "images": [
      "36",
      0
@@ -680,7 +680,7 @@
    },
    "class_type": "SaveImage",
    "_meta": {
-    "title": "Save ORM"
+    "title": "Save RMA"
    }
   }
  }

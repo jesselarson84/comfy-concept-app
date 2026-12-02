@@ -1,0 +1,96 @@
+{
+ "1": {
+  "inputs": {
+   "audio": "recording.wav"
+  },
+  "class_type": "LoadAudio",
+  "_meta": {
+   "title": "Your recording"
+  }
+ },
+ "2": {
+  "inputs": {
+   "value": ""
+  },
+  "class_type": "PrimitiveString",
+  "_meta": {
+   "title": "Voice to sound like #prompt"
+  }
+ },
+ "3": {
+  "inputs": {
+   "model_variant": "Voice Design - 1.7B VoiceDesign",
+   "device": "auto",
+   "voice_preset": "None (Zero-shot / Custom)",
+   "language": "English",
+   "instruct": "",
+   "top_k": 50,
+   "top_p": 1,
+   "temperature": 0.9,
+   "repetition_penalty": 1.05,
+   "max_new_tokens": 2048
+  },
+  "class_type": "Qwen3TTSEngineNode",
+  "_meta": {
+   "title": "Qwen3-TTS engine (VoiceDesign)"
+  }
+ },
+ "4": {
+  "inputs": {
+   "TTS_engine": [
+    "3",
+    0
+   ],
+   "reference_text": "The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.",
+   "seed": 0,
+   "voice_instruction": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "UnifiedVoiceDesignerNode",
+  "_meta": {
+   "title": "Design the voice (sample)"
+  }
+ },
+ "5": {
+  "inputs": {
+   "model_pack_name": "chatterbox",
+   "source_audio": [
+    "1",
+    0
+   ],
+   "target_voice_audio": [
+    "4",
+    1
+   ],
+   "n_timesteps": 10,
+   "temperature": 1,
+   "flow_cfg_scale": 0.7,
+   "use_watermark": false,
+   "device": "default",
+   "dtype": "auto",
+   "attention_mode": "sdpa",
+   "refinement_passes": 1,
+   "max_chunk_duration": 30,
+   "chunk_method": "smart"
+  },
+  "class_type": "ChatterboxVC",
+  "_meta": {
+   "title": "Swap to the designed voice"
+  }
+ },
+ "6": {
+  "inputs": {
+   "filename_prefix": "concept-app/change_my_voice",
+   "audio": [
+    "5",
+    0
+   ]
+  },
+  "class_type": "SaveAudio",
+  "_meta": {
+   "title": "Save Audio"
+  }
+ }
+}

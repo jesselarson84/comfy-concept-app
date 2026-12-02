@@ -22,13 +22,16 @@ const avail = (ws, id) => ws.find((w) => w.id === 'ai:' + id).availability;
 const MANIFEST_17 = ['qwen-2512-t2i', 'qwen-edit-2509', 'qwen-edit-2511', 'z-image-turbo', 'klein-4b-t2i', 'klein-4b-edit', 'klein-4b-inpaint', 'flux1-dev-gguf', 'flux1-schnell-gguf',
   'seedvr2-7b-image', 'upscale-4x-model', 'seedvr2-3b-video', 'realesrgan-video', 'wan22-5b-ti2v', 'hunyuan3d-21', 'pixal3d-trellis2', 'ace-step-15'];
 // AI Workflows (kind: workflow): multi-step pipelines from the Comfy UI Ideas doc.
-const WORKFLOWS_7 = ['wf-texture-upscale', 'wf-remove-lighting', 'wf-make-seamless', 'wf-grunge-map', 'wf-flipbook', 'wf-concept-edges', 'wf-concept-depth'];
+const WORKFLOWS_7 = ['wf-texture-upscale', 'wf-remove-lighting', 'wf-make-seamless', 'wf-grunge-map', 'wf-flipbook'];
 // Batch 7: Photo to Texture, PBR maps (image math + CHORD), Depth + Normal; Stable Audio 3 SFX + voice swap (models).
 const BATCH7 = ['wf-photo-texture', 'wf-pbr-maps', 'wf-pbr-chord', 'wf-depth-normal', 'sa3-small-sfx', 'chatterbox-voice-swap'];
 // Batch 8: Photo to 3D Model (3D Assets) and three Sound workflows.
-const BATCH8 = ['wf-photo-to-3d', 'wf-voice-line-swap', 'wf-voice-line-sfx', 'wf-sfx-set'];
+const BATCH8 = ['wf-photo-to-3d', 'wf-voice-line-swap', 'wf-sfx-set'];
 // batch 14: the helper models (FLUX.1 Fill, two ControlNets, DWPose)
-const BATCH14 = ['flux1-fill-inpaint', 'flux1-fill-outpaint', 'wf-concept-pose', 'wf-concept-flux', 'wf-concept-qwen'];
+const BATCH14 = ['flux1-fill-inpaint', 'flux1-fill-outpaint'];
+// batch 32: the five Concept Looks are one; Change My Voice
+const BATCH32 = ['wf-concept-looks', 'wf-change-my-voice'];
+const RETIRED_32 = ['wf-concept-pose', 'wf-concept-flux', 'wf-concept-qwen'];
 // batch 26: models for 16 GB cards (RTX 5080)
 const BATCH26 = ['wan22-14b-t2v', 'wan22-14b-i2v', 'flux1-kontext', 'flux2-dev-t2i', 'seedvr2-7b-video', 'hunyuanvideo15-t2v', 'hunyuanvideo15-i2v'];
 // batch 29: taken out (a better preset does the same job); the files live on in workflows/retired
@@ -36,8 +39,8 @@ const RETIRED_29 = ['flux1-dev-gguf', 'flux1-schnell-gguf', 'klein-4b-t2i', 'kle
 
 test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edit 2511 + Klein Inpaint in) + Chatterbox + VibeVoice, prefixes under concept-app/', () => {
   const ids = fs.readdirSync(AI_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
-  assert.deepEqual(ids, [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26].filter((x) => !RETIRED_29.includes(x)).sort());
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), [...RETIRED_29].sort());
+  assert.deepEqual(ids, [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26, ...BATCH32].filter((x) => !RETIRED_29.includes(x)).sort());
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), [...RETIRED_29, ...RETIRED_32].sort());
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);

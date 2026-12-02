@@ -24,6 +24,7 @@
 // presets; params are clamped to [min, max] (bad enum -> default) with a note
 // for every change. The graph always comes from the file.
 // -----------------------------------------------------------------------------
+import { OUTPUT_NODES, isLink } from './workflow-detect.js';
 
 export const GROUPS = ['3D', 'Image', 'Video', 'Audio'];
 // Two kinds of preset (picker tabs "Models" / "Workflows", ComfyUI right-click
@@ -97,7 +98,7 @@ export function validatePreset(id, file) {
       if (typeof p.default !== 'string') return fail(`param ${key}: text default must be a string`);
     } else return fail(`param ${key}: type must be int, number, enum or text`);
     if (p.control && !CONTROLS.includes(p.control)) return fail(`param ${key}: control must be one of ${CONTROLS.join(', ')}`);
-    if (p.when && !(m.params[p.when.param])) return fail(`param ${key}: "when" names unknown param ${p.when.param}`);
+    for (const w of p.when ? (p.when.all || [p.when]) : []) if (!(m.params[w.param])) return fail(`param ${key}: "when" names unknown param ${w.param}`);
     if (p.modes && !(m.params[p.modes.param])) return fail(`param ${key}: "modes" names unknown param ${p.modes.param}`);
     if (p.auto && (p.auto !== 'key' || !p.options.includes('auto'))) return fail(`param ${key}: auto must be "key" with an "auto" option`);
     if (p.info !== undefined && typeof p.info !== 'string') return fail(`param ${key}: info must be a string`);
@@ -137,6 +138,8 @@ export function validatePreset(id, file) {
       optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [] })),
       mask: m.mask ? { node: String(m.mask.node), input: 'image', image: String(m.mask.image) } : null,
       info: { ...(m.info || {}) },
+      // batch 32: one preset, several model graphs behind fixed switches (Concept Looks)
+      pruneSwitches: m.pruneSwitches === true, branches: m.branches && m.params?.[m.branches.param]?.type === 'enum' ? { param: m.branches.param } : null,
       heavy: m.heavy === true, gguf: m.gguf && wf[m.gguf.node] && typeof m.gguf.unet_name === 'string' ? { ...m.gguf, node: String(m.gguf.node) } : null,
       // batch 29: which LoRAs fit and the model loaders they go on (lib/loras.js)
       lora: m.lora && typeof m.lora.family === 'string' && Array.isArray(m.lora.nodes) && m.lora.nodes.every((x) => wf[String(x)]) ? { family: m.lora.family, nodes: m.lora.nodes.map(String) } : null,
@@ -175,6 +178,7 @@ export function paramRange(p, values = {}) {
 export function paramActive(p, values = {}, params = {}) {
   const w = p.when;
   if (!w) return true;
+  if (Array.isArray(w.all)) return w.all.every((x) => paramActive({ when: x }, values, params)); // batch 32
   const v = String(values[w.param] ?? params[w.param]?.default);
   if ('is' in w) return v === String(w.is);
   if (w.in) return w.in.map(String).includes(v);
@@ -288,7 +292,32 @@ export function applyPresetParams(manifest, workflow, params) {
     for (const t of [p, ...(p.also || [])]) if (out[t.node]) out[t.node].inputs[t.input] = v;
     for (const t of p.set?.[String(v)] || []) if (out[t.node]) out[t.node].inputs[t.input] = t.value;
   }
-  return out;
+  return manifest.pruneSwitches ? pruneGraph(out) : out;
+}
+
+/**
+ * Batch 32 (Concept Looks): a switch whose choice is a fixed value is replaced by the
+ * input it picks, then every node no output needs is dropped. ComfyUI checks every
+ * node an output links to, so a model that is not installed on an unused branch
+ * would otherwise stop the run.
+ */
+export function pruneGraph(workflow) {
+  const wf = workflow;
+  const fixed = (id) => wf[id]?.class_type === 'ComfySwitchNode' && typeof wf[id].inputs.switch === 'boolean';
+  const pick = (link) => {
+    for (let i = 0; i < 64 && isLink(link) && fixed(String(link[0])); i++) { const n = wf[String(link[0])]; link = n.inputs[n.inputs.switch ? 'on_true' : 'on_false']; }
+    return link;
+  };
+  for (const n of Object.values(wf)) for (const [k, v] of Object.entries(n?.inputs || {})) if (isLink(v)) n.inputs[k] = pick(v);
+  const keep = new Set(), todo = Object.keys(wf).filter((id) => OUTPUT_NODES.has(wf[id]?.class_type));
+  while (todo.length) {
+    const id = todo.pop();
+    if (keep.has(id) || !wf[id]) continue;
+    keep.add(id);
+    for (const v of Object.values(wf[id].inputs || {})) if (isLink(v)) todo.push(String(v[0]));
+  }
+  for (const id of Object.keys(wf)) if (!id.startsWith('_') && !keep.has(id)) delete wf[id];
+  return wf;
 }
 
 /** TTS engines want "[1] text": add the speaker tag when the user typed plain text. */

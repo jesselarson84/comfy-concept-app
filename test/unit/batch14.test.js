@@ -74,10 +74,13 @@ test('Concept Looks (Pose) uses DWPose; Concept Looks (Depth) estimates with Dep
   assert.equal(pose.workflow[sw.inputs.on_true[0]].class_type, 'DWPreprocessor');
   assert.equal(pose.manifest.params.source.default, true, 'a photo is the default');
   assert.equal(of(pose.workflow, 'ZImageFunControlnet').length, 1);
-  const depth = load('wf-concept-depth');
-  assert.equal(of(depth.workflow, 'MoGeInference').length, 0);
-  assert.equal(of(depth.workflow, 'LoadDA3Model')[0][1].inputs.model_name, 'depth_anything_3_base.safetensors');
-  assert.equal(depth.manifest.params.source.labels.true, 'Estimate');
+  // batch 32: Concept Looks (one preset) with FLUX.1 Dev / Qwen-Image estimates depth with Depth Anything 3
+  const cl = load('wf-concept-looks');
+  for (const model of ['flux', 'qwen']) {
+    const g = applyPresetParams(cl.manifest, cl.workflow, { model, guide: 'depth' });
+    assert.equal(of(g, 'MoGeInference').length, 0, model);
+    assert.equal(of(g, 'LoadDA3Model')[0][1].inputs.model_name, 'depth_anything_3_base.safetensors', model);
+  }
 });
 
 test('SAM 2 Select: graph, server route, mask editor tool', async () => {

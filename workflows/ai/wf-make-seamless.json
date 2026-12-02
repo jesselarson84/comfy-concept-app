@@ -7,7 +7,7 @@
   "menuOrder": 3,
   "source": "Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend",
   "output": "image",
-  "description": "Makes a texture tile, left-right, top-bottom or both. AI redraw (default): Z-Image redraws the whole texture with a model that cannot see edges, so it continues across them with the same colour everywhere. Blend: the classic offset blend, no AI.",
+  "description": "Makes a texture tile, left-right, top-bottom or both. Blend (default): the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; best for structured surfaces (tiles, bricks, planks), as it repaints fine grain.",
   "promptDefault": "the same material as the picture",
   "promptFormat": {
    "template": "{text}, seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text"
@@ -127,7 +127,7 @@
      false,
      true
     ],
-    "default": true,
+    "default": false,
     "label": "Method",
     "control": "seg",
     "labels": {
@@ -135,7 +135,7 @@
      "true": "AI redraw"
     },
     "span2": true,
-    "info": "AI redraw: Z-Image redraws the whole texture so it tiles, with no lines or darker bands at the joins and the same colour everywhere; best for anything with structure (tiles, bricks, planks) and for photos. Blend: fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere, best for noise-like surfaces."
+    "info": "Blend (default): fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere. Works on any surface, and is the one to use for fine grain (carpet, fabric, gravel, concrete), which the AI redraw repaints into something else. AI redraw: Z-Image redraws the whole texture so it tiles, with no soft band at the joins; use it for surfaces with clear structure (tiles, bricks, planks)."
    },
    "strength": {
     "node": "25",
@@ -1371,7 +1371,7 @@
   },
   "71": {
    "inputs": {
-    "value": true
+    "value": false
    },
    "class_type": "PrimitiveBoolean",
    "_meta": {

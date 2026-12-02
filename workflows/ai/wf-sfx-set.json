@@ -2,9 +2,9 @@
  "preset": {
   "kind": "workflow",
   "group": "Sound",
-  "label": "Sound Effect Set",
-  "menuPath": "Sound/Sound Effect Set",
-  "menuOrder": 3,
+  "label": "Sound FX from Prompt",
+  "menuPath": "Sound/Sound FX from Prompt",
+  "menuOrder": 2,
   "source": "Batch 8 (1123 Change List): the Stable Audio 3 Small SFX preset with a latent batch.",
   "output": "audio",
   "description": "One description, several different takes of the sound in one run (Stable Audio 3 Small SFX), to pick the best from.",
@@ -14,6 +14,7 @@
     "input": "batch_size",
     "type": "enum",
     "options": [
+     1,
      2,
      4,
      8
@@ -21,7 +22,7 @@
     "default": 4,
     "label": "Takes",
     "control": "seg",
-    "info": "How many different versions of the sound to make in one run."
+    "info": "How many different versions of the sound to make in one run (1 = just one)."
    },
    "seconds": {
     "node": "5",

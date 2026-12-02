@@ -6,13 +6,11 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors",
    "presets": [
-    "z-image-turbo",
-    "wf-concept-depth",
-    "wf-concept-edges",
-    "wf-concept-pose",
+    "wf-concept-looks",
     "wf-grunge-map",
     "wf-make-seamless",
-    "wf-photo-texture"
+    "wf-photo-texture",
+    "z-image-turbo"
    ],
    "required": true,
    "group": "Image"
@@ -22,13 +20,11 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors",
    "presets": [
-    "z-image-turbo",
-    "wf-concept-depth",
-    "wf-concept-edges",
-    "wf-concept-pose",
+    "wf-concept-looks",
     "wf-grunge-map",
     "wf-make-seamless",
-    "wf-photo-texture"
+    "wf-photo-texture",
+    "z-image-turbo"
    ],
    "required": true,
    "group": "Image"
@@ -38,17 +34,14 @@
    "folder": "vae",
    "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
    "presets": [
-    "z-image-turbo",
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
-    "wf-concept-depth",
-    "wf-concept-edges",
-    "wf-concept-flux",
-    "wf-concept-pose",
+    "flux1-kontext",
+    "wf-concept-looks",
     "wf-grunge-map",
     "wf-make-seamless",
     "wf-photo-texture",
-    "flux1-kontext"
+    "z-image-turbo"
    ],
    "required": true,
    "group": "Image"
@@ -58,7 +51,7 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors",
    "presets": [
-    "wf-concept-flux"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Image",
@@ -84,9 +77,9 @@
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
    "presets": [
     "qwen-edit-2511",
-    "wf-remove-lighting",
     "wf-photo-texture",
-    "wf-photo-to-3d"
+    "wf-photo-to-3d",
+    "wf-remove-lighting"
    ],
    "required": false,
    "group": "Image",
@@ -107,7 +100,7 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q5_K_S.gguf",
    "presets": [
-    "wf-concept-flux"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Image",
@@ -132,8 +125,8 @@
    "presets": [
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
-    "wf-concept-flux",
-    "flux1-kontext"
+    "flux1-kontext",
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Image"
@@ -145,8 +138,8 @@
    "presets": [
     "flux1-fill-inpaint",
     "flux1-fill-outpaint",
-    "wf-concept-flux",
-    "flux1-kontext"
+    "flux1-kontext",
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Image"
@@ -157,7 +150,7 @@
    "url": "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf",
    "presets": [
     "qwen-2512-t2i",
-    "wf-concept-qwen"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Image"
@@ -168,7 +161,7 @@
    "url": "https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors",
    "presets": [
     "qwen-2512-t2i",
-    "wf-concept-qwen"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Image"
@@ -179,9 +172,9 @@
    "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf",
    "presets": [
     "qwen-edit-2511",
-    "wf-remove-lighting",
     "wf-photo-texture",
-    "wf-photo-to-3d"
+    "wf-photo-to-3d",
+    "wf-remove-lighting"
    ],
    "required": false,
    "group": "Image"
@@ -192,9 +185,9 @@
    "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
    "presets": [
     "qwen-edit-2511",
-    "wf-remove-lighting",
     "wf-photo-texture",
-    "wf-photo-to-3d"
+    "wf-photo-to-3d",
+    "wf-remove-lighting"
    ],
    "required": false,
    "group": "Image"
@@ -204,14 +197,14 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
    "presets": [
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v",
     "qwen-2512-t2i",
     "qwen-edit-2511",
-    "wf-concept-qwen",
+    "wf-concept-looks",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting",
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "wf-remove-lighting"
    ],
    "required": false,
    "group": "Image"
@@ -223,7 +216,7 @@
    "presets": [
     "qwen-2512-t2i",
     "qwen-edit-2511",
-    "wf-concept-qwen",
+    "wf-concept-looks",
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting"
@@ -302,8 +295,8 @@
    "url": "https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors",
    "presets": [
     "upscale-4x-model",
-    "wf-texture-upscale",
-    "wf-photo-texture"
+    "wf-photo-texture",
+    "wf-texture-upscale"
    ],
    "required": false,
    "group": "Image",
@@ -326,9 +319,7 @@
    "folder": "model_patches",
    "url": "https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors",
    "presets": [
-    "wf-concept-depth",
-    "wf-concept-edges",
-    "wf-concept-pose",
+    "wf-concept-looks",
     "wf-make-seamless",
     "wf-photo-texture"
    ],
@@ -340,9 +331,7 @@
    "folder": "model_patches",
    "url": "https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors",
    "presets": [
-    "wf-concept-depth",
-    "wf-concept-edges",
-    "wf-concept-pose"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Concept and textures"
@@ -352,7 +341,7 @@
    "folder": "controlnet",
    "url": "https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0/resolve/main/diffusion_pytorch_model.safetensors",
    "presets": [
-    "wf-concept-flux"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Concept and textures",
@@ -363,7 +352,7 @@
    "folder": "controlnet",
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors",
    "presets": [
-    "wf-concept-qwen"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Concept and textures"
@@ -373,9 +362,7 @@
    "folder": "geometry_estimation",
    "url": "https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors",
    "presets": [
-    "wf-concept-depth",
-    "wf-concept-flux",
-    "wf-concept-qwen"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Concept and textures"
@@ -385,8 +372,8 @@
    "folder": "geometry_estimation",
    "url": "https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
    "presets": [
-    "wf-depth-normal",
-    "pixal3d-trellis2"
+    "pixal3d-trellis2",
+    "wf-depth-normal"
    ],
    "required": false,
    "group": "Concept and textures"
@@ -514,9 +501,9 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
    "presets": [
-    "wf-flipbook",
+    "wan22-14b-i2v",
     "wan22-14b-t2v",
-    "wan22-14b-i2v"
+    "wf-flipbook"
    ],
    "required": false,
    "group": "Video"
@@ -606,8 +593,8 @@
    "folder": "vae",
    "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors",
    "presets": [
-    "wan22-14b-t2v",
-    "wan22-14b-i2v"
+    "wan22-14b-i2v",
+    "wan22-14b-t2v"
    ],
    "required": false,
    "group": "Video"
@@ -637,8 +624,8 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_720p_sr_distilled_fp8_scaled.safetensors",
    "presets": [
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v"
    ],
    "required": false,
    "group": "Video",
@@ -649,8 +636,8 @@
    "folder": "latent_upscale_models",
    "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/latent_upscale_models/hunyuanvideo15_latent_upsampler_720p.safetensors",
    "presets": [
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v"
    ],
    "required": false,
    "group": "Video",
@@ -661,8 +648,8 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/diffusion_models/hunyuanvideo1.5_1080p_sr_distilled_fp8_scaled.safetensors",
    "presets": [
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v"
    ],
    "required": false,
    "group": "Video",
@@ -673,8 +660,8 @@
    "folder": "latent_upscale_models",
    "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/latent_upscale_models/hunyuanvideo15_latent_upsampler_1080p.safetensors",
    "presets": [
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v"
    ],
    "required": false,
    "group": "Video",
@@ -685,8 +672,8 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors",
    "presets": [
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v"
    ],
    "required": false,
    "group": "Video"
@@ -696,8 +683,8 @@
    "folder": "vae",
    "url": "https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors",
    "presets": [
-    "hunyuanvideo15-t2v",
-    "hunyuanvideo15-i2v"
+    "hunyuanvideo15-i2v",
+    "hunyuanvideo15-t2v"
    ],
    "required": false,
    "group": "Video"
@@ -759,8 +746,7 @@
    "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors",
    "presets": [
     "sa3-small-sfx",
-    "wf-sfx-set",
-    "wf-voice-line-sfx"
+    "wf-sfx-set"
    ],
    "required": false,
    "group": "Audio"
@@ -771,8 +757,7 @@
    "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors",
    "presets": [
     "sa3-small-sfx",
-    "wf-sfx-set",
-    "wf-voice-line-sfx"
+    "wf-sfx-set"
    ],
    "required": false,
    "group": "Audio"
@@ -782,9 +767,9 @@
    "folder": "tts/chatterbox/chatterbox",
    "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/t3_cfg.safetensors",
    "presets": [
-    "tts-chatterbox",
     "chatterbox-voice-swap",
-    "wf-voice-line-sfx",
+    "tts-chatterbox",
+    "wf-change-my-voice",
     "wf-voice-line-swap"
    ],
    "required": false,
@@ -797,9 +782,9 @@
    "folder": "tts/chatterbox/chatterbox",
    "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/s3gen.safetensors",
    "presets": [
-    "tts-chatterbox",
     "chatterbox-voice-swap",
-    "wf-voice-line-sfx",
+    "tts-chatterbox",
+    "wf-change-my-voice",
     "wf-voice-line-swap"
    ],
    "required": false,
@@ -812,9 +797,9 @@
    "folder": "tts/chatterbox/chatterbox",
    "url": "https://huggingface.co/ResembleAI/chatterbox/resolve/main/ve.safetensors",
    "presets": [
-    "tts-chatterbox",
     "chatterbox-voice-swap",
-    "wf-voice-line-sfx",
+    "tts-chatterbox",
+    "wf-change-my-voice",
     "wf-voice-line-swap"
    ],
    "required": false,

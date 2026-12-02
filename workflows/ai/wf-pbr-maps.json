@@ -7,7 +7,7 @@
   "menuOrder": 5,
   "source": "Comfy UI Ideas doc, PBR textures: single-image material extraction. Classic image-based method (like Materialize / CrazyBump), core nodes only.",
   "output": "image",
-  "description": "Normal, height, roughness and AO maps from one texture or albedo, plus an ORM map packed for Unreal (R = AO, G = roughness, B = metal). Worked out from the picture itself, no AI: instant, local, fine for client work. Normal and height are solid; roughness and AO are a starting point to refine.",
+  "description": "Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Normal and height are solid; roughness and AO are a starting point to refine.",
   "params": {
    "size": {
     "node": "2",
@@ -1629,13 +1629,13 @@
    },
    "class_type": "EmptyImage",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): red: colour"
+    "title": "RMA (roughness, metallic, AO): red: colour"
    }
   },
   "88": {
    "inputs": {
     "image1": [
-     "86",
+     "79",
      0
     ],
     "image2": [
@@ -1647,7 +1647,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): red"
+    "title": "RMA (roughness, metallic, AO): red"
    }
   },
   "89": {
@@ -1661,17 +1661,17 @@
      1
     ],
     "batch_size": 1,
-    "color": 65280
+    "color": 255
    },
    "class_type": "EmptyImage",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): green: colour"
+    "title": "RMA (roughness, metallic, AO): blue: colour"
    }
   },
   "90": {
    "inputs": {
     "image1": [
-     "79",
+     "86",
      0
     ],
     "image2": [
@@ -1683,7 +1683,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): green"
+    "title": "RMA (roughness, metallic, AO): blue"
    }
   },
   "91": {
@@ -1701,7 +1701,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): R+G"
+    "title": "RMA (roughness, metallic, AO): R+B"
    }
   },
   "92": {
@@ -1771,7 +1771,7 @@
   },
   "97": {
    "inputs": {
-    "filename_prefix": "concept-app/pbr_orm",
+    "filename_prefix": "concept-app/pbr_rma",
     "images": [
      "91",
      0
@@ -1779,7 +1779,7 @@
    },
    "class_type": "SaveImage",
    "_meta": {
-    "title": "Save ORM"
+    "title": "Save RMA"
    }
   }
  }

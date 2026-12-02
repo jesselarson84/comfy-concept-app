@@ -1,0 +1,172 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "Sound",
+  "label": "Change My Voice",
+  "menuPath": "Sound/Change My Voice",
+  "menuOrder": 3,
+  "source": "Batch 32: Qwen3-TTS 1.7B VoiceDesign (TTS Audio Suite Voice Designer) makes a sample of the described voice, then Chatterbox voice conversion (as Chatterbox Voice Swap).",
+  "output": "audio",
+  "description": "Record yourself saying a line, then describe the voice you want (\"gravelly old pirate\", \"bright young woman, British\"). Your timing, pacing and inflection stay exactly as you performed them; only the voice changes.",
+  "inputs": [
+   {
+    "kind": "audio",
+    "node": "1",
+    "input": "audio",
+    "label": "Your recording"
+   }
+  ],
+  "params": {
+   "likeness": {
+    "node": "5",
+    "input": "flow_cfg_scale",
+    "type": "number",
+    "min": 0.3,
+    "max": 1.5,
+    "step": 0.05,
+    "default": 0.7,
+    "label": "Voice likeness",
+    "control": "slider",
+    "info": "How closely it copies the described voice. Higher sounds more like it but can lose naturalness; 0.7 is the default."
+   },
+   "passes": {
+    "node": "5",
+    "input": "refinement_passes",
+    "type": "int",
+    "min": 1,
+    "max": 5,
+    "default": 1,
+    "label": "Passes",
+    "control": "stepper",
+    "info": "Runs the conversion again on its own result to move further toward the voice. More than 3 or so starts to distort."
+   },
+   "language": {
+    "node": "3",
+    "input": "language",
+    "type": "enum",
+    "options": [
+     "English",
+     "Spanish",
+     "French",
+     "German",
+     "Italian",
+     "Portuguese",
+     "Japanese",
+     "Korean",
+     "Chinese",
+     "Russian"
+    ],
+    "default": "English",
+    "label": "Voice language",
+    "control": "select",
+    "info": "The language the designed voice speaks in its sample. Pick the language of your recording, so the accent fits."
+   }
+  },
+  "promptDefault": "A warm, clear adult voice with natural pacing",
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 9000,
+   "basis": "Qwen3-TTS 1.7B VoiceDesign (~4.5 GB in bf16), then Chatterbox S3Gen + voice encoder (~3.5 GB)"
+  },
+  "info": {
+   "audio": "Your recording: the line performed exactly the way you want it (record it with the Record button, dry, in a quiet room).",
+   "prompt": "Describe the voice to end up with: age, gender, accent, tone, texture. E.g. \"a gravelly old pirate, deep and rough\", \"a bright, friendly young woman with a light British accent\". Raise Batch to hear a few different takes on the voice."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "audio": "recording.wav"
+   },
+   "class_type": "LoadAudio",
+   "_meta": {
+    "title": "Your recording"
+   }
+  },
+  "2": {
+   "inputs": {
+    "value": ""
+   },
+   "class_type": "PrimitiveString",
+   "_meta": {
+    "title": "Voice to sound like #prompt"
+   }
+  },
+  "3": {
+   "inputs": {
+    "model_variant": "Voice Design - 1.7B VoiceDesign",
+    "device": "auto",
+    "voice_preset": "None (Zero-shot / Custom)",
+    "language": "English",
+    "instruct": "",
+    "top_k": 50,
+    "top_p": 1,
+    "temperature": 0.9,
+    "repetition_penalty": 1.05,
+    "max_new_tokens": 2048
+   },
+   "class_type": "Qwen3TTSEngineNode",
+   "_meta": {
+    "title": "Qwen3-TTS engine (VoiceDesign)"
+   }
+  },
+  "4": {
+   "inputs": {
+    "TTS_engine": [
+     "3",
+     0
+    ],
+    "reference_text": "The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.",
+    "seed": 0,
+    "voice_instruction": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "UnifiedVoiceDesignerNode",
+   "_meta": {
+    "title": "Design the voice (sample)"
+   }
+  },
+  "5": {
+   "inputs": {
+    "model_pack_name": "chatterbox",
+    "source_audio": [
+     "1",
+     0
+    ],
+    "target_voice_audio": [
+     "4",
+     1
+    ],
+    "n_timesteps": 10,
+    "temperature": 1,
+    "flow_cfg_scale": 0.7,
+    "use_watermark": false,
+    "device": "default",
+    "dtype": "auto",
+    "attention_mode": "sdpa",
+    "refinement_passes": 1,
+    "max_chunk_duration": 30,
+    "chunk_method": "smart"
+   },
+   "class_type": "ChatterboxVC",
+   "_meta": {
+    "title": "Swap to the designed voice"
+   }
+  },
+  "6": {
+   "inputs": {
+    "filename_prefix": "concept-app/change_my_voice",
+    "audio": [
+     "5",
+     0
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}
