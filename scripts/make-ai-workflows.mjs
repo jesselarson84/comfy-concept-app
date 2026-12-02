@@ -501,8 +501,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const gFlip = n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(ch, 1), on_true: L(gFlip) }, 'Normal convention (DirectX / OpenGL)');
   const normal = packRGB(n, s, L(ch, 0), L(green), L(ch, 2), 'Normal map');
-  const ao = cavityAO(n, L(height), s);
-  const orm = packRGB(n, s, L(ao), L(est, 2), L(est, 3), 'ORM (AO, roughness, metal)');
+  // CHORD's roughness, metalness and height come out mask-shaped ([b,h,w]); Image Blur and
+  // Image Blend need [b,h,w,c], so they go through the app add-on's Grey Map to Image first
+  const rgb = (link, what) => n('ConceptGreyToImage', { image: link }, `${what}: as image`);
+  const heightImg = rgb(L(height), 'Height'), rough = rgb(L(est, 2), 'Roughness'), metal = rgb(L(est, 3), 'Metalness');
+  const ao = cavityAO(n, L(heightImg), s);
+  const orm = packRGB(n, s, L(ao), L(rough), L(metal), 'ORM (AO, roughness, metal)');
   save(n, L(est, 0), 'chord_basecolor', 'Save base colour'); save(n, L(normal), 'chord_normal', 'Save normal');
   save(n, L(height), 'chord_height', 'Save height'); save(n, L(est, 2), 'chord_roughness', 'Save roughness');
   save(n, L(est, 3), 'chord_metalness', 'Save metalness'); save(n, L(ao), 'chord_ao', 'Save AO'); save(n, L(orm), 'chord_orm', 'Save ORM');

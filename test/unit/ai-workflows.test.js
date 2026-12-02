@@ -145,3 +145,16 @@ test('API: /api/workflows says each preset\'s kind; saved presets can go into wo
     assert.equal(tabOf(saved), 'workflow');
   } finally { await s.close(); }
 });
+
+test('PBR Maps (CHORD): grey maps go through Grey Map to Image before Image Blur / Image Blend', () => {
+  // ComfyUI-Chord returns roughness, metalness and height as [b,h,w]; the image nodes need [b,h,w,c]
+  const wf = load('wf-pbr-chord').workflow;
+  const grey = (l) => Array.isArray(l) && ((wf[l[0]].class_type === 'ChordMaterialEstimation' && l[1] >= 2) || wf[l[0]].class_type === 'ChordNormalToHeight');
+  for (const [id, node] of Object.entries(wf)) {
+    if (node.class_type === 'SaveImage' || node.class_type === 'ConceptGreyToImage') continue;
+    for (const [k, v] of Object.entries(node.inputs)) assert.ok(!grey(v), `node ${id} (${node.class_type}) input ${k} takes a raw CHORD grey map`);
+  }
+  assert.equal(Object.values(wf).filter((n) => n.class_type === 'ConceptGreyToImage').length, 3);
+  const py = fs.readFileSync(path.join(ROOT, 'comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), 'utf8');
+  assert.match(py, /from \.texture_maps import/);
+});

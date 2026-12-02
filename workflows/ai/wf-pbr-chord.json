@@ -311,6 +311,42 @@
     "image": [
      "4",
      0
+    ]
+   },
+   "class_type": "ConceptGreyToImage",
+   "_meta": {
+    "title": "Height: as image"
+   }
+  },
+  "20": {
+   "inputs": {
+    "image": [
+     "3",
+     2
+    ]
+   },
+   "class_type": "ConceptGreyToImage",
+   "_meta": {
+    "title": "Roughness: as image"
+   }
+  },
+  "21": {
+   "inputs": {
+    "image": [
+     "3",
+     3
+    ]
+   },
+   "class_type": "ConceptGreyToImage",
+   "_meta": {
+    "title": "Metalness: as image"
+   }
+  },
+  "22": {
+   "inputs": {
+    "image": [
+     "19",
+     0
     ],
     "blur_radius": 8,
     "sigma": 4
@@ -320,10 +356,10 @@
     "title": "AO: local average"
    }
   },
-  "20": {
+  "23": {
    "inputs": {
     "image": [
-     "19",
+     "22",
      0
     ]
    },
@@ -332,14 +368,14 @@
     "title": "AO: cavity: invert"
    }
   },
-  "21": {
+  "24": {
    "inputs": {
     "image1": [
-     "4",
+     "19",
      0
     ],
     "image2": [
-     "20",
+     "23",
      0
     ],
     "blend_factor": 0.5,
@@ -350,10 +386,10 @@
     "title": "AO: cavity"
    }
   },
-  "22": {
+  "25": {
    "inputs": {
     "images": [
-     "21",
+     "24",
      0
     ],
     "factor": 2
@@ -363,10 +399,10 @@
     "title": "AO: deepen"
    }
   },
-  "23": {
+  "26": {
    "inputs": {
     "images": [
-     "22",
+     "25",
      0
     ],
     "factor": 2
@@ -376,7 +412,7 @@
     "title": "AO: flat = white"
    }
   },
-  "24": {
+  "27": {
    "inputs": {
     "width": [
      "6",
@@ -394,14 +430,14 @@
     "title": "AO: white"
    }
   },
-  "25": {
+  "28": {
    "inputs": {
     "image1": [
-     "24",
+     "27",
      0
     ],
     "image2": [
-     "23",
+     "26",
      0
     ],
     "blend_factor": 0.8,
@@ -412,7 +448,7 @@
     "title": "AO: strength"
    }
   },
-  "26": {
+  "29": {
    "inputs": {
     "width": [
      "6",
@@ -430,14 +466,14 @@
     "title": "ORM (AO, roughness, metal): red: colour"
    }
   },
-  "27": {
+  "30": {
    "inputs": {
     "image1": [
-     "25",
+     "28",
      0
     ],
     "image2": [
-     "26",
+     "29",
      0
     ],
     "blend_factor": 1,
@@ -448,7 +484,7 @@
     "title": "ORM (AO, roughness, metal): red"
    }
   },
-  "28": {
+  "31": {
    "inputs": {
     "width": [
      "6",
@@ -466,65 +502,11 @@
     "title": "ORM (AO, roughness, metal): green: colour"
    }
   },
-  "29": {
-   "inputs": {
-    "image1": [
-     "3",
-     2
-    ],
-    "image2": [
-     "28",
-     0
-    ],
-    "blend_factor": 1,
-    "blend_mode": "multiply"
-   },
-   "class_type": "ImageBlend",
-   "_meta": {
-    "title": "ORM (AO, roughness, metal): green"
-   }
-  },
-  "30": {
-   "inputs": {
-    "image1": [
-     "27",
-     0
-    ],
-    "image2": [
-     "29",
-     0
-    ],
-    "blend_factor": 1,
-    "blend_mode": "screen"
-   },
-   "class_type": "ImageBlend",
-   "_meta": {
-    "title": "ORM (AO, roughness, metal): R+G"
-   }
-  },
-  "31": {
-   "inputs": {
-    "width": [
-     "6",
-     1
-    ],
-    "height": [
-     "7",
-     1
-    ],
-    "batch_size": 1,
-    "color": 255
-   },
-   "class_type": "EmptyImage",
-   "_meta": {
-    "title": "ORM (AO, roughness, metal): blue: colour"
-   }
-  },
   "32": {
    "inputs": {
     "image1": [
-     "3",
-     3
+     "20",
+     0
     ],
     "image2": [
      "31",
@@ -535,7 +517,7 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): blue"
+    "title": "ORM (AO, roughness, metal): green"
    }
   },
   "33": {
@@ -553,10 +535,64 @@
    },
    "class_type": "ImageBlend",
    "_meta": {
-    "title": "ORM (AO, roughness, metal): R+G+B"
+    "title": "ORM (AO, roughness, metal): R+G"
    }
   },
   "34": {
+   "inputs": {
+    "width": [
+     "6",
+     1
+    ],
+    "height": [
+     "7",
+     1
+    ],
+    "batch_size": 1,
+    "color": 255
+   },
+   "class_type": "EmptyImage",
+   "_meta": {
+    "title": "ORM (AO, roughness, metal): blue: colour"
+   }
+  },
+  "35": {
+   "inputs": {
+    "image1": [
+     "21",
+     0
+    ],
+    "image2": [
+     "34",
+     0
+    ],
+    "blend_factor": 1,
+    "blend_mode": "multiply"
+   },
+   "class_type": "ImageBlend",
+   "_meta": {
+    "title": "ORM (AO, roughness, metal): blue"
+   }
+  },
+  "36": {
+   "inputs": {
+    "image1": [
+     "33",
+     0
+    ],
+    "image2": [
+     "35",
+     0
+    ],
+    "blend_factor": 1,
+    "blend_mode": "screen"
+   },
+   "class_type": "ImageBlend",
+   "_meta": {
+    "title": "ORM (AO, roughness, metal): R+G+B"
+   }
+  },
+  "37": {
    "inputs": {
     "filename_prefix": "concept-app/chord_basecolor",
     "images": [
@@ -569,7 +605,7 @@
     "title": "Save base colour"
    }
   },
-  "35": {
+  "38": {
    "inputs": {
     "filename_prefix": "concept-app/chord_normal",
     "images": [
@@ -582,7 +618,7 @@
     "title": "Save normal"
    }
   },
-  "36": {
+  "39": {
    "inputs": {
     "filename_prefix": "concept-app/chord_height",
     "images": [
@@ -595,7 +631,7 @@
     "title": "Save height"
    }
   },
-  "37": {
+  "40": {
    "inputs": {
     "filename_prefix": "concept-app/chord_roughness",
     "images": [
@@ -608,7 +644,7 @@
     "title": "Save roughness"
    }
   },
-  "38": {
+  "41": {
    "inputs": {
     "filename_prefix": "concept-app/chord_metalness",
     "images": [
@@ -621,11 +657,11 @@
     "title": "Save metalness"
    }
   },
-  "39": {
+  "42": {
    "inputs": {
     "filename_prefix": "concept-app/chord_ao",
     "images": [
-     "25",
+     "28",
      0
     ]
    },
@@ -634,11 +670,11 @@
     "title": "Save AO"
    }
   },
-  "40": {
+  "43": {
    "inputs": {
     "filename_prefix": "concept-app/chord_orm",
     "images": [
-     "33",
+     "36",
      0
     ]
    },

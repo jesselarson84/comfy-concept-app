@@ -27,6 +27,13 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS.update(_SEAM_NAMES)
 except Exception as e:  # never stop the menus and progress from loading
     print("[ComfyUI-AIWorkflowMenu] seamless nodes not loaded:", e)
+# PBR Maps (CHORD): CHORD's grey maps come out mask-shaped; this makes them normal images
+try:
+    from .texture_maps import NODE_CLASS_MAPPINGS as _TEX_NODES, NODE_DISPLAY_NAME_MAPPINGS as _TEX_NAMES
+    NODE_CLASS_MAPPINGS.update(_TEX_NODES)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_TEX_NAMES)
+except Exception as e:
+    print("[ComfyUI-AIWorkflowMenu] texture map nodes not loaded:", e)
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
 
