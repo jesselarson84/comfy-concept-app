@@ -235,9 +235,10 @@ test('E: the picker splits Image into Text to Image / Image Edit / Inpainting / 
   const layout = await page.$$eval('#picker > *', (els) => els.map((e) => (e.classList.contains('grp') ? `# ${e.dataset.section}` : e.classList.contains('sub') ? `## ${e.dataset.sub}` : e.dataset.preset || '')).filter(Boolean));
   const img = layout.slice(layout.indexOf('# Image'), layout.indexOf('# Video'));
   assert.deepEqual(img, ['# Image',
-    '## Text to Image', 'ai:z-image-turbo', 'ai:klein-4b-t2i', 'ai:qwen-2512-t2i', 'ai:flux1-dev-gguf', 'ai:flux1-schnell-gguf',
-    '## Image Edit', 'ai:klein-4b-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511',
-    '## Inpainting', 'ai:klein-4b-inpaint',
+    '## Text to Image', 'ai:z-image-turbo', 'ai:flux3-klein-t2i', 'ai:klein-4b-t2i', 'ai:qwen-2512-t2i', 'ai:flux1-dev-gguf', 'ai:flux1-schnell-gguf', 'ai:flux2-dev-t2i',
+    '## Image Edit', 'ai:klein-4b-edit', 'ai:flux3-klein-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:flux1-kontext',
+    '## Inpainting', 'ai:klein-4b-inpaint', 'ai:flux1-fill-inpaint',
+    '## Outpainting', 'ai:flux1-fill-outpaint',
     '## Upscale', 'ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
   await page.locator('#picker [data-sub="Text to Image"]').scrollIntoViewIfNeeded();
   await shot('picker-subsections');

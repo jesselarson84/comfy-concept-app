@@ -29,7 +29,7 @@ test('+ LoRA only on presets that take LoRAs; the sheet lists only LoRAs for tha
   await page.waitForSelector('#lora-row:not([hidden]) [data-act="lora"]');
   await app(() => window.conceptApp.selectPreset('ai:ace-step-15'));
   assert.equal(await page.isHidden('#lora-row'), true, 'music: no LoRAs');
-  await app(() => window.conceptApp.selectPreset('ai:flux1-kontext'));
+  await app(() => window.conceptApp.selectPreset('ai:flux1-fill-inpaint'));
   await page.click('#lora-row [data-act="lora"]');
   await page.waitForSelector('.lr-sheet');
   const names = await page.$$eval('.lr-sheet .lr-name', (n) => n.map((x) => x.textContent));
