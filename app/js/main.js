@@ -17,7 +17,7 @@ import { ReferenceSlots } from './ui/reference.js';
 import { renderThumbs } from './ui/thumbs.js';
 import { ModelThumbs } from './ui/model-thumbs.js';
 import { Viewer } from './ui/viewer.js';
-import { HistoryView } from './ui/history-view.js';
+import { HistoryView, confirmDialog } from './ui/history-view.js';
 import { setKeepAwake, setRunStatus, bridge as nativeBridge, has as hasNative, absoluteUrl } from './native.js';
 import { clampPresetValues, applyPresetParams, formatPrompt, dropEmptyOptional } from './lib/presets.js';
 import { detectControls } from './lib/workflow-detect.js';
@@ -47,7 +47,7 @@ import { withUpscale, pickUpscaleModel, RESOLUTIONS } from './lib/resolution.js'
 import { ProjectChip, ProjectSheet, loadProjects, projectLabel, getCurrentProject } from './ui/projects.js';
 import { PcCard } from './ui/pc-card.js';
 import { BatchSheet, rowsOf } from './ui/batch-sheet.js';
-import { ClaudeSheet, ChatSheet, AskSheet, VariationsSheet, downscale, wantsVariations, claudeLogo, MODEL_NAMES } from './ui/claude.js';
+import { ClaudeSheet, ChatSheet, VariationsSheet, downscale, downscaleBlob, claudeLogo } from './ui/claude.js';
 import { VariationsSheet as GemmaVariationsSheet, ChangeSheet, gemmaIcon } from './ui/gemma.js';
 import { LaunchOverlay } from './ui/comfy-launch.js';
 import { ActionMenu } from './ui/action-menu.js';
@@ -56,7 +56,7 @@ import { SettingsSheet, resetOnClose } from './ui/settings-sheet.js';
 import { aspectLabel } from './lib/aspect.js';
 import { LoraRow } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
-import { LoraTrainer } from './ui/lora-train.js';
+import { LoraManager } from './ui/lora-manager.js';
 
 // Batch 22: shown in ComfyUI's left sidebar (the "Concept" tab of the ComfyUI add-on,
 // comfyui/ComfyUI-AIWorkflowMenu/web/concept_sidebar.js, opens /?in=comfy). The URL is
@@ -77,9 +77,8 @@ if (resetOnClose() && !sessionStorage.getItem('conceptAlive')) {
 }
 try { sessionStorage.setItem('conceptAlive', '1'); } catch { /* private mode */ }
 const panel = new PromptPanel();
-// Batch 29: LoRAs (picker under the prompt) and LoRA training (full-screen, trained on the PC)
-const loraTrainer = new LoraTrainer({ toast: (m, ms) => toast(m, ms), onDone: () => loraRow.setWorkflow(current) });
-const loraRow = new LoraRow({ root: $('#lora-row'), onTrain: () => loraTrainer.open({ family: loraRow.family }) });
+// Batch 29: LoRAs (picker under the prompt). Batch 31: "Train new" opens the LoRA Manager's Train tab.
+const loraRow = new LoraRow({ root: $('#lora-row'), onTrain: () => openLoras({ tab: 'train', family: loraRow.family }) });
 const refs = new ReferenceSlots($('#refs'), comfy);
 const fileInputs = new FileInputs($('#file-inputs'), comfy);
 // Inpaint presets (manifest.mask): the painted mask for the picture in mask.image.
@@ -122,7 +121,7 @@ const refSources = new Map(); // ref value ("subfolder/name.png") -> history id
 const nodeView = new NodeView({
   button: $('#btn-canvas'), host: $('#node-view'),
   graph: () => (current?.ok && current.workflow ? { id: current.id, label: current.label, workflow: current.workflow } : null),
-  beforeShow: async () => { if (historyView.on) await leaveHistory(); },
+  beforeShow: async () => { if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); },
   onChange: () => { picker.close(); paintThumbs(); },
 });
 // Save as preset (node view): the canvas graph into a picker section.
@@ -218,8 +217,8 @@ const viewer = new Viewer({
   onSave: (it) => saveToDrive(it.image, 'image', { phone: () => viewer.save() }),
   labelOf: (id) => labelOf(id),
   // Batch 9: a tag under the picture -> History searched for it.
-  // Batch 16: ⋮ Ask Claude about this (only while Use Claude is on).
-  onAskClaude: (it) => openAsk('fix', [{ image: it.image, historyId: it.historyId, meta: it.meta || {} }]),
+  // Batch 16: ⋮ Ask Claude about this (only while Use Claude is on). Batch 31: opens the one chat with this picture.
+  onAskClaude: (it) => openChat({ screen: viewerScreen(it) }),
   claudeOn: () => claudeOn(),
   // Batch 23: Gemma rewrites this result's prompt from your notes (Make more → Change it…).
   onChangeIt: (it) => openChangeIt(it),
@@ -250,17 +249,62 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   labelOf: (id) => labelOf(id),
   // Batch 11: selection bar "Move to project".
   onMove: (ids) => moveToProject(ids),
-  // Batch 16: the selection bar's Claude button (pictures numbered in tap order).
-  onAskClaude: (entries) => openAsk('files', entries.map((e) => ({ image: e.images[0], historyId: e.id, meta: { prompt: e.prompt, seed: e.seed, workflow: e.workflow, width: e.width, height: e.height, steps: e.steps } }))),
-  claudeOn: () => claudeOn(),
+  // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
 $('#btn-history').addEventListener('click', () => {
   if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
-  // Switching over from the node view: take over its Back entry instead of stacking a new one.
-  const replace = nodeView.on;
-  if (replace) nodeView.hide(true);
+  // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
+  const replace = nodeView.on || loraManager.on;
+  if (nodeView.on) nodeView.hide(true);
+  if (loraManager.on) loraManager.close(true);
   historyView.open({ replace });
 });
+
+// ---- Batch 31: the LoRA Manager (top bar toggle like Files) ---------------------------
+const loraManager = new LoraManager({
+  host: $('#lora-host'), button: $('#btn-lora'), toast: (m, ms) => toast(m, ms),
+  onChange: () => { picker.close(); paintThumbs(); pollTraining(); },
+  onLorasChanged: () => loraRow.setWorkflow(current),
+  claudeOn: () => claudeOn(),
+});
+/** Open the LoRA Manager (switching over from Files or the node view takes over their Back entry). */
+async function openLoras(o = {}) {
+  let replace = false;
+  if (historyView.on) { await leaveHistory(); replace = true; }
+  if (nodeView.on) { nodeView.hide(true); replace = true; }
+  await loraManager.open({ ...o, replace });
+}
+$('#btn-lora').addEventListener('click', () => (loraManager.on ? loraManager.close() : openLoras()));
+
+// The graphics card is shared: while a LoRA trains, a banner says so and Run explains
+// why it waits instead of failing (ComfyUI would run out of memory next to AI Toolkit).
+let training = null;
+const trainBanner = $('#train-banner');
+async function pollTraining() {
+  try { training = await (await fetch('/api/train/status')).json(); } catch { training = null; }
+  const t = training?.running ? training : null;
+  trainBanner.hidden = !t;
+  if (t) {
+    const left = t.value > 5 && t.startedAt ? Math.round((Date.now() - t.startedAt) / t.value * (t.max - t.value) / 60000) : null;
+    trainBanner.replaceChildren(h('i.i.i-puzzle', { 'aria-hidden': 'true' }),
+      h('span.tb-text', {}, h('b', {}, `Training "${t.name}" on the PC`), h('small', {}, `${t.value ? `Step ${t.value} of ${t.max}` : 'Loading the model'}${left !== null ? ` · about ${Math.max(1, left)} min left` : ''}. ComfyUI can't make pictures until it is done.`)),
+      loraManager.on ? null : h('button.btn', { type: 'button', dataset: { act: 'open-queue' }, onclick: () => openLoras({ tab: 'queue' }) }, 'Queue'));
+  }
+  return training;
+}
+setInterval(() => { if (!document.hidden) pollTraining(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollTraining(); });
+pollTraining();
+/** Run while a LoRA trains: say why it cannot run now (true = blocked). */
+// Uses the last poll (every 20 s, and on every return to the app) so Run starts at once;
+// only when that poll said "training" is it checked again before saying no.
+async function trainingBlocksRun() {
+  if (!training?.running) return false;
+  const t = await pollTraining();
+  if (!t?.running) return false;
+  if (await confirmDialog(`"${t.name}" is training on the PC (${t.value ? `step ${t.value} of ${t.max}` : 'loading'}), and it has the graphics card. Pictures can be made when it is done, or stop it in the LoRA queue.`, 'Open queue')) openLoras({ tab: 'queue' });
+  return true;
+}
 
 // ---- non-image results: 3D viewer, audio player, file sheet ------------------
 /** Model name for a preset id (old ids map to today's presets). */
@@ -477,6 +521,7 @@ async function beforeComfyQueue(workflowId) {
 // ---- generate --------------------------------------------------------------
 async function generate({ prompts = null } = {}) {
   if (isLocked()) return busy();
+  if (await trainingBlocksRun()) return; // batch 31: a LoRA has the graphics card
   const r = await buildRun({ prompts });
   if (r?.jobs) await startRun(r.workflowId, r.jobs);
 }
@@ -819,27 +864,24 @@ function resume() {
   queue.resync().then(() => paintThumbs());
 }
 
-// ---- Batch 16/17: Claude ----------------------------------------------------------
-// Off by default (Settings). One-shot: no chat memory. Prompt help lives in the
-// prompt's ⋮ (Write prompt… / Talk prompt): Claude fills in the form and stops;
-// the user presses Run. What it changed gets an orange dot / outline until the run
-// finishes (no summary, no Undo). Questions go through the floating Claude button
-// (answers only). Files and the viewer ask about pictures (always Opus).
+// ---- Batch 16/17/31: Claude ---------------------------------------------------------
+// Off by default (Settings). Batch 31: ONE place for Claude, the button bottom right
+// on every screen: a chat that knows the screen it was opened on (Create, Node view,
+// Files + selection, Viewer, LoRA Library / Train / Queue, Settings) and sends that
+// screen's pictures. Claude fills in the form (or the LoRA job's preview prompts) and
+// stops; the user presses Run. What it changed gets an orange dot / outline until the
+// run finishes. The prompt's ⋮ Write / Talk prompt is Gemma only now.
 let claudeStatus = null;
 const claudeOn = () => !!claudeStatus?.enabled;
 const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); } });
-const askSheet = new AskSheet();
 const variationsSheet = new VariationsSheet();
 // Batch 23: Gemma (local, in Ollama) - free prompt help next to Claude.
 let gemmaStatus = null;
 const gemmaOn = () => !!gemmaStatus?.available;
 async function loadGemma() { try { gemmaStatus = await api.getGemma(); } catch { gemmaStatus = null; } paintThumbs(); }
-// The prompt maker: Gemma (when Ollama has it) and Claude's models (while Use Claude is on).
-const claudeSheet = new ClaudeSheet({
-  defaultModel: () => (claudeOn() ? claudeStatus?.defaultModel || 'haiku' : 'gemma'),
-  engines: () => [...(gemmaOn() ? ['gemma'] : []), ...(claudeOn() ? Object.keys(MODEL_NAMES) : [])],
-});
-const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'haiku' });
+// The prompt maker (the prompt's ⋮): Gemma, when Ollama has it. Batch 31: no Claude here.
+const claudeSheet = new ClaudeSheet({ defaultModel: () => 'gemma', engines: () => (gemmaOn() ? ['gemma'] : []), icon: () => gemmaIcon() });
+const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'opus' });
 // The floating Ask Claude button: bottom right on every screen while Use Claude is on.
 const claudeFab = h('button.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(24));
 document.body.append(claudeFab);
@@ -881,63 +923,112 @@ async function claudeAsk(body) {
  * (listening at once). Batch 19: Claude writes only that text, no settings.
  */
 function openPromptHelp({ listen = false, field = 'prompt' } = {}) {
-  if (!claudeOn() && !gemmaOn()) return;
+  if (!gemmaOn()) return;
   if (isLocked()) return busy();
   claudeSheet.open({
     mode: field === 'negative' ? 'negative' : 'prompt', listen,
-    onAsk: (text, model) => {
+    onAsk: (text) => {
       if (isLocked()) throw new Error('Wait for the run to finish first');
       // Batch 23: Gemma writes only that prompt (local, free).
-      if (model === 'gemma') return api.askGemma('write', { field, text, form: formForClaude() });
-      // "6 takes, vary the light" in the prompt's box: variations into the batch (always Opus)
-      const mode = field === 'negative' ? 'negative' : wantsVariations(text) ? 'variations' : 'prompt';
-      return claudeAsk({ mode, model, text, form: formForClaude() });
+      return api.askGemma('write', { field, text, form: formForClaude() });
     },
     onApplied: (r) => applyClaude(r),
   });
 }
 
-/**
- * Batch 19: the floating button is a chat about Comfy: answers, and on request
- * sets up the form or builds a workflow into it (never pictures, never Run).
- */
-function openChat() {
-  if (!claudeOn()) return;
-  chatSheet.open({
-    onAsk: (text, model, chat) => claudeAsk({ mode: 'chat', model, text, chat, form: formForClaude() }),
-    onApplied: async (r) => {
-      // The form changes: put it back on screen behind the chat (closing the chat shows it).
-      if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
-      if (historyView.on) { historyView.close(); await afterBack(); }
-      if (nodeView.on) nodeView.hide();
-      return applyClaude(r);
-    },
+// ---- Batch 31: what the chat is told about the screen it was opened on --------------
+/** How a Files / viewer item was made, as Claude reads it. */
+const madeWith = (e = {}) => ({ prompt: e.prompt, seed: e.seed, workflow: e.workflow, width: e.width, height: e.height, steps: e.steps });
+/** The viewer's picture (fix a result). */
+function viewerScreen(it) {
+  const m = it?.meta || {};
+  const pic = it?.image ? [{ image: it.image, thumb: viewUrl(it.image, { thumb: true }), meta: { ...madeWith(m), historyId: it.historyId } }] : [];
+  return {
+    id: 'viewer', label: 'Viewer', pictures: pic,
+    context: `The user is looking at one result in the viewer (picture 1)${it?.image ? '' : ', a file Claude cannot see'}. Made with preset ${labelOf(m.workflow) || '?'}, seed ${m.seed ?? '?'}${m.width ? `, ${m.width}x${m.height}` : ''}${m.steps ? `, ${m.steps} steps` : ''}. Prompt: ${String(m.prompt || '').slice(0, 1500)}${m.negative ? `\nNegative: ${String(m.negative).slice(0, 600)}` : ''}`,
+  };
+}
+/** Files: the selection (any kind of file), in tap order. */
+function filesScreen() {
+  const sel = historyView.selection();
+  if (!sel.length) return { id: 'files', label: 'Files', context: 'The user is in Files (their earlier results) with nothing selected. search_history finds results.' };
+  const pictures = [], files = [];
+  const lines = sel.map((e) => {
+    const m = madeWith(e);
+    const how = `preset ${labelOf(e.workflow) || '?'}, seed ${e.seed ?? '?'}${e.width ? `, ${e.width}x${e.height}` : ''}${e.steps ? `, ${e.steps} steps` : ''}; prompt: ${String(e.prompt || '').slice(0, 400)}`;
+    if (e.images?.length) { pictures.push({ image: e.images[0], thumb: viewUrl(e.images[0], { thumb: true }), meta: { ...m, historyId: e.id } }); return `- picture ${pictures.length} (history id ${e.id}): ${how}`; }
+    const f = e.files?.[0];
+    files.push(f?.filename || e.id);
+    return `- ${f ? `${fileKind(f)} file "${f.filename}"` : 'file'} (history id ${e.id}, not attached; you cannot see or hear it): ${how}`;
   });
+  return { id: 'files', label: `Files, ${sel.length} selected`, pictures, files, context: `The user selected ${sel.length} item(s) in Files, in the order they tapped them:\n${lines.join('\n')}` };
+}
+/** The node view: the graph on the canvas (or the preset's, when the canvas is slow). */
+async function nodeScreen() {
+  let g = null;
+  try { g = await Promise.race([nodeView.currentGraph(), new Promise((r) => setTimeout(() => r(null), 3000))]); } catch {}
+  g ||= current?.workflow || {};
+  const nodes = Object.entries(g).slice(0, 120).map(([id, n]) => `${id} ${n.class_type}: ${Object.entries(n.inputs || {}).filter(([, v]) => !Array.isArray(v)).map(([k, v]) => `${k}=${String(v).slice(0, 80)}`).join(', ')}`);
+  return { id: 'node', label: 'Node view', context: `The node view (ComfyUI canvas) shows the graph of preset ${current?.label || '?'} (${Object.keys(g).length} nodes; links left out):\n${nodes.join('\n')}` };
+}
+/** LoRA Manager: its own description; training pictures go along small (384 px). */
+function loraScreen() {
+  const sc = loraManager.screen();
+  const pictures = (sc.files || []).filter((f) => f instanceof Blob && /^image\//.test(f.type)).map((f, i) => ({ blob: f, meta: { caption: sc.context?.captions?.[i] } }));
+  return { id: sc.id, label: sc.label, context: `${sc.label}:\n${JSON.stringify(sc.context)}`, pictures, small: true };
+}
+function settingsScreen() {
+  const st = claudeStatus || {};
+  return { id: 'settings', label: 'Settings', context: `Settings is open. General: "Reset to defaults when the app closes" (this device). Claude card: Use Claude ${st.enabled ? 'on' : 'off'}, model ${st.defaultModel === 'sonnet' ? 'Sonnet 5.5' : 'Opus 5.5'}, pictures per message ${st.maxPictures ?? 12}, this month about $${(st.spentUsd || 0).toFixed(2)} of a $${st.limitUsd ?? 50} limit, API key ${st.hasKey ? 'saved on the PC' : 'not saved'}. Explain settings when asked; you cannot change them.` };
+}
+function createScreen() { return { id: 'create', label: 'Create', context: '' }; }
+/** The screen showing now (the top one wins). */
+async function currentScreen() {
+  if (settingsSheet.isOpen) return settingsScreen();
+  if (!viewer.root.hidden) return viewerScreen(viewer.current());
+  if (loraManager.on) return loraScreen();
+  if (historyView.on) return filesScreen();
+  if (nodeView.on) return nodeScreen();
+  return createScreen();
 }
 
-/** Viewer "Fix this result" (one picture) and Files (several, in tap order). */
-function openAsk(mode, items) {
+/**
+ * Batch 19: the floating button is a chat about Comfy. Batch 31: the one place for
+ * Claude; it knows the screen and sends its pictures (up to the Settings limit).
+ */
+async function openChat({ screen } = {}) {
   if (!claudeOn()) return;
-  const line = (m) => [labelOf(m.workflow), m.seed !== undefined && m.seed !== null ? `seed ${m.seed}` : null, m.width && m.height ? `${m.width}×${m.height}` : null, m.steps ? `${m.steps} steps` : null].filter(Boolean).join(' · ');
-  const list = items.map((it) => ({ ...it, line: line(it.meta || {}) }));
-  askSheet.open({
-    mode, items: list,
-    title: mode === 'fix' ? 'Fix this result' : `Ask Claude about ${list.length} ${list.length === 1 ? 'picture' : 'pictures'}`,
-    onAsk: async (text) => {
-      if (isLocked()) throw new Error('Wait for the run to finish first');
-      // long side about 1024 px: enough to judge hands and texture, small enough to be cheap
-      const pictures = await Promise.all(list.map(async (it) => ({ ...(await downscale(it.image)), image: it.image, meta: { ...it.meta, historyId: it.historyId } })));
-      return claudeAsk({ mode, text, form: formForClaude(), pictures });
+  screen ||= await currentScreen();
+  const max = claudeStatus?.maxPictures || 12;
+  const ready = new Map(); // picture -> { media, data }, made once per open
+  const prepare = async () => Promise.all((screen.pictures || []).slice(0, max).map(async (p, i) => {
+    if (!ready.has(i)) ready.set(i, p.blob ? await downscaleBlob(p.blob, 384) : await downscale(p.image));
+    return { ...ready.get(i), image: p.image, meta: p.meta || {} };
+  }));
+  chatSheet.open({
+    screen, maxPictures: max,
+    onAsk: async (text, model, chat) => {
+      const pictures = await prepare();
+      const sc = chatSheet.screen || screen;
+      return claudeAsk({ mode: 'chat', model, text, chat, form: formForClaude(), pictures, pictureTotal: (screen.pictures || []).length, screen: { id: sc.id, label: sc.label, context: sc.context } });
     },
-    // Claude changed the form: back to the form the normal way (batch 17: close Files /
-    // the viewer with their own Back entries, so no stale Back step is left behind).
-    onDone: async (text, r) => {
+    onApplied: async (r) => {
+      // The LoRA job's preview prompts: filled in where they are (never starts anything).
+      const sample = r.actions.find((a) => a.type === 'samplePrompts');
+      const rest = { ...r, actions: r.actions.filter((a) => a.type !== 'samplePrompts') };
+      const changed = [];
+      if (sample && loraManager.setSamplePrompts(sample.prompts)) changed.push(`${sample.prompts.length} preview prompts written`);
+      if (!rest.actions.length) return { changed };
+      let showForm = null;
+      // The form changes. Files and the LoRA Manager stay (the selection stays while the
+      // chat is open; "Show the form" goes there); other screens close to show the form.
+      if (settingsSheet.isOpen) settingsSheet.close();
       if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
-      if (historyView.on) { historyView.close(); await afterBack(); }
       if (nodeView.on) nodeView.hide();
-      await applyClaude(r);
-      // only the form scrolls: the app frame (and the top bar) never moves
-      if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+      if (historyView.on) showForm = async () => { if (historyView.on) { historyView.close(); await afterBack(); } };
+      else if (loraManager.on) showForm = async () => { if (loraManager.on) { loraManager.close(); await afterBack(); } };
+      const res = await applyClaude(rest);
+      return { changed: [...changed, ...res.changed], showForm, screen: showForm ? null : createScreen() };
     },
   });
 }
@@ -945,7 +1036,7 @@ function openAsk(mode, items) {
 // ---- Batch 23: Gemma (local) features --------------------------------------------
 /** Takes down a long "working…" toast. */
 const hideToast = () => document.getElementById('toast')?.classList.remove('show');
-const promptMakerSub = (what) => (claudeOn() && gemmaOn() ? `Claude or Gemma writes ${what}` : gemmaOn() ? `Gemma writes ${what} (free, on your PC)` : `Claude writes ${what}`);
+const promptMakerSub = (what) => `Gemma writes ${what} (free, on your PC)`;
 /** Gemma's answers: a busy ComfyUI (409) says to wait; everything else as it comes. */
 async function gemmaAsk(task, body) {
   if (isLocked()) throw new Error('Wait for the run to finish first');
@@ -1052,8 +1143,8 @@ function openEditor(field = 'prompt') {
 }
 $('#prompt-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarget, [
   { items: [
-    { act: 'write-prompt', icon: claudeLogo(18), label: 'Write prompt…', sub: promptMakerSub('the prompt'), hidden: !claudeOn() && !gemmaOn(), fn: () => openPromptHelp() },
-    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: (!claudeOn() && !gemmaOn()) || !speechSupport(), fn: () => openPromptHelp({ listen: true }) },
+    { act: 'write-prompt', icon: gemmaIcon(), label: 'Write prompt…', sub: promptMakerSub('the prompt'), hidden: !gemmaOn(), fn: () => openPromptHelp() },
+    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: !gemmaOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true }) },
     // Batch 23: Gemma only (local, free).
     { act: 'prompt-from-ref', icon: 'i-image', label: 'Prompt from reference', sub: 'Gemma describes your picture', hidden: !gemmaOn() || !firstRefImage(), fn: () => promptFromReference() },
     { act: 'vary-per-picture', icon: 'i-shuffle', label: 'Vary per picture…', sub: 'Gemma writes one prompt per picture of the batch', hidden: !gemmaOn(), fn: () => varyPerPicture() },
@@ -1066,8 +1157,8 @@ $('#prompt-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarge
 // Batch 19: the same options as Prompt (Claude writes only the negative prompt), plus Remove.
 $('#neg-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarget, [
   { items: [
-    { act: 'write-prompt', icon: claudeLogo(18), label: 'Write prompt…', sub: promptMakerSub('the negative prompt'), hidden: !claudeOn() && !gemmaOn(), fn: () => openPromptHelp({ field: 'negative' }) },
-    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: (!claudeOn() && !gemmaOn()) || !speechSupport(), fn: () => openPromptHelp({ listen: true, field: 'negative' }) },
+    { act: 'write-prompt', icon: gemmaIcon(), label: 'Write prompt…', sub: promptMakerSub('the negative prompt'), hidden: !gemmaOn(), fn: () => openPromptHelp({ field: 'negative' }) },
+    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: !gemmaOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true, field: 'negative' }) },
   ] },
   { items: [
     { act: 'expand', icon: 'i-maximize-2', label: 'Expand', fn: () => openEditor('negative') },
@@ -1239,5 +1330,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { savePreset, maskSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
-  lock, resume, connBanner, launchOverlay, gemma: { get status() { return gemmaStatus; }, variations: gemmaVariations, change: changeSheet, pickBest, loadGemma }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, askSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };
+window.conceptApp = { loraManager, savePreset, maskSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+  lock, resume, connBanner, launchOverlay, gemma: { get status() { return gemmaStatus; }, variations: gemmaVariations, change: changeSheet, pickBest, loadGemma }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

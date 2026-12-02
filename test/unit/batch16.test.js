@@ -25,7 +25,6 @@ test('cost: input, output, cache write and cache read at each model\'s price', (
   const u = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 };
   assert.equal(costOf('claude-opus-5-5', u), 4 + 20 + 5 + 0.2);
   assert.equal(costOf('claude-sonnet-5-5', u), 2 + 10 + 2.5 + 0.1);
-  assert.ok(Math.abs(costOf('claude-haiku-5-5', u) - (0.1 + 0.5 + 0.125 + 0.01)) < 1e-9);
   assert.equal(costOf('claude-mystery', { output_tokens: 1e6 }), 20, 'unknown model priced like Opus, never free');
 });
 
@@ -64,13 +63,21 @@ test('key: saved on the PC with no way to read it back; env var works too', asyn
   assert.match(gi, /^data\/$/m); assert.match(gi, /claude-key\.json/); assert.match(gi, /claude-spend\.json/);
 });
 
-test('settings: off by default, $20, Haiku; limits checked', async () => {
+test('settings (batch 31): off by default, $50, Opus 5.5, 12 pictures; limits checked; no Haiku', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-set-'));
   const st = new ClaudeSettings(dir);
-  assert.deepEqual(st.get(), { enabled: false, limitUsd: 20, defaultModel: 'haiku' });
+  assert.deepEqual(st.get(), { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 });
   assert.throws(() => st.set({ limitUsd: -1 }), /between/);
   assert.throws(() => st.set({ defaultModel: 'gpt' }), /Unknown model/);
-  assert.equal(st.set({ limitUsd: '12.345', defaultModel: 'opus' }).limitUsd, 12.35);
+  assert.throws(() => st.set({ defaultModel: 'haiku' }), /Unknown model/, 'Haiku is gone');
+  assert.equal(st.set({ limitUsd: '12.345', defaultModel: 'sonnet' }).limitUsd, 12.35);
+  assert.throws(() => st.set({ maxPictures: 0 }), /1 to 200/);
+  assert.throws(() => st.set({ maxPictures: 201 }), /1 to 200/);
+  assert.throws(() => st.set({ maxPictures: 2.5 }), /1 to 200/);
+  assert.equal(st.set({ maxPictures: 100 }).maxPictures, 100);
+  // a Haiku saved before batch 31 becomes Opus 5.5
+  fs.writeFileSync(path.join(dir, 'claude-settings.json'), JSON.stringify({ enabled: true, limitUsd: 20, defaultModel: 'haiku' }));
+  assert.deepEqual(st.get(), { enabled: true, limitUsd: 20, defaultModel: 'opus', maxPictures: 12 });
 });
 
 test('switched off: nothing is sent', async () => {
@@ -105,11 +112,11 @@ test('tool checks: aspect, resolution, batch, seed, preset', () => {
 });
 
 test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached prompt + tools, adaptive thinking, effort set', async () => {
-  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'haiku' });
+  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'sonnet' });
   await reset();
   const r = await ask({ text: 'Same mech but at night in heavy rain, tall for a wallpaper' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.model, 'haiku');
+  assert.equal(r.body.model, 'sonnet');
   const form = r.body.actions.find((a) => a.type === 'form');
   assert.deepEqual(form.changes, { prompt: 'Cinematic low-angle shot of a weathered scout mech in a pine forest at night, heavy rain, sodium streetlight' }, 'batch 19: only the prompt');
   assert.equal(r.body.actions.length, 1, 'no settings, no variations, no graph');
@@ -117,13 +124,13 @@ test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached
   const reqs = await requests();
   assert.equal(reqs.length, 3);
   const b = reqs[0].body;
-  assert.equal(b.model, 'claude-haiku-5-5');
+  assert.equal(b.model, 'claude-sonnet-5-5');
   assert.deepEqual(b.thinking, { type: 'adaptive' });
-  assert.equal(b.output_config.effort, 'low');
+  assert.equal(b.output_config.effort, 'medium');
   assert.ok(b.max_tokens <= 16000);
   assert.deepEqual(b.system.at(-1).cache_control, { type: 'ephemeral' });
   assert.deepEqual(b.tools.at(-1).cache_control, { type: 'ephemeral' });
-  assert.equal(b.fallbacks, undefined, 'Haiku has no server-side fallback');
+  assert.equal(b.fallbacks, 'default', 'server-side fallback on every model (batch 31: no Haiku)');
   assert.ok(!b.tools.some((t) => /delete|drive|queue|run/i.test(t.name)));
   // send little: no preset list or graph in the first message, the form is fetched with a tool
   assert.ok(JSON.stringify(b.messages).length < 600, 'first request is small');
@@ -139,7 +146,7 @@ test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached
 });
 
 test('batch 17: question mode answers only: look-only tools, never any action', async () => {
-  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'haiku' });
+  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'sonnet' });
   await reset();
   const r = await ask({ mode: 'question', model: 'sonnet', text: 'make it rain' }); // a change request in question mode
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -151,10 +158,11 @@ test('batch 17: question mode answers only: look-only tools, never any action', 
 });
 
 test('Opus: effort high for fix / files, server-side fallback on, workflow tools offered', async () => {
+  await call('POST', '/api/claude', { defaultModel: 'opus' }); // batch 31: the Settings model is used for everything
   await reset();
-  const r = await ask({ mode: 'fix', model: 'haiku', text: 'The hands look melted', pictures: [{ media: 'image/jpeg', data: Buffer.from('fakejpeg').toString('base64'), image: { filename: 'a.png', subfolder: 'concept-app', type: 'output' }, meta: { prompt: 'a mech', seed: 48213, workflow: 'ai:klein-4b-t2i', width: 1152, height: 2048, steps: 4 } }] });
+  const r = await ask({ mode: 'fix', text: 'The hands look melted', pictures: [{ media: 'image/jpeg', data: Buffer.from('fakejpeg').toString('base64'), image: { filename: 'a.png', subfolder: 'concept-app', type: 'output' }, meta: { prompt: 'a mech', seed: 48213, workflow: 'ai:klein-4b-t2i', width: 1152, height: 2048, steps: 4 } }] });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.model, 'opus', 'fixing a picture always uses Opus');
+  assert.equal(r.body.model, 'opus', 'the default model (Opus 5.5)');
   const b = (await requests())[0].body;
   assert.equal(b.model, 'claude-opus-5-5');
   assert.equal(b.output_config.effort, 'high');
@@ -214,7 +222,7 @@ test('refusal and runaway loops stop cleanly; a bad key says so', async () => {
   await reset();
   const l = await ask({ text: 'LOOP' });
   assert.equal(l.body.stopped, 'steps');
-  assert.equal((await requests()).length, 8, 'Haiku: at most 8 steps');
+  assert.equal((await requests()).length, 8, 'at most 8 steps when not building');
   await call('POST', '/api/claude/key', { key: 'sk-ant-bad-0123456789abcdefghij' });
   const bad = await ask({ text: 'make it rain' });
   assert.equal(bad.status, 502);
@@ -245,7 +253,7 @@ test('no key: asks for one', async () => {
 
 // ---- batch 19 ------------------------------------------------------------------
 test('batch 19: Write prompt on Prompt / Negative prompt writes only that text; tools are look-only + write_prompt', async () => {
-  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'haiku' });
+  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'sonnet' });
   await reset();
   const r = await ask({ mode: 'negative', model: 'opus', text: 'keep it clean' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -255,15 +263,15 @@ test('batch 19: Write prompt on Prompt / Negative prompt writes only that text; 
   assert.match(JSON.stringify(b.messages), /WRITE THE NEGATIVE PROMPT ONLY/);
 });
 
-test('batch 19: the chat remembers its turns, sets up the form, never loads pictures', async () => {
+test('batch 19: the chat remembers its turns and sets up the form; batch 31: it takes pictures too', async () => {
   await reset();
   const chat = [{ role: 'user', text: 'what is guidance?' }, { role: 'assistant', text: 'It is how closely...' }, { role: 'user', text: 'and steps?' }, { role: 'assistant', text: 'More steps...' }];
   const r = await ask({ mode: 'chat', text: 'REMEMBER', chat, pictures: [{ media: 'image/jpeg', data: 'AAAA', image: { filename: 'p.png', subfolder: 'concept-app', type: 'output' } }] });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.reply, /I see 4 earlier message/);
   let b = (await requests())[0].body;
-  assert.ok(!JSON.stringify(b.messages).includes('"type":"image"'), 'no pictures in the chat');
-  assert.deepEqual(b.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'build_workflow']);
+  assert.ok(JSON.stringify(b.messages).includes('"type":"image"'), 'batch 31: the chat sends the screen\'s pictures');
+  assert.deepEqual(b.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'build_workflow']);
   assert.match(b.system[0].text, /CHAT MODE/);
   await reset();
   const set = await ask({ mode: 'chat', text: 'SETUP a lighthouse with Klein' });
@@ -271,19 +279,19 @@ test('batch 19: the chat remembers its turns, sets up the form, never loads pict
   assert.match(set.body.reply, /Set up FLUX/);
 });
 
-test('batch 19: a Haiku chat hands building to Opus (build_workflow); the graph is checked and loaded', async () => {
+test('batch 19: a Sonnet chat hands building to Opus (build_workflow); the graph is checked and loaded', async () => {
   await reset();
-  const r = await ask({ mode: 'chat', model: 'haiku', text: 'BUILDIT a lighthouse workflow' });
+  const r = await ask({ mode: 'chat', model: 'sonnet', text: 'BUILDIT a lighthouse workflow' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const g = r.body.actions.find((a) => a.type === 'graph');
   assert.equal(g?.name, 'Chat build');
-  assert.match(r.body.modelName, /Haiku \+ Opus/);
+  assert.match(r.body.modelName, /Sonnet 5\.5 \+ Opus 5\.5/);
   const reqs = await requests();
-  assert.equal(reqs[0].body.model, 'claude-haiku-5-5');
+  assert.equal(reqs[0].body.model, 'claude-sonnet-5-5');
   const opus = reqs.filter((x) => x.body.model === 'claude-opus-5-5');
   assert.ok(opus.length >= 2, 'the build ran on Opus');
   assert.ok(opus[0].body.tools.some((t) => t.name === 'propose_graph'));
-  assert.ok(!opus[0].body.tools.some((t) => t.name === 'build_workflow' || t.name === 'load_pictures'));
+  assert.ok(!opus[0].body.tools.some((t) => t.name === 'build_workflow'), 'the hand-off does not hand off again');
   // an Opus chat builds itself
   await reset();
   await ask({ mode: 'chat', model: 'opus', text: 'hello' });

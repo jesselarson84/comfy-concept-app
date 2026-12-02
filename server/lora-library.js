@@ -1,0 +1,238 @@
+// lora-library.js - batch 31: the LoRA Manager's Library (server side).
+// -----------------------------------------------------------------------------
+// Lists every LoRA ComfyUI can see (GET /models/loras), with its file size and date
+// from disk and what the app knows about it (data/loras.json: trigger word, settings,
+// pictures, ... saved when a training is queued; "unknown" for LoRAs made elsewhere).
+//
+// Delete: ComfyUI has no API for deleting files, so the app server deletes from disk
+// itself, the same way Files does (outputs.js unlinkWithRetry: a locked file is tried
+// for a second, then reported "in use"). Only regular files inside ComfyUI's
+// models/loras or output/loras are touched. Deleting a LoRA trained in the app also
+// deletes its whole training: the pictures + captions (input/concept-train/<slug>/),
+// the job, samples and AI Toolkit files (data/training/<slug>/, <slug>.yaml) and all
+// its checkpoints. A Wan 2.2 pair goes as one.
+// Add: a .safetensors file from the phone goes to output/loras/concept/<family>/, the
+// same tree as trained LoRAs.
+// Keep: a checkpoint becomes the LoRA (renamed to the main name), the others go.
+//
+//   GET  /api/loras                 { loras, available }
+//   GET  /api/loras/check?slug=     { queued, exists }  (before uploading a new set)
+//   POST /api/loras/delete {keys}   { deleted, refused: [{ key, file, reason }] }
+//   POST /api/loras/import?family=&name=&replace=1   raw .safetensors body
+//   POST /api/loras/keep {key, step}
+//   GET  /api/loras/samples/<slug>/<file>   a preview picture made while training
+// -----------------------------------------------------------------------------
+import fs from 'node:fs';
+import path from 'node:path';
+import { groupLoras, FAMILIES, slugify } from '../app/js/lib/loras.js';
+import { comfyFolders, listSamples, SLUG } from './trainer.js';
+import { unlinkWithRetry } from './outputs.js';
+
+const err = (status, message) => Object.assign(new Error(message), { status });
+
+/** data/loras.json: what the app knows about each LoRA, keyed "<family>/<slug>". */
+export class LoraMeta {
+  constructor(dataDir) { this.file = path.join(dataDir, 'loras.json'); }
+  all() { try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); return d && typeof d === 'object' ? d : {}; } catch { return {}; } }
+  #write(d) { fs.mkdirSync(path.dirname(this.file), { recursive: true }); const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d, null, 1)); fs.renameSync(tmp, this.file); }
+  get(family, slug) { return this.all()[`${family}/${slug}`] || null; }
+  /** A new record (a queued training or an import) replaces an old one of the same name. */
+  put(rec) { const d = this.all(); d[`${rec.family}/${rec.slug}`] = { ...rec, savedAt: Date.now() }; this.#write(d); }
+  update(family, slug, patch) { const d = this.all(); const k = `${family}/${slug}`; if (!d[k]) return; d[k] = { ...d[k], ...patch }; this.#write(d); }
+  remove(family, slug, { onlyIf } = {}) { const d = this.all(); const k = `${family}/${slug}`; if (!d[k] || (onlyIf && d[k].state !== onlyIf)) return; delete d[k]; this.#write(d); }
+}
+
+/** Is `full` (already resolved) inside `root`? */
+const inside = (root, full) => full.startsWith(root + path.sep);
+
+/**
+ * What deleting a Library entry removes. entry: from groupLoras (+ mine). -> { files, dirs }
+ * files: LoRA files relative to a loras folder; dirs / extra: training leftovers (absolute).
+ */
+export function deleteTargets(entry, { inputDir, dataDir }) {
+  const files = [...entry.files, ...entry.checkpoints.flatMap((c) => c.files)];
+  const dirs = [], extra = [];
+  if (entry.mine && SLUG.test(entry.slug)) {
+    if (inputDir) dirs.push(path.join(inputDir, 'concept-train', entry.slug));
+    dirs.push(path.join(dataDir, 'training', entry.slug));
+    extra.push(path.join(dataDir, 'training', `${entry.slug}.yaml`));
+  }
+  return { files, dirs, extra };
+}
+
+/** safetensors starts with an 8-byte little-endian header length, then a JSON header. */
+export function looksLikeSafetensors(head) {
+  if (!head || head.length < 10) return false;
+  const n = Number(head.readBigUInt64LE(0));
+  return n > 1 && n < 100 * 1024 * 1024 && head[8] === 0x7b; // '{'
+}
+
+export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () => {}, fetchImpl = fetch, unlink, wait }) {
+  let lastDirs = null;
+  async function dirs() {
+    try { lastDirs = await comfyFolders({ cfg, getComfyUrl, fetchImpl }); } catch (e) { if (!lastDirs) throw err(503, `ComfyUI is needed to find its folders: ${e.message}`); }
+    return lastDirs;
+  }
+  /** The folders ComfyUI's LoRA names are relative to (trained / imported ones: output/loras). */
+  const roots = (d) => [d.output && path.join(d.output, 'loras'), d.models && path.join(d.models, 'loras'), ...(Array.isArray(cfg.loraDirs) ? cfg.loraDirs : [])].filter(Boolean);
+
+  /** A LoRA name from ComfyUI's list -> its file on disk (or null). */
+  function onDisk(rel, d) {
+    for (const r of roots(d)) {
+      const full = path.resolve(r, ...String(rel).split('/'));
+      if (!inside(path.resolve(r), full)) continue;
+      try { const st = fs.statSync(full); if (st.isFile()) return { full, root: r, size: st.size, mtime: st.mtimeMs }; } catch { /* next */ }
+    }
+    return null;
+  }
+
+  async function comfyList() {
+    const r = await fetchImpl(getComfyUrl() + '/models/loras', { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw err(503, `ComfyUI answered ${r.status}`);
+    const j = await r.json();
+    return Array.isArray(j) ? j : [];
+  }
+
+  async function entries() {
+    let names;
+    try { names = await comfyList(); } catch (e) { throw err(503, `ComfyUI is not reachable, so its LoRAs cannot be listed (${e.message})`); }
+    return groupLoras(names);
+  }
+
+  async function list() {
+    const d = await dirs().catch(() => ({}));
+    const m = meta.all();
+    const busy = trainer?.busySlugs?.() || new Set();
+    const loras = (await entries()).map((e) => {
+      const sizeOf = (files) => files.reduce((a, f) => a + (onDisk(f, d)?.size || 0), 0);
+      const disk = e.files.map((f) => onDisk(f, d)).filter(Boolean);
+      const rec = e.mine ? m[`${e.family}/${e.slug}`] || null : null;
+      const samples = e.mine && SLUG.test(e.slug) ? listSamples(path.join(cfg.dataDir, 'training', e.slug, 'samples')) : [];
+      return {
+        ...e, familyName: FAMILIES[e.family] || e.family,
+        size: sizeOf(e.files), date: disk.length ? Math.max(...disk.map((x) => x.mtime)) : rec?.savedAt || null,
+        trigger: rec?.trigger || null, meta: rec, training: busy.has(e.slug) && e.mine,
+        checkpoints: e.checkpoints.map((c) => ({ ...c, size: sizeOf(c.files) })),
+        samples: samples.map((s) => ({ ...s, url: `/api/loras/samples/${e.slug}/${encodeURIComponent(s.file)}` })),
+      };
+    });
+    return { loras, available: !!trainer?.available?.() };
+  }
+
+  /** Before a new set is uploaded: is the name queued (refused) or already a LoRA (warn)? */
+  async function check(slug) {
+    if (!SLUG.test(String(slug || ''))) throw err(400, 'Bad name');
+    const queued = !!trainer?.busySlugs?.().has(slug);
+    let exists = Object.keys(meta.all()).some((k) => k.endsWith(`/${slug}`));
+    if (!exists) { try { exists = (await entries()).some((e) => e.mine && e.slug === slug); } catch { /* ComfyUI off */ } }
+    return { queued, exists };
+  }
+
+  async function removeFile(rel, d) {
+    const f = onDisk(rel, d);
+    if (!f) return { ok: true, missing: true };
+    const st = fs.lstatSync(f.full);
+    if (st.isSymbolicLink() || !st.isFile()) return { ok: false, reason: 'Not a plain file' };
+    const real = fs.realpathSync(f.full);
+    let rootReal; try { rootReal = fs.realpathSync(f.root); } catch { return { ok: false, reason: 'LoRA folder is missing' }; }
+    if (!inside(rootReal, real)) return { ok: false, reason: 'Outside the LoRA folders' };
+    return unlinkWithRetry(real, { ...(unlink ? { unlink } : {}), ...(wait ? { wait } : {}) });
+  }
+
+  async function remove(keys) {
+    const want = new Set((Array.isArray(keys) ? keys : []).map(String));
+    if (!want.size) throw err(400, 'Nothing to delete');
+    const d = await dirs();
+    const all = await entries();
+    const busy = trainer?.busySlugs?.() || new Set();
+    const deleted = [], refused = [];
+    for (const key of want) {
+      const e = all.find((x) => x.key === key);
+      if (!e) { refused.push({ key, reason: 'Not found' }); continue; }
+      if (e.mine && busy.has(e.slug)) { refused.push({ key, reason: 'It is in the training queue. Remove it there first.' }); continue; }
+      const t = deleteTargets(e, { inputDir: d.input, dataDir: cfg.dataDir });
+      let ok = true;
+      for (const rel of t.files) {
+        let r;
+        try { r = await removeFile(rel, d); } catch (x) { r = { ok: false, reason: x.message }; }
+        if (!r.ok) { ok = false; refused.push({ key, file: rel, reason: r.reason }); }
+      }
+      for (const dir of t.dirs) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (x) { ok = false; refused.push({ key, file: dir, reason: /EBUSY|EPERM/.test(x.code || '') ? 'A file in it is in use, try again' : x.message }); } }
+      for (const f of t.extra) { try { fs.rmSync(f, { force: true }); } catch { /* not important */ } }
+      if (ok) { deleted.push(key); if (e.mine) meta.remove(e.family, e.slug); }
+    }
+    if (refused.length) log(`loras: ${refused.length} not deleted (${refused.slice(0, 3).map((x) => `${x.file || x.key}: ${x.reason}`).join('; ')})`);
+    return { deleted, refused };
+  }
+
+  /**
+   * Add a LoRA file: streams `req` into output/loras/concept/<family>/<name>.safetensors.
+   * Refuses a name that exists unless replace, and anything that is not a safetensors file.
+   */
+  async function importFile(req, { family, name, replace = false, maxBytes = 4 * 1024 ** 3 }) {
+    if (!FAMILIES[family] || family === 'other') throw err(400, 'Pick the model it is for');
+    const slug = slugify(String(name || '').replace(/\.safetensors$/i, ''));
+    const d = await dirs();
+    if (!d.output) throw err(503, 'ComfyUI\'s output folder is unknown. Set "comfyOutputDir" in config.local.json.');
+    const dir = path.join(d.output, 'loras', 'concept', family);
+    const to = path.join(dir, `${slug}.safetensors`);
+    if (fs.existsSync(to) && !replace) throw err(409, `There is already a LoRA called "${slug}" for ${FAMILIES[family]}.`);
+    if (trainer?.busySlugs?.().has(slug)) throw err(409, `"${slug}" is in the training queue. Pick another name.`);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${to}.part`;
+    let size = 0, head = Buffer.alloc(0);
+    await new Promise((resolve, reject) => {
+      const out = fs.createWriteStream(tmp);
+      req.on('data', (c) => {
+        size += c.length;
+        if (head.length < 16) head = Buffer.concat([head, c]).subarray(0, 16);
+        if (size > maxBytes) { req.destroy(); out.destroy(); reject(err(413, 'That file is too big')); }
+      });
+      req.on('error', reject);
+      out.on('error', reject);
+      out.on('finish', resolve);
+      req.pipe(out);
+    }).catch((e) => { fs.rmSync(tmp, { force: true }); throw e; });
+    if (!looksLikeSafetensors(head)) { fs.rmSync(tmp, { force: true }); throw err(400, 'That is not a .safetensors LoRA file'); }
+    fs.renameSync(tmp, to);
+    meta.put({ family, slug, name: slug.replace(/-/g, ' '), kind: null, trigger: null, steps: null, settings: null, source: 'imported', state: 'done', files: [`concept/${family}/${slug}.safetensors`] });
+    log(`loras: added concept/${family}/${slug}.safetensors (${Math.round(size / 1e6)} MB)`);
+    return { file: `concept/${family}/${slug}.safetensors`, size };
+  }
+
+  /** Keep one checkpoint: it becomes the LoRA (main name), every other checkpoint is deleted. */
+  async function keep(key, step) {
+    const d = await dirs();
+    const e = (await entries()).find((x) => x.key === key);
+    if (!e) throw err(404, 'Not found');
+    if (e.mine && trainer?.busySlugs?.().has(e.slug)) throw err(409, 'It is still in the training queue.');
+    const c = e.checkpoints.find((x) => x.step === Number(step));
+    if (!c) throw err(404, 'No checkpoint at that step');
+    const refused = [];
+    for (const rel of c.files) {
+      const f = onDisk(rel, d);
+      if (!f) { refused.push({ file: rel, reason: 'Missing' }); continue; }
+      const half = /_(high|low)_noise\.safetensors$/i.exec(rel)?.[1];
+      const main = path.join(path.dirname(f.full), `${e.slug}${half ? `_${half.toLowerCase()}_noise` : ''}.safetensors`);
+      try { fs.copyFileSync(f.full, main); } catch (x) { refused.push({ file: rel, reason: /EBUSY|EPERM/.test(x.code || '') ? 'The LoRA file is in use (ComfyUI may have it loaded), try again' : x.message }); }
+    }
+    if (refused.length) return { kept: null, refused };
+    for (const other of e.checkpoints) for (const rel of other.files) {
+      const r = await removeFile(rel, d).catch((x) => ({ ok: false, reason: x.message }));
+      if (!r.ok) refused.push({ file: rel, reason: r.reason });
+    }
+    if (e.mine) meta.update(e.family, e.slug, { keptStep: Number(step), checkpoints: [] });
+    log(`loras: kept step ${step} of ${key}`);
+    return { kept: Number(step), refused };
+  }
+
+  /** A preview picture's file (inside data/training/<slug>/samples), or null. */
+  function sampleFile(slug, file) {
+    if (!SLUG.test(String(slug)) || !/^[\w.-]+\.(jpe?g|png|webp)$/i.test(String(file))) return null;
+    const dir = path.join(cfg.dataDir, 'training', slug, 'samples');
+    const full = path.join(dir, file);
+    return inside(dir, full) && fs.existsSync(full) ? full : null;
+  }
+
+  return { list, check, remove, importFile, keep, sampleFile };
+}

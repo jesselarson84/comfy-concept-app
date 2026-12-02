@@ -145,3 +145,137 @@ export function trainingGraph({ family, folder, slug, steps, rank = 16, learning
     7: { class_type: 'SaveLoRA', inputs: { lora: ['6', 0], prefix: `loras/concept/${family}/${slug}`, steps: ['6', 2] }, _meta: { title: 'Save LoRA' } },
   };
 }
+
+// ---- batch 31: the LoRA Manager (shared by the browser, the server and the tests) ------
+/**
+ * Training settings per kind. Character / object = the values every LoRA was trained
+ * with up to batch 30 (rank 16, alpha = rank, learning rate 1e-4, caption dropout 0.05).
+ * Style = rank 32 and caption dropout 0.1: UNTESTED GUESSES (README "LoRA Manager").
+ * Steps default to trainSteps(pictures); resolution to the model's own size.
+ * saveEvery / sampleEvery: a checkpoint / a round of preview pictures every N steps
+ * (0 = only the final LoRA / no previews).
+ */
+export const KIND_PRESETS = {
+  character: { rank: 16, learningRate: 1e-4, captionDropout: 0.05 },
+  style: { rank: 32, learningRate: 1e-4, captionDropout: 0.1 },
+};
+export const SETTING_LIMITS = {
+  steps: [100, 6000], rank: [4, 64], learningRate: [1e-5, 1e-3], captionDropout: [0, 0.5],
+  saveEvery: [0, 3000], sampleEvery: [0, 3000],
+};
+export const RESOLUTIONS = [512, 768, 1024];
+/** Checkpoints AI Toolkit keeps (and the app copies) per LoRA. */
+export const KEEP_CHECKPOINTS = 12;
+
+/** The defaults of a new job: { steps, rank, learningRate, resolution, captionDropout, saveEvery, sampleEvery }. */
+export function defaultSettings(kind, family, pictures) {
+  const p = KIND_PRESETS[kind] || KIND_PRESETS.character;
+  return { steps: trainSteps(pictures), ...p, resolution: TRAINABLE[family]?.px || 1024, saveEvery: 250, sampleEvery: 250 };
+}
+
+const clampN = (v, [lo, hi], fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
+
+/** Settings from the phone, checked and clamped (unknown keys dropped). */
+export function cleanSettings(s = {}, { kind = 'character', family = 'zimage', pictures = 15 } = {}) {
+  const d = defaultSettings(kind, family, pictures);
+  const o = s && typeof s === 'object' ? s : {};
+  const out = {
+    steps: Math.round(clampN(o.steps, SETTING_LIMITS.steps, d.steps)),
+    rank: Math.round(clampN(o.rank, SETTING_LIMITS.rank, d.rank)),
+    learningRate: clampN(o.learningRate, SETTING_LIMITS.learningRate, d.learningRate),
+    resolution: RESOLUTIONS.includes(Number(o.resolution)) ? Number(o.resolution) : d.resolution,
+    captionDropout: Math.round(clampN(o.captionDropout, SETTING_LIMITS.captionDropout, d.captionDropout) * 100) / 100,
+    saveEvery: Math.round(clampN(o.saveEvery, SETTING_LIMITS.saveEvery, d.saveEvery)),
+    sampleEvery: Math.round(clampN(o.sampleEvery, SETTING_LIMITS.sampleEvery, d.sampleEvery)),
+  };
+  if (out.saveEvery >= out.steps) out.saveEvery = 0;
+  if (out.sampleEvery >= out.steps) out.sampleEvery = 0;
+  return out;
+}
+
+/** Simple sample prompts from the trigger word (used when Claude is off; editable). */
+export function samplePromptTemplates(trigger, kind = 'character') {
+  const t = String(trigger || 'subject').trim() || 'subject';
+  return kind === 'style'
+    ? [`a city street at dusk, in ${t} style`, `a portrait of an old fisherman, in ${t} style`, `a bowl of fruit on a table, in ${t} style`]
+    : [`${t}, portrait`, `${t}, full body`, `${t} in a forest, side view`];
+}
+
+/** Sample prompts from the phone: 1-6 non-empty lines, 300 characters each. */
+export const cleanPrompts = (list) => (Array.isArray(list) ? list : []).map((p) => String(p ?? '').trim().slice(0, 300)).filter(Boolean).slice(0, 6);
+
+/**
+ * Seconds a run spends making preview pictures. Estimates, not measured yet (README):
+ * Z-Image Turbo 8 steps at 1024 about 4 s a picture; Wan 2.2 14B one frame, 20 steps
+ * on both models at 512, about 45 s. -> { seconds, rounds }
+ */
+export const SAMPLE_SECONDS = { zimage: 4, wan22: 45 };
+export function sampleCost(family, settings, prompts = 3) {
+  const every = Number(settings?.sampleEvery) || 0, steps = Number(settings?.steps) || 0;
+  if (!every || !steps) return { seconds: 0, rounds: 0 };
+  const rounds = Math.floor(steps / every) + 1; // AI Toolkit also samples at the start and the end
+  return { seconds: rounds * Math.max(1, prompts) * (SAMPLE_SECONDS[family] || 30), rounds };
+}
+
+/** Minutes for a whole job: training (by resolution) + previews. */
+export function jobMinutes(family, settings, prompts = 3) {
+  const m = TRAINABLE[family];
+  if (!m) return 0;
+  const px = Number(settings?.resolution) || m.px;
+  const perStep = (m.secPerStep || 4) * (px / m.px) ** 2; // the step time grows with the picture area
+  const sec = perStep * (Number(settings?.steps) || 0) + (m.loadSec || 180) + sampleCost(family, settings, prompts).seconds;
+  return Math.max(5, Math.round(sec / 300) * 5);
+}
+
+const STEP_FILE = /^(.*)_step(\d+)$/;
+
+/**
+ * A LoRA file in ComfyUI's list -> its parts. Checkpoints the app copies are named
+ * <slug>_step<N>[_high_noise|_low_noise].safetensors.
+ * -> { file, dir, base (no step, no half), step|null, half: 'high'|'low'|null }
+ */
+export function parseLoraFile(file) {
+  const f = String(file || '').replace(/\\/g, '/');
+  const parts = f.split('/');
+  const nameExt = parts.pop();
+  let name = nameExt.replace(/\.(safetensors|pt|ckpt|bin)$/i, '');
+  let half = null;
+  const hm = /_(high|low)_noise$/i.exec(name);
+  if (hm) { half = hm[1].toLowerCase(); name = name.slice(0, -hm[0].length); }
+  const sm = STEP_FILE.exec(name);
+  return { file: f, dir: parts.join('/'), base: sm ? sm[1] : name, step: sm ? Number(sm[2]) : null, half };
+}
+
+/** Where a checkpoint goes: loras/concept/<family>/<slug>_step<N>[_high_noise].safetensors */
+export const checkpointRel = (family, slug, step, half = null) => `loras/concept/${family}/${slug}_step${step}${half ? `_${half}_noise` : ''}.safetensors`;
+
+/**
+ * ComfyUI's LoRA list -> the Library: one entry per LoRA (a Wan pair once, its
+ * checkpoints under it), helpers (Lightning etc.) left out.
+ * -> [{ key, name, slug, family, mine, files, pair, checkpoints: [{ step, files }] }]
+ */
+export function groupLoras(list) {
+  const byKey = new Map();
+  for (const file of (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string')) {
+    if (HELPERS.test(file)) continue;
+    const p = parseLoraFile(file);
+    const key = `${p.dir ? `${p.dir}/` : ''}${p.base}`;
+    let e = byKey.get(key);
+    if (!e) {
+      e = { key, name: p.base.replace(/_+/g, ' ').trim() || p.base, slug: p.base, family: loraFamily(file), mine: /(^|\/)concept\//i.test(p.file), files: [], pair: false, checkpoints: [] };
+      byKey.set(key, e);
+    }
+    if (p.step === null) { e.files.push(p.file); if (p.half) e.pair = true; }
+    else {
+      let c = e.checkpoints.find((x) => x.step === p.step);
+      if (!c) { c = { step: p.step, files: [] }; e.checkpoints.push(c); }
+      c.files.push(p.file);
+    }
+  }
+  const out = [...byKey.values()];
+  for (const e of out) { e.files.sort(); e.checkpoints.sort((a, b) => a.step - b.step); for (const c of e.checkpoints) c.files.sort(); }
+  return out.sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
+}
+
+/** "18 MB", "1.2 GB" */
+export const fmtSize = (bytes) => { const n = Number(bytes) || 0; return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`; };

@@ -18,7 +18,8 @@
 //   (write_prompt offered) get_form -> write_prompt -> text        (Prompt / Negative prompt ⋮)
 //   REMEMBER     chat: "I see N earlier message(s)."
 //   SETUP        chat: set_form { preset klein-4b-t2i, prompt } -> text
-//   BUILDIT      chat on Haiku/Sonnet: build_workflow -> text; the Opus hand-off:
+//   SAMPLES      LoRA Train chat: set_sample_prompts (batch 31); PICTURES: says how many it sees
+//   BUILDIT      chat on Sonnet: build_workflow -> text; the Opus hand-off:
 //                get_preset_graph z-image-turbo -> propose_graph "Chat build" -> text
 //
 // GET /mock/requests -> every request body (+ headers); POST /mock/reset.
@@ -53,6 +54,12 @@ function script(body) {
     if (step === 1 && res && !res.is_error) return { content: [tool('propose_graph', { name: 'Chat build', graph: JSON.parse(res.content), prompt: 'a lighthouse at dawn' })] };
     return { content: [text('Built it from Z-Image Turbo.')] };
   }
+  // batch 31: the LoRA Train screen: write the job's preview prompts
+  if (/SAMPLES/.test(t) && has('set_sample_prompts')) {
+    if (step === 0) return { content: [tool('set_sample_prompts', { prompts: ['kpr, portrait', 'kpr, full body, rain', '  '] })] };
+    return { content: [text(`Wrote 2 preview prompts. (I can see ${images} picture(s).)`)] };
+  }
+  if (/PICTURES/.test(t)) return { content: [text(`I can see ${images} picture(s).`)] };
   if (/REMEMBER/.test(t)) return { content: [text(`I see ${body.messages.length - 1} earlier message(s).`)] };
   if (/SETUP/.test(t)) {
     if (step === 0) return { content: [tool('set_form', { preset: 'ai:klein-4b-t2i', prompt: 'a lighthouse at dawn' })] };

@@ -3,8 +3,11 @@
 // device, off by default). Then Claude:
 //   Use Claude (off by default; off = every Claude button hidden and nothing sent;
 //   turning it on with no key asks for the key first) · this month's spend bar ·
-//   Monthly limit ($) · Prompt box starts on Haiku / Sonnet / Opus · API key
-//   (entered once, kept on the PC; the phone only ever sees "Saved on your PC").
+//   Monthly limit ($) · API key (entered once, kept on the PC; the phone only ever
+//   sees "Saved on your PC").
+// Batch 31: Claude is its own card: Use Claude · Model (Opus 5.5 or Sonnet 5.5,
+//   default Opus) · Pictures per message (default 12, with what it costs) · this
+//   month's spend · Monthly limit (default $50) · API key.
 import { h, toast } from './dom.js';
 import * as api from '../api.js';
 import { claudeLogo, MODEL_NAMES } from './claude.js';
@@ -14,6 +17,19 @@ export const RESET_KEY = 'conceptResetOnClose';
 export const resetOnClose = () => localStorage.getItem(RESET_KEY) === '1';
 
 const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+/**
+ * Batch 31: what one picture adds to a message. A 1024 px picture is about 1,370
+ * input tokens (28 px tiles); Opus 5.5 $4 / Sonnet 5.5 $2 per million input tokens.
+ */
+export const PICTURE_USD = { opus: 1370 * 4 / 1e6, sonnet: 1370 * 2 / 1e6 };
+export const MAX_PICTURES = 200;
+/** "12 pictures add up to about $0.07 to each message with Opus 5.5" (+ a warning when high). */
+export function picturesCost(n, model = 'opus') {
+  const each = PICTURE_USD[model] || PICTURE_USD.opus;
+  const usd = n * each;
+  const line = `${n} ${n === 1 ? 'picture adds' : 'pictures add'} up to about ${usd < 0.01 ? '$0.01' : money(usd)} to each message with ${MODEL_NAMES[model] || 'Opus 5.5'} (they are sent again with every message).`;
+  return n > 24 ? `${line} That is high: lower it again after the job.` : line;
+}
 /** "2026-12-01" -> "Dec 1" */
 export const shortDate = (iso) => { const d = new Date(`${iso}T12:00:00`); return Number.isNaN(d.getTime()) ? String(iso || '') : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 
@@ -60,7 +76,9 @@ export class SettingsSheet {
     const pct = st.limitUsd > 0 ? Math.min(100, (st.spentUsd / st.limitUsd) * 100) : 100;
     const limit = h('input.st-num', { id: 'st-limit', inputmode: 'decimal', value: String(st.limitUsd), 'aria-label': 'Monthly limit in dollars',
       onchange: () => { const n = Number(String(limit.value).replace(/[$,\s]/g, '')); if (!Number.isFinite(n) || n < 0) { toast('Type an amount in dollars'); limit.value = String(st.limitUsd); return; } this.save({ limitUsd: n }); } });
-    const seg = h('div.cl-seg.wide', { role: 'radiogroup', 'aria-label': 'Default model' }, ...Object.entries(MODEL_NAMES).map(([k, label]) => h('button', { type: 'button', role: 'radio', dataset: { model: k }, class: st.defaultModel === k ? 'on' : '', 'aria-checked': String(st.defaultModel === k), onclick: () => this.save({ defaultModel: k }) }, label)));
+    const pics = h('input.st-num', { id: 'st-pics', inputmode: 'numeric', value: String(st.maxPictures ?? 12), 'aria-label': 'Pictures per message',
+      onchange: () => { const n = Number(pics.value); if (!Number.isInteger(n) || n < 1 || n > MAX_PICTURES) { toast(`Type a whole number from 1 to ${MAX_PICTURES}`); pics.value = String(st.maxPictures ?? 12); return; } this.save({ maxPictures: n }); } });
+    const seg = h('div.cl-seg.wide', { role: 'radiogroup', 'aria-label': 'Model' }, ...Object.entries(MODEL_NAMES).map(([k, label]) => h('button', { type: 'button', role: 'radio', dataset: { model: k }, class: st.defaultModel === k ? 'on' : '', 'aria-checked': String(st.defaultModel === k), onclick: () => this.save({ defaultModel: k }) }, label)));
     let keyRow;
     if (st.hasKey && !this.replacing) {
       keyRow = h('div.st-keyrow', {},
@@ -97,7 +115,9 @@ export class SettingsSheet {
         st.limitReached ? h('p.st-ask', {}, 'The limit is reached: Claude is paused until then.') : null),
       h('div.st-row', {}, h('label.st-lbl', { for: 'st-limit' }, 'Monthly limit'),
         h('div.st-limit', {}, h('span.muted', {}, '$'), limit, h('small.muted', {}, 'Claude stops answering until next month once this is reached.'))),
-      h('div.st-row', {}, h('span.st-lbl', {}, 'Claude starts on'), seg, h('small.muted', {}, 'Fixing a picture, merging, variations and building always use Opus.')),
+      h('div.st-row', {}, h('span.st-lbl', {}, 'Model'), seg, h('small.muted', {}, 'Used for everything Claude does in the app. The chat can switch for one conversation. Building a workflow always uses Opus 5.5.')),
+      h('div.st-row', {}, h('label.st-lbl', { for: 'st-pics' }, 'Pictures per message'),
+        h('div.st-limit', {}, pics, h('small.muted', { id: 'st-pics-cost' }, `${picturesCost(st.maxPictures ?? 12, st.defaultModel)} Up to ${MAX_PICTURES}, all in one request. More picked than this: Claude gets the first ones in the order you tapped them.`))),
       h('div.st-row', {}, h('span.st-lbl', {}, 'API key'), keyRow,
         h('small.muted', {}, 'Make it in its own Workspace at platform.claude.com and give that Workspace a limit too, as a backstop.'))));
   }

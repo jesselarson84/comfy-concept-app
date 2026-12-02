@@ -1,5 +1,5 @@
 // Batch 29 in the app: + LoRA under the prompt, the LoRA sheet, LoRAs in the queued graph,
-// the Train a LoRA screen.
+// the Train a LoRA screen (batch 31: the Train tab of the LoRA Manager).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -64,14 +64,14 @@ test('Train a LoRA: pictures, name, Character / Style, Z-Image; Next needs 15 pi
   await app(() => window.conceptApp.selectPreset('ai:z-image-turbo'));
   await page.click('#lora-row [data-act="lora"]');
   await page.click('.lr-sheet [data-act="lora-train"]');
-  await page.waitForSelector('.lt-screen');
-  assert.match(await page.textContent('.lt-screen'), /0 of 15-30/);
-  assert.match(await page.textContent('.lt-screen'), /FLUX\.2 is too big to train on a 16 GB card/);
+  await page.waitForSelector('.lora-manager .lm-tab[data-tab="train"].on');
+  assert.match(await page.textContent('.lora-manager'), /0 of 15-30/);
+  assert.match(await page.textContent('.lora-manager'), /FLUX\.2 is too big to train on a 16 GB card/);
   await page.click('[data-act="lt-captions"]');
   assert.match(await page.textContent('.lt-err'), /at least 15 pictures/);
   await page.screenshot({ path: path.join(SHOTS, 'b29-train.png') });
-  await page.click('[data-act="lt-close"]');
-  assert.equal(await page.locator('.lt-screen').count(), 0);
+  await page.click('#btn-lora');
+  await page.waitForSelector('.lora-manager', { state: 'hidden' });
 });
 
 test('no page errors in the batch 29 run', () => { assert.deepEqual(errors, []); });

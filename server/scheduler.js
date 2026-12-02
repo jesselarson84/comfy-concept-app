@@ -22,7 +22,7 @@ import { splitOutputs } from '../app/js/lib/outputs.js';
 const MAX_SEED = 2 ** 50;
 const err = (status, message) => Object.assign(new Error(message), { status });
 
-export function createScheduler({ dataDir, history, getComfyUrl, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, clientId = 'concept-scheduler' } = {}) {
+export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, clientId = 'concept-scheduler' } = {}) {
   const file = path.join(dataDir, 'schedule.json');
   let data = { start: null, jobs: [] };
   try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.jobs)) data = { start: d.start || null, jobs: d.jobs }; } catch {}
@@ -107,6 +107,9 @@ export function createScheduler({ dataDir, history, getComfyUrl, gpuUtil = async
   function clearFinished() { data.jobs = data.jobs.filter((j) => j.status === 'waiting' || j.status === 'running'); save(); return view(); }
 
   async function pcFree() {
+    // Batch 31: a LoRA training has the graphics card (server/trainer.js).
+    const b = blocked();
+    if (b) { waitReason = b; return false; }
     try {
       const q = await comfy('/queue');
       if ((q.queue_running || []).length || (q.queue_pending || []).length) { waitReason = 'ComfyUI is busy'; return false; }
