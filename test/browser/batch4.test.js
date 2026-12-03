@@ -55,7 +55,8 @@ test('B: the whole form is locked during a run and comes back exactly as it was'
   await shot('default-view');
   const before = await formState();
   assert.equal(before.prompt, true); assert.equal(before.seedVal, false, 'random seed: the value box is off before the run');
-  assert.ok(before.params.length >= 4 && before.params.every(Boolean));
+  // batch 34: Refine strength / Upscale strength are greyed out while Refine + upscale is off
+  assert.ok(before.params.filter(Boolean).length >= 4);
   await page.click('#btn-generate');
   await page.waitForFunction(() => document.querySelector('#prompt').readOnly);
   const during = await formState();

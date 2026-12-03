@@ -101,7 +101,7 @@ test('6. Files stats: type colors, key with no numbers, today/this month toggle,
   await page.click('#btn-history');
   await page.waitForSelector('.history .history-session');
   assert.equal(await page.$('.history .hseg'), null, 'no By project / By date toggle');
-  assert.equal(await page.$('.history-top .btn'), null, 'no ★ Favorites button');
+  assert.equal(await page.$('.history-top .btn:not(.hnew-folder)'), null, 'no ★ Favorites button (batch 34: New folder is the only button)');
   await page.click('.hstats');
   await page.waitForSelector('.hstats.open .hperiod');
   assert.deepEqual(await page.$$eval('.hlegend span', (x) => x.map((s) => s.textContent)), ['Images', '3D', 'Video', 'Audio']);
