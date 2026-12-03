@@ -77,3 +77,25 @@ test('music edits: one preset per job, each on its own node; lengths kept by the
   for (const n of ['ConceptAudioDeclick', 'ConceptAudioSeamMask', 'ConceptAudioPasteSeams', 'ConceptAudioPitchTempo', 'ConceptStemSplit']) assert.match(py, new RegExp(`"${n}": ${n}`));
   assert.match(fs.readFileSync(path.join(ROOT, 'comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), 'utf8'), /from \.audio_tools import/);
 });
+
+test('LoRA training checklist: per kind and model, with warnings for too few or near-copy pictures', async () => {
+  const { trainingChecklist, nearDuplicates, hashDistance, loraFamily, lorasFor } = await import('../../app/js/lib/loras.js');
+  const c = trainingChecklist({ kind: 'character', family: 'zimage', pictures: 20 });
+  assert.deepEqual(c.sections.map((s) => s.head), ['Pictures', 'Captions', 'Base model', 'Time and the PC']);
+  assert.match(c.sections[1].list.join(' '), /Leave out what never changes/);
+  assert.match(c.sections[3].list.join(' '), /cannot make pictures or video while it trains/);
+  assert.deepEqual(c.warnings, []);
+  const s = trainingChecklist({ kind: 'style', family: 'wan22', pictures: 16 });
+  assert.match(s.sections[0].list[0], /^20-30 pictures in the style/);
+  assert.match(s.sections[1].list.join(' '), /not the style itself/);
+  assert.match(s.sections[2].list[0], /^Wan 2\.2/);
+  assert.match(s.warnings[0], /16 pictures will work, but 20-30/);
+  assert.match(trainingChecklist({ pictures: 5 }).warnings[0], /Only 5 pictures: 15 is the least/);
+  assert.equal(hashDistance('ffff0000ffff0000', 'ffff0000ffff0001'), 1);
+  assert.deepEqual(nearDuplicates(['ffff0000ffff0000', '0000ffff0000ffff', 'ffff0000ffff0003', null]), [2]);
+  assert.match(trainingChecklist({ pictures: 20, hashes: ['ffff0000ffff0000', 'ffff0000ffff0000'] }).warnings[0], /picture 2/);
+  // batch 35: LTX-2.5 takes LoRAs (Lightricks camera LoRAs); a Z-Image LoRA named for the picker
+  assert.equal(loraFamily('ltx-2-19b-lora-camera-control-dolly-in.safetensors'), 'ltx');
+  assert.deepEqual(lorasFor(['zimage_lenovo_ultrareal.safetensors'], 'zimage').map((l) => l.name), ['zimage lenovo ultrareal']);
+  for (const id of ['ltx25-t2v', 'ltx25-i2v', 'ltx25-flf2v', 'ltx25-extend']) assert.deepEqual(load(id).manifest.lora, { family: 'ltx', nodes: ['1'] }, id);
+});

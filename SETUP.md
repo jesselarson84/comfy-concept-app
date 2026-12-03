@@ -282,6 +282,8 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `t5gemma_b_b_ul2.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors) | every Stable Audio 3 preset (SFX, Music, Smooth Edit Seams, Music Variation) |
 | Optional | `t3_cfg.safetensors`, `s3gen.safetensors`, `ve.safetensors` | `tts\chatterbox\chatterbox` | [repo](https://huggingface.co/ResembleAI/chatterbox/tree/main) | Chatterbox Voice Swap, Change My Voice. The node pack can also fetch them on first use. |
 
+**Optional LoRAs (batch 35, not needed by any preset):** `ltx-2-19b-lora-camera-control-dolly-in.safetensors` in `loras` ([link](https://huggingface.co/Lightricks/LTX-2-19b-LoRA-Camera-Control-Dolly-In/resolve/main/ltx-2-19b-lora-camera-control-dolly-in.safetensors), LTX-2 Community License) for a dolly-in on the LTX-2.5 presets; Lenovo UltraReal for Z-Image ([Civitai](https://civitai.com/models/1662740), the Z-Image Turbo version) saved as `zimage_lenovo_ultrareal.safetensors` so the Z-Image LoRA picker lists it.
+
 The music edit workflows (batch 35) run on nodes in the app's own ComfyUI add-on (`ComfyUI-AIWorkflowMenu/audio_tools.py`), so restart ComfyUI once after installing or updating the add-on. *Fix Pops and Clicks* and *Change Key and Tempo* need no model. *Split into Stems* uses torchaudio's Hybrid Demucs: its weights (a few hundred MB) download once into torch's cache the first time it runs.
 
 ## 5. Get the app and start it

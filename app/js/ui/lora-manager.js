@@ -23,11 +23,26 @@ import { askGemma } from '../api.js';
 import { confirmDialog } from './history-view.js';
 import {
   TRAINABLE, FAMILIES, RESOLUTIONS, SETTING_LIMITS, slugify, comfySteps, trainMinutes, durationText, trainingGraph,
-  defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, jobMinutes, sampleCost, fmtSize,
+  defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, jobMinutes, sampleCost, fmtSize, trainingChecklist,
 } from '../lib/loras.js';
 
 const MIN = 15, MAX = 30;
 const STATE_TEXT = { waiting: 'Waiting', starting: 'Loading the model', training: 'Training', done: 'Done', error: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted' };
+
+/** Batch 35: a 64-bit average hash of a picture (16 hex digits), to spot near copies. */
+export async function pictureHash(file) {
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0, 8, 8);
+  const px = g.getImageData(0, 0, 8, 8).data;
+  const lum = [];
+  for (let i = 0; i < 64; i++) lum.push(px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114);
+  const avg = lum.reduce((a, b) => a + b, 0) / 64;
+  let hex = '';
+  for (let i = 0; i < 64; i += 4) hex += ((lum[i] > avg) << 3 | (lum[i + 1] > avg) << 2 | (lum[i + 2] > avg) << 1 | (lum[i + 3] > avg)).toString(16);
+  return hex;
+}
 
 /** A picture scaled so its long side is at most px (and a multiple of 16), as a PNG blob. */
 export async function shrink(file, px = 512, type = 'image/png') {
@@ -339,10 +354,32 @@ export class LoraManager {
       h('div.lt-label', {}, 'Name'), name,
       h('div.lt-label', {}, 'What it is'), seg('kind', [['character', 'Character / object'], ['style', 'Style']]),
       h('div.lt-label', {}, 'Base model'), h('div.lt-models', {}, seg('family', this.models().map(([k, m]) => [k, m.label]))),
+      this.checklist(),
       this.toolkit ? this.advanced() : null,
       h('p.lt-note', {}, `${video}FLUX.2 is too big to train on a 16 GB card. Gemma writes the captions on the PC; you can check and edit them before training.${this.toolkit === false ? ' AI Toolkit is not set up on the PC, so ComfyUI\'s own (slow) training node trains it: one at a time, no queue.' : ''}`),
       d.error ? h('p.lt-err', { role: 'alert' }, d.error) : null,
       h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lt-captions' }, onclick: () => this.captions() }, 'Next: captions')));
+  }
+
+  /**
+   * Batch 35: what a good run needs for the kind and model picked (pictures, captions,
+   * base model, time and what it blocks), plus warnings when the pictures look too few
+   * or too alike. Near copies are found from small picture hashes made in the browser.
+   */
+  checklist() {
+    const d = this.draft;
+    const pending = d.files.filter((f) => f._hash === undefined);
+    if (pending.length && !this._hashing) {
+      this._hashing = true;
+      Promise.all(pending.map((f) => pictureHash(f).then((x) => { f._hash = x; }, () => { f._hash = null; })))
+        .finally(() => { this._hashing = false; if (this.draft === d && d.step === 'setup') this.paint(); });
+    }
+    const c = trainingChecklist({ kind: d.kind, family: d.family, pictures: d.files.length, hashes: d.files.map((f) => f._hash || null), toolkit: this.toolkit !== false });
+    return h('div.lt-check', {},
+      ...c.warnings.map((w) => h('p.lt-warn', { role: 'status' }, h('i.i.i-info', { 'aria-hidden': 'true' }), w)),
+      h('details.lt-checklist', { open: d.checkOpen ?? true, ontoggle: (e) => { d.checkOpen = e.target.open; } },
+        h('summary', {}, h('i.i.i-clipboard-list', { 'aria-hidden': 'true' }), `What a good ${d.kind === 'style' ? 'style' : 'character / object'} LoRA needs`),
+        ...c.sections.map((s) => h('div.lt-check-sec', {}, h('b', {}, s.head), h('ul', {}, ...s.list.map((x) => h('li', {}, x)))))));
   }
 
   /** Batch 32: training pictures from ComfyUI's results, fetched at full resolution. */

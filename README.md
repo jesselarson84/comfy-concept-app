@@ -301,6 +301,13 @@ Concept Looks with Guide by *Depth* estimates the depth from a normal render; *D
 
 **Stable Audio 3 Music (batch 35):** two more model presets under Models › Audio › Music, the same graph as Stable Audio 3 SFX (8 steps, cfg 1, lcm): **Small** (`stable_audio_3_small_music.safetensors`, up to 2 minutes) and **Medium** (`stable_audio_3_medium.safetensors`, up to about 6 minutes). Instrumental only; ACE-Step 1.5 is for songs with vocals.
 
+**More from batch 35:**
+
+- **LoRA training checklist:** the Train tab shows what a good run needs for the kind and base model picked (how many pictures and what variety, how to caption, why that base model, the time it takes and that ComfyUI cannot generate while it trains), from `trainingChecklist()` in `app/js/lib/loras.js`. It warns when there are too few pictures, or when pictures are near copies of each other (an 8x8 average hash made in the browser, within 5 bits).
+- **LTX-2.5 takes LoRAs:** the four LTX-2.5 presets have the LoRA button (family `ltx`, any file with *ltx* in its name). Lightricks' official *Dolly-In* camera LoRA (`ltx-2-19b-lora-camera-control-dolly-in.safetensors`, LTX-2 Community License) works on LTX-2.5: at strength 1 the camera pushes in until the face fills the frame, where the prompt alone stopped halfway. Describe where the move ends. The ReelBids Dolly-In LoRA was not used: no source page or licence could be found.
+- **Z-Image LoRA Lenovo UltraReal** (Civitai, commercial image use allowed) is installed as `zimage_lenovo_ultrareal.safetensors`, so the Z-Image LoRA picker lists it. It gives a candid, phone-photo look (trigger word `l3n0v0`; 0.7-1.0). *Realistic Snapshot* needs a Civitai login to download, so it was not compared. Save it with *zimage* in the name and without *turbo* (the picker hides names with *turbo* as speed-up helpers).
+- **PBR Maps (CHORD)** checked on the PC: the model and node are installed and it saves all 7 maps in about 15 s.
+
 **Qwen Lightning 4 / 8 step (batch 35):** Qwen Image Edit 2511 and Qwen 2512 have **Lightning: Off / 4-step / 8-step** (4-step stays the default). One setting picks the LoRA file and the switch together (manifest `set`); steps follow it (2-8, 4-12, or 20-50 with it off). On the RTX 5080 the 8-step LoRA gives a little more fine detail in about twice the time. The 2509 Lightning LoRA on 2511 was compared at the same seed and was not better, so it is not offered.
 
 Batch 7 also adds two **model** presets under Models › Audio:
