@@ -1,0 +1,151 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "Sound",
+  "label": "Split into Stems",
+  "menuPath": "Sound/Split into Stems",
+  "menuOrder": 13,
+  "source": "Batch 35: torchaudio Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, ConceptStemSplit in our add-on; weights download once into torch's cache), 10 s chunks with crossfades. The instrumental is drums + bass + other added back. (MelBand RoFormer from TTS Audio Suite was tried for the vocals but needs ffmpeg, which is not on this PC.)",
+  "output": "audio",
+  "description": "Splits a finished track into five files: vocals, instrumental (everything but the vocals), drums, bass and other (keys, guitars, pads). Use them to fix or remix one part.",
+  "inputs": [
+   {
+    "kind": "audio",
+    "node": "1",
+    "input": "audio",
+    "label": "Track"
+   }
+  ],
+  "params": {},
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 3000,
+   "basis": "Hybrid Demucs (0.3 GB weights), 10 s chunks"
+  },
+  "info": {
+   "audio": "The finished track to work on (WAV, FLAC or MP3; WAV or FLAC keeps the most quality). Import it with the + button."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "audio": "track.wav"
+   },
+   "class_type": "LoadAudio",
+   "_meta": {
+    "title": "Track"
+   }
+  },
+  "3": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ]
+   },
+   "class_type": "ConceptStemSplit",
+   "_meta": {
+    "title": "Split Stems (HDemucs)"
+   }
+  },
+  "4": {
+   "inputs": {
+    "filename_prefix": "concept-app/stems/vocals",
+    "audio": [
+     "3",
+     3
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save vocals"
+   }
+  },
+  "5": {
+   "inputs": {
+    "filename_prefix": "concept-app/stems/instrumental",
+    "audio": [
+     "10",
+     0
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save instrumental"
+   }
+  },
+  "6": {
+   "inputs": {
+    "filename_prefix": "concept-app/stems/drums",
+    "audio": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save drums"
+   }
+  },
+  "7": {
+   "inputs": {
+    "filename_prefix": "concept-app/stems/bass",
+    "audio": [
+     "3",
+     1
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save bass"
+   }
+  },
+  "8": {
+   "inputs": {
+    "filename_prefix": "concept-app/stems/other",
+    "audio": [
+     "3",
+     2
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save other"
+   }
+  },
+  "9": {
+   "inputs": {
+    "audio1": [
+     "3",
+     0
+    ],
+    "audio2": [
+     "3",
+     1
+    ],
+    "merge_method": "add"
+   },
+   "class_type": "AudioMerge",
+   "_meta": {
+    "title": "Drums + bass"
+   }
+  },
+  "10": {
+   "inputs": {
+    "audio1": [
+     "9",
+     0
+    ],
+    "audio2": [
+     "3",
+     2
+    ],
+    "merge_method": "add"
+   },
+   "class_type": "AudioMerge",
+   "_meta": {
+    "title": "Instrumental"
+   }
+  }
+ }
+}

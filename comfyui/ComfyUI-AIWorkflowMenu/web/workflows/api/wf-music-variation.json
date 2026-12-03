@@ -1,0 +1,134 @@
+{
+ "1": {
+  "inputs": {
+   "audio": "track.wav"
+  },
+  "class_type": "LoadAudio",
+  "_meta": {
+   "title": "Track"
+  }
+ },
+ "10": {
+  "inputs": {
+   "ckpt_name": "stable_audio_3_medium.safetensors"
+  },
+  "class_type": "CheckpointLoaderSimple",
+  "_meta": {
+   "title": "Load Checkpoint (SA3 Medium)"
+  }
+ },
+ "11": {
+  "inputs": {
+   "clip_name": "t5gemma_b_b_ul2.safetensors",
+   "type": "stable_audio",
+   "device": "default"
+  },
+  "class_type": "CLIPLoader",
+  "_meta": {
+   "title": "Load text encoder (T5Gemma)"
+  }
+ },
+ "12": {
+  "inputs": {
+   "text": "",
+   "clip": [
+    "11",
+    0
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "Music #prompt"
+  }
+ },
+ "13": {
+  "inputs": {
+   "text": "",
+   "clip": [
+    "11",
+    0
+   ]
+  },
+  "class_type": "CLIPTextEncode",
+  "_meta": {
+   "title": "Negative"
+  }
+ },
+ "14": {
+  "inputs": {
+   "audio": [
+    "1",
+    0
+   ],
+   "vae": [
+    "10",
+    2
+   ]
+  },
+  "class_type": "VAEEncodeAudio",
+  "_meta": {
+   "title": "VAE Encode Audio"
+  }
+ },
+ "22": {
+  "inputs": {
+   "seed": 0,
+   "steps": 8,
+   "cfg": 1,
+   "sampler_name": "lcm",
+   "scheduler": "simple",
+   "denoise": 0.5,
+   "model": [
+    "10",
+    0
+   ],
+   "positive": [
+    "12",
+    0
+   ],
+   "negative": [
+    "13",
+    0
+   ],
+   "latent_image": [
+    "14",
+    0
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "KSampler"
+  }
+ },
+ "23": {
+  "inputs": {
+   "samples": [
+    "22",
+    0
+   ],
+   "vae": [
+    "10",
+    2
+   ]
+  },
+  "class_type": "VAEDecodeAudio",
+  "_meta": {
+   "title": "VAE Decode Audio"
+  }
+ },
+ "24": {
+  "inputs": {
+   "filename_prefix": "concept-app/variation",
+   "format": "mp3",
+   "format.quality": "V0",
+   "audio": [
+    "23",
+    0
+   ]
+  },
+  "class_type": "SaveAudioAdvanced",
+  "_meta": {
+   "title": "Save Audio"
+  }
+ }
+}

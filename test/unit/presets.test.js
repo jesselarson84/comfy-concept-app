@@ -39,12 +39,14 @@ const BATCH26 = ['wan22-14b-t2v', 'wan22-14b-i2v', 'flux1-kontext', 'flux2-dev-t
 const BATCH33 = ['ltx25-t2v', 'ltx25-i2v', 'flux3-klein-t2i', 'flux3-klein-edit', 'tts-voxcpm2'];
 // batch 34: LTX-2.5 First + Last Frame and Extend Video
 const BATCH34 = ['ltx25-flf2v', 'ltx25-extend'];
+// batch 35: Qwen Camera Angles + Render to Photo, Stable Audio 3 Music, music edits
+const BATCH35 = ['wf-camera-angles', 'wf-render-to-photo', 'sa3-small-music', 'sa3-medium-music', 'wf-fix-pops', 'wf-smooth-seams', 'wf-key-tempo', 'wf-split-stems', 'wf-music-variation'];
 const RETIRED_33 = ['flux2-dev-t2i', 'flux1-kontext', 'tts-vibevoice', 'tts-chatterbox'];
 const RETIRED_29 = ['flux1-dev-gguf', 'flux1-schnell-gguf', 'klein-4b-t2i', 'klein-4b-edit', 'klein-4b-inpaint', 'qwen-edit-2509', 'wan22-5b-ti2v', 'seedvr2-3b-video', 'realesrgan-video'];
 
 test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edit 2511 + Klein Inpaint in) + Chatterbox + VibeVoice, prefixes under concept-app/', () => {
   const ids = fs.readdirSync(AI_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
-  assert.deepEqual(ids, [...MANIFEST_17, ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26, ...BATCH32, ...BATCH33, ...BATCH34].filter((x) => !RETIRED_29.includes(x) && !RETIRED_33.includes(x)).sort());
+  assert.deepEqual(ids, [...MANIFEST_17, ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26, ...BATCH32, ...BATCH33, ...BATCH34, ...BATCH35].filter((x) => !RETIRED_29.includes(x) && !RETIRED_33.includes(x)).sort());
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), [...RETIRED_29, ...RETIRED_32, ...RETIRED_33].sort());
   for (const id of ids) {
     const p = load(id);
@@ -57,10 +59,13 @@ test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edi
 });
 
 test('every installed preset graph passes the graph validator against object_info (Wan/ACE only miss model files)', () => {
-  for (const id of [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...BATCH33, ...BATCH34]) {
+  for (const id of [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...BATCH33, ...BATCH34, ...BATCH35]) {
     const p = load(id);
     // optional slots (Wan start frame, Chatterbox voice sample) are dropped when left empty
-    const errs = validateGraph(dropEmptyOptional(p.manifest, structuredClone(p.workflow)), objectInfo);
+    const g = dropEmptyOptional(p.manifest, structuredClone(p.workflow));
+    // batch 35 music edits: the track is a file the user uploads; use the fixture's sample
+    if (BATCH35.includes(id)) for (const n of Object.values(g)) if (n.class_type === 'LoadAudio') n.inputs.audio = 'verify-voice.flac';
+    const errs = validateGraph(g, objectInfo);
     if (id === 'wan22-5b-ti2v' || id === 'ace-step-15') assert.match(errs.join(' '), /needs download/, id);
     else assert.deepEqual(errs, [], id);
   }

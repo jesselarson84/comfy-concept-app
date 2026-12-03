@@ -91,6 +91,12 @@
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
    "image.14": "The first frame of the clip. It is fitted to the chosen size; use the same shape (landscape / portrait) for both pictures.",
    "image.18": "The last frame of the clip. Use a picture of the same scene and shape as the first one for a smooth change."
+  },
+  "lora": {
+   "family": "ltx",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

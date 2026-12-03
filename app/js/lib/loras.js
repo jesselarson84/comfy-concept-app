@@ -12,7 +12,7 @@
 
 export const FAMILIES = {
   zimage: 'Z-Image', flux1: 'FLUX.1', flux2: 'FLUX.2', qwen: 'Qwen-Image', 'qwen-edit': 'Qwen Image Edit',
-  wan22: 'Wan 2.2', hunyuan15: 'HunyuanVideo 1.5', other: 'Other',
+  wan22: 'Wan 2.2', hunyuan15: 'HunyuanVideo 1.5', ltx: 'LTX-2.5', other: 'Other', // batch 35: LTX-2.5 (camera LoRAs)
 };
 
 /** The presets' own speed-up LoRAs: never offered in the picker. */
@@ -27,6 +27,7 @@ export function loraFamily(file) {
   const m = /(?:^|\/)concept\/([a-z0-9-]+)\//.exec(f);
   if (m && FAMILIES[m[1]]) return m[1];
   if (/z[-_ ]?image|zimage/.test(f)) return 'zimage';
+  if (/ltx/.test(f)) return 'ltx'; // batch 35: LTX-2 / 2.5 LoRAs (Lightricks camera LoRAs work on LTX-2.5)
   if (/qwen[-_ ]?image[-_ ]?edit|qwen[-_ ]?edit/.test(f)) return 'qwen-edit';
   if (/qwen/.test(f)) return 'qwen';
   if (/wan[-_ ]?2|wan22|\bwan\b/.test(f)) return 'wan22';
@@ -191,6 +192,71 @@ export function cleanSettings(s = {}, { kind = 'character', family = 'zimage', p
   if (out.saveEvery >= out.steps) out.saveEvery = 0;
   if (out.sampleEvery >= out.steps) out.sampleEvery = 0;
   return out;
+}
+
+// ---- batch 35: what a good run needs, per kind and base model (Train tab) -------------
+/** Pictures a good run wants: { min, good: [lo, hi] }. */
+export const PICTURE_TARGETS = { character: { min: 15, good: [15, 30] }, style: { min: 15, good: [20, 30] } }; // the Train tab takes 15-30
+
+/** Hamming distance of two 64-bit average hashes written as 16 hex digits. */
+export function hashDistance(a, b) {
+  let d = 0;
+  for (let i = 0; i < 16; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x) { d += x & 1; x >>= 1; } }
+  return d;
+}
+
+/** Pictures that are near copies of an earlier one (average hash within 5 bits). */
+export function nearDuplicates(hashes = []) {
+  const dup = new Set();
+  for (let i = 0; i < hashes.length; i++) for (let j = 0; j < i; j++) if (hashes[i] && hashes[j] && !dup.has(j) && hashDistance(hashes[i], hashes[j]) <= 5) { dup.add(i); break; }
+  return [...dup];
+}
+
+/**
+ * The checklist for a run: { sections: [{ head, list }], warnings: [] }. kind character | style;
+ * family zimage | wan22; pictures = how many are picked; hashes = their average hashes
+ * (from the browser, optional) to warn about near copies.
+ */
+export function trainingChecklist({ kind = 'character', family = 'zimage', pictures = 0, hashes = [], toolkit = true } = {}) {
+  const style = kind === 'style';
+  const t = PICTURE_TARGETS[style ? 'style' : 'character'];
+  const m = TRAINABLE[family] || TRAINABLE.zimage;
+  const wan = family === 'wan22';
+  const n = Math.max(pictures, t.good[0]);
+  const minutes = toolkit ? trainMinutes(family, trainSteps(n)) : trainMinutes(family, comfySteps(n), { toolkit: false });
+  const sections = [
+    { head: 'Pictures', list: style ? [
+      `${t.good[0]}-${t.good[1]} pictures in the style (at least ${t.min}).`,
+      'Many different subjects and scenes: people, places, objects, close and far, so it learns the look and not one thing.',
+      'Only the style you want: leave out pictures where it is weak or mixed with another look.',
+    ] : [
+      `${t.good[0]}-${t.good[1]} pictures of the same ${'character or object'} (at least ${t.min}).`,
+      'Different angles (front, side, three-quarter, back), distances (close-up, half, full body) and lighting.',
+      'Different backgrounds and, for a character, different poses and expressions, so only the subject is learned.',
+      'Sharp, well lit pictures where the subject is clear; crop out other people.',
+    ] },
+    { head: 'Captions', list: style ? [
+      'Gemma writes them; check them on the next screen.',
+      'Describe what is in each picture (the subject, the place), not the style itself: the trigger word stands for the style.',
+    ] : [
+      'Gemma writes them, starting with the trigger word; check them on the next screen.',
+      'Describe only what changes from picture to picture: pose, clothes if they vary, background, lighting, camera angle.',
+      'Leave out what never changes (face, hair colour, the object\'s shape and colours) so it binds to the trigger word.',
+    ] },
+    { head: 'Base model', list: [wan
+      ? 'Wan 2.2 (video): the LoRA is for the Wan 2.2 video presets. It learns from still pictures at 512 px.'
+      : `Z-Image Turbo: the everyday text to image here, and the fastest to train (at ${toolkit ? 1024 : 512} px). The LoRA shows on the Z-Image presets.`] },
+    { head: 'Time and the PC', list: [
+      toolkit ? `Training takes ${durationText(minutes)} for ${n} pictures, including loading the model (${Math.round(m.loadSec / 60)} min).` : `Training takes ${durationText(minutes)} for ${n} pictures with ComfyUI's own training node (AI Toolkit is not set up).`,
+      'ComfyUI cannot make pictures or video while it trains (one GPU): queue it for a time you are not generating, e.g. overnight.',
+    ] },
+  ];
+  const warnings = [];
+  if (pictures > 0 && pictures < t.min) warnings.push(`Only ${pictures} picture${pictures === 1 ? '' : 's'}: ${t.min} is the least for a ${style ? 'style' : 'character / object'} LoRA, ${t.good[0]}-${t.good[1]} is better.`);
+  else if (pictures > 0 && pictures < t.good[0]) warnings.push(`${pictures} pictures will work, but ${t.good[0]}-${t.good[1]} usually gives a more flexible LoRA.`);
+  const dup = nearDuplicates(hashes);
+  if (dup.length) warnings.push(`${dup.length} picture${dup.length === 1 ? ' looks' : 's look'} almost the same as another one (picture ${dup.map((i) => i + 1).join(', ')}). Near copies teach it to repeat that one shot: swap them for different angles or scenes.`);
+  return { sections, warnings };
 }
 
 /** Simple sample prompts from the trigger word (used when Claude is off; editable). */

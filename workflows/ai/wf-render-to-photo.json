@@ -1,0 +1,417 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "Concept",
+  "label": "Render to Photo",
+  "menuPath": "Concept/Render to Photo",
+  "menuOrder": 6,
+  "source": "Batch 35: Qwen Image Edit 2511 preset + lrzjason Anything2Real 2601 A LoRA (Apache 2.0, huggingface.co/lrzjason/Anything2Real). Prompt template and strength 0.75-1 from its model card. Tested on the RTX 5080 against the same seed at strength 0 on a stylised 3D render and a game render: skin, hair, cloth and light read as a photo, layout kept.",
+  "output": "image",
+  "description": "Turns a 3D render, game screenshot, illustration or painting into a realistic photograph, keeping the layout, people and objects (Qwen Image Edit 2511 + the Anything2Real LoRA).",
+  "promptDefault": "keep the same people, objects, layout and colours",
+  "promptFormat": {
+   "unless": "^\\s*change the picture 1",
+   "template": "change the picture 1 to realistic photograph, {text}"
+  },
+  "params": {
+   "strength": {
+    "node": "30",
+    "input": "strength_model",
+    "type": "number",
+    "min": 0,
+    "max": 1.5,
+    "step": 0.05,
+    "default": 0.9,
+    "label": "Effect strength",
+    "control": "slider",
+    "info": "How far it goes toward a photo. 0.75-1 is what it is made for; lower keeps more of the render's look."
+   },
+   "lightning": {
+    "node": "20",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     "off",
+     "4",
+     "8"
+    ],
+    "default": "4",
+    "label": "Lightning",
+    "control": "seg",
+    "labels": {
+     "4": "4-step",
+     "8": "8-step",
+     "off": "Off"
+    },
+    "span2": true,
+    "set": {
+     "4": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "8": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "off": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ]
+    },
+    "info": "Lightning is a speed-up add-on (a LoRA). 4-step (the default): a few seconds per edit. 8-step: its 8-step version, about twice as long with a little more fine detail. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off."
+   },
+   "steps": {
+    "node": "10",
+    "input": "steps",
+    "type": "int",
+    "min": 2,
+    "max": 50,
+    "default": 4,
+    "label": "Steps",
+    "control": "stepper",
+    "modes": {
+     "param": "lightning",
+     "values": {
+      "4": {
+       "min": 2,
+       "max": 8,
+       "default": 4
+      },
+      "8": {
+       "min": 4,
+       "max": 12,
+       "default": 8
+      },
+      "off": {
+       "min": 20,
+       "max": 50,
+       "default": 40
+      }
+     }
+    },
+    "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
+   }
+  },
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 22000,
+   "basis": "batch 25: qwen_image_edit_2511_fp8mixed.safetensors (fp8) on 16 GB+ cards; to be re-measured on the RTX 5080",
+   "measuredMB": 10400,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
+  },
+  "gguf": {
+   "node": "1",
+   "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf",
+   "estMB": 16000,
+   "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
+  },
+  "lora": {
+   "family": "qwen-edit",
+   "nodes": [
+    "1"
+   ]
+  },
+  "files": [
+   {
+    "folder": "loras",
+    "file": "anything2real_2601_A_final_patched.safetensors"
+   }
+  ],
+  "info": {
+   "image": "A render (Cinema 4D, Unreal, Blender), a game screenshot, an illustration or a painting. The photo keeps its shape and layout.",
+   "prompt": "Optional: describe what is in the picture (\"an old fisherman in a yellow raincoat on a dock\"). It helps the model, but it works without. Leave empty to keep everything as it is."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "unet_name": "qwen_image_edit_2511_fp8mixed.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load Diffusion Model (fp8)"
+   }
+  },
+  "2": {
+   "inputs": {
+    "lora_name": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+    "strength_model": 1,
+    "model": [
+     "1",
+     0
+    ]
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "Lightning LoRA (2511)"
+   }
+  },
+  "3": {
+   "inputs": {
+    "shift": 3.1,
+    "sampling": "flow",
+    "model": [
+     "30",
+     0
+    ]
+   },
+   "class_type": "ModelSamplingAuraFlow",
+   "_meta": {
+    "title": "ModelSamplingAuraFlow"
+   }
+  },
+  "4": {
+   "inputs": {
+    "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "type": "qwen_image",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load CLIP"
+   }
+  },
+  "5": {
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "6": {
+   "inputs": {
+    "image": "example.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "Render #image"
+   }
+  },
+  "7": {
+   "inputs": {
+    "prompt": "Describe the edit here.",
+    "clip": [
+     "4",
+     0
+    ],
+    "vae": [
+     "5",
+     0
+    ],
+    "image1": [
+     "14",
+     0
+    ]
+   },
+   "class_type": "TextEncodeQwenImageEditPlus",
+   "_meta": {
+    "title": "Description #prompt"
+   }
+  },
+  "8": {
+   "inputs": {
+    "prompt": "",
+    "clip": [
+     "4",
+     0
+    ],
+    "vae": [
+     "5",
+     0
+    ],
+    "image1": [
+     "14",
+     0
+    ]
+   },
+   "class_type": "TextEncodeQwenImageEditPlus",
+   "_meta": {
+    "title": "Negative #negative"
+   }
+  },
+  "9": {
+   "inputs": {
+    "pixels": [
+     "14",
+     0
+    ],
+    "vae": [
+     "5",
+     0
+    ]
+   },
+   "class_type": "VAEEncode",
+   "_meta": {
+    "title": "VAE Encode"
+   }
+  },
+  "10": {
+   "inputs": {
+    "seed": 0,
+    "steps": 4,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "13",
+     0
+    ],
+    "positive": [
+     "15",
+     0
+    ],
+    "negative": [
+     "16",
+     0
+    ],
+    "latent_image": [
+     "9",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "KSampler"
+   }
+  },
+  "11": {
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "5",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "VAE Decode"
+   }
+  },
+  "12": {
+   "inputs": {
+    "filename_prefix": "concept-app/render_to_photo",
+    "images": [
+     "11",
+     0
+    ]
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save Image"
+   }
+  },
+  "13": {
+   "inputs": {
+    "strength": 1,
+    "model": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "CFGNorm",
+   "_meta": {
+    "title": "CFGNorm"
+   }
+  },
+  "14": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "FluxKontextImageScale",
+   "_meta": {
+    "title": "Scale input"
+   }
+  },
+  "15": {
+   "inputs": {
+    "conditioning": [
+     "7",
+     0
+    ],
+    "reference_latents_method": "index_timestep_zero"
+   },
+   "class_type": "FluxKontextMultiReferenceLatentMethod",
+   "_meta": {
+    "title": "Reference method (positive)"
+   }
+  },
+  "16": {
+   "inputs": {
+    "conditioning": [
+     "8",
+     0
+    ],
+    "reference_latents_method": "index_timestep_zero"
+   },
+   "class_type": "FluxKontextMultiReferenceLatentMethod",
+   "_meta": {
+    "title": "Reference method (negative)"
+   }
+  },
+  "20": {
+   "inputs": {
+    "switch": true,
+    "on_false": [
+     "1",
+     0
+    ],
+    "on_true": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Lightning on/off"
+   }
+  },
+  "30": {
+   "inputs": {
+    "lora_name": "anything2real_2601_A_final_patched.safetensors",
+    "strength_model": 0.9,
+    "model": [
+     "20",
+     0
+    ]
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "Anything2Real LoRA"
+   }
+  }
+ }
+}

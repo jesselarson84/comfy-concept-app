@@ -1,0 +1,176 @@
+{
+ "preset": {
+  "kind": "model",
+  "group": "Audio",
+  "label": "Stable Audio 3 Music (Small)",
+  "menuPath": "Audio/Music/Stable Audio 3 Small",
+  "menuOrder": 2,
+  "source": "Batch 35: Stability AI Stable Audio 3 (Small) (Comfy-Org/stable-audio-3 repackage, ungated), the same graph as the Stable Audio 3 SFX preset (8 steps, cfg 1, lcm). Smoke-tested in ComfyUI 0.47.1. Stability AI Community License.",
+  "output": "audio",
+  "description": "Instrumental music from a description (Stable Audio 3 Small Music): beds, loops and cues up to 2 minutes, fast. No vocals or lyrics; use ACE-Step 1.5 for songs.",
+  "params": {
+   "seconds": {
+    "node": "5",
+    "input": "seconds",
+    "type": "number",
+    "min": 5,
+    "max": 120,
+    "step": 1,
+    "default": 30,
+    "label": "Length",
+    "control": "slider",
+    "format": "s",
+    "info": "Length of the music in seconds (up to 2 minutes)."
+   },
+   "steps": {
+    "node": "6",
+    "input": "steps",
+    "type": "int",
+    "min": 4,
+    "max": 16,
+    "default": 8,
+    "label": "Steps",
+    "control": "stepper",
+    "info": "Refinement passes. The model is made for about 8."
+   }
+  },
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 6000,
+   "basis": "0.6B model (2.3 GB fp32) + T5Gemma encoder (1.2 GB)",
+   "measuredTime": "30 s of music in about 8 s with the first load (RTX 5080, ComfyUI 0.47.1)"
+  },
+  "files": [
+   {
+    "folder": "checkpoints",
+    "file": "stable_audio_3_small_music.safetensors"
+   },
+   {
+    "folder": "text_encoders",
+    "file": "t5gemma_b_b_ul2.safetensors"
+   }
+  ],
+  "info": {
+   "prompt": "Describe the music: genre, mood, instruments and tempo, e.g. \"warm lo-fi hip hop beat with soft Rhodes piano and vinyl crackle, 80 bpm\", \"tense orchestral cue, low strings and timpani, building\". Instrumental only. Raise Batch for versions to pick from."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "ckpt_name": "stable_audio_3_small_music.safetensors"
+   },
+   "class_type": "CheckpointLoaderSimple",
+   "_meta": {
+    "title": "Load Checkpoint"
+   }
+  },
+  "2": {
+   "inputs": {
+    "clip_name": "t5gemma_b_b_ul2.safetensors",
+    "type": "stable_audio",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load text encoder (T5Gemma)"
+   }
+  },
+  "3": {
+   "inputs": {
+    "text": "",
+    "clip": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Music #prompt"
+   }
+  },
+  "4": {
+   "inputs": {
+    "text": "",
+    "clip": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Negative"
+   }
+  },
+  "5": {
+   "inputs": {
+    "seconds": 30,
+    "batch_size": 1
+   },
+   "class_type": "EmptyLatentAudio",
+   "_meta": {
+    "title": "Length"
+   }
+  },
+  "6": {
+   "inputs": {
+    "seed": 0,
+    "steps": 8,
+    "cfg": 1,
+    "sampler_name": "lcm",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "1",
+     0
+    ],
+    "positive": [
+     "3",
+     0
+    ],
+    "negative": [
+     "4",
+     0
+    ],
+    "latent_image": [
+     "5",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "KSampler"
+   }
+  },
+  "7": {
+   "inputs": {
+    "samples": [
+     "6",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   },
+   "class_type": "VAEDecodeAudio",
+   "_meta": {
+    "title": "VAE Decode Audio"
+   }
+  },
+  "8": {
+   "inputs": {
+    "filename_prefix": "concept-app/music",
+    "format": "mp3",
+    "format.quality": "V0",
+    "audio": [
+     "7",
+     0
+    ]
+   },
+   "class_type": "SaveAudioAdvanced",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}

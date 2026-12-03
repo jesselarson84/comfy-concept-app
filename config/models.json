@@ -76,9 +76,11 @@
    "url": "https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors",
    "presets": [
     "qwen-edit-2511",
+    "wf-camera-angles",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting"
+    "wf-remove-lighting",
+    "wf-render-to-photo"
    ],
    "required": false,
    "group": "Image",
@@ -159,9 +161,11 @@
    "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf",
    "presets": [
     "qwen-edit-2511",
+    "wf-camera-angles",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting"
+    "wf-remove-lighting",
+    "wf-render-to-photo"
    ],
    "required": false,
    "group": "Image"
@@ -172,9 +176,11 @@
    "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
    "presets": [
     "qwen-edit-2511",
+    "wf-camera-angles",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting"
+    "wf-remove-lighting",
+    "wf-render-to-photo"
    ],
    "required": false,
    "group": "Image"
@@ -188,10 +194,12 @@
     "hunyuanvideo15-t2v",
     "qwen-2512-t2i",
     "qwen-edit-2511",
+    "wf-camera-angles",
     "wf-concept-looks",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting"
+    "wf-remove-lighting",
+    "wf-render-to-photo"
    ],
    "required": false,
    "group": "Image"
@@ -203,10 +211,12 @@
    "presets": [
     "qwen-2512-t2i",
     "qwen-edit-2511",
+    "wf-camera-angles",
     "wf-concept-looks",
     "wf-photo-texture",
     "wf-photo-to-3d",
-    "wf-remove-lighting"
+    "wf-remove-lighting",
+    "wf-render-to-photo"
    ],
    "required": false,
    "group": "Image"
@@ -701,8 +711,12 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors",
    "presets": [
+    "sa3-medium-music",
+    "sa3-small-music",
     "sa3-small-sfx",
-    "wf-sfx-set"
+    "wf-music-variation",
+    "wf-sfx-set",
+    "wf-smooth-seams"
    ],
    "required": false,
    "group": "Audio"
@@ -865,6 +879,70 @@
    "group": "Audio",
    "license": "Apache-2.0",
    "note": "Download the whole openbmb/VoxCPM2 repo into this folder (model, audiovae.pth, config and tokenizer files); the ComfyUI-VoxCPM node pack can also fetch it on first use."
+  },
+  {
+   "required": false,
+   "file": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors",
+   "presets": [
+    "qwen-edit-2511",
+    "wf-camera-angles",
+    "wf-render-to-photo"
+   ],
+   "group": "Image"
+  },
+  {
+   "required": false,
+   "file": "Qwen-Image-2512-Lightning-8steps-V1.0-bf16.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-8steps-V1.0-bf16.safetensors",
+   "presets": [
+    "qwen-2512-t2i"
+   ],
+   "group": "Image"
+  },
+  {
+   "required": false,
+   "file": "qwen-image-edit-2511-multiple-angles-lora.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors",
+   "presets": [
+    "wf-camera-angles"
+   ],
+   "group": "Image"
+  },
+  {
+   "required": false,
+   "file": "anything2real_2601_A_final_patched.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/lrzjason/Anything2Real/resolve/main/anything2real_2601_A_final_patched.safetensors",
+   "presets": [
+    "wf-render-to-photo"
+   ],
+   "group": "Image"
+  },
+  {
+   "required": false,
+   "file": "stable_audio_3_small_music.safetensors",
+   "folder": "checkpoints",
+   "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_music.safetensors",
+   "presets": [
+    "sa3-small-music"
+   ],
+   "group": "Audio"
+  },
+  {
+   "required": false,
+   "file": "stable_audio_3_medium.safetensors",
+   "folder": "checkpoints",
+   "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_medium.safetensors",
+   "presets": [
+    "sa3-medium-music",
+    "wf-music-variation",
+    "wf-smooth-seams"
+   ],
+   "group": "Audio"
   }
  ]
 }

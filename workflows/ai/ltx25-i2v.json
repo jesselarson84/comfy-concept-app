@@ -90,7 +90,13 @@
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
    "image": "The first frame of the clip. It is fitted to the chosen size; use the same shape (landscape / portrait) for the best result."
   },
-  "heavy": true
+  "heavy": true,
+  "lora": {
+   "family": "ltx",
+   "nodes": [
+    "1"
+   ]
+  }
  },
  "workflow": {
   "1": {

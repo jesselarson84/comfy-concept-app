@@ -75,6 +75,12 @@
    "prompt": "Describe what happens next and what you hear. The new part starts where your clip ends.",
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
    "video": "The clip to continue. Pick a size with the same shape as the clip: the clip is fitted to it so both parts match."
+  },
+  "lora": {
+   "family": "ltx",
+   "nodes": [
+    "1"
+   ]
   }
  },
  "workflow": {

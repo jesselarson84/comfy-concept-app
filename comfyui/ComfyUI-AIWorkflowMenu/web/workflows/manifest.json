@@ -179,6 +179,20 @@
     },
     {
       "menu": "models",
+      "path": "Audio/Music/Stable Audio 3 Small",
+      "file": "api/sa3-small-music.json",
+      "format": "api",
+      "preset": "ai:sa3-small-music"
+    },
+    {
+      "menu": "models",
+      "path": "Audio/Music/Stable Audio 3 Medium",
+      "file": "api/sa3-medium-music.json",
+      "format": "api",
+      "preset": "ai:sa3-medium-music"
+    },
+    {
+      "menu": "models",
       "path": "Audio/Music/ACE-Step 1.5",
       "file": "audio/ace_step_15_text_to_music.json",
       "format": "ui"
@@ -269,6 +283,20 @@
     },
     {
       "menu": "workflows",
+      "path": "Concept/Camera Angles",
+      "file": "api/wf-camera-angles.json",
+      "format": "api",
+      "preset": "ai:wf-camera-angles"
+    },
+    {
+      "menu": "workflows",
+      "path": "Concept/Render to Photo",
+      "file": "api/wf-render-to-photo.json",
+      "format": "api",
+      "preset": "ai:wf-render-to-photo"
+    },
+    {
+      "menu": "workflows",
       "path": "VFX/VFX Flipbook Sheet",
       "file": "api/wf-flipbook.json",
       "format": "api",
@@ -301,6 +329,41 @@
       "file": "api/wf-change-my-voice.json",
       "format": "api",
       "preset": "ai:wf-change-my-voice"
+    },
+    {
+      "menu": "workflows",
+      "path": "Sound/Fix Pops and Clicks",
+      "file": "api/wf-fix-pops.json",
+      "format": "api",
+      "preset": "ai:wf-fix-pops"
+    },
+    {
+      "menu": "workflows",
+      "path": "Sound/Smooth Edit Seams",
+      "file": "api/wf-smooth-seams.json",
+      "format": "api",
+      "preset": "ai:wf-smooth-seams"
+    },
+    {
+      "menu": "workflows",
+      "path": "Sound/Change Key and Tempo",
+      "file": "api/wf-key-tempo.json",
+      "format": "api",
+      "preset": "ai:wf-key-tempo"
+    },
+    {
+      "menu": "workflows",
+      "path": "Sound/Split into Stems",
+      "file": "api/wf-split-stems.json",
+      "format": "api",
+      "preset": "ai:wf-split-stems"
+    },
+    {
+      "menu": "workflows",
+      "path": "Sound/Music Variation",
+      "file": "api/wf-music-variation.json",
+      "format": "api",
+      "preset": "ai:wf-music-variation"
     }
   ]
 }
