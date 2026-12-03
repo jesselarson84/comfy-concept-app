@@ -54,7 +54,7 @@ test('workflow picker: the picked row is highlighted, with no ✓', async () => 
 });
 
 test('Negative prompt ⋮: Expand like Prompt, plus Remove; batch 31: no Claude in it (Write prompt is Gemma only, not installed here)', async () => {
-  await page.click('#preset-btn'); await page.click('#picker .ent[data-preset="ai:flux1-dev-gguf"]').catch(() => {});
+  await page.click('#preset-btn'); await page.click('#picker .ent[data-preset="ai:flux1-dev-gguf"] .nm').catch(() => {});
   await app(() => window.conceptApp.picker.close?.());
   await app(() => { const w = window.conceptApp.workflows.find((x) => x.ok && x.controls?.negative?.length); window.conceptApp.selectPreset(w.id, { remember: false }); window.conceptApp.panel.setNegOn(true); });
   await page.click('#neg-more');

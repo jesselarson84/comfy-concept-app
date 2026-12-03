@@ -194,23 +194,108 @@ export class HistoryView {
     }
   }
 
-  /** Long-press starts selection; a tap opens (or toggles while selecting). */
+  /**
+   * Long-press starts selection; a tap opens (or toggles while selecting).
+   * Batch 33: keep holding after the long-press and drag to move the selection onto a
+   * project / folder / Unsorted row (a mouse can also drag a tile that is already selected).
+   */
   #press(el, id, open) {
-    let timer = null, start = null, long = false;
+    let timer = null, start = null, long = false, armed = false;
     el.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
       long = false; start = { x: e.clientX, y: e.clientY };
+      // a mouse can drag a selected tile straight away; touch needs the long-press first (else it scrolls)
+      armed = e.pointerType === 'mouse' && this.selecting && this.selected.has(id);
       clearTimeout(timer);
-      timer = setTimeout(() => { long = true; if (this.selecting) this.toggle(id); else this.startSelect(id); navigator.vibrate?.(15); }, LONG_PRESS_MS);
+      timer = setTimeout(() => {
+        long = true; armed = true;
+        if (!this.selecting) this.startSelect(id); else if (!this.selected.has(id)) this.toggle(id);
+        navigator.vibrate?.(15);
+      }, LONG_PRESS_MS);
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        const far = Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10;
+        if (this.drag) { this.#dragMove(ev); return; }
+        if (far && armed && this.selecting && this.selected.size) { clearTimeout(timer); long = true; this.#dragStart(ev); return; }
+        if (far) clearTimeout(timer);
+      };
+      const up = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        clearTimeout(timer); armed = false;
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        if (this.drag) this.#dragEnd(ev.type === 'pointerup');
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     });
-    const cancel = () => clearTimeout(timer);
-    el.addEventListener('pointermove', (e) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel(); });
-    el.addEventListener('pointerup', cancel); el.addEventListener('pointercancel', cancel); el.addEventListener('pointerleave', cancel);
+    // while a drag is armed or running, the finger moves the tiles, not the page
+    el.addEventListener('touchmove', (e) => { if (armed || this.drag) e.preventDefault(); }, { passive: false });
+    el.addEventListener('dragstart', (e) => e.preventDefault()); // no native image drag
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     el.addEventListener('click', (e) => {
       e.preventDefault();
       if (long) { long = false; return; }
       if (this.selecting) this.toggle(id); else open();
     });
+  }
+
+  // ---- batch 33: drag and drop onto a project / folder / Unsorted ----------------
+  #dragStart(ev) {
+    const n = this.selected.size;
+    const ghost = h('div.drag-ghost', { 'aria-hidden': 'true' }, h('i.i.i-folder-input'), h('span', {}, `Move ${n} ${n === 1 ? 'item' : 'items'}`));
+    document.body.append(ghost);
+    this.root.classList.add('dragging');
+    this.drag = { ghost, over: null, hoverAt: 0, raf: 0, y: ev.clientY };
+    this.#dragMove(ev);
+    const tick = () => { if (!this.drag) return; this.#autoScroll(); this.#autoOpen(); this.drag.raf = requestAnimationFrame(tick); };
+    this.drag.raf = requestAnimationFrame(tick);
+  }
+
+  #dragMove(ev) {
+    const d = this.drag;
+    d.x = ev.clientX; d.y = ev.clientY;
+    d.ghost.style.transform = `translate(${ev.clientX + 14}px, ${ev.clientY - 40}px)`;
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.history-session[data-drop]');
+    const over = hit && this.list.contains(hit) ? hit : null;
+    if (over !== d.over) {
+      d.over?.classList.remove('drop-on');
+      over?.classList.add('drop-on');
+      d.over = over; d.hoverAt = performance.now();
+    }
+  }
+
+  /** Near the top / bottom edge, scroll the list. */
+  #autoScroll() {
+    const sc = scroller(this.list), d = this.drag;
+    if (!sc) return;
+    const r = sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : sc.getBoundingClientRect();
+    const edge = 70;
+    const dy = d.y < r.top + edge ? -Math.ceil((r.top + edge - d.y) / 6) : d.y > r.bottom - edge ? Math.ceil((d.y - (r.bottom - edge)) / 6) : 0;
+    if (dy) { sc.scrollTop += dy; this.#dragMove({ clientX: d.x, clientY: d.y }); }
+  }
+
+  /** Hovering a closed project / folder for a moment opens it. */
+  #autoOpen() {
+    const d = this.drag;
+    if (!d.over || !d.over.classList.contains('closed') || performance.now() - d.hoverAt < 700) return;
+    const key = d.over.dataset.project;
+    if (!key || this.openProjects.has(key)) return;
+    this.openProjects.add(key);
+    this.render();
+    d.over = null; this.#dragMove({ clientX: d.x, clientY: d.y });
+  }
+
+  async #dragEnd(drop) {
+    const d = this.drag;
+    this.drag = null;
+    cancelAnimationFrame(d.raf);
+    d.ghost.remove(); d.over?.classList.remove('drop-on');
+    this.root.classList.remove('dragging');
+    if (!drop || !d.over || !this.onMove) return;
+    const to = JSON.parse(d.over.dataset.drop);
+    const ids = [...this.selected];
+    const here = ids.every((id) => { const e = this.entries.get(id); return (e?.project ?? null) === to.project && (e?.folder || '') === to.folder; });
+    if (here) return; // dropped where they already are
+    if (await this.onMove(ids, to)) { this.endSelect(); await this.load(); }
   }
 
   // ---- actions on the selection ----------------------------------------------
@@ -424,7 +509,7 @@ export class HistoryView {
     const body = byProject(shown, projectsCache()).flatMap((b) => {
       // batch 32: a project holds its folders (as deep as they go), each collapsible like the project
       const secs = b.projects.map((p) => (p.id ? this.#folderSection(p.label, folderTree(p.entries, filtering ? [] : p.folders), { sub: p.sub, key: p.id, depth: 0 })
-        : this.#section(p.label, p.entries, { sub: p.sub, cls: '.unsorted', key: 'unsorted' })));
+        : this.#section(p.label, p.entries, { sub: p.sub, cls: '.unsorted', key: 'unsorted', drop: { project: null, folder: '' } })));
       if (!b.head) return secs;
       const n = b.projects.reduce((a, p) => a + p.entries.length, 0);
       const hd = h('div.hgroup', { dataset: { group: b.head } }, h('i.i.i-folder'), h('span.hg-name', {}, b.head), h('span.hg-n', {}, `${b.projects.length} ${b.projects.length === 1 ? 'project' : 'projects'} · ${n}`));
@@ -436,11 +521,11 @@ export class HistoryView {
   }
 
   /** Batch 32: a project or a folder in it: its own pictures, then its folders (open ones only). */
-  #folderSection(label, node, { sub = '', key, pid = key, depth = 0 }) {
+  #folderSection(label, node, { sub = '', key, pid = key, depth = 0, path = '' }) {
     const open = this.openProjects.has(key);
-    const kids = open ? node.kids.map((k) => this.#folderSection(k.name, k, { key: `${pid}/${k.path}`, pid, depth: depth + 1 })) : [];
+    const kids = open ? node.kids.map((k) => this.#folderSection(k.name, k, { key: `${pid}/${k.path}`, pid, depth: depth + 1, path: k.path })) : [];
     const all = node.all.filter((e) => e.images.length || e.files?.length).map((e) => e.id);
-    return this.#section(label, node.entries, { sub, key, depth, children: kids, count: node.count, allIds: all, folder: depth > 0, empty: !node.count });
+    return this.#section(label, node.entries, { sub, key, depth, children: kids, count: node.count, allIds: all, folder: depth > 0, empty: !node.count, drop: { project: pid, folder: path } });
   }
 
   /**
@@ -448,7 +533,7 @@ export class HistoryView {
    * header opens / closes it (closed at first); a closed project builds no tiles.
    * Batch 32: children = its folders' sections; count and allIds include everything below.
    */
-  #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false } = {}) {
+  #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false, drop = null } = {}) {
     {
       const open = this.openProjects.has(key);
       const s = { label, entries };
@@ -464,14 +549,14 @@ export class HistoryView {
       const check = () => h('span.sel-check', { 'aria-hidden': 'true' }, h('i.i.i-check'));
       const tiles = !open ? [] : [
         ...items.map((it, i) => {
-          const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId }, title: it.meta.prompt },
+          const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId } }, // batch 33: no title tooltip (fought long-press / drag)
             h('img', { src: viewUrl(it.image, { thumb: true }), loading: 'lazy', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), check());
           this.#press(b, it.historyId, () => this.openViewer(() => items, i));
           return b;
         }),
         ...files.map((e) => {
           const img = h('img', { alt: '', loading: 'lazy' });
-          const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id }, title: e.prompt }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
+          const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' } }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
           if (this.modelThumbs && /\.(glb|gltf)$/i.test(e.files[0].filename || '')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
@@ -481,7 +566,7 @@ export class HistoryView {
       ];
       const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
       const n = count ?? s.entries.length;
-      return h(`section.history-session${cls}${folder ? '.hfolder' : ''}${open ? '' : '.closed'}`, { style: depth ? `--depth:${depth}` : undefined, dataset: { ids: JSON.stringify(ids), ...(key ? { project: key } : {}), ...(folder ? { folder: key } : {}) } },
+      return h(`section.history-session${cls}${folder ? '.hfolder' : ''}${open ? '' : '.closed'}`, { style: depth ? `--depth:${depth}` : undefined, dataset: { ids: JSON.stringify(ids), ...(key ? { project: key } : {}), ...(folder ? { folder: key } : {}), ...(drop ? { drop: JSON.stringify(drop) } : {}) } },
         h('h3', { role: 'button', tabindex: 0, 'aria-expanded': String(open), onclick: flip, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } } },
           h(`i.i.hp-ch.${open ? 'i-chevron-down' : 'i-chevron-right'}`, { 'aria-hidden': 'true' }),
           folder ? h('i.i.i-folder.hf-icon', { 'aria-hidden': 'true' }) : null,
@@ -635,4 +720,13 @@ export function firstFrame(url, maxSide = 768) {
     v.addEventListener('error', () => end(null), { once: true });
     v.src = url;
   });
+}
+
+/** Batch 33: the element that scrolls the Files list (for auto-scroll while dragging). */
+function scroller(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return document.scrollingElement;
 }

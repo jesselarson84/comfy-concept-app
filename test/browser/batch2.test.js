@@ -43,7 +43,7 @@ before(async () => {
 after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const doneCount = () => page.$$eval('#thumbs .thumb', (els) => els.filter((e) => e.className.includes('s-done')).length);
 async function runAndWait() {
   const n = await doneCount();
@@ -113,7 +113,7 @@ test('Use as reference (current preset has no image input): short list of 3D + I
   await menuAct(page, '.viewer', 'reference');
   await page.waitForSelector('.preset-chooser:not([hidden]) .ent');
   const ids = await page.$$eval('.preset-chooser .ent', (els) => els.map((e) => e.dataset.preset));
-  assert.deepEqual(ids, ['ai:klein-4b-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:hunyuan3d-21', 'ai:pixal3d-trellis2']);
+  assert.deepEqual(ids, ['ai:klein-4b-edit', 'ai:flux3-klein-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:hunyuan3d-21', 'ai:pixal3d-trellis2']);
   assert.ok(!ids.some((id) => /upscale|seedvr/.test(id)), 'upscalers are not offered');
   assert.equal(await page.isVisible('.viewer'), false);
   await shot('use-as-reference-list');

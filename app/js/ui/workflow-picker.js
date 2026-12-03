@@ -172,7 +172,7 @@ export class WorkflowPicker {
       dataset: { preset: w.id },
       onclick: (e) => { if (e.target.closest('.edit')) return; if (off) { toast(reason || 'Unavailable', 6000); return; } this.close(); this.onPick(w.id); },
       onkeydown: (e) => { if (e.key === 'Enter' && !off) { this.close(); this.onPick(w.id); } },
-    }, h('span.nm', {}, rowName(w)), !off && presetHint(w) ? h('span.hint', {}, presetHint(w)) : null, /* batch 19: no ✓, the highlighted row shows the pick */
+    }, h('span.nm', {}, rowName(w)), /* batch 19: no ✓, the highlighted row shows the pick; batch 33: no hint text, the ⓘ sits right after the name */
     w.id?.startsWith('ai:') ? presetInfoButton(rowName(w), () => aboutCard(w)) : null, // batch 32
     w.graph ? h('button.edit.btn.text', { type: 'button', 'aria-label': `Rename, move or delete ${w.label}`, onclick: () => { this.editing = w.id; this.render(); } }, h('i.i.i-settings')) : null);
     row.classList.toggle('on', this.current === w.id);

@@ -61,6 +61,15 @@ export function buildManifest({ presets, packEntries, hasFile = () => true }) {
   };
 }
 
+/** Write text (LF) unless the file already holds it; an existing CRLF file stays CRLF. */
+export function writeIfChanged(file, text) {
+  let cur = null;
+  try { cur = fs.readFileSync(file, 'utf8'); } catch { /* new file */ }
+  if (cur !== null && cur.replace(/\r\n/g, '\n') === text) return false;
+  fs.writeFileSync(file, cur?.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text);
+  return true;
+}
+
 function main() {
   const dir = path.join(ROOT, 'workflows/ai');
   const presets = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
@@ -68,10 +77,12 @@ function main() {
     .filter((p) => { if (!p.ok) console.warn(`skipped ${p.id}: ${p.error}`); return p.ok; });
   const old = JSON.parse(fs.readFileSync(path.join(WEB, 'manifest.json'), 'utf8'));
   const { manifest, apiFiles } = buildManifest({ presets, packEntries: old.entries || [], hasFile: (f) => fs.existsSync(path.join(WEB, f)) });
-  fs.rmSync(path.join(WEB, 'api'), { recursive: true, force: true });
+  // Batch 33: only touch files whose content changed, keeping their line endings, so a
+  // checkout with CRLF files (git autocrlf on Windows) stays clean and later pulls aren't blocked.
   fs.mkdirSync(path.join(WEB, 'api'), { recursive: true });
-  for (const [file, wf] of Object.entries(apiFiles)) fs.writeFileSync(path.join(WEB, file), JSON.stringify(wf, null, 1) + '\n');
-  fs.writeFileSync(path.join(WEB, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  for (const f of fs.readdirSync(path.join(WEB, 'api'))) if (f.endsWith('.json') && !apiFiles[`api/${f}`]) fs.rmSync(path.join(WEB, 'api', f));
+  for (const [file, wf] of Object.entries(apiFiles)) writeIfChanged(path.join(WEB, file), JSON.stringify(wf, null, 1) + '\n');
+  writeIfChanged(path.join(WEB, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   const n = (k) => manifest.entries.filter((e) => e.menu === k).length;
   console.log(`AI Models: ${n('models')} entries, AI Workflows: ${n('workflows')} entries (${Object.keys(apiFiles).length} API-format files)`);
   const i = process.argv.indexOf('--install');

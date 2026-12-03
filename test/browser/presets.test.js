@@ -33,7 +33,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const comfyReqs = async () => (await (await fetch(s.mockBase + '/mock/requests')).json());
 const comfyGraph = async (pid) => (await (await fetch(`${s.mockBase}/history/${pid}`)).json())[pid].prompt[2];
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const doneCount = () => page.$$eval('#thumbs .thumb', (els) => els.filter((e) => e.className.includes('s-done')).length);
 async function runAndWait() {
   const n = await doneCount();
@@ -70,7 +70,7 @@ test('header says Comfy UI; Run button is the only blue element; picker has 3D /
   assert.ok(await wan.evaluate((e) => e.classList.contains('dis') && Number(getComputedStyle(e).opacity) < 1));
   // Batch 4: Image rows sit in sub sections and show their short name there.
   assert.equal((await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .nm').textContent()).trim(), 'Qwen 2512');
-  assert.equal(await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .hint').textContent(), 'Uses your prompt');
+  assert.equal(await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .hint').count(), 0); // batch 33: no hint text
   assert.equal(await page.locator('#picker .tg').count(), 0);
   assert.equal((await page.textContent('#picker .mt')).trim(), 'AI Workflow');
   assert.doesNotMatch(await page.textContent('#picker'), /tight on|RAM offload|needs download|same list/);

@@ -24,3 +24,13 @@ Batch 32 (2026-12-02): the five Concept Looks presets became one, **Concept Look
 |---|---|
 | Concept Looks (Edges / Depth / Pose / FLUX.1 Dev / Qwen-Image) | Concept Looks |
 | Voice Line with Sound | Voice from Prompt + Sound FX from Prompt |
+
+Batch 33 (2026-12-02): licence clean-up for client work. FLUX.2 Dev and FLUX.1 Kontext have
+non-commercial model licences; VibeVoice is research use only; Chatterbox was retired by Resemble.
+Chatterbox Voice Swap and Change My Voice keep using Chatterbox voice conversion (no replacement yet).
+
+| Retired | Use instead |
+|---|---|
+| FLUX.2 Dev Text to Image | FLUX 3 Klein Text to Image |
+| FLUX.1 Kontext | FLUX 3 Klein Image Edit |
+| VibeVoice TTS, Chatterbox TTS | VoxCPM2 Text to Speech |

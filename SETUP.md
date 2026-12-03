@@ -110,12 +110,12 @@ git --version    # any version
 
 | Node pack | Needed for |
 |---|---|
-| **ComfyUI-GGUF** (city96) | FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (with FLUX.1 Dev or Qwen-Image), Remove Lighting, Photo to Texture, Photo to 3D Model |
+| **ComfyUI-GGUF** (city96) | FLUX 3 Klein and LTX-2.5 (batch 33), FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (with FLUX.1 Dev or Qwen-Image), Remove Lighting, Photo to Texture, Photo to 3D Model |
 | **comfyui_controlnet_aux** (Fannovel16) | Concept Looks (Pose; Depth with FLUX.1 Dev or Qwen-Image). It downloads its own pose-detector files on first use. |
 | **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill |
 | **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
-| **ComfyUI-Chatterbox** (wildminder) | Chatterbox TTS, Chatterbox Voice Swap, Voice from Prompt, Change My Voice |
-| **ComfyUI-VibeVoice** (wildminder) | VibeVoice TTS |
+| **ComfyUI-Chatterbox** (wildminder) | Chatterbox Voice Swap, Change My Voice |
+| **ComfyUI-VoxCPM** | VoxCPM2 text to speech, Voice from Prompt (batch 33) |
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 | **TTS Audio Suite** (diodiogod, `tts_audio_suite`) | Change My Voice (batch 32): its Qwen3-TTS engine and Voice Designer. The *Voice Design - 1.7B VoiceDesign* model downloads itself on first use. |
 
@@ -169,7 +169,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 
 **If it fails:** see [A preset says "needs download" or "missing node"](#a-preset-says-needs-download-or-missing-node).
 
-> **Licenses.** Some models have their own terms. Check the model's page before using results commercially, notably **CHORD** (research only) and **FLUX.1 Dev / Fill** (non-commercial).
+> **Licenses.** Some models have their own terms. Check the model's page before using results commercially, notably **CHORD** (research only), **FLUX.1 Dev / Fill** (non-commercial), **FLUX 3 Klein** (commercial only under $5M yearly revenue) and **LTX-2.5** (under $10M).
 
 ### Required: Z-Image Turbo
 
@@ -177,19 +177,21 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 |---|---|---|---|---|
 | Required | `z_image_turbo_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors) | Z-Image Turbo (default), Concept Looks, Make Seamless, Grunge Map, Photo to Texture |
 | Required | `qwen_3_4b.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors) | Z-Image Turbo and the Z-Image workflows |
-| Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 Fill, Concept Looks with FLUX.1 Dev, FLUX.1 Kontext |
+| Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
 
 ### Optional: Image
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `flux2-vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors) | FLUX.2 Dev |
+| Optional | `flux-3-image-klein-Q8_0.gguf` (6.1 GB) | `unet` | [link](https://huggingface.co/unsloth/flux-3-image-klein-GGUF/resolve/main/flux-3-image-klein-Q8_0.gguf) | FLUX 3 Klein Text to Image and Image Edit (batch 33; free for commercial use only under $5M yearly revenue) |
+| Optional | `qwen3vl_4b_bf16.safetensors` (8.9 GB) | `text_encoders` | [link](https://huggingface.co/Comfy-Org/Qwen3-VL/resolve/main/text_encoders/qwen3vl_4b_bf16.safetensors) | FLUX 3 Klein |
+| Optional | `flux3-klein-vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/main/split_files/vae/flux2-vae.safetensors) | FLUX 3 Klein. Save it as `flux3-klein-vae.safetensors` (the link downloads `flux2-vae.safetensors`). |
 | Optional | `flux1-dev-fp8-e4m3fn.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Kijai/flux-fp8/resolve/main/flux1-dev-fp8-e4m3fn.safetensors) | Concept Looks with FLUX.1 Dev on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `flux1-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q5_K_S.gguf) | Concept Looks with FLUX.1 Dev |
 | Optional | `flux1-fill-dev-fp8.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/1038lab/FLUX.1-Fill-dev_fp8/resolve/main/FLUX.1-Fill-dev_fp8.safetensors) (saves as `FLUX.1-Fill-dev_fp8.safetensors`: **rename it**; the script does this for you) | FLUX.1 Fill on 16 GB+ cards (the GGUF below on smaller ones) |
 | Optional | `flux1-fill-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q5_K_S.gguf) | FLUX.1 Fill (inpaint, outpaint) |
-| Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 Fill, Concept Looks with FLUX.1 Dev, FLUX.1 Kontext |
-| Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 Fill, Concept Looks with FLUX.1 Dev, FLUX.1 Kontext |
+| Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
+| Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
 | Optional | `qwen-image-2512-Q4_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf) | Qwen 2512, Concept Looks with Qwen-Image (the fp8 file gave noise on the RTX 5080) |
 | Optional | `Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors) | Qwen 2512, Concept Looks with Qwen-Image |
 | Optional | `qwen_image_edit_2511_fp8mixed.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model on 16 GB+ cards (the GGUF below on smaller ones) |
@@ -199,10 +201,6 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `qwen_image_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors) | every Qwen preset |
 | Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B (image upscale), SeedVR2 7B Video Upscale |
 | Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 (image and video) |
-| Optional | `flux1-dev-kontext_fp8_scaled.safetensors` (11.9 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/flux1-kontext-dev_ComfyUI/resolve/main/split_files/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors) | FLUX.1 Kontext (16 GB cards; non-commercial license) |
-| Optional | `flux2_dev_fp8mixed.safetensors` (35.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/diffusion_models/flux2_dev_fp8mixed.safetensors) | FLUX.2 Dev (16 GB card and 64 GB+ of system RAM: most of it runs from RAM; non-commercial license) |
-| Optional | `mistral_3_small_flux2_fp8.safetensors` (18 GB) | `text_encoders` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/text_encoders/mistral_3_small_flux2_fp8.safetensors) | FLUX.2 Dev |
-| Optional | `Flux2TurboComfyv2.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/loras/Flux2TurboComfyv2.safetensors) | FLUX.2 Dev (the Turbo setting) |
 | Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | 4x Model (upscale), Upscale Texture, Photo to Texture, the 4K resolution option |
 
 ### Optional: Concept and texture workflows
@@ -236,6 +234,11 @@ PBR Maps (not CHORD) needs no model.
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
+| Optional | `ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf` (14 GB) | `unet` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf) | LTX-2.5 Text to Video and Image to Video (batch 33; free for commercial use under $10M yearly revenue) |
+| Optional | `gemma4-12b-with-proj-ltx-2.5-bf16.safetensors` (26 GB) | `text_encoders` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors) | LTX-2.5 |
+| Optional | `ltx-2.5-video-vae-conv-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors) | LTX-2.5 |
+| Optional | `ltx-2.5-audio-vae-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors) | LTX-2.5 (the sound) |
+| Optional | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors) | LTX-2.5 (the 2x second stage) |
 | Optional | `wan2.2_ti2v_5B_fp16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors) | VFX Flipbook Sheet |
 | Optional | `wan2.2_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors) | VFX Flipbook Sheet |
 | Optional | `umt5_xxl_fp8_e4m3fn_scaled.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors) | VFX Flipbook Sheet, Wan 2.2 14B |
@@ -263,15 +266,14 @@ PBR Maps (not CHORD) needs no model.
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
+| Optional | `audiovae.pth`, `config.json`, `model.safetensors`, `special_tokens_map.json`, `tokenization_voxcpm2.py`, `tokenizer.json`, `tokenizer_config.json`, `README.md` | `tts\VoxCPM\VoxCPM2` | [repo](https://huggingface.co/openbmb/VoxCPM2/tree/main) | VoxCPM2 text to speech and Voice from Prompt (batch 33; Apache 2.0). The ComfyUI-VoxCPM pack can also fetch it on first use. |
 | Optional | `acestep_v1.5_xl_sft_bf16.safetensors` (10 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors) | ACE-Step 1.5 XL (batch 29: the full-quality XL model) |
 | Optional | `qwen_0.6b_ace15.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_0.6b_ace15.safetensors) | ACE-Step 1.5 |
 | Optional | `qwen_4b_ace15.safetensors` (8.4 GB) | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_4b_ace15.safetensors) | ACE-Step 1.5 XL |
 | Optional | `ace_1.5_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/vae/ace_1.5_vae.safetensors) | ACE-Step 1.5 |
 | Optional | `stable_audio_3_small_sfx.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors) | Stable Audio 3 SFX, Sound FX from Prompt |
 | Optional | `t5gemma_b_b_ul2.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors) | the same as Stable Audio 3 SFX |
-| Optional | `t3_cfg.safetensors`, `s3gen.safetensors`, `ve.safetensors` | `tts\chatterbox\chatterbox` | [repo](https://huggingface.co/ResembleAI/chatterbox/tree/main) | Chatterbox TTS, Chatterbox Voice Swap, Voice from Prompt, Change My Voice. The node pack can also fetch them on first use. |
-| Optional | `model-00001-of-00010.safetensors`, `model-00002-of-00010.safetensors`, `model-00003-of-00010.safetensors`, `model-00004-of-00010.safetensors`, `model-00005-of-00010.safetensors`, `model-00006-of-00010.safetensors`, `model-00007-of-00010.safetensors`, `model-00008-of-00010.safetensors`, `model-00009-of-00010.safetensors`, `model-00010-of-00010.safetensors` (17.4 GB), `model.safetensors.index.json`, `config.json`, `preprocessor_config.json` | `ttsVibeVoiceVibeVoice-7B` | [repo](https://huggingface.co/vibevoice/VibeVoice-7B/tree/main) | VibeVoice TTS (batch 29 default: the 7B model) |
-| Optional | `model-00001-of-00003.safetensors`, `model-00002-of-00003.safetensors`, `model-00003-of-00003.safetensors`, `model.safetensors.index.json`, `config.json`, `preprocessor_config.json` | `tts\VibeVoice\VibeVoice-1.5B` | [repo](https://huggingface.co/microsoft/VibeVoice-1.5B/tree/main) | VibeVoice TTS with the 1.5B model (optional since batch 29) |
+| Optional | `t3_cfg.safetensors`, `s3gen.safetensors`, `ve.safetensors` | `tts\chatterbox\chatterbox` | [repo](https://huggingface.co/ResembleAI/chatterbox/tree/main) | Chatterbox Voice Swap, Change My Voice. The node pack can also fetch them on first use. |
 
 ## 5. Get the app and start it
 

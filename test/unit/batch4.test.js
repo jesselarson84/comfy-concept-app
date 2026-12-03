@@ -250,13 +250,13 @@ test('banner: resume() hides it and starts a fresh grace period', () => {
 
 // ---- D. an info text for every control every bundled workflow exposes -------------
 
-test('info: every control of every bundled AI preset (batch 32: 47 with the retired ones) has a plain-language text', async () => {
+test('info: every control of every bundled AI preset (batch 33: 52 with the retired ones) has a plain-language text', async () => {
   const st = await startStack({ folderWorkflows: false });
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows.filter((w) => w.id.startsWith('ai:'));
     const files = fs.readdirSync(path.join(st.wfDir, 'ai')).filter((f) => f.endsWith('.json'));
-    assert.equal(files.length, 47);
-    assert.equal(list.length, 47, 'all 47 presets are listed');
+    assert.equal(files.length, 52);
+    assert.equal(list.length, 52, 'all 52 presets are listed');
     const missing = [];
     for (const w of list) {
       assert.ok(w.ok, `${w.id}: ${w.error}`);
@@ -314,19 +314,19 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows;
     const by = (sub, group = 'Image') => list.filter((w) => w.group === group && w.subgroup === sub).sort((a, b) => a.menuOrder - b.menuOrder).map((w) => w.id);
-    assert.deepEqual(by('Text to Image'), ['ai:z-image-turbo', 'ai:klein-4b-t2i', 'ai:qwen-2512-t2i', 'ai:flux1-dev-gguf', 'ai:flux1-schnell-gguf', 'ai:flux2-dev-t2i']);
-    assert.deepEqual(by('Image Edit'), ['ai:klein-4b-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:flux1-kontext']);
+    assert.deepEqual(by('Text to Image'), ['ai:z-image-turbo', 'ai:flux3-klein-t2i', 'ai:klein-4b-t2i', 'ai:qwen-2512-t2i', 'ai:flux1-dev-gguf', 'ai:flux1-schnell-gguf', 'ai:flux2-dev-t2i']);
+    assert.deepEqual(by('Image Edit'), ['ai:klein-4b-edit', 'ai:flux3-klein-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:flux1-kontext']);
     assert.deepEqual(by('Inpainting'), ['ai:klein-4b-inpaint', 'ai:flux1-fill-inpaint']);
     assert.deepEqual(by('Outpainting'), ['ai:flux1-fill-outpaint']); // batch 14
     assert.deepEqual(by('Upscale'), ['ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
     assert.ok(list.filter((w) => w.group === 'Image').every((w) => w.subgroup), 'every Image preset has a sub section');
     // batch 27: Video and Audio have sub sections too
-    assert.deepEqual(by('Text to Video', 'Video'), ['ai:wan22-14b-t2v', 'ai:hunyuanvideo15-t2v', 'ai:wan22-5b-ti2v']);
-    assert.deepEqual(by('Image to Video', 'Video'), ['ai:wan22-14b-i2v', 'ai:hunyuanvideo15-i2v']);
+    assert.deepEqual(by('Text to Video', 'Video'), ['ai:ltx25-t2v', 'ai:wan22-14b-t2v', 'ai:hunyuanvideo15-t2v', 'ai:wan22-5b-ti2v']);
+    assert.deepEqual(by('Image to Video', 'Video'), ['ai:ltx25-i2v', 'ai:wan22-14b-i2v', 'ai:hunyuanvideo15-i2v']);
     assert.deepEqual(by('Upscale', 'Video'), ['ai:seedvr2-7b-video', 'ai:seedvr2-3b-video', 'ai:realesrgan-video']);
     assert.deepEqual(by('Music', 'Audio'), ['ai:ace-step-15']);
     assert.deepEqual(by('Sound Effects', 'Audio'), ['ai:sa3-small-sfx']);
-    assert.deepEqual(by('Text to Speech', 'Audio'), ['ai:tts-chatterbox', 'ai:tts-vibevoice']);
+    assert.deepEqual(by('Text to Speech', 'Audio'), ['ai:tts-chatterbox', 'ai:tts-voxcpm2', 'ai:tts-vibevoice']);
     assert.deepEqual(by('Voice Swap', 'Audio'), ['ai:chatterbox-voice-swap']);
     assert.ok(list.filter((w) => ['Video', 'Audio'].includes(w.group)).every((w) => w.subgroup), 'every Video and Audio preset has a sub section');
     assert.ok(list.filter((w) => !['Image', 'Video', 'Audio'].includes(w.group)).every((w) => !w.subgroup));
@@ -337,7 +337,7 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
     assert.deepEqual(lay.map((x) => x.sec.key), ['Image', 'Video', '3D', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
     const img = lay.find((x) => x.sec.key === 'Image');
     assert.deepEqual(img.subs.map((x) => x.name), ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'], 'Upscale last');
-    assert.equal(img.rows.length, 0); assert.equal(img.count, 15); // batch 26: + FLUX.2 Dev, FLUX.1 Kontext
+    assert.equal(img.rows.length, 0); assert.equal(img.count, 17); // batch 26: + FLUX.2 Dev, FLUX.1 Kontext; batch 33: + FLUX 3 Klein x2 (retired ones still listed in tests)
   } finally { await st.close(); }
 });
 

@@ -106,9 +106,12 @@ export function validatePreset(id, file) {
     params[key] = { ...p, label: p.label || key };
   }
   // Optional picture/audio slots: when left empty the node and its links are dropped.
+  // Batch 33: "with" = nodes that only serve the slot (a resize, an encode, a voice config) go too.
   for (const o of m.optional || []) {
     if (!wf[o.node]) return fail(`optional slot: node ${o.node} not in workflow`);
-    for (const d of o.drop || []) if (!wf[d.node] || !Array.isArray(wf[d.node].inputs[d.input]) || wf[d.node].inputs[d.input][0] !== String(o.node)) return fail(`optional slot ${o.node}: ${d.node}.${d.input} is not linked to it`);
+    const gone = [String(o.node), ...(o.with || []).map(String)];
+    for (const w of o.with || []) if (!wf[w]) return fail(`optional slot ${o.node}: node ${w} not in workflow`);
+    for (const d of o.drop || []) if (!wf[d.node] || !Array.isArray(wf[d.node].inputs[d.input]) || !gone.includes(String(wf[d.node].inputs[d.input][0]))) return fail(`optional slot ${o.node}: ${d.node}.${d.input} is not linked to it`);
   }
   if (m.size) {
     const s = m.size;
@@ -135,7 +138,7 @@ export function validatePreset(id, file) {
       output: m.output, description: String(m.description || ''), params, size: m.size || null,
       inputs: (m.inputs || []).map((x) => ({ ...x, node: String(x.node) })), promptFormat: m.promptFormat || null,
       maxBatch: Number.isFinite(m.maxBatch) ? m.maxBatch : 20, vram: { estMB: 0, ...(m.vram || {}) }, files: m.files || [],
-      optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [] })),
+      optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [], with: (o.with || []).map(String) })),
       mask: m.mask ? { node: String(m.mask.node), input: 'image', image: String(m.mask.image) } : null,
       info: { ...(m.info || {}) },
       // batch 32: one preset, several model graphs behind fixed switches (Concept Looks)
@@ -217,6 +220,7 @@ export function dropEmptyOptional(manifest, workflow, filled = new Set()) {
   for (const o of manifest.optional || []) {
     if (filled.has(o.node)) continue;
     delete workflow[o.node];
+    for (const w of o.with || []) delete workflow[w];
     for (const d of o.drop) if (workflow[d.node]) delete workflow[d.node].inputs[d.input];
   }
   return workflow;

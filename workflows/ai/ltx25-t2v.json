@@ -1,0 +1,479 @@
+{
+ "preset": {
+  "group": "Video",
+  "label": "LTX-2.5 Text to Video",
+  "menuPath": "Video/Text to Video/LTX-2.5",
+  "menuOrder": 0,
+  "source": "Batch 33: the ComfyUI template video_ltx2_5_t2v with UnetLoaderGGUF (unsloth LTX-2.5 22B distilled UD-Q4_K_XL), as smoke-tested on the PC; two stages (half size, then 2x latent upscale)",
+  "output": "video",
+  "description": "Text to video with synced sound (LTX-2.5 22B distilled, GGUF). Made at half size, then upscaled 2x. About a minute for a short clip. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
+  "size": {
+   "base": [
+    768,
+    512
+   ],
+   "min": 512,
+   "max": 1536,
+   "multiple": 64,
+   "latentScale": 0.5
+  },
+  "params": {
+   "frames": {
+    "node": "20",
+    "input": "length",
+    "type": "int",
+    "min": 25,
+    "max": 241,
+    "step": 8,
+    "default": 121,
+    "label": "Length",
+    "control": "slider",
+    "format": "frames",
+    "also": [
+     {
+      "node": "21",
+      "input": "frames_number"
+     }
+    ],
+    "info": "Length of the clip in frames (the readout shows the seconds). 121 frames is 5 s at 24 fps; LTX-2.5 can go to about 10 s here. Longer takes longer and needs more memory."
+   },
+   "fps": {
+    "node": "12",
+    "input": "frame_rate",
+    "type": "enum",
+    "options": [
+     24,
+     25
+    ],
+    "default": 24,
+    "label": "FPS",
+    "control": "seg",
+    "also": [
+     {
+      "node": "21",
+      "input": "frame_rate"
+     },
+     {
+      "node": "42",
+      "input": "fps"
+     }
+    ],
+    "info": "Frames per second. 24 is the default (film); 25 for PAL."
+   },
+   "cfg": {
+    "node": "13",
+    "input": "video_cfg",
+    "type": "number",
+    "min": 1,
+    "max": 4,
+    "step": 0.5,
+    "default": 1,
+    "label": "Guidance",
+    "control": "slider",
+    "also": [
+     {
+      "node": "13",
+      "input": "audio_cfg"
+     }
+    ],
+    "info": "This is the distilled model, made for guidance 1 (the default; the negative prompt has little effect then). Higher follows the prompt more literally but is slower and can look burnt."
+   }
+  },
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 15500,
+   "basis": "weights: 14 GB Q4 GGUF (part offloaded to system RAM) + 26 GB Gemma encoder (swapped) + VAEs + upscaler",
+   "measuredTime": "62 s for 49 frames at 768x512 with sound (batch 33 PC test); the default 121 frames takes longer"
+  },
+  "info": {
+   "prompt": "Describe the shot and the sound: subject, action, camera movement, lighting, and what you hear (\"its feet clank on the concrete\"). LTX-2.5 makes the sound from the same prompt.",
+   "negative": "Things to avoid. Little effect at guidance 1 (the default)."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "unet_name": "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf"
+   },
+   "class_type": "UnetLoaderGGUF",
+   "_meta": {
+    "title": "Load LTX-2.5 distilled (GGUF Q4)"
+   }
+  },
+  "2": {
+   "inputs": {
+    "clip_name": "gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+    "type": "ltxv",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load Gemma text encoder"
+   }
+  },
+  "3": {
+   "inputs": {
+    "vae_name": "ltx-2.5-video-vae-conv-bf16.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load video VAE"
+   }
+  },
+  "4": {
+   "inputs": {
+    "vae_name": "ltx-2.5-audio-vae-bf16.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load audio VAE"
+   }
+  },
+  "5": {
+   "inputs": {
+    "model_name": "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+   },
+   "class_type": "LatentUpscaleModelLoader",
+   "_meta": {
+    "title": "Load 2x upscaler"
+   }
+  },
+  "10": {
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "A slow dolly shot of a red vintage robot walking through a sunlit warehouse aisle, dust in the light beams, its metal feet clanking softly on the concrete floor."
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Prompt #prompt"
+   }
+  },
+  "11": {
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "text": "pc game, console game, video game, cartoon, childish, ugly"
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Negative #negative"
+   }
+  },
+  "12": {
+   "inputs": {
+    "positive": [
+     "10",
+     0
+    ],
+    "negative": [
+     "11",
+     0
+    ],
+    "frame_rate": 24
+   },
+   "class_type": "LTXVConditioning",
+   "_meta": {
+    "title": "Frame rate"
+   }
+  },
+  "13": {
+   "inputs": {
+    "model": [
+     "1",
+     0
+    ],
+    "positive": [
+     "12",
+     0
+    ],
+    "negative": [
+     "12",
+     1
+    ],
+    "video_cfg": 1,
+    "audio_cfg": 1
+   },
+   "class_type": "LTXVDualCFGGuider",
+   "_meta": {
+    "title": "Guider"
+   }
+  },
+  "20": {
+   "inputs": {
+    "width": 384,
+    "height": 256,
+    "length": 121,
+    "batch_size": 1
+   },
+   "class_type": "EmptyLTXVLatentVideo",
+   "_meta": {
+    "title": "Empty video latent (half size, upscaled 2x)"
+   }
+  },
+  "21": {
+   "inputs": {
+    "frames_number": 121,
+    "frame_rate": 24,
+    "batch_size": 1,
+    "audio_vae": [
+     "4",
+     0
+    ]
+   },
+   "class_type": "LTXVEmptyLatentAudio",
+   "_meta": {
+    "title": "Empty audio latent"
+   }
+  },
+  "22": {
+   "inputs": {
+    "video_latent": [
+     "20",
+     0
+    ],
+    "audio_latent": [
+     "21",
+     0
+    ]
+   },
+   "class_type": "LTXVConcatAVLatent",
+   "_meta": {
+    "title": "Video + audio"
+   }
+  },
+  "23": {
+   "inputs": {
+    "noise_seed": 7
+   },
+   "class_type": "RandomNoise",
+   "_meta": {
+    "title": "Noise"
+   }
+  },
+  "24": {
+   "inputs": {
+    "sampler_name": "euler_ancestral"
+   },
+   "class_type": "KSamplerSelect",
+   "_meta": {
+    "title": "Sampler"
+   }
+  },
+  "25": {
+   "inputs": {
+    "sigmas": "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0"
+   },
+   "class_type": "ManualSigmas",
+   "_meta": {
+    "title": "Stage 1 sigmas (8 steps)"
+   }
+  },
+  "26": {
+   "inputs": {
+    "noise": [
+     "23",
+     0
+    ],
+    "guider": [
+     "13",
+     0
+    ],
+    "sampler": [
+     "24",
+     0
+    ],
+    "sigmas": [
+     "25",
+     0
+    ],
+    "latent_image": [
+     "22",
+     0
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "Stage 1"
+   }
+  },
+  "27": {
+   "inputs": {
+    "av_latent": [
+     "26",
+     0
+    ]
+   },
+   "class_type": "LTXVSeparateAVLatent",
+   "_meta": {
+    "title": "Split"
+   }
+  },
+  "30": {
+   "inputs": {
+    "samples": [
+     "27",
+     0
+    ],
+    "upscale_model": [
+     "5",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "LTXVLatentUpsampler",
+   "_meta": {
+    "title": "Upscale 2x"
+   }
+  },
+  "31": {
+   "inputs": {
+    "video_latent": [
+     "30",
+     0
+    ],
+    "audio_latent": [
+     "27",
+     1
+    ]
+   },
+   "class_type": "LTXVConcatAVLatent",
+   "_meta": {
+    "title": "Video + audio"
+   }
+  },
+  "32": {
+   "inputs": {
+    "noise_seed": 7
+   },
+   "class_type": "RandomNoise",
+   "_meta": {
+    "title": "Noise (stage 2)"
+   }
+  },
+  "33": {
+   "inputs": {
+    "sigmas": "0.85, 0.7250, 0.4219, 0.0"
+   },
+   "class_type": "ManualSigmas",
+   "_meta": {
+    "title": "Stage 2 sigmas (3 steps)"
+   }
+  },
+  "34": {
+   "inputs": {
+    "noise": [
+     "32",
+     0
+    ],
+    "guider": [
+     "13",
+     0
+    ],
+    "sampler": [
+     "24",
+     0
+    ],
+    "sigmas": [
+     "33",
+     0
+    ],
+    "latent_image": [
+     "31",
+     0
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "Stage 2 (full size)"
+   }
+  },
+  "35": {
+   "inputs": {
+    "av_latent": [
+     "34",
+     0
+    ]
+   },
+   "class_type": "LTXVSeparateAVLatent",
+   "_meta": {
+    "title": "Split"
+   }
+  },
+  "40": {
+   "inputs": {
+    "samples": [
+     "35",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ],
+    "tile_size": 512,
+    "overlap": 64,
+    "temporal_size": 64,
+    "temporal_overlap": 16
+   },
+   "class_type": "VAEDecodeTiled",
+   "_meta": {
+    "title": "Decode video"
+   }
+  },
+  "41": {
+   "inputs": {
+    "samples": [
+     "35",
+     1
+    ],
+    "audio_vae": [
+     "4",
+     0
+    ]
+   },
+   "class_type": "LTXVAudioVAEDecode",
+   "_meta": {
+    "title": "Decode sound"
+   }
+  },
+  "42": {
+   "inputs": {
+    "images": [
+     "40",
+     0
+    ],
+    "audio": [
+     "41",
+     0
+    ],
+    "fps": 24
+   },
+   "class_type": "CreateVideo",
+   "_meta": {
+    "title": "Create Video"
+   }
+  },
+  "43": {
+   "inputs": {
+    "video": [
+     "42",
+     0
+    ],
+    "filename_prefix": "concept-app/ltx25_t2v",
+    "format": "auto",
+    "format.codec": "auto"
+   },
+   "class_type": "SaveVideo",
+   "_meta": {
+    "title": "Save Video"
+   }
+  }
+ }
+}

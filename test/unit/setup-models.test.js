@@ -31,7 +31,7 @@ test('models.json lists every model file a preset loads (and the small-GPU GGUF 
     assert.ok(m.presets.length && m.presets.every((id) => presets.some((p) => p.id === id)), `${m.file}: unknown preset in ${m.presets}`);
   }
   assert.deepEqual(pickModels(models, { required: true }).map((m) => m.file).sort(), ['ae.safetensors', 'qwen_3_4b.safetensors', 'z_image_turbo_bf16.safetensors']);
-  assert.ok(pickModels(models, { presets: ['ai:flux2-dev-t2i'] }).some((m) => m.file === 'flux2-vae.safetensors'));
+  assert.ok(pickModels(models, { presets: ['ai:flux3-klein-t2i'] }).some((m) => m.file === 'flux3-klein-vae.safetensors'));
 });
 
 test('check-models: present on disk (also models/unet for GGUF) or in ComfyUI\'s listing; missing otherwise', () => {

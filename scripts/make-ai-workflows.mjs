@@ -707,32 +707,22 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   if (!files['wf-photo-to-3d'].preset.params.lightning) delete files['wf-photo-to-3d'].preset.params.lightning;
 }
 
-// ---- Sound / Voice Line to Voice Swap (batch 8) -------------------------------------
-// Chatterbox TTS speaks the text, then Chatterbox voice conversion turns it into
-// the target voice (closer to the sample than the TTS voice cloning alone).
+// ---- Sound / Voice from Prompt (batch 8; batch 33: VoxCPM2) ---------------------------
+// VoxCPM2 speaks the line in a voice cloned from the target sample (one model, no separate
+// voice conversion step). Chatterbox TTS + Chatterbox VC did this before batch 33.
 {
-  const t = read('tts-chatterbox.json');
-  const { g, n } = graph();
-  const id = graft(g, t.workflow, 't', { 3: null });
-  // No voice sample on the TTS side: the target voice is applied by the swap.
-  delete g[id('2')];
-  delete g[id('1')].inputs.audio_prompt;
-  g[id('1')]._meta.title = 'Line to speak #prompt';
-  const target = n('LoadAudio', { audio: 'voice_sample.wav' }, 'Target voice');
-  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: [id('1'), 0], target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the target voice');
-  n('SaveAudio', { filename_prefix: 'concept-app/voice_line_swap', audio: L(vc) }, 'Save Audio');
-  const tp = moveParams(t.preset.params, id);
+  const t = read('tts-voxcpm2.json');
+  const g = structuredClone(t.workflow);
+  g['4']._meta.title = 'Target voice';
+  g['2'].inputs.filename_prefix = 'concept-app/voice_line_swap';
+  g['1']._meta.title = 'Line to speak #prompt';
   files['wf-voice-line-swap'] = { preset: {
     kind: 'workflow', group: 'Sound', label: 'Voice from Prompt', menuPath: 'Sound/Voice from Prompt', menuOrder: 1, // batch 32: was Voice Line in Any Voice
-    source: 'Batch 8 (1123 Change List): Chatterbox TTS then Chatterbox voice conversion (as the Voice Swap preset).', output: 'audio',
-    description: 'Type a line; Chatterbox speaks it, then the voice is swapped to your target voice sample (voice conversion). Only use voices you have permission to use.',
-    inputs: [{ kind: 'audio', node: target, input: 'audio', label: 'Target voice' }],
-    params: {
-      voice: tp.voice, seconds: tp.seconds, exaggeration: tp.exaggeration,
-      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 0.7, label: 'Voice likeness', control: 'slider', info: 'How closely the swap copies the target voice. Higher sounds more like the target but can lose naturalness; 0.7 is the default.' },
-      passes: { node: vc, input: 'refinement_passes', type: 'int', min: 1, max: 5, default: 1, label: 'Passes', control: 'stepper', info: 'Runs the swap again on its own result to move further toward the target voice. More than 3 or so starts to distort.' },
-    },
-    maxBatch: 4, vram: { estMB: 3500, basis: 'Chatterbox T3 + S3Gen (shared by TTS and the swap)' }, files: t.preset.files,
+    source: 'Batch 33: VoxCPM2 text to speech with voice cloning from the target sample (was Chatterbox TTS + voice conversion).', output: 'audio',
+    description: 'Type a line; VoxCPM2 speaks it in the voice of your target sample (48 kHz). Only use voices you have permission to use.',
+    inputs: [{ kind: 'audio', node: '4', input: 'audio', label: 'Target voice' }],
+    params: { cfg: t.preset.params.cfg, steps: t.preset.params.steps },
+    maxBatch: 4, vram: t.preset.vram, files: t.preset.files,
     info: { prompt: 'The line to speak. Punctuation shapes the delivery: "Wait... what?" vs "Wait. What?".', audio: 'Target voice: 5-15 s of clean speech in the voice to end up with. Record it with the Record button or pick a file.' },
   }, workflow: g };
 }

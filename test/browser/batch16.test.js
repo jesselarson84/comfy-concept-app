@@ -66,7 +66,7 @@ async function ensureResult() {
 }
 const claudeReqs = async () => (await fetch(s.claudeBase + '/mock/requests')).json();
 const resetClaude = () => fetch(s.claudeBase + '/mock/reset', { method: 'POST' });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 async function reload() { await page.reload(); await page.waitForFunction(() => (window.conceptApp?.workflows?.length || 0) > 10 && window.conceptApp.current && window.conceptApp.claude?.status); }
 /** Batch 31: the Claude button's chat: type, send; resolves on the answer or an error. */
 async function chatSend(text) {

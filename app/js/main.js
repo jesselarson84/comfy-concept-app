@@ -98,9 +98,17 @@ const busy = () => { toast('Running'); };
 const projectChip = new ProjectChip($('#project-row'));
 const projectSheet = new ProjectSheet();
 /** Move History entries (and what was made from them) to a project picked in the sheet. */
-async function moveToProject(ids) {
+/** Batch 33: presets that render at a fraction of the size and upscale in the graph (LTX-2.5: half, then 2x). */
+function graphSize(ai, size) {
+  const k = ai?.size?.latentScale;
+  if (!k || !size.width) return size;
+  const m = Math.max(8, Math.round((ai.size.multiple || 64) * k));
+  return { width: Math.round((size.width * k) / m) * m, height: Math.round((size.height * k) / m) * m };
+}
+async function moveToProject(ids, target) {
   if (!ids.length) return false;
-  const to = await projectSheet.pick({ title: `Move ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to…`, move: true });
+  // batch 33: a drag-and-drop in Files already knows where to (target); otherwise ask
+  const to = target || await projectSheet.pick({ title: `Move ${ids.length} ${ids.length === 1 ? 'item' : 'items'} to…`, move: true });
   if (to === undefined) return false;
   try {
     const r = await api.moveToProject(ids, to.project, to.folder); // batch 32: any folder inside the project
@@ -248,7 +256,7 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   // Batch 9: model names for History search / filters / stats (old ids map to today's presets).
   labelOf: (id) => labelOf(id),
   // Batch 11: selection bar "Move to project".
-  onMove: (ids) => moveToProject(ids),
+  onMove: (ids, target) => moveToProject(ids, target),
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
 $('#btn-history').addEventListener('click', () => {
@@ -651,7 +659,7 @@ async function buildRun({ prompts = null } = {}) {
   const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
   const jobs = seeds.map((seed, i) => {
-    const values = { ...v, prompt: promptOf(i), seed, ...size, images: refs.values, outputPrefix, batchSize: 1 };
+    const values = { ...v, prompt: promptOf(i), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
       workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow);

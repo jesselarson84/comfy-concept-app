@@ -1,82 +1,60 @@
 {
  "1": {
   "inputs": {
-   "audio": "voice_sample.wav"
+   "model_name": "VoxCPM2",
+   "lora_name": "None",
+   "text": "Hello. This is the new voice model, speaking at forty eight kilohertz.",
+   "voice_design": "",
+   "cfg": 2,
+   "steps": 10,
+   "normalize_text": false,
+   "seed": 11,
+   "force_offload": false,
+   "device": "cuda",
+   "dtype": "auto",
+   "voice_config": [
+    "3",
+    0
+   ]
   },
-  "class_type": "LoadAudio",
+  "class_type": "VoxCPM_TTS",
   "_meta": {
-   "title": "Target voice"
+   "title": "Line to speak #prompt"
   }
  },
  "2": {
   "inputs": {
-   "model_pack_name": "chatterbox",
-   "source_audio": [
-    "t1",
-    0
-   ],
-   "target_voice_audio": [
+   "audio": [
     "1",
     0
    ],
-   "n_timesteps": 10,
-   "temperature": 1,
-   "flow_cfg_scale": 0.7,
-   "use_watermark": false,
-   "device": "default",
-   "dtype": "auto",
-   "attention_mode": "sdpa",
-   "refinement_passes": 1,
-   "max_chunk_duration": 30,
-   "chunk_method": "smart"
-  },
-  "class_type": "ChatterboxVC",
-  "_meta": {
-   "title": "Swap to the target voice"
-  }
- },
- "3": {
-  "inputs": {
-   "filename_prefix": "concept-app/voice_line_swap",
-   "audio": [
-    "2",
-    0
-   ]
+   "filename_prefix": "concept-app/voice_line_swap"
   },
   "class_type": "SaveAudio",
   "_meta": {
    "title": "Save Audio"
   }
  },
- "t1": {
-  "class_type": "ChatterboxTTS",
+ "3": {
   "inputs": {
-   "model_pack_name": "chatterbox",
-   "text": "Hello. This is a short test.",
-   "max_new_tokens": 400,
-   "flow_cfg_scale": 0.7,
-   "exaggeration": 0.5,
-   "temperature": 0.8,
-   "cfg_weight": 0.5,
-   "repetition_penalty": 1.2,
-   "min_p": 0.05,
-   "top_p": 1,
-   "seed": 1,
-   "use_watermark": false,
-   "device": "default",
-   "dtype": "auto",
-   "attention_mode": "sdpa",
-   "top_k": 1000,
-   "normalize_loudness": true,
-   "num_steps": 10,
-   "cfg_scale": 1,
-   "enable_chunking": true,
-   "max_chars_per_chunk": 400,
-   "chunk_combination_method": "auto",
-   "silence_between_chunks_ms": 100
+   "trim_silence": true,
+   "reference_audio": [
+    "4",
+    0
+   ]
   },
+  "class_type": "VoxCPM_VoiceCloning",
   "_meta": {
-   "title": "Line to speak #prompt"
+   "title": "Voice cloning"
+  }
+ },
+ "4": {
+  "inputs": {
+   "audio": "verify-voice.flac"
+  },
+  "class_type": "LoadAudio",
+  "_meta": {
+   "title": "Target voice"
   }
  }
 }

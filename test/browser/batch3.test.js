@@ -31,7 +31,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
 const shot = (name) => page.screenshot({ path: path.join(SHOTS, `b3-${name}.png`), fullPage: false });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"]`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const idle = () => page.waitForFunction(() => !document.querySelector('#btn-generate').disabled && window.conceptApp.queue.active.length === 0, null, { timeout: 20000 });
 async function setBatch(n) { await page.fill('#batch', String(n)); await page.locator('#batch').dispatchEvent('change'); }
 
@@ -540,12 +540,12 @@ test('3D tiles: fallback is the source picture, then a neutral 3D placeholder; t
   }
   s.mock.files.set('output/concept-app/hist/src_pic.png', pngBytes());
   await toggleFiles(page);
-  await page.waitForSelector('.history .thumb.is-3d[title="fb_none.glb"]');
-  await page.locator('.history .thumb.is-3d[title="fb_none.glb"]').scrollIntoViewIfNeeded();
+  await page.waitForSelector('.history .thumb.is-3d[data-file="fb_none.glb"]');
+  await page.locator('.history .thumb.is-3d[data-file="fb_none.glb"]').scrollIntoViewIfNeeded();
   await page.waitForTimeout(1500);
-  const srcTile = await page.$eval('.history .thumb.is-3d[title="fb_src.glb"]', (t) => ({ src: t.querySelector('img').getAttribute('src') || '', still: t.classList.contains('has-still'), ph: t.classList.contains('ph-3d') }));
+  const srcTile = await page.$eval('.history .thumb.is-3d[data-file="fb_src.glb"]', (t) => ({ src: t.querySelector('img').getAttribute('src') || '', still: t.classList.contains('has-still'), ph: t.classList.contains('ph-3d') }));
   assert.match(srcTile.src, /src_pic\.png/); assert.equal(srcTile.still, false); assert.equal(srcTile.ph, false);
-  const none = await page.$eval('.history .thumb.is-3d[title="fb_none.glb"]', (t) => ({ ph: t.classList.contains('ph-3d'), still: t.classList.contains('has-still'), label: t.querySelector('.thumb-label').textContent }));
+  const none = await page.$eval('.history .thumb.is-3d[data-file="fb_none.glb"]', (t) => ({ ph: t.classList.contains('ph-3d'), still: t.classList.contains('has-still'), label: t.querySelector('.thumb-label').textContent }));
   assert.deepEqual(none, { ph: true, still: false, label: '3D' });
   await page.evaluate(() => window.conceptApp.historyView.close());
   // Session strip: a finished 3D job tile gets the rendered still.
