@@ -109,10 +109,24 @@
     },
     {
       "menu": "models",
+      "path": "Video/Extend/LTX-2.5",
+      "file": "api/ltx25-extend.json",
+      "format": "api",
+      "preset": "ai:ltx25-extend"
+    },
+    {
+      "menu": "models",
       "path": "Video/Image to Video/LTX-2.5",
       "file": "api/ltx25-i2v.json",
       "format": "api",
       "preset": "ai:ltx25-i2v"
+    },
+    {
+      "menu": "models",
+      "path": "Video/Image to Video/LTX-2.5 First + Last Frame",
+      "file": "api/ltx25-flf2v.json",
+      "format": "api",
+      "preset": "ai:ltx25-flf2v"
     },
     {
       "menu": "models",

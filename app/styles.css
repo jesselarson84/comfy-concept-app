@@ -1364,3 +1364,33 @@ body.lora-on .claude-fab { bottom: calc(16px + var(--sab, 0px)); }
 .history-session.drop-on > h3 { background: var(--c-selected); outline: 2px solid #8a8b90; outline-offset: -2px; border-radius: var(--r-md); }
 .drag-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px; background: var(--c-card, #2a2b2f); color: var(--c-fg); font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
 .drag-ghost .i { width: 16px; height: 16px; }
+/* ==== Batch 34: in ComfyUI's sidebar (PC) the app is always one column ====
+   However wide the panel is dragged, the controls (project, prompt, aspect, seed,
+   settings, Run bar) stretch to the full width and the results sit under them, as
+   on the phone. The tablet two-column layout (panel 420-460 px + a grid on the
+   right) is never used there. */
+@media (min-width: 820px) {
+  html.in-comfy body:not(.history-on):not(.node-view-on):not(.lora-on) #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "head" "banner" "train" "panel" "results" "actions"; }
+  html.in-comfy .panel, html.in-comfy .actionbar { border-right: 0; }
+  html.in-comfy .results { overflow-y: visible; padding: 8px 10px 6px; background: var(--c-dock); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 20px -4px #000a; position: relative; z-index: 1; }
+  html.in-comfy .results.empty { display: none; }
+  html.in-comfy .results .thumbs { display: flex; overflow-x: auto; }
+  html.in-comfy .results .thumb { width: 76px; height: 76px; aspect-ratio: auto; }
+  html.in-comfy .results:not(.empty) + .actionbar { border-radius: 0; box-shadow: none; }
+  html.in-comfy .claude-fab { bottom: calc(var(--dock-h, 84px) + 12px); }
+}
+/* Batch 34: the filter chips row now sits below the stats card, above "N results / Clear" */
+.history > .hfilters { padding: 6px 12px 0; }
+/* Batch 34: New folder (Files header button, and the inline name box it opens) */
+.hnew-folder { min-height: 34px; height: 34px; padding: 0 10px; border-radius: 10px; font-size: 13px; font-weight: 600; gap: 6px; background: var(--c-card, var(--raised)); border-color: var(--c-border, var(--line)); }
+.hnew-folder .i { width: 15px; height: 15px; }
+@media (max-width: 340px) { .hnew-folder span { display: none; } }
+.hname-row { display: flex; align-items: center; gap: 6px; margin: 10px 10px 4px; padding: 4px 4px 4px 12px; border-radius: var(--r-lg, 12px); background: var(--c-input, var(--raised)); border: 1px solid var(--c-node-border, var(--accent)); color: var(--c-muted); }
+.hname-row.hfolder { margin: 2px 10px 6px 22px; }
+.hname-input { flex: 1; min-width: 0; height: 38px; min-height: 0; border: 0; outline: 0; background: transparent; color: var(--c-fg); font: inherit; font-size: 14px; padding: 0; }
+.hname-input:focus { outline: none; }
+.hname-row .icon-btn { width: 36px; height: 36px; flex: none; }
+.hname-ok { color: var(--c-fg); }
+/* long-press on a row opens its menu: no text selection / iOS callout there */
+.history-session h3, .hgroup { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
