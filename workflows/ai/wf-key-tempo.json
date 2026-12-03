@@ -1,0 +1,92 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "Sound",
+  "label": "Change Key and Tempo",
+  "menuPath": "Sound/Change Key and Tempo",
+  "menuOrder": 12,
+  "source": "Batch 35: our ComfyUI add-on node ConceptAudioPitchTempo (phase vocoder with phase locking, then resampling). No AI model.",
+  "output": "audio",
+  "description": "Moves a track to another key (semitones) and/or speeds it up or slows it down (percent), each without changing the other. Small changes (a step or two, ±10 %) sound cleanest.",
+  "inputs": [
+   {
+    "kind": "audio",
+    "node": "1",
+    "input": "audio",
+    "label": "Track"
+   }
+  ],
+  "params": {
+   "semitones": {
+    "node": "2",
+    "input": "semitones",
+    "type": "number",
+    "min": -12,
+    "max": 12,
+    "step": 0.5,
+    "default": 0,
+    "label": "Key change",
+    "control": "slider",
+    "info": "Semitones up (+) or down (-). +2 moves C major to D major; ±12 is an octave. The tempo stays the same."
+   },
+   "tempo": {
+    "node": "2",
+    "input": "tempo_percent",
+    "type": "number",
+    "min": 50,
+    "max": 200,
+    "step": 0.5,
+    "default": 100,
+    "label": "Tempo",
+    "control": "slider",
+    "info": "Speed in percent: 100 = as it is, 110 = 10 % faster (shorter), 90 = slower. The key stays the same. To hit a BPM: new BPM ÷ old BPM × 100."
+   }
+  },
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 500,
+   "basis": "CPU only, no AI model (the estimate is a floor so the memory check has a number)"
+  },
+  "info": {
+   "audio": "The finished track to work on (WAV, FLAC or MP3; WAV or FLAC keeps the most quality). Import it with the + button."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "audio": "track.wav"
+   },
+   "class_type": "LoadAudio",
+   "_meta": {
+    "title": "Track"
+   }
+  },
+  "2": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ],
+    "semitones": 0,
+    "tempo_percent": 100
+   },
+   "class_type": "ConceptAudioPitchTempo",
+   "_meta": {
+    "title": "Change Key / Tempo"
+   }
+  },
+  "3": {
+   "inputs": {
+    "filename_prefix": "concept-app/key_tempo",
+    "audio": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}

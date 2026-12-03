@@ -279,13 +279,13 @@ test('Settings: open row is Aspect | Batch, then Seed full row; everything else 
   assert.equal(await settingsOpen(), true, 'open state remembered');
 });
 
-test('Settings: Qwen Lightning On dims Guidance (cfg 1, 4 steps); Off gives 40 steps at cfg 4 with the LoRA switched out', async () => {
+test('Settings: Qwen Lightning 4-step dims Guidance (cfg 1, 4 steps); 8-step uses its LoRA at 8 steps; Off gives 40 steps at cfg 4 with the LoRA switched out', async () => {
   await pick('ai:qwen-2512-t2i');
   await openSettings();
-  assert.equal(await page.textContent(`${ctl('lightning')} .seg.text button.on`), 'On');
+  assert.equal(await page.textContent(`${ctl('lightning')} .seg.text button.on`), '4-step'); // batch 35
   assert.equal(await page.$eval(ctl('cfg'), (e) => e.classList.contains('is-off')), true);
   assert.equal(await page.inputValue('#steps'), '4');
-  await page.click(`${ctl('lightning')} button[data-value="false"]`);
+  await page.click(`${ctl('lightning')} button[data-value="off"]`);
   assert.equal(await page.$eval(ctl('cfg'), (e) => e.classList.contains('is-off')), false);
   assert.equal(await page.inputValue('#steps'), '40');
   await shot('settings-qwen-off');
@@ -293,13 +293,18 @@ test('Settings: Qwen Lightning On dims Guidance (cfg 1, 4 steps); Off gives 40 s
   await page.click('#btn-generate'); await idle();
   let g = lastGraph('EmptySD3LatentImage');
   assert.deepEqual([g['20'].inputs.switch, g['9'].inputs.steps, g['9'].inputs.cfg], [false, 40, 4]);
-  await page.click(`${ctl('lightning')} button[data-value="true"]`);
+  await page.click(`${ctl('lightning')} button[data-value="8"]`);
+  assert.equal(await page.inputValue('#steps'), '8');
+  await page.click('#btn-generate'); await idle();
+  g = lastGraph('EmptySD3LatentImage');
+  assert.deepEqual([g['20'].inputs.switch, g['9'].inputs.steps, g['9'].inputs.cfg], [true, 8, 1]);
+  assert.match(g['2'].inputs.lora_name, /8steps/);
+  await page.click(`${ctl('lightning')} button[data-value="4"]`);
   assert.equal(await page.inputValue('#steps'), '4');
   await page.click('#btn-generate'); await idle();
   g = lastGraph('EmptySD3LatentImage');
   assert.deepEqual([g['20'].inputs.switch, g['9'].inputs.steps, g['9'].inputs.cfg], [true, 4, 1]);
 });
-
 test('Settings: Pixal3D groups + Batch grayed at 1; Texture size also drives the normal bake; Hunyuan Max faces reads Full', async () => {
   await pick('ai:pixal3d-trellis2');
   await openSettings();

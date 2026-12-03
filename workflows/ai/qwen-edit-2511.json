@@ -6,25 +6,65 @@
   "menuOrder": 3,
   "source": "ComfyUI Qwen-Image-Edit 2511 template (docs.comfy.org/tutorials/image/qwen/qwen-image-edit-2511), API format; Q5_K_M GGUF UNet + 2511 Lightning 4-step LoRA",
   "output": "image",
-  "description": "Edit a picture with an instruction (Qwen-Image-Edit 2511, Q5_K_M GGUF, 4-step Lightning LoRA, cfg 1). Output follows the picture's shape.",
+  "description": "Edit a picture with an instruction (Qwen-Image-Edit 2511, Q5_K_M GGUF, Lightning LoRA at cfg 1). Lightning is 4-step by default, or 8-step for a little more detail. Output follows the picture's shape.",
   "params": {
    "lightning": {
     "node": "20",
     "input": "switch",
     "type": "enum",
     "options": [
-     false,
-     true
+     "off",
+     "4",
+     "8"
     ],
-    "default": true,
+    "default": "4",
     "label": "Lightning",
     "control": "seg",
     "labels": {
-     "false": "Off",
-     "true": "On"
+     "4": "4-step",
+     "8": "8-step",
+     "off": "Off"
     },
     "span2": true,
-    "info": "Lightning is a speed-up add-on (a LoRA). On (the default): about 4 steps at guidance 1, a few seconds per image. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off."
+    "set": {
+     "4": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "8": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "off": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ]
+    },
+    "info": "Lightning is a speed-up add-on (a LoRA). 4-step (the default): a few seconds per edit. 8-step: its 8-step version, about twice as long with a little more fine detail. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off."
    },
    "steps": {
     "node": "10",
@@ -38,19 +78,24 @@
     "modes": {
      "param": "lightning",
      "values": {
-      "true": {
+      "4": {
        "min": 2,
        "max": 8,
        "default": 4
       },
-      "false": {
+      "8": {
+       "min": 4,
+       "max": 12,
+       "default": 8
+      },
+      "off": {
        "min": 20,
        "max": 50,
        "default": 40
       }
      }
     },
-    "info": "How many refinement passes. With Lightning on the range is 2-8 (4 is what it is made for); with Lightning off it is 20-50 (40 by default). More takes longer and rarely helps past that."
+    "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
    },
    "cfg": {
     "node": "10",
@@ -64,7 +109,7 @@
     "control": "slider",
     "when": {
      "param": "lightning",
-     "is": false
+     "is": "off"
     },
     "offValue": 1,
     "info": "How strictly the model follows the prompt and avoids the negative prompt. Only used with Lightning off; with Lightning on it runs at 1 and this is greyed out."

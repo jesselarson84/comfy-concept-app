@@ -324,19 +324,30 @@ test('settings hints: control choice, readouts, modes, when/offValue, Full = 0, 
   assert.equal(formatParam({ type: 'number', step: 0.05 }, 0.5), '0.50');
   assert.equal(formatParam({ type: 'number', step: 0.1 }, 3), '3.0');
   const q = preset('qwen-2512-t2i').manifest;
-  assert.deepEqual(paramRange(q.params.steps, { lightning: true }), { min: 2, max: 8, default: 4 });
-  assert.deepEqual(paramRange(q.params.steps, { lightning: false }), { min: 20, max: 50, default: 40 });
-  assert.equal(paramActive(q.params.cfg, { lightning: true }), false);
-  assert.equal(paramActive(q.params.cfg, { lightning: false }), true);
-  // Lightning on: 4 steps, cfg forced to 1; off: 40 steps, cfg 4, LoRA bypassed by the switch
+  // batch 35: Lightning is Off / 4-step / 8-step
+  assert.deepEqual(paramRange(q.params.steps, { lightning: '4' }), { min: 2, max: 8, default: 4 });
+  assert.deepEqual(paramRange(q.params.steps, { lightning: '8' }), { min: 4, max: 12, default: 8 });
+  assert.deepEqual(paramRange(q.params.steps, { lightning: 'off' }), { min: 20, max: 50, default: 40 });
+  assert.equal(paramActive(q.params.cfg, { lightning: '4' }), false);
+  assert.equal(paramActive(q.params.cfg, { lightning: '8' }), false);
+  assert.equal(paramActive(q.params.cfg, { lightning: 'off' }), true);
+  // 4-step: 4 steps, cfg forced to 1; 8-step: 8 steps with the 8-step LoRA; off: 40 steps, cfg 4, LoRA bypassed by the switch
   let r = clampPresetValues(q, { params: {} });
   let g = applyPresetParams(q, preset('qwen-2512-t2i').workflow, r.params);
   assert.deepEqual([g['9'].inputs.steps, g['9'].inputs.cfg, g['20'].inputs.switch], [4, 1, true]);
-  r = clampPresetValues(q, { params: { lightning: false, steps: 4, cfg: 4 } });
+  assert.match(g['2'].inputs.lora_name, /4steps/);
+  r = clampPresetValues(q, { params: { lightning: '8' } });
+  g = applyPresetParams(q, preset('qwen-2512-t2i').workflow, r.params);
+  assert.deepEqual([g['9'].inputs.steps, g['9'].inputs.cfg, g['20'].inputs.switch], [8, 1, true]);
+  assert.match(g['2'].inputs.lora_name, /8steps/);
+  r = clampPresetValues(q, { params: { lightning: 'off', steps: 4, cfg: 4 } });
   assert.equal(r.params.steps, 20, 'steps follow the Lightning range');
-  r = clampPresetValues(q, { params: { lightning: false } });
+  r = clampPresetValues(q, { params: { lightning: 'off' } });
   g = applyPresetParams(q, preset('qwen-2512-t2i').workflow, r.params);
   assert.deepEqual([g['9'].inputs.steps, g['9'].inputs.cfg, g['20'].inputs.switch], [40, 4, false]);
+  assert.match(g['2'].inputs.lora_name, /4steps/, 'a real file on the unused LoRA loader');
+  // an old saved On/Off value falls back to the default
+  assert.equal(clampPresetValues(q, { params: { lightning: true } }).params.lightning, '4');
   const hy = preset('hunyuan3d-21');
   g = applyPresetParams(hy.manifest, hy.workflow, clampPresetValues(hy.manifest, {}).params);
   assert.equal(g['26'].inputs.target_face_count, 0, 'Full = DecimateMesh off');
@@ -400,7 +411,8 @@ test('settings audit: every setting targets a real /object_info input and every 
         assert.ok(spec, `${id}.${k}: ${cls}.${t.input}`);
         const opts = comboOptions(spec);
         if (prm.type === 'enum' && Array.isArray(opts) && !t.input.includes('.')) for (const o of prm.options) if (!(prm.auto && o === 'auto')) assert.ok(opts.includes(o), `${id}.${k}: ${o} not in ${cls}.${t.input}`); // "auto" is resolved by the app before queueing
-        if (spec[0] === 'BOOLEAN') assert.deepEqual(prm.options, [false, true], `${id}.${k}`);
+        // a boolean input takes On/Off, or (batch 35 Lightning Off / 4-step / 8-step) every choice sets it to a boolean
+        if (spec[0] === 'BOOLEAN') assert.ok(JSON.stringify(prm.options) === '[false,true]' || prm.options.every((o) => (prm.set?.[String(o)] || []).some((s) => s.node === t.node && s.input === t.input && typeof s.value === 'boolean')), `${id}.${k}`);
         n++;
       }
       if (prm.control) assert.ok(['stepper', 'slider', 'select', 'seg', 'text'].includes(prm.control));

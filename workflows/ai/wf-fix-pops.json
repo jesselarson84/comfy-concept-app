@@ -1,0 +1,101 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "Sound",
+  "label": "Fix Pops and Clicks",
+  "menuPath": "Sound/Fix Pops and Clicks",
+  "menuOrder": 10,
+  "source": "Batch 35: our ComfyUI add-on node ConceptAudioDeclick (ComfyUI-AIWorkflowMenu/audio_tools.py): second-difference click detection against the local level, then LPC interpolation from both sides. No AI model.",
+  "output": "audio",
+  "description": "Finds short pops, clicks and glitches in a finished track and rebuilds those few milliseconds from the music either side. Everything else stays exactly as it was, same length. Give the time of a pop you can hear to only touch that spot.",
+  "inputs": [
+   {
+    "kind": "audio",
+    "node": "1",
+    "input": "audio",
+    "label": "Track"
+   }
+  ],
+  "params": {
+   "near": {
+    "node": "2",
+    "input": "only_near",
+    "type": "text",
+    "default": "",
+    "label": "Only near",
+    "info": "Optional: the time of each pop you hear, e.g. \"1:23.4, 2:05\" (it looks half a second either side). Empty: the whole track is checked."
+   },
+   "sensitivity": {
+    "node": "2",
+    "input": "sensitivity",
+    "type": "number",
+    "min": 1,
+    "max": 10,
+    "step": 0.5,
+    "default": 4,
+    "label": "Sensitivity",
+    "control": "slider",
+    "info": "Higher catches quieter clicks. Very high can also soften sharp drum hits, so give the times instead if a loud pop is missed."
+   },
+   "length": {
+    "node": "2",
+    "input": "max_length_ms",
+    "type": "number",
+    "min": 2,
+    "max": 60,
+    "step": 1,
+    "default": 20,
+    "label": "Longest pop",
+    "control": "slider",
+    "info": "The longest burst that counts as a pop, in milliseconds. Raise it for a longer thump; keep it short so notes and drum hits are left alone."
+   }
+  },
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 500,
+   "basis": "CPU only, no AI model (the estimate is a floor so the memory check has a number)"
+  },
+  "info": {
+   "audio": "The finished track to work on (WAV, FLAC or MP3; WAV or FLAC keeps the most quality). Import it with the + button."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "audio": "track.wav"
+   },
+   "class_type": "LoadAudio",
+   "_meta": {
+    "title": "Track"
+   }
+  },
+  "2": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ],
+    "sensitivity": 4,
+    "max_length_ms": 20,
+    "only_near": ""
+   },
+   "class_type": "ConceptAudioDeclick",
+   "_meta": {
+    "title": "Fix Pops and Clicks"
+   }
+  },
+  "3": {
+   "inputs": {
+    "filename_prefix": "concept-app/fixed",
+    "audio": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}

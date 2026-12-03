@@ -1,0 +1,504 @@
+"""Music edit nodes (Comfy UI app, batch 35).
+
+Five small nodes for fixing and changing a finished music track. They work on
+ComfyUI's AUDIO type ({"waveform": [batch, channels, samples], "sample_rate"}) and
+keep the length of the track unless the job is to change it (tempo).
+
+  Fix Pops and Clicks   finds short bursts that stand out from the music around
+                        them (a click, a pop, a digital glitch) and rebuilds those
+                        few milliseconds from the audio on both sides (LPC
+                        interpolation). Everything else is left bit for bit.
+  Seam Mask (audio)     marks short windows around edit points so a sampler only
+                        redraws those windows (latent noise mask). Times are typed
+                        in ("1:23.4, 2:05") or found from hard jumps in the wave.
+  Paste Seams Back      puts only the redrawn windows back into the original track,
+                        with short crossfades, so the rest stays untouched and the
+                        length is the same.
+  Change Key / Tempo    pitch in semitones and speed in percent, independently
+                        (phase vocoder with phase locking, then resampling).
+  Split Stems (HDemucs) drums, bass, other, vocals with torchaudio's Hybrid Demucs
+                        (weights download once into torch's cache).
+"""
+import json
+import math
+import re
+
+import numpy as np
+import torch
+
+
+# ---------------------------------------------------------------- helpers
+def _wave(audio):
+    w = audio["waveform"]
+    if w.dim() == 2:
+        w = w.unsqueeze(0)
+    return w.float().cpu(), int(audio["sample_rate"])
+
+
+def _out(w, sr):
+    return {"waveform": w.contiguous(), "sample_rate": int(sr)}
+
+
+def parse_times(text):
+    """'1:23.4, 2:05; 95' -> [83.4, 125.0, 95.0] (seconds, sorted)."""
+    out = []
+    for tok in re.split(r"[,;\s]+", str(text or "").strip()):
+        if not tok:
+            continue
+        try:
+            parts = [float(p) for p in tok.split(":")]
+        except ValueError:
+            continue
+        s = 0.0
+        for p in parts:
+            s = s * 60 + p
+        if s >= 0:
+            out.append(s)
+    return sorted(out)
+
+
+def _levinson(r, order):
+    """AR coefficients a (x[n] ~ -sum a[k] x[n-k]) from autocorrelation r."""
+    a = np.zeros(order + 1)
+    a[0] = 1.0
+    e = r[0] if r[0] > 0 else 1e-12
+    for i in range(1, order + 1):
+        acc = r[i] + np.dot(a[1:i], r[i - 1:0:-1])
+        k = -acc / e
+        a[1:i] = a[1:i] + k * a[i - 1:0:-1]
+        a[i] = k
+        e *= 1 - k * k
+        if e <= 1e-12:
+            break
+    return a
+
+
+def _ar_extrapolate(ctx, n, order):
+    """Continue ctx by n samples with an AR model fitted on ctx."""
+    ctx = np.asarray(ctx, dtype=np.float64)
+    order = int(min(order, max(2, len(ctx) // 4)))
+    if len(ctx) < 8:
+        return np.full(n, ctx[-1] if len(ctx) else 0.0)
+    win = ctx * np.hanning(len(ctx))
+    r = np.correlate(win, win, "full")[len(win) - 1:len(win) + order]
+    r[0] *= 1.0001  # a little white noise keeps the model stable
+    a = _levinson(r, order)
+    buf = list(ctx[-order:])
+    out = np.empty(n)
+    for i in range(n):
+        v = -np.dot(a[1:], buf[::-1][:order])
+        out[i] = v
+        buf.append(v)
+        buf.pop(0)
+    return out
+
+
+def repair_gap(x, start, end, ctx=1024, order=48):
+    """Rebuild x[start:end] (1-D) from both sides: forward and backward AR, crossfaded."""
+    n = end - start
+    if n <= 0:
+        return
+    before = x[max(0, start - ctx):start]
+    after = x[end:end + ctx]
+    fwd = _ar_extrapolate(before, n, order) if len(before) else None
+    bwd = _ar_extrapolate(after[::-1], n, order)[::-1] if len(after) else None
+    if fwd is None and bwd is None:
+        return
+    if fwd is None:
+        fill = bwd
+    elif bwd is None:
+        fill = fwd
+    else:
+        t = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, n))
+        fill = fwd * (1 - t) + bwd * t
+    x[start:end] = fill
+
+
+def _local_scale(d, block):
+    """Robust local level of |d| per sample (median of blocks, smoothed)."""
+    n = len(d)
+    nb = max(1, n // block)
+    m = np.abs(d[:nb * block]).reshape(nb, block)
+    med = np.median(m, axis=1) + 1e-9
+    if nb > 2:  # take the larger of a block and its neighbours: a loud hit next door is not a click
+        med = np.maximum(med, np.minimum(np.r_[med[1:], med[-1]], np.r_[med[0], med[:-1]]))
+    centers = (np.arange(nb) + 0.5) * block
+    return np.interp(np.arange(n), centers, med)
+
+
+def find_clicks(mono, sr, sensitivity=5.0, max_ms=20.0, only=None, window_s=0.5):
+    """[(start, end)] sample ranges that look like clicks/pops."""
+    x = np.asarray(mono, dtype=np.float64)
+    d = np.zeros_like(x)
+    d[2:] = x[2:] - 2 * x[1:-1] + x[:-2]  # second difference: hides the music's low end
+    scale = _local_scale(d, max(256, int(sr * 0.02)))
+    k = float(np.interp(sensitivity, [1, 5, 10], [30, 14, 7]))
+    from scipy.ndimage import maximum_filter1d
+    z = np.abs(d) / scale
+    env = maximum_filter1d(z, size=max(3, int(sr * 0.001)))  # bridges zero crossings inside a burst
+    hit = z > k
+    if only:
+        keep = np.zeros_like(hit)
+        for t in only:
+            a, b = int(max(0, (t - window_s) * sr)), int(min(len(x), (t + window_s) * sr))
+            keep[a:b] = True
+        hit &= keep
+    if not hit.any():
+        return []
+    # a region = a run where the envelope is above a third of the trigger level, holding a trigger
+    above = np.r_[False, env > k / 3, False].astype(np.int8)
+    edges = np.flatnonzero(np.diff(above))
+    runs = [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2])]
+    cum = np.r_[0, np.cumsum(hit)]
+    regions = [(a, b) for a, b in runs if cum[b] - cum[a] > 0]
+    pad = max(2, int(sr * 0.001))
+    maxlen = int(sr * max_ms / 1000)
+    gap, span = int(sr * 0.003), int(sr * 0.03)
+    rms = lambda a: float(np.sqrt(np.mean(a * a))) if len(a) else 0.0
+    out = []
+    for s, e in regions:
+        lim = maxlen + 2 * pad
+        s, e = max(0, s - pad), min(len(x), e + pad)
+        if e - s > lim:
+            continue
+        # A drum hit or a plucked note starts with a burst too, but its bright sound
+        # carries on afterwards; a click is over at once. Keep only bursts after which
+        # the high end is back to what it was just before.
+        pre, post = rms(d[max(0, s - gap - span):max(0, s - gap)]), rms(d[e + gap:e + gap + span])
+        if not only and pre > 0 and post > 1.8 * pre and rms(d[s:e]) < 6 * post:
+            continue  # bright sound carries on and the burst is not far above it: a hit, not a click
+        out.append((int(s), int(e)))
+    return out
+
+
+def declick(w, sr, sensitivity=5.0, max_ms=20.0, only=None):
+    """w: [C, N] numpy. Returns (repaired copy, regions)."""
+    regions = find_clicks(w.mean(axis=0), sr, sensitivity, max_ms, only)
+    y = w.astype(np.float64).copy()
+    order = 48 if sr <= 48000 else 64
+    for c in range(y.shape[0]):
+        for s, e in regions:
+            repair_gap(y[c], s, e, ctx=max(512, int(sr * 0.025)), order=order)
+    return y.astype(np.float32), regions
+
+
+def find_seams(mono, sr, count=8):
+    """Edit points: the strongest wave jumps that are not part of a drum hit."""
+    regions = find_clicks(mono, sr, sensitivity=6, max_ms=6)
+    if not regions:
+        return []
+    x = np.asarray(mono, dtype=np.float64)
+    score = [(float(np.max(np.abs(np.diff(x[max(0, s - 1):e + 1])))), (s + e) / 2 / sr) for s, e in regions]
+    score.sort(reverse=True)
+    picked = []
+    for _, t in score:
+        if all(abs(t - p) > 1.0 for p in picked):
+            picked.append(t)
+        if len(picked) >= count:
+            break
+    return sorted(picked)
+
+
+def seam_windows(times, width, duration):
+    out = []
+    for t in times:
+        a, b = max(0.0, t - width / 2), min(duration, t + width / 2)
+        if b > a:
+            if out and a <= out[-1][1]:
+                out[-1][1] = max(out[-1][1], b)
+            else:
+                out.append([a, b])
+    return out
+
+
+def paste_windows(orig, new, sr, windows, fade_s):
+    """orig/new [C, N] same rate & length: new inside each window, crossfaded at its edges."""
+    y = orig.copy()
+    n = orig.shape[-1]
+    for a, b in windows:
+        s, e = int(a * sr), min(n, int(b * sr))
+        if e <= s:
+            continue
+        f = min(int(fade_s * sr), (e - s) // 2)
+        g = np.ones(e - s)
+        if f > 0:
+            ramp = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, f))
+            g[:f] = ramp
+            g[-f:] = ramp[::-1]
+        y[:, s:e] = orig[:, s:e] * (1 - g) + new[:, s:e] * g
+    return y
+
+
+# --- phase vocoder with identity phase locking (Laroche & Dolson) -------------
+def _stft(x, n_fft, hop):
+    win = np.hanning(n_fft + 1)[:-1]
+    pad = np.pad(x, (n_fft // 2, n_fft // 2 + n_fft))
+    frames = 1 + (len(pad) - n_fft) // hop
+    idx = np.arange(n_fft)[None, :] + hop * np.arange(frames)[:, None]
+    return np.fft.rfft(pad[idx] * win, axis=1)
+
+
+def _istft(S, n_fft, hop, length):
+    win = np.hanning(n_fft + 1)[:-1]
+    frames = np.fft.irfft(S, n=n_fft, axis=1) * win
+    out = np.zeros(hop * (len(S) - 1) + n_fft)
+    norm = np.zeros_like(out)
+    for i, f in enumerate(frames):
+        out[i * hop:i * hop + n_fft] += f
+        norm[i * hop:i * hop + n_fft] += win ** 2
+    out /= np.maximum(norm, 1e-8)
+    return out[n_fft // 2:n_fft // 2 + length]
+
+
+def time_stretch(x, rate, n_fft=4096, hop=1024):
+    """rate > 1 = faster/shorter. x: 1-D. Phase-locked vocoder."""
+    if abs(rate - 1) < 1e-6:
+        return x.copy()
+    S = _stft(x, n_fft, hop)
+    steps = np.arange(0, len(S) - 1, rate)
+    omega = 2 * np.pi * hop * np.arange(S.shape[1]) / n_fft
+    phase = np.angle(S[0])
+    out = np.empty((len(steps), S.shape[1]), dtype=complex)
+    for i, t in enumerate(steps):
+        k = int(t)
+        frac = t - k
+        a, b = S[k], S[k + 1]
+        mag = (1 - frac) * np.abs(a) + frac * np.abs(b)
+        # peaks: each bin follows the phase of the nearest spectral peak
+        m = np.abs(b)
+        peak = np.r_[False, (m[1:-1] > m[:-2]) & (m[1:-1] >= m[2:]), False]
+        pk = np.flatnonzero(peak)
+        if len(pk):
+            near = pk[np.clip(np.searchsorted(pk, np.arange(len(m))), 0, len(pk) - 1)]
+            left = pk[np.clip(np.searchsorted(pk, np.arange(len(m))) - 1, 0, len(pk) - 1)]
+            near = np.where(np.abs(left - np.arange(len(m))) < np.abs(near - np.arange(len(m))), left, near)
+        else:
+            near = np.arange(len(m))
+        out[i] = mag * np.exp(1j * (phase[near] + (np.angle(b) - np.angle(b[near]))))
+        dphi = np.angle(b) - np.angle(a) - omega
+        dphi -= 2 * np.pi * np.round(dphi / (2 * np.pi))
+        phase = phase + omega + dphi
+    return _istft(out, n_fft, hop, int(round(len(x) / rate)))
+
+
+def _resample(w, sr_in, sr_out):
+    import torchaudio.functional as F
+    return F.resample(torch.from_numpy(np.ascontiguousarray(w)).float(), int(sr_in), int(sr_out)).numpy()
+
+
+def pitch_tempo(w, sr, semitones=0.0, tempo=100.0):
+    """w [C, N]. Pitch by semitones, speed in percent (100 = same)."""
+    ratio = 2 ** (semitones / 12.0)  # pitch factor
+    speed = tempo / 100.0
+    stretch = speed / ratio  # stretch first, then resample by ratio
+    chans = [time_stretch(w[c].astype(np.float64), stretch) for c in range(w.shape[0])]
+    n = min(len(c) for c in chans)
+    y = np.stack([c[:n] for c in chans]).astype(np.float32)
+    if abs(ratio - 1) > 1e-6:
+        # play the stretched audio ratio x faster: resample by den/num (a small fraction
+        # close to 1/ratio; under 0.1 cent off, and the resampling kernel stays small)
+        from fractions import Fraction
+        fr = Fraction(ratio).limit_denominator(200)
+        y = _resample(y, fr.numerator, fr.denominator)
+    return y
+
+
+# ---------------------------------------------------------------- nodes
+class ConceptAudioDeclick:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO",),
+            "sensitivity": ("FLOAT", {"default": 4.0, "min": 1.0, "max": 10.0, "step": 0.5, "tooltip": "Higher finds quieter clicks (and risks touching sharp drum hits)."}),
+            "max_length_ms": ("FLOAT", {"default": 20.0, "min": 1.0, "max": 60.0, "step": 1.0, "tooltip": "Longest burst treated as a click."}),
+        }, "optional": {
+            "only_near": ("STRING", {"default": "", "tooltip": "Times to look at, e.g. 1:23.4, 2:05 (half a second either side). Empty: the whole track."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO", "STRING")
+    RETURN_NAMES = ("audio", "report")
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Finds short clicks and pops and rebuilds those milliseconds from the music either side. The rest of the track is untouched."
+
+    def run(self, audio, sensitivity, max_length_ms, only_near=""):
+        w, sr = _wave(audio)
+        only = parse_times(only_near) or None
+        outs, report = [], []
+        for b in range(w.shape[0]):
+            y, regions = declick(w[b].numpy(), sr, sensitivity, max_length_ms, only)
+            outs.append(torch.from_numpy(y))
+            report.append(f"{len(regions)} fixed" + (": " + ", ".join(f"{s / sr:.3f}s" for s, _ in regions[:40]) if regions else ""))
+        print("[Concept] Fix Pops and Clicks:", "; ".join(report))
+        return (_out(torch.stack(outs), sr), "; ".join(report))
+
+
+class ConceptAudioSeamMask:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "latent": ("LATENT",),
+            "audio": ("AUDIO",),
+            "times": ("STRING", {"default": "", "tooltip": "Edit points, e.g. 0:42.5, 1:31. Empty: found from hard jumps in the wave."}),
+            "width": ("FLOAT", {"default": 1.0, "min": 0.2, "max": 8.0, "step": 0.1, "tooltip": "Seconds redrawn around each edit point."}),
+        }}
+
+    RETURN_TYPES = ("LATENT", "STRING")
+    RETURN_NAMES = ("latent", "windows")
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Marks a short window around each edit point so the sampler redraws only there."
+
+    def run(self, latent, audio, times, width):
+        w, sr = _wave(audio)
+        dur = w.shape[-1] / sr
+        ts = parse_times(times) or find_seams(w[0].mean(dim=0).numpy(), sr)
+        wins = seam_windows([t for t in ts if t < dur], width, dur)
+        T = latent["samples"].shape[-1]
+        mask = torch.zeros((1, 1, T))
+        for a, b in wins:
+            mask[..., int(a / dur * T):max(int(a / dur * T) + 1, int(math.ceil(b / dur * T)))] = 1.0
+        out = dict(latent)
+        out["noise_mask"] = mask
+        print("[Concept] Seam windows:", wins)
+        return (out, json.dumps(wins))
+
+
+class ConceptAudioPasteSeams:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "original": ("AUDIO",),
+            "redrawn": ("AUDIO",),
+            "windows": ("STRING", {"forceInput": True}),
+            "fade_ms": ("FLOAT", {"default": 120.0, "min": 5.0, "max": 1000.0, "step": 5.0}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Puts only the redrawn windows back into the original track (same length, crossfaded edges)."
+
+    def run(self, original, redrawn, windows, fade_ms):
+        o, sr = _wave(original)
+        r, sr2 = _wave(redrawn)
+        if sr2 != sr:
+            r = torch.from_numpy(_resample(r.numpy(), sr2, sr))
+        if r.shape[1] != o.shape[1]:
+            r = r.mean(dim=1, keepdim=True).expand(-1, o.shape[1], -1) if r.shape[1] > o.shape[1] or r.shape[1] == 1 else r[:, :1].expand(-1, o.shape[1], -1)
+        n = o.shape[-1]
+        r = r[..., :n] if r.shape[-1] >= n else torch.nn.functional.pad(r, (0, n - r.shape[-1]))
+        wins = json.loads(windows or "[]")
+        outs = [torch.from_numpy(paste_windows(o[b].numpy(), r[min(b, r.shape[0] - 1)].numpy(), sr, wins, fade_ms / 1000).astype(np.float32)) for b in range(o.shape[0])]
+        return (_out(torch.stack(outs), sr),)
+
+
+class ConceptAudioPitchTempo:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO",),
+            "semitones": ("FLOAT", {"default": 0.0, "min": -12.0, "max": 12.0, "step": 0.5}),
+            "tempo_percent": ("FLOAT", {"default": 100.0, "min": 50.0, "max": 200.0, "step": 0.5}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Changes the key (semitones) and the speed (percent) independently."
+
+    def run(self, audio, semitones, tempo_percent):
+        w, sr = _wave(audio)
+        if abs(semitones) < 1e-6 and abs(tempo_percent - 100) < 1e-6:
+            return (_out(w, sr),)
+        outs = [pitch_tempo(w[b].numpy(), sr, semitones, tempo_percent) for b in range(w.shape[0])]
+        n = min(o.shape[-1] for o in outs)
+        return (_out(torch.from_numpy(np.stack([o[..., :n] for o in outs])), sr),)
+
+
+_DEMUCS = {}
+
+
+class ConceptStemSplit:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"audio": ("AUDIO",)}}
+
+    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO")
+    RETURN_NAMES = ("drums", "bass", "other", "vocals")
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Splits music into drums, bass, other and vocals (torchaudio Hybrid Demucs, MUSDB-HQ+ weights)."
+
+    def run(self, audio):
+        import torchaudio
+        import comfy.model_management as mm
+        bundle = torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS
+        dev = mm.get_torch_device()
+        if "model" not in _DEMUCS:
+            _DEMUCS["model"] = bundle.get_model()
+        model = _DEMUCS["model"].to(dev).eval()
+        w, sr = _wave(audio)
+        msr = bundle.sample_rate
+        x = w[0]
+        if x.shape[0] == 1:
+            x = x.repeat(2, 1)
+        x = x[:2]
+        if sr != msr:
+            x = torchaudio.functional.resample(x, sr, msr)
+        ref = x.mean(0)
+        mean, std = ref.mean(), ref.std() + 1e-8
+        x = (x - mean) / std
+        seg, overlap = int(msr * 10), int(msr * 1)
+        n = x.shape[-1]
+        out = torch.zeros((4, 2, n))
+        weight = torch.zeros(n)
+        fade = torch.ones(seg)
+        ramp = torch.linspace(0, 1, overlap)
+        fade[:overlap], fade[-overlap:] = ramp, ramp.flip(0)
+        start = 0
+        with torch.no_grad():
+            while start < n:
+                end = min(n, start + seg)
+                chunk = x[:, start:end]
+                if chunk.shape[-1] < seg:
+                    chunk = torch.nn.functional.pad(chunk, (0, seg - chunk.shape[-1]))
+                y = model(chunk.unsqueeze(0).to(dev))[0].float().cpu()[..., :end - start]
+                f = fade[:end - start].clone()
+                if start == 0:
+                    f[:overlap] = 1
+                if end == n:
+                    f[-min(overlap, end - start):] = 1
+                out[..., start:end] += y * f
+                weight[start:end] += f
+                if end == n:
+                    break
+                start = end - overlap
+        out = out / weight.clamp(min=1e-8) * std + mean
+        model.to("cpu")
+        mm.soft_empty_cache()
+        names = list(getattr(_DEMUCS["model"], "sources", None) or ["drums", "bass", "other", "vocals"])
+        stems = {name: out[i] for i, name in enumerate(names)}
+        res = []
+        for name in ("drums", "bass", "other", "vocals"):
+            s = stems[name]
+            if sr != msr:
+                s = torchaudio.functional.resample(s, msr, sr)
+            res.append(_out(s.unsqueeze(0), sr))
+        return tuple(res)
+
+
+NODE_CLASS_MAPPINGS = {
+    "ConceptAudioDeclick": ConceptAudioDeclick,
+    "ConceptAudioSeamMask": ConceptAudioSeamMask,
+    "ConceptAudioPasteSeams": ConceptAudioPasteSeams,
+    "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
+    "ConceptStemSplit": ConceptStemSplit,
+}
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "ConceptAudioDeclick": "Fix Pops and Clicks",
+    "ConceptAudioSeamMask": "Seam Mask (audio)",
+    "ConceptAudioPasteSeams": "Paste Seams Back",
+    "ConceptAudioPitchTempo": "Change Key / Tempo",
+    "ConceptStemSplit": "Split Stems (HDemucs)",
+}

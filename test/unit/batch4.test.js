@@ -250,13 +250,13 @@ test('banner: resume() hides it and starts a fresh grace period', () => {
 
 // ---- D. an info text for every control every bundled workflow exposes -------------
 
-test('info: every control of every bundled AI preset (batch 34: 54 with the retired ones) has a plain-language text', async () => {
+test('info: every control of every bundled AI preset (batch 35: 63 with the retired ones) has a plain-language text', async () => {
   const st = await startStack({ folderWorkflows: false });
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows.filter((w) => w.id.startsWith('ai:'));
     const files = fs.readdirSync(path.join(st.wfDir, 'ai')).filter((f) => f.endsWith('.json'));
-    assert.equal(files.length, 54);
-    assert.equal(list.length, 54, 'all 54 presets are listed');
+    assert.equal(files.length, 63);
+    assert.equal(list.length, 63, 'all 63 presets are listed');
     const missing = [];
     for (const w of list) {
       assert.ok(w.ok, `${w.id}: ${w.error}`);
@@ -279,7 +279,7 @@ test('info: preset texts match what the presets really do (spot checks against t
   assert.equal(z.manifest.params.steps.default, 8);
   assert.match(infoFor('steps', { param: z.manifest.params.steps, manifest: z.manifest }), /about 8 steps/);
   const q = load('qwen-2512-t2i');
-  assert.equal(q.manifest.params.cfg.when.is, false, 'guidance only applies with Lightning off');
+  assert.equal(q.manifest.params.cfg.when.is, 'off', 'guidance only applies with Lightning off');
   assert.equal(q.manifest.params.cfg.offValue, 1);
   assert.match(infoFor('cfg', { param: q.manifest.params.cfg }), /Lightning off/);
   assert.match(infoFor('negative', { manifest: q.manifest }), /Lightning off/);
@@ -325,7 +325,7 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
     assert.deepEqual(by('Image to Video', 'Video'), ['ai:ltx25-i2v', 'ai:ltx25-flf2v', 'ai:wan22-14b-i2v', 'ai:hunyuanvideo15-i2v']);
     assert.deepEqual(by('Extend', 'Video'), ['ai:ltx25-extend']); // batch 34
     assert.deepEqual(by('Upscale', 'Video'), ['ai:seedvr2-7b-video', 'ai:seedvr2-3b-video', 'ai:realesrgan-video']);
-    assert.deepEqual(by('Music', 'Audio'), ['ai:ace-step-15']);
+    assert.deepEqual(by('Music', 'Audio'), ['ai:ace-step-15', 'ai:sa3-small-music', 'ai:sa3-medium-music']); // batch 35
     assert.deepEqual(by('Sound Effects', 'Audio'), ['ai:sa3-small-sfx']);
     assert.deepEqual(by('Text to Speech', 'Audio'), ['ai:tts-chatterbox', 'ai:tts-voxcpm2', 'ai:tts-vibevoice']);
     assert.deepEqual(by('Voice Swap', 'Audio'), ['ai:chatterbox-voice-swap']);

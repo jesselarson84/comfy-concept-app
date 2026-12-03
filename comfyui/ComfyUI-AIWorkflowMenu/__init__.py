@@ -8,6 +8,7 @@ frontend extension hooks. No model downloads.
 Batch 28: two Python nodes for textures that tile (seamless.py): "Seamless Model
 (wrap-around)" and "VAE Decode (Seamless)", used by Make Seamless, Photo to Texture
 and Grunge Map. They need a ComfyUI restart after installing or changing.
+Batch 35: five music edit nodes (audio_tools.py), same restart rule.
 
 Batch 12 (Comfy UI app): progress for every job. ComfyUI sends live progress
 ("step 12 of 30", "now running node 7") only to the browser window that queued the
@@ -34,6 +35,13 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS.update(_TEX_NAMES)
 except Exception as e:
     print("[ComfyUI-AIWorkflowMenu] texture map nodes not loaded:", e)
+# Batch 35: music edit nodes (audio_tools.py): pops, edit seams, key/tempo, stems
+try:
+    from .audio_tools import NODE_CLASS_MAPPINGS as _AUD_NODES, NODE_DISPLAY_NAME_MAPPINGS as _AUD_NAMES
+    NODE_CLASS_MAPPINGS.update(_AUD_NODES)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_AUD_NAMES)
+except Exception as e:
+    print("[ComfyUI-AIWorkflowMenu] audio nodes not loaded:", e)
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
 

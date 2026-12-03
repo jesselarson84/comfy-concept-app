@@ -1,0 +1,258 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "Sound",
+  "label": "Smooth Edit Seams",
+  "menuPath": "Sound/Smooth Edit Seams",
+  "menuOrder": 11,
+  "source": "Batch 35: Stable Audio 3 Medium audio-to-audio with a latent noise mask (ConceptAudioSeamMask) so only a short window round each edit point is redrawn, then ConceptAudioPasteSeams puts only those windows back into the original with crossfades.",
+  "output": "audio",
+  "description": "Smooths rough edits in a finished track: a short window round each edit point is redrawn by Stable Audio 3 Medium to flow from the music before into the music after. The rest of the track is untouched and the length stays the same.",
+  "promptDefault": "instrumental music, seamless, continuous",
+  "inputs": [
+   {
+    "kind": "audio",
+    "node": "1",
+    "input": "audio",
+    "label": "Track"
+   }
+  ],
+  "params": {
+   "times": {
+    "node": "20",
+    "input": "times",
+    "type": "text",
+    "default": "",
+    "label": "Edit points",
+    "info": "The time of each edit, e.g. \"0:42.5, 1:31\" (minutes:seconds). Empty: it looks for hard jumps in the wave, which finds hard cuts but not every soft edit, so typing the times is more reliable."
+   },
+   "width": {
+    "node": "20",
+    "input": "width",
+    "type": "number",
+    "min": 0.4,
+    "max": 6,
+    "step": 0.1,
+    "default": 1.5,
+    "label": "Window",
+    "control": "slider",
+    "format": "s",
+    "info": "Seconds redrawn round each edit point. 1-2 s smooths a cut; longer gives the model more room to bridge two different sections."
+   },
+   "strength": {
+    "node": "22",
+    "input": "denoise",
+    "type": "number",
+    "min": 0.3,
+    "max": 1,
+    "step": 0.05,
+    "default": 0.7,
+    "label": "Redraw strength",
+    "control": "slider",
+    "info": "How much of the window is redrawn. Lower keeps closer to what is there now; higher bridges a bigger jump."
+   },
+   "fade": {
+    "node": "24",
+    "input": "fade_ms",
+    "type": "number",
+    "min": 20,
+    "max": 500,
+    "step": 10,
+    "default": 150,
+    "label": "Crossfade",
+    "control": "slider",
+    "info": "Length of the blend in and out of each redrawn window, in milliseconds."
+   }
+  },
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 14000,
+   "basis": "Stable Audio 3 Medium (9.2 GB) + T5Gemma (1.2 GB)"
+  },
+  "files": [
+   {
+    "folder": "checkpoints",
+    "file": "stable_audio_3_medium.safetensors"
+   },
+   {
+    "folder": "text_encoders",
+    "file": "t5gemma_b_b_ul2.safetensors"
+   }
+  ],
+  "info": {
+   "audio": "The finished track to work on (WAV, FLAC or MP3; WAV or FLAC keeps the most quality). Import it with the + button.",
+   "prompt": "Optional: describe the music (\"funk groove, slap bass, electric piano, 110 bpm\") so the redrawn bits match. Leave empty for a neutral description."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "audio": "track.wav"
+   },
+   "class_type": "LoadAudio",
+   "_meta": {
+    "title": "Track"
+   }
+  },
+  "10": {
+   "inputs": {
+    "ckpt_name": "stable_audio_3_medium.safetensors"
+   },
+   "class_type": "CheckpointLoaderSimple",
+   "_meta": {
+    "title": "Load Checkpoint (SA3 Medium)"
+   }
+  },
+  "11": {
+   "inputs": {
+    "clip_name": "t5gemma_b_b_ul2.safetensors",
+    "type": "stable_audio",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load text encoder (T5Gemma)"
+   }
+  },
+  "12": {
+   "inputs": {
+    "text": "",
+    "clip": [
+     "11",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Music #prompt"
+   }
+  },
+  "13": {
+   "inputs": {
+    "text": "",
+    "clip": [
+     "11",
+     0
+    ]
+   },
+   "class_type": "CLIPTextEncode",
+   "_meta": {
+    "title": "Negative"
+   }
+  },
+  "14": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ],
+    "vae": [
+     "10",
+     2
+    ]
+   },
+   "class_type": "VAEEncodeAudio",
+   "_meta": {
+    "title": "VAE Encode Audio"
+   }
+  },
+  "20": {
+   "inputs": {
+    "latent": [
+     "14",
+     0
+    ],
+    "audio": [
+     "1",
+     0
+    ],
+    "times": "",
+    "width": 1.5
+   },
+   "class_type": "ConceptAudioSeamMask",
+   "_meta": {
+    "title": "Seam Mask (audio)"
+   }
+  },
+  "22": {
+   "inputs": {
+    "seed": 0,
+    "steps": 8,
+    "cfg": 1,
+    "sampler_name": "lcm",
+    "scheduler": "simple",
+    "denoise": 0.7,
+    "model": [
+     "10",
+     0
+    ],
+    "positive": [
+     "12",
+     0
+    ],
+    "negative": [
+     "13",
+     0
+    ],
+    "latent_image": [
+     "20",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "KSampler"
+   }
+  },
+  "23": {
+   "inputs": {
+    "samples": [
+     "22",
+     0
+    ],
+    "vae": [
+     "10",
+     2
+    ]
+   },
+   "class_type": "VAEDecodeAudio",
+   "_meta": {
+    "title": "VAE Decode Audio"
+   }
+  },
+  "24": {
+   "inputs": {
+    "original": [
+     "1",
+     0
+    ],
+    "redrawn": [
+     "23",
+     0
+    ],
+    "windows": [
+     "20",
+     1
+    ],
+    "fade_ms": 150
+   },
+   "class_type": "ConceptAudioPasteSeams",
+   "_meta": {
+    "title": "Paste Seams Back"
+   }
+  },
+  "25": {
+   "inputs": {
+    "filename_prefix": "concept-app/smoothed",
+    "audio": [
+     "24",
+     0
+    ]
+   },
+   "class_type": "SaveAudio",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}

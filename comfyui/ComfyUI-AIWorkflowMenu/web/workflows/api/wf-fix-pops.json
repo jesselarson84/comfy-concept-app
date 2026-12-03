@@ -1,0 +1,39 @@
+{
+ "1": {
+  "inputs": {
+   "audio": "track.wav"
+  },
+  "class_type": "LoadAudio",
+  "_meta": {
+   "title": "Track"
+  }
+ },
+ "2": {
+  "inputs": {
+   "audio": [
+    "1",
+    0
+   ],
+   "sensitivity": 4,
+   "max_length_ms": 20,
+   "only_near": ""
+  },
+  "class_type": "ConceptAudioDeclick",
+  "_meta": {
+   "title": "Fix Pops and Clicks"
+  }
+ },
+ "3": {
+  "inputs": {
+   "filename_prefix": "concept-app/fixed",
+   "audio": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "SaveAudio",
+  "_meta": {
+   "title": "Save Audio"
+  }
+ }
+}
