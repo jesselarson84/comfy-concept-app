@@ -4,9 +4,9 @@
   "label": "Z-Image Turbo Text to Image",
   "menuPath": "Image/Text to Image/Z-Image Turbo",
   "menuOrder": 1,
-  "source": "ComfyUI-AIWorkflowMenu image/z_image_turbo.json (converted to API format with the ComfyUI 1.59.10 frontend)",
+  "source": "ComfyUI-AIWorkflowMenu image/z_image_turbo.json (converted to API format with the ComfyUI 1.59.10 frontend); batch 34: Refine + upscale from Z-Image_wRefine_Upscale.json (1.5x second pass at denoise 0.3, then Ultimate SD Upscale 2x at 0.2 with 4x-UltraSharp; 1024 px tiles: same look as the reference 512 px tiles, 48 s instead of 66 s on the 5080), switched off by default",
   "output": "image",
-  "description": "Z-Image Turbo (bf16, 8 steps). Photographic look, fast at 1 MP.",
+  "description": "Z-Image Turbo (bf16, 8 steps). Photographic look, fast at 1 MP. Refine + upscale (off by default) adds a 1.5x second pass and a 2x tiled upscale for a sharper, 3x larger picture.",
   "size": {
    "base": [
     1024,
@@ -17,6 +17,56 @@
    "multiple": 16
   },
   "params": {
+   "refine": {
+    "node": "57:47",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     false,
+     true
+    ],
+    "default": false,
+    "label": "Refine + upscale",
+    "control": "seg",
+    "labels": {
+     "false": "Off",
+     "true": "On"
+    },
+    "span2": true,
+    "info": "Off (the default): one pass at the size you pick, a few seconds. On: a second pass at 1.5x the size with a light redraw (sharper faces, hands and textures), then a 2x tiled upscale with Ultimate SD Upscale, so 1024 x 1024 comes out 3072 x 3072. About 50 s per picture on the PC."
+   },
+   "refineDenoise": {
+    "node": "57:44",
+    "input": "denoise",
+    "type": "number",
+    "min": 0.1,
+    "max": 0.6,
+    "step": 0.05,
+    "default": 0.3,
+    "label": "Refine strength",
+    "control": "slider",
+    "when": {
+     "param": "refine",
+     "is": true
+    },
+    "info": "How much the 1.5x second pass may redraw. 0.3 (the default) sharpens without changing the picture; higher changes more."
+   },
+   "upscaleDenoise": {
+    "node": "57:46",
+    "input": "denoise",
+    "type": "number",
+    "min": 0.05,
+    "max": 0.5,
+    "step": 0.05,
+    "default": 0.2,
+    "label": "Upscale strength",
+    "control": "slider",
+    "when": {
+     "param": "refine",
+     "is": true
+    },
+    "info": "How much each tile of the 2x upscale may redraw. 0.2 (the default) adds fine detail; higher can add seams or new detail that does not match."
+   },
    "steps": {
     "node": "57:3",
     "input": "steps",
@@ -26,7 +76,17 @@
     "default": 8,
     "label": "Steps",
     "control": "stepper",
-    "info": "How many refinement passes. Z-Image Turbo is a distilled (\"turbo\") model tuned for about 8 steps, the default. Fewer can look unfinished; more rarely helps and takes longer."
+    "info": "How many refinement passes. Z-Image Turbo is a distilled (\"turbo\") model tuned for about 8 steps, the default. Fewer can look unfinished; more rarely helps and takes longer.",
+    "also": [
+     {
+      "node": "57:44",
+      "input": "steps"
+     },
+     {
+      "node": "57:46",
+      "input": "steps"
+     }
+    ]
    },
    "shift": {
     "node": "57:11",
@@ -54,7 +114,17 @@
     "default": "res_multistep",
     "label": "Sampler",
     "control": "select",
-    "info": "The method used to take each step; it changes the look subtly. res_multistep is the default this preset was set up with."
+    "info": "The method used to take each step; it changes the look subtly. res_multistep is the default this preset was set up with.",
+    "also": [
+     {
+      "node": "57:44",
+      "input": "sampler_name"
+     },
+     {
+      "node": "57:46",
+      "input": "sampler_name"
+     }
+    ]
    },
    "scheduler": {
     "node": "57:3",
@@ -68,7 +138,17 @@
     ],
     "default": "simple",
     "label": "Scheduler",
-    "control": "select"
+    "control": "select",
+    "also": [
+     {
+      "node": "57:44",
+      "input": "scheduler"
+     },
+     {
+      "node": "57:46",
+      "input": "scheduler"
+     }
+    ]
    }
   },
   "maxBatch": 8,
@@ -76,13 +156,18 @@
    "estMB": 13800,
    "basis": "weights: 12.3 GB bf16 UNet + 8 GB Qwen3-4B encoder (unloaded after encode) + activations at 1 MP",
    "measuredMB": 11800,
-   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
+   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache",
+   "refineTime": "48 s per 1024 x 1024 picture with Refine + upscale on (3072 x 3072 out), batch 34 PC test; 3 s with it off"
   },
   "lora": {
    "family": "zimage",
    "nodes": [
     "57:28"
    ]
+  },
+  "pruneSwitches": true,
+  "branches": {
+   "param": "refine"
   }
  },
  "workflow": {
@@ -90,7 +175,7 @@
    "inputs": {
     "filename_prefix": "concept-app/z_image_turbo",
     "images": [
-     "57:8",
+     "57:47",
      0
     ]
    },
@@ -243,6 +328,176 @@
     "title": "KSampler",
     "cnr_id": "comfy-core",
     "ver": "0.3.64"
+   }
+  },
+  "57:40": {
+   "inputs": {
+    "model_name": "4x-UltraSharp.safetensors"
+   },
+   "class_type": "UpscaleModelLoader",
+   "_meta": {
+    "title": "Refine: upscale model (4x-UltraSharp)"
+   }
+  },
+  "57:41": {
+   "inputs": {
+    "upscale_model": [
+     "57:40",
+     0
+    ],
+    "image": [
+     "57:8",
+     0
+    ]
+   },
+   "class_type": "ImageUpscaleWithModel",
+   "_meta": {
+    "title": "Refine: 4x model upscale"
+   }
+  },
+  "57:42": {
+   "inputs": {
+    "image": [
+     "57:41",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "scale_by": 0.375
+   },
+   "class_type": "ImageScaleBy",
+   "_meta": {
+    "title": "Refine: down to 1.5x"
+   }
+  },
+  "57:43": {
+   "inputs": {
+    "pixels": [
+     "57:42",
+     0
+    ],
+    "vae": [
+     "57:29",
+     0
+    ]
+   },
+   "class_type": "VAEEncode",
+   "_meta": {
+    "title": "Refine: encode"
+   }
+  },
+  "57:44": {
+   "inputs": {
+    "seed": 0,
+    "steps": 8,
+    "cfg": 1,
+    "sampler_name": "res_multistep",
+    "scheduler": "simple",
+    "denoise": 0.3,
+    "model": [
+     "57:11",
+     0
+    ],
+    "positive": [
+     "57:27",
+     0
+    ],
+    "negative": [
+     "57:33",
+     0
+    ],
+    "latent_image": [
+     "57:43",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "Refine: second pass at 1.5x (low denoise)"
+   }
+  },
+  "57:45": {
+   "inputs": {
+    "samples": [
+     "57:44",
+     0
+    ],
+    "vae": [
+     "57:29",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "Refine: decode"
+   }
+  },
+  "57:46": {
+   "inputs": {
+    "image": [
+     "57:45",
+     0
+    ],
+    "model": [
+     "57:11",
+     0
+    ],
+    "positive": [
+     "57:27",
+     0
+    ],
+    "negative": [
+     "57:33",
+     0
+    ],
+    "vae": [
+     "57:29",
+     0
+    ],
+    "upscale_by": 2,
+    "seed": 0,
+    "steps": 8,
+    "cfg": 1,
+    "sampler_name": "res_multistep",
+    "scheduler": "simple",
+    "denoise": 0.2,
+    "upscale_model": [
+     "57:40",
+     0
+    ],
+    "mode_type": "Linear",
+    "tile_width": 1024,
+    "tile_height": 1024,
+    "mask_blur": 8,
+    "tile_padding": 32,
+    "seam_fix_mode": "None",
+    "seam_fix_denoise": 1,
+    "seam_fix_width": 64,
+    "seam_fix_mask_blur": 8,
+    "seam_fix_padding": 16,
+    "force_uniform_tiles": true,
+    "tiled_decode": false,
+    "batch_size": 1
+   },
+   "class_type": "UltimateSDUpscale",
+   "_meta": {
+    "title": "Refine: 2x tiled upscale (Ultimate SD Upscale)"
+   }
+  },
+  "57:47": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "57:8",
+     0
+    ],
+    "on_true": [
+     "57:46",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Refine + upscale on/off"
    }
   }
  }

@@ -4,13 +4,13 @@
   "label": "LTX-2.5 Text to Video",
   "menuPath": "Video/Text to Video/LTX-2.5",
   "menuOrder": 0,
-  "source": "Batch 33: the ComfyUI template video_ltx2_5_t2v with UnetLoaderGGUF (unsloth LTX-2.5 22B distilled UD-Q4_K_XL), as smoke-tested on the PC; two stages (half size, then 2x latent upscale)",
+  "source": "Batch 34: the ComfyUI template video_ltx2_5_t2v, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale)",
   "output": "video",
-  "description": "Text to video with synced sound (LTX-2.5 22B distilled, GGUF). Made at half size, then upscaled 2x. About a minute for a short clip. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
+  "description": "Text to video with synced sound (LTX-2.5 22B distilled, int8). 1280 x 704 (720p), 5 s by default: made at half size, then upscaled 2x. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
   "size": {
    "base": [
-    768,
-    512
+    1280,
+    704
    ],
    "min": 512,
    "max": 1536,
@@ -35,7 +35,7 @@
       "input": "frames_number"
      }
     ],
-    "info": "Length of the clip in frames (the readout shows the seconds). 121 frames is 5 s at 24 fps; LTX-2.5 can go to about 10 s here. Longer takes longer and needs more memory."
+    "info": "Length of the clip in frames (the readout shows the seconds). 121 frames is 5 s at 24 fps (the default); LTX-2.5 can go to about 10 s here. Longer takes longer and needs more memory."
    },
    "fps": {
     "node": "12",
@@ -82,33 +82,35 @@
   "maxBatch": 1,
   "vram": {
    "estMB": 15500,
-   "basis": "weights: 14 GB Q4 GGUF (part offloaded to system RAM) + 26 GB Gemma encoder (swapped) + VAEs + upscaler",
-   "measuredTime": "62 s for 49 frames at 768x512 with sound (batch 33 PC test); the default 121 frames takes longer"
+   "basis": "weights: 21.5 GB int8 model + 15.4 GB int8 Gemma 4 encoder, most of it held in system RAM (96 GB) and streamed to the GPU; VAEs + upscaler",
+   "measuredTime": "24 s warm / 36 s first run for 121 frames (5 s) at 1280x704 with sound (batch 34 PC test); the old Q4 GGUF took 51 s / 72-78 s for the same clip"
   },
   "info": {
    "prompt": "Describe the shot and the sound: subject, action, camera movement, lighting, and what you hear (\"its feet clank on the concrete\"). LTX-2.5 makes the sound from the same prompt.",
    "negative": "Things to avoid. Little effect at guidance 1 (the default)."
-  }
+  },
+  "heavy": true
  },
  "workflow": {
   "1": {
    "inputs": {
-    "unet_name": "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf"
+    "unet_name": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+    "weight_dtype": "default"
    },
-   "class_type": "UnetLoaderGGUF",
+   "class_type": "UNETLoader",
    "_meta": {
-    "title": "Load LTX-2.5 distilled (GGUF Q4)"
+    "title": "Load LTX-2.5 distilled (int8)"
    }
   },
   "2": {
    "inputs": {
-    "clip_name": "gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+    "clip_name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
     "type": "ltxv",
     "device": "default"
    },
    "class_type": "CLIPLoader",
    "_meta": {
-    "title": "Load Gemma text encoder"
+    "title": "Load Gemma 4 text encoder (int8)"
    }
   },
   "3": {
@@ -205,8 +207,8 @@
   },
   "20": {
    "inputs": {
-    "width": 384,
-    "height": 256,
+    "width": 640,
+    "height": 352,
     "length": 121,
     "batch_size": 1
    },

@@ -279,11 +279,11 @@ test('UI wiring: chip at the top of the form, Move in the selection bar and the 
   assert.match(main, /new ProjectChip\(\$\('#project-row'\)\)/);
   assert.match(main, /source: Object\.values\(refs\.values\)/, 'Use as reference sends its source picture');
   const hv = read('app/js/ui/history-view.js');
-  assert.match(hv, /act: 'move'/); assert.doesNotMatch(hv, /'By date'|groupBy/); assert.match(hv, /byProject\(shown, projectsCache\(\)\)/);
+  assert.match(hv, /act: 'move'/); assert.doesNotMatch(hv, /'By date'|groupBy/); assert.match(hv, /byProject\(shown, projectsCache\(\)[,)]/);
   assert.match(read('app/js/ui/viewer.js'), /Move to project…/);
   const sw = read('app/sw.js');
   assert.match(sw, /'\/js\/ui\/projects\.js'/);
-  assert.match(sw, /shell-v49/);
+  assert.match(sw, /shell-v50/);
   assert.match(read('app/js/ui/projects.js'), /act: 'use-here'/, 'inside a folder: use that folder itself');
 });
 

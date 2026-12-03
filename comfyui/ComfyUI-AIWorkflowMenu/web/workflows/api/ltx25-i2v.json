@@ -1,22 +1,23 @@
 {
  "1": {
   "inputs": {
-   "unet_name": "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf"
+   "unet_name": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+   "weight_dtype": "default"
   },
-  "class_type": "UnetLoaderGGUF",
+  "class_type": "UNETLoader",
   "_meta": {
-   "title": "Load LTX-2.5 distilled (GGUF Q4)"
+   "title": "Load LTX-2.5 distilled (int8)"
   }
  },
  "2": {
   "inputs": {
-   "clip_name": "gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+   "clip_name": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
    "type": "ltxv",
    "device": "default"
   },
   "class_type": "CLIPLoader",
   "_meta": {
-   "title": "Load Gemma text encoder"
+   "title": "Load Gemma 4 text encoder (int8)"
   }
  },
  "3": {
@@ -179,8 +180,8 @@
  },
  "20": {
   "inputs": {
-   "width": 384,
-   "height": 256,
+   "width": 640,
+   "height": 352,
    "length": 121,
    "batch_size": 1
   },

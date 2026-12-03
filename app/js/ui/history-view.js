@@ -15,13 +15,14 @@
 // button in the search box with removable chips for active filters; Favorites is a
 // filter (no ★ Favorites button); the stats' today / this month toggle.
 import { h, toast } from './dom.js';
-import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview } from '../api.js';
+import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder } from '../api.js';
 import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY } from '../lib/history-filter.js';
 import { viewUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
 import { fileLabel } from '../lib/outputs.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { loadProjects, projectsCache } from './projects.js';
+import { ActionMenu } from './action-menu.js';
 
 const LONG_PRESS_MS = 450;
 /** No filters on: no search text, no Favorites, empty sets. */
@@ -59,7 +60,13 @@ export class HistoryView {
     this.title = h('h2', {}, 'Files'); // batch 13: History is called Files
     // No close button: the Files toggle in the top bar (or Back) closes it.
     // Batch 19: no ★ Favorites button: Favorites is an option in the Filters box.
-    this.normalBar = h('div.history-top', {}, this.title);
+    // Batch 34: New folder (a new top-level folder in ACTIVE, ready for outputs). Each
+    // project / folder / group row has New folder too: right-click on PC, long-press on touch.
+    this.newFolderBtn = h('button.btn.hnew-folder', { type: 'button', title: 'New folder', 'aria-label': 'New folder', dataset: { act: 'new-folder' }, onclick: () => this.startNaming({ kind: 'top' }) },
+      h('i.i.i-folder-plus', { 'aria-hidden': 'true' }), h('span', {}, 'New folder'));
+    this.normalBar = h('div.history-top', {}, this.title, h('span.spacer'), this.newFolderBtn);
+    this.naming = null; // batch 34: { kind: 'top' | 'group' | 'folder', group, pid, path, key, label, value }
+    this.rowMenu = new ActionMenu();
     this.count = h('span.sel-count', {}, '0');
     // Favorite: favorites the whole selection, or unfavorites it when it is all favorites already.
     this.selFavBtn = h('button.icon-btn.sel-fav', { type: 'button', 'aria-label': 'Favorite', dataset: { act: 'favorite' }, onclick: () => this.favoriteSelected() }, '☆');
@@ -81,11 +88,13 @@ export class HistoryView {
     this.filterBtn = h('button.hfilter-btn', { type: 'button', 'aria-label': 'Filters', title: 'Filters', dataset: { act: 'filters' }, onclick: (e) => { e.preventDefault(); this.openFilters(); } },
       h('i.i.i-funnel', { 'aria-hidden': 'true' }), this.filterN);
     this.chips = h('div.hfilters', { hidden: true });
-    this.tools = h('div.history-tools', {}, h('div.hsearch-row', {}, h('i.i.i-search', { 'aria-hidden': 'true' }), this.search, this.filterBtn), this.chips);
+    this.tools = h('div.history-tools', {}, h('div.hsearch-row', {}, h('i.i.i-search', { 'aria-hidden': 'true' }), this.search, this.filterBtn));
     this.statsOpen = localStorage.getItem('historyStatsOpen') === '1';
     this.stats = h('div.hstats', { role: 'button', tabindex: 0, dataset: { act: 'stats' } });
     this.stats.addEventListener('click', (e) => { if (e.target.closest('button, .hswitch')) return; this.statsOpen = !this.statsOpen; localStorage.setItem('historyStatsOpen', this.statsOpen ? '1' : '0'); this.paintStats(); });
-    this.root = h('div.history', { hidden: true }, this.normalBar, this.selBar, this.tools, this.stats, this.list);
+    // Batch 34: the active filter chips sit below the stats card (above "N results / Clear"),
+    // so tapping a model / type / tag in the card never moves the card.
+    this.root = h('div.history', { hidden: true }, this.normalBar, this.selBar, this.tools, this.stats, this.chips, this.list);
     this.host.append(this.root);
     // Android back button / gesture: leaves selection first, then closes History.
     window.addEventListener('popstate', () => {
@@ -499,25 +508,100 @@ export class HistoryView {
     this.paintChips();
     this.paintStats();
     const all = this.allEntries();
-    if (!all.length) { this.list.replaceChildren(h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
     const filtering = isFiltering(this.filter);
+    const top = this.naming?.kind === 'top' ? [this.#nameRow()] : [];
+    if (!all.length && !projectsCache()?.projects?.length) { this.list.replaceChildren(...top, h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
     const shown = filtering ? all.filter((e) => matches(e, this.filter, { labelOf: this.labelOf })) : all;
     const head = filtering ? [h('div.hresults', {}, `${shown.length} ${shown.length === 1 ? 'result' : 'results'}`, h('button.link', { type: 'button', dataset: { act: 'clear-filters' }, onclick: () => this.clearFilters() }, 'Clear'))] : [];
-    if (!shown.length) { this.list.replaceChildren(...head, h('p.muted', {}, 'Nothing matches.')); this.paintSelection(); return; }
+    if (filtering && !shown.length) { this.list.replaceChildren(...top, ...head, h('p.muted', {}, 'Nothing matches.')); this.paintSelection(); return; }
     // Batch 19: always by project. Folder groups (most recently used first) stay open;
     // the projects in them (also most recent first) are collapsible and start collapsed.
-    const body = byProject(shown, projectsCache()).flatMap((b) => {
+    // Batch 34: empty projects show too (a folder just made), unless filtering.
+    const body = byProject(shown, projectsCache(), new Date(), { empty: !filtering }).flatMap((b) => {
       // batch 32: a project holds its folders (as deep as they go), each collapsible like the project
       const secs = b.projects.map((p) => (p.id ? this.#folderSection(p.label, folderTree(p.entries, filtering ? [] : p.folders), { sub: p.sub, key: p.id, depth: 0 })
         : this.#section(p.label, p.entries, { sub: p.sub, cls: '.unsorted', key: 'unsorted', drop: { project: null, folder: '' } })));
       if (!b.head) return secs;
       const n = b.projects.reduce((a, p) => a + p.entries.length, 0);
       const hd = h('div.hgroup', { dataset: { group: b.head } }, h('i.i.i-folder'), h('span.hg-name', {}, b.head), h('span.hg-n', {}, `${b.projects.length} ${b.projects.length === 1 ? 'project' : 'projects'} · ${n}`));
+      const rel = b.group.join('/');
+      this.#rowMenu(hd, () => this.startNaming({ kind: 'group', group: rel, label: b.head }));
+      const naming = this.naming?.kind === 'group' && this.naming.group === rel ? [this.#nameRow()] : [];
       // Batch 19: each folder is one card holding its projects (option B).
-      return [h('div.hgroup-card', { dataset: { group: b.head } }, hd, ...secs)];
+      return [h('div.hgroup-card', { dataset: { group: b.head } }, hd, ...naming, ...secs)];
     });
-    this.list.replaceChildren(...head, ...body);
+    this.list.replaceChildren(...top, ...head, ...body);
     this.paintSelection();
+    this.list.querySelector('.hname-input')?.focus({ preventScroll: false });
+  }
+
+  // ---- batch 34: New folder ---------------------------------------------------
+  /** Show the inline name box: at the top (kind top), in a group card, or under a project / folder. */
+  startNaming(n) {
+    if (this.selecting) this.endSelect();
+    this.naming = { value: '', ...n };
+    if (n.kind === 'folder') this.openProjects.add(n.key);
+    this.render();
+    this.list.querySelector('.hname-row')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** The inline "Folder name" box. Enter saves (the folder is made on Drive), Escape cancels. */
+  #nameRow() {
+    const n = this.naming;
+    const input = h('input.hname-input', { type: 'text', value: n.value || '', placeholder: n.kind === 'folder' ? `New folder in ${n.label}` : n.kind === 'group' ? `New folder in ${n.label}` : 'New folder name', 'aria-label': 'New folder name', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'words', maxlength: 120 });
+    let busy = false;
+    const cancel = () => { if (busy || this.naming !== n) return; this.naming = null; this.render(); };
+    const save = async () => {
+      const name = input.value.trim().replace(/\s+/g, ' ');
+      if (!name) { cancel(); return; }
+      if (busy) return;
+      busy = true; input.disabled = true;
+      try {
+        if (n.kind === 'folder') await newProjectFolder(n.pid, n.path ? `${n.path}/${name}` : name);
+        else await newProject(name, n.kind === 'group' ? n.group : '');
+        this.naming = null;
+        await loadProjects().catch(() => null);
+        if (n.kind === 'folder') this.openProjects.add(n.key);
+        toast(`Folder "${name}" made`);
+        this.render();
+      } catch (e) { busy = false; input.disabled = false; toast(e.message, 6000); input.focus(); }
+    };
+    input.addEventListener('input', () => { n.value = input.value; });
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    });
+    // keep the focus in the box while its buttons are pressed
+    const keep = (e) => e.preventDefault();
+    return h(`div.hname-row${n.kind === 'folder' ? '.hfolder' : ''}`, { style: n.depth ? `--depth:${n.depth}` : undefined },
+      h('i.i.i-folder-plus', { 'aria-hidden': 'true' }), input,
+      h('button.icon-btn.hname-ok', { type: 'button', 'aria-label': 'Create folder', title: 'Create', dataset: { act: 'name-ok' }, onpointerdown: keep, onclick: save }, h('i.i.i-check')),
+      h('button.icon-btn.hname-no', { type: 'button', 'aria-label': 'Cancel', title: 'Cancel', dataset: { act: 'name-cancel' }, onpointerdown: keep, onclick: cancel }, '✕'));
+  }
+
+  /** A row's menu (New folder): right-click with a mouse, long-press on touch. */
+  #rowMenu(el, onNew) {
+    // the menu opens where the row was right-clicked / pressed
+    const open = (x, y) => {
+      if (this.selecting || this.rowMenu.isOpen) return;
+      navigator.vibrate?.(15);
+      const right = Math.min(innerWidth - 8, Math.max(x + 200, 268));
+      const at = { getBoundingClientRect: () => ({ top: y, bottom: y, left: x, right }), setAttribute: () => {} };
+      this.rowMenu.open(at, [{ items: [{ act: 'new-folder', icon: 'i-folder-plus', label: 'New folder', fn: onNew }] }]);
+    };
+    let timer = null, start = null, fired = false;
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!fired) open(e.clientX, e.clientY); });
+    el.addEventListener('pointerdown', (e) => {
+      fired = false;
+      if (e.pointerType === 'mouse') return;
+      start = { x: e.clientX, y: e.clientY };
+      clearTimeout(timer);
+      timer = setTimeout(() => { fired = true; open(start.x, start.y); }, LONG_PRESS_MS);
+    });
+    el.addEventListener('pointermove', (e) => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) clearTimeout(timer); });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, () => clearTimeout(timer));
+    // the tap that ends a long-press does not also open / close the row
+    el.addEventListener('click', (e) => { if (fired) { fired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   }
 
   /** Batch 32: a project or a folder in it: its own pictures, then its folders (open ones only). */
@@ -525,7 +609,7 @@ export class HistoryView {
     const open = this.openProjects.has(key);
     const kids = open ? node.kids.map((k) => this.#folderSection(k.name, k, { key: `${pid}/${k.path}`, pid, depth: depth + 1, path: k.path })) : [];
     const all = node.all.filter((e) => e.images.length || e.files?.length).map((e) => e.id);
-    return this.#section(label, node.entries, { sub, key, depth, children: kids, count: node.count, allIds: all, folder: depth > 0, empty: !node.count, drop: { project: pid, folder: path } });
+    return this.#section(label, node.entries, { sub, key, depth, children: kids, count: node.count, allIds: all, folder: depth > 0, empty: !node.count && !node.kids.length, drop: { project: pid, folder: path } });
   }
 
   /**
@@ -566,15 +650,20 @@ export class HistoryView {
       ];
       const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
       const n = count ?? s.entries.length;
-      return h(`section.history-session${cls}${folder ? '.hfolder' : ''}${open ? '' : '.closed'}`, { style: depth ? `--depth:${depth}` : undefined, dataset: { ids: JSON.stringify(ids), ...(key ? { project: key } : {}), ...(folder ? { folder: key } : {}), ...(drop ? { drop: JSON.stringify(drop) } : {}) } },
+      // Batch 34: projects and their folders get New folder (Unsorted cannot hold folders).
+      const naming = open && drop?.project && this.naming?.kind === 'folder' && this.naming.key === key ? this.#nameRow() : null;
+      const sec = h(`section.history-session${cls}${folder ? '.hfolder' : ''}${open ? '' : '.closed'}`, { style: depth ? `--depth:${depth}` : undefined, dataset: { ids: JSON.stringify(ids), ...(key ? { project: key } : {}), ...(folder ? { folder: key } : {}), ...(drop ? { drop: JSON.stringify(drop) } : {}) } },
         h('h3', { role: 'button', tabindex: 0, 'aria-expanded': String(open), onclick: flip, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } } },
           h(`i.i.hp-ch.${open ? 'i-chevron-down' : 'i-chevron-right'}`, { 'aria-hidden': 'true' }),
           folder ? h('i.i.i-folder.hf-icon', { 'aria-hidden': 'true' }) : null,
           h('span.day', {}, s.label, sub ? h('small.proj-sub', {}, sub) : null), h('small.day-n', {}, String(n)),
           ids.length ? h('button.sel-all', { type: 'button', 'aria-label': `Select all from ${s.label}`, onclick: (e) => { e.stopPropagation(); this.toggleGroup(ids); } }, h('i.i.i-check')) : null),
+        naming,
         open && tiles.length ? h('div.thumbs.grid', {}, tiles) : null,
-        open && empty ? h('p.muted.hf-empty', {}, 'Empty. Move pictures here, or pick this folder for new outputs.') : null,
+        open && empty && !naming ? h('p.muted.hf-empty', {}, 'Empty. Move pictures here, or pick this folder for new outputs.') : null,
         ...(open ? children : []));
+      if (drop?.project) this.#rowMenu(sec.querySelector('h3'), () => this.startNaming({ kind: 'folder', pid: drop.project, path: drop.folder || '', key, label, depth: depth + 1 }));
+      return sec;
     }
   }
 }
@@ -586,7 +675,7 @@ export class HistoryView {
  * project right in ACTIVE stands alone. Most recently used first; Unsorted (no
  * project, or a project no longer known) always last.
  */
-export function byProject(entries, data, now = new Date()) {
+export function byProject(entries, data, now = new Date(), { empty = false } = {}) {
   const known = new Map((data?.projects || []).map((p) => [p.id, p]));
   const per = new Map();
   for (const e of [...entries].sort((a, b) => b.createdAt - a.createdAt)) {
@@ -594,16 +683,20 @@ export function byProject(entries, data, now = new Date()) {
     if (!per.has(id)) per.set(id, []);
     per.get(id).push(e);
   }
+  // Batch 34: with empty, projects with nothing in them yet show too (newest made first among them).
+  if (empty) for (const p of data?.projects || []) if (!per.has(p.id) && !p.missing) per.set(p.id, []);
   const blocks = new Map();
   for (const [id, list] of per) {
     if (!id) continue;
     const p = known.get(id);
     const head = p.group.length ? p.group.join(' › ') : null;
     const key = head ? `g:${head}` : `p:${id}`;
-    if (!blocks.has(key)) blocks.set(key, { head, latest: 0, projects: [] });
+    if (!blocks.has(key)) blocks.set(key, { head, group: p.group, latest: 0, projects: [] });
     const b = blocks.get(key);
-    b.projects.push({ id, label: p.name, sub: `${dayLabel(new Date(list[0].createdAt), now)}${p.missing ? ' · folder not found on Drive' : ''}`, entries: list, latest: list[0].createdAt, folders: p.folders || [] });
-    b.latest = Math.max(b.latest, list[0].createdAt);
+    const latest = list.length ? list[0].createdAt : p.createdAt || 0;
+    const when = list.length ? dayLabel(new Date(latest), now) : 'Empty';
+    b.projects.push({ id, label: p.name, sub: `${when}${p.missing ? ' · folder not found on Drive' : ''}`, entries: list, latest, folders: p.folders || [] });
+    b.latest = Math.max(b.latest, latest);
   }
   const out = [...blocks.values()].sort((a, b) => b.latest - a.latest);
   for (const b of out) b.projects.sort((x, y) => y.latest - x.latest);

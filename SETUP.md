@@ -110,7 +110,8 @@ git --version    # any version
 
 | Node pack | Needed for |
 |---|---|
-| **ComfyUI-GGUF** (city96) | FLUX 3 Klein and LTX-2.5 (batch 33), FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (with FLUX.1 Dev or Qwen-Image), Remove Lighting, Photo to Texture, Photo to 3D Model |
+| **ComfyUI-GGUF** (city96) | FLUX 3 Klein (batch 33; LTX-2.5 runs int8 without it since batch 34), FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (with FLUX.1 Dev or Qwen-Image), Remove Lighting, Photo to Texture, Photo to 3D Model |
+| **ComfyUI_UltimateSDUpscale** (ssitu) | Z-Image Turbo *Refine + upscale* (batch 34): the 2x tiled upscale. Without it the option is hidden and Z-Image runs as before. |
 | **comfyui_controlnet_aux** (Fannovel16) | Concept Looks (Pose; Depth with FLUX.1 Dev or Qwen-Image). It downloads its own pose-detector files on first use. |
 | **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill |
 | **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
@@ -201,7 +202,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `qwen_image_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors) | every Qwen preset |
 | Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B (image upscale), SeedVR2 7B Video Upscale |
 | Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 (image and video) |
-| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | 4x Model (upscale), Upscale Texture, Photo to Texture, the 4K resolution option |
+| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | 4x Model (upscale), Upscale Texture, Photo to Texture, the 4K resolution option, Z-Image Turbo *Refine + upscale* (batch 34) |
 
 ### Optional: Concept and texture workflows
 
@@ -234,8 +235,8 @@ PBR Maps (not CHORD) needs no model.
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf` (14 GB) | `unet` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf) | LTX-2.5 Text to Video and Image to Video (batch 33; free for commercial use under $10M yearly revenue) |
-| Optional | `gemma4-12b-with-proj-ltx-2.5-bf16.safetensors` (26 GB) | `text_encoders` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors) | LTX-2.5 |
+| Optional | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.5 GB) | `diffusion_models` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) | LTX-2.5 Text to Video, Image to Video, First + Last Frame and Extend Video (batch 34; free for commercial use under $10M yearly revenue). The Lightricks page asks you to accept the licence while logged in to Hugging Face; the same file is also on huggingface.co/comfyicu/LTX-2.5 |
+| Optional | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` (15.4 GB) | `text_encoders` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors) | LTX-2.5 (the prompt encoder, int8) |
 | Optional | `ltx-2.5-video-vae-conv-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors) | LTX-2.5 |
 | Optional | `ltx-2.5-audio-vae-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors) | LTX-2.5 (the sound) |
 | Optional | `ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `latent_upscale_models` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors) | LTX-2.5 (the 2x second stage) |

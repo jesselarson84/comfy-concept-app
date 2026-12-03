@@ -240,11 +240,12 @@
    "presets": [
     "upscale-4x-model",
     "wf-photo-texture",
-    "wf-texture-upscale"
+    "wf-texture-upscale",
+    "z-image-turbo"
    ],
    "required": false,
    "group": "Image",
-   "note": "Also used by the 4K resolution option."
+   "note": "Also used by the 4K resolution option and Z-Image Turbo Refine + upscale."
   },
   {
    "file": "RealESRGAN_x4plus.safetensors",
@@ -746,34 +747,42 @@
    "note": "The Chatterbox node pack can also download these itself on first use."
   },
   {
-   "file": "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
-   "folder": "unet",
-   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+   "file": "ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
    "presets": [
+    "ltx25-extend",
+    "ltx25-flf2v",
     "ltx25-i2v",
     "ltx25-t2v"
    ],
    "required": false,
    "group": "Video",
-   "license": "LTX-2 Community License (free commercial use under US$10M yearly revenue)"
+   "license": "LTX-2 Community License (free commercial use under US$10M yearly revenue)",
+   "note": "21.5 GB. The Lightricks repo asks you to accept the licence first (Hugging Face login); the same file is also at huggingface.co/comfyicu/LTX-2.5."
   },
   {
-   "file": "gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+   "file": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
    "folder": "text_encoders",
-   "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+   "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
    "presets": [
+    "ltx25-extend",
+    "ltx25-flf2v",
     "ltx25-i2v",
     "ltx25-t2v"
    ],
    "required": false,
    "group": "Video",
-   "license": "LTX-2 Community License (free commercial use under US$10M yearly revenue)"
+   "license": "LTX-2 Community License (free commercial use under US$10M yearly revenue)",
+   "note": "15.4 GB. Same source as the int8 model."
   },
   {
    "file": "ltx-2.5-video-vae-conv-bf16.safetensors",
    "folder": "vae",
    "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors",
    "presets": [
+    "ltx25-extend",
+    "ltx25-flf2v",
     "ltx25-i2v",
     "ltx25-t2v"
    ],
@@ -786,6 +795,8 @@
    "folder": "vae",
    "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors",
    "presets": [
+    "ltx25-extend",
+    "ltx25-flf2v",
     "ltx25-i2v",
     "ltx25-t2v"
    ],
@@ -798,6 +809,8 @@
    "folder": "latent_upscale_models",
    "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
    "presets": [
+    "ltx25-extend",
+    "ltx25-flf2v",
     "ltx25-i2v",
     "ltx25-t2v"
    ],
