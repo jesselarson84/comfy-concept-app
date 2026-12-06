@@ -47,7 +47,7 @@ Commands are for **PowerShell** on the PC unless a step says otherwise.
 | 7 | [Keep it running](#7-keep-it-running) | Optional (recommended) |
 | 8 | [Reach it from your phone with Tailscale](#8-reach-it-from-your-phone-with-tailscale) | Required for phone use |
 | 9 | [Install it on the phone or tablet](#9-install-it-on-the-phone-or-tablet) | Required for phone use |
-| 10 | [Claude features](#10-claude-features) (and the free local Gemma) | Optional |
+| 10 | [Claude features](#10-claude-features) (and the free local Qwen) | Optional |
 | 11 | [LoRA training (AI Toolkit)](#11-lora-training-ai-toolkit) | Optional |
 | 12 | [Troubleshooting](#12-troubleshooting) | |
 
@@ -466,24 +466,30 @@ It uses the **Anthropic API**, which is billed separately from a Claude.ai subsc
 
 **If it fails:** see [Claude errors](#claude-no-api-key-the-api-key-was-refused-or-monthly-limit-reached).
 
-### Gemma, the free local helper (optional)
+### Qwen, the free local helper (optional)
 
-Gemma runs on your own PC through **Ollama**. It writes and varies prompts, describes a reference picture, picks the best of a batch, rewrites a prompt from your notes, and captions results so Files can be searched. It needs about 8 GB of GPU memory; the app never runs it while ComfyUI is generating.
+Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). It writes and varies prompts, picks the right preset for a request, checks every new picture after a run, reviews video takes, writes a prompt from a photo, captions LoRA pictures, and tags results (videos with motion and camera tags) so Files can be searched. It is unloaded after every answer, so the GPU stays free for renders; the app never runs it while ComfyUI is generating (unless 10 GB is free).
 
 - [ ] Install Ollama from https://ollama.com/download and start it.
-- [ ] Download the model:
+- [ ] Download the model (about 36 GB; most of it stays in RAM, so a 16 GB card is fine):
 
   ```powershell
-  ollama pull gemma3:12b
+  ollama pull qwen4:35b-a3b
+  ```
+
+- [ ] Optional: remove the old Gemma models the app used before (keep any another app still uses):
+
+  ```powershell
+  ollama rm gemma3:12b
   ```
 
 **Done when**
 
 ```powershell
-(Invoke-WebRequest http://127.0.0.1:3100/api/gemma -UseBasicParsing).Content   # "available": true
+(Invoke-WebRequest http://127.0.0.1:3100/api/qwen -UseBasicParsing).Content   # "available": true
 ```
 
-**If it fails:** `"reason"` in that answer says what is missing (Ollama not running, or the model not pulled).
+**If it fails:** `"reason"` in that answer says what is missing (Ollama not running, or the model not pulled). A different model name goes in `config.local.json` as `"qwenModel"`.
 
 ## 11. LoRA training (AI Toolkit)
 

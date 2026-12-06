@@ -171,6 +171,28 @@ export class BatchSheet {
     return el;
   }
 
+  /**
+   * Batch 36: Qwen's variants saved for tonight sit under one header
+   * ("✨ Qwen variants of "…" · 2 pictures each"); after 5 rows, "+ N more variants".
+   */
+  #withSets(rows, step) {
+    const out = []; let i = 0;
+    this.openSets ||= new Set();
+    while (i < rows.length) {
+      const set = rows[i].jobs[0].meta?.variantSet;
+      if (!set?.id) { out.push(step(rows[i++])); continue; }
+      const mine = [];
+      while (i < rows.length && rows[i].jobs[0].meta?.variantSet?.id === set.id) mine.push(rows[i++]);
+      const idea = String(set.idea || '').replace(/s+/g, ' ').slice(0, 60);
+      out.push(h('div.bs-vset', { dataset: { set: set.id } }, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }),
+        h('span', {}, `Qwen variants of "${idea}"`, h('span.muted', {}, ` · ${set.each || 1} ${(set.each || 1) === 1 ? 'picture' : 'pictures'} each`))));
+      const open = this.openSets.has(set.id) || mine.length <= 6;
+      for (const r of open ? mine : mine.slice(0, 5)) out.push(step(r));
+      if (!open) out.push(h('button.link.bs-vmore', { type: 'button', dataset: { act: 'more-variants' }, onclick: () => { this.openSets.add(set.id); this.paint(); } }, `+ ${mine.length - 5} more variants`));
+    }
+    return out;
+  }
+
   async #remove(ids) {
     for (const id of ids) { try { this.data = await api.removeScheduled(id); } catch (e) { toast(e.message, 6000); break; } }
     await this.refresh();
@@ -269,7 +291,7 @@ export class BatchSheet {
     const rows = rowsOf(d.jobs);
     const waitingRows = rows.filter((r) => r.status === 'waiting');
     const started = d.state !== 'idle';
-    const list = rows.length ? h('div.bs-tl', {}, ...rows.map((r) => this.#step(r, waitingRows)))
+    const list = rows.length ? h('div.bs-tl', {}, ...this.#withSets(rows, (r) => this.#step(r, waitingRows)))
       : h('p.muted.bs-empty', {}, 'Nothing saved yet. Set up a job on the form and tap + next to Run.');
     this.foot = null;
     let foot = null;

@@ -105,7 +105,7 @@ test('GET /api/memory on a 2080 Ti: detected GPU + RAM, small profile; a queue u
     assert.equal(m.profile.id, 'small'); assert.equal(m.profile.source, 'auto');
     assert.equal(m.models, undefined, 'batch 15: no chat model list');
     // queue: small always unloads a loaded model
-    s.ollama.loaded.add('gemma3:4b'); // the History tagger's model, loaded
+    s.ollama.loaded.add('qwen4:35b-a3b'); // the History tagger's model, loaded
     const q = await post(s.base + '/api/memory/before-queue', { workflow: 'fast-concept' });
     assert.equal(q.unload, true); assert.deepEqual(q.result.stillLoaded, []);
     assert.doesNotMatch(await (await fetch(s.base + '/ollama/api/tags')).text(), /gemma3/, 'batch 15: no /ollama proxy');
@@ -117,10 +117,10 @@ test('5080 (16 GB): the Ollama model stays loaded next to ComfyUI; low free VRAM
   try {
     const m = await j(await fetch(s.base + '/api/memory?fresh=1'));
     assert.equal(m.profile.id, 'large');
-    s.ollama.loaded.add('gemma3:4b'); // the History tagger's model, loaded
+    s.ollama.loaded.add('qwen4:35b-a3b'); // the History tagger's model, loaded
     const keep = await post(s.base + '/api/memory/before-queue', { workflow: 'fast-concept' });
     assert.equal(keep.unload, false); assert.equal(keep.result, undefined);
-    assert.deepEqual([...s.ollama.loaded], ['gemma3:4b']);
+    assert.deepEqual([...s.ollama.loaded], ['qwen4:35b-a3b']);
     s.hw.gpu = { ...s.hw.gpu, freeMB: 2000 };
     const low = await post(s.base + '/api/memory/before-queue', { workflow: 'fast-concept' });
     assert.equal(low.unload, true); assert.equal(low.needMB, 2500); assert.deepEqual(low.result.stillLoaded, []);
@@ -129,7 +129,7 @@ test('5080 (16 GB): the Ollama model stays loaded next to ComfyUI; low free VRAM
 
 test('memory profile is always Auto from VRAM: old saved choice, MEMORY_PROFILE and the override route are ignored; partial badge in status', async () => {
   // An old data/memory-profile.json from the removed menu setting must not matter.
-  const s = await startStack({ gpu: { ...GPU_5080 }, env: { MEMORY_PROFILE: 'small' }, data: { 'memory-profile.json': { profile: 'small' } }, ollamaOptions: { vramFraction: { 'gemma3:4b': 0.6 } } });
+  const s = await startStack({ gpu: { ...GPU_5080 }, env: { MEMORY_PROFILE: 'small' }, data: { 'memory-profile.json': { profile: 'small' } }, ollamaOptions: { vramFraction: { 'qwen4:35b-a3b': 0.6 } } });
   try {
     const m = await j(await fetch(s.base + '/api/memory'));
     assert.deepEqual([m.profile.id, m.profile.source], ['large', 'auto']);
@@ -140,7 +140,7 @@ test('memory profile is always Auto from VRAM: old saved choice, MEMORY_PROFILE 
     assert.equal((await j(await fetch(s.base + '/api/memory'))).profile.id, 'large');
     const q = await post(s.base + '/api/memory/before-queue', { workflow: 'default' });
     assert.equal(q.profile, 'large');
-    s.ollama.loaded.add('gemma3:4b'); // the History tagger's model, loaded
+    s.ollama.loaded.add('qwen4:35b-a3b'); // the History tagger's model, loaded
     const st = await j(await fetch(s.base + '/api/memory'));
     assert.deepEqual(st.ollama.loaded[0].badge, { partial: true, gpuPct: 60, text: 'slower, runs partly in RAM (60% on GPU)' });
   } finally { await s.close(); }

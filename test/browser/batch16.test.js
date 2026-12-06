@@ -24,7 +24,7 @@ let s, browser, ctx, page;
 const errors = [];
 
 before(async () => {
-  s = await startStack({ stepMs: 30, folderWorkflows: false, claude: true });
+  s = await startStack({ stepMs: 30, folderWorkflows: false, claude: true, ollamaOptions: { exclude: ['qwen4:35b-a3b'] } });
   browser = await launch();
   ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   // A stand-in for the phone's speech recognizer (Web Speech): hears two partials, then the user stops talking.
@@ -135,7 +135,7 @@ test('Settings: turning Claude on with no key asks for the key first; the key ne
   await page.click('.settings-sheet [data-act="close"]');
 });
 
-test('batch 31: the prompt ⋮ has no Claude (Write / Talk prompt are Gemma only, and Gemma is not installed here)', async () => {
+test('batch 31: the prompt ⋮ has no Claude (Write / Talk prompt are Qwen only, and Qwen is not installed here)', async () => {
   await pick('ai:qwen-2512-t2i');
   assert.equal(await page.locator('#claude-box, #claude-host').count(), 0, 'no Claude box on the form');
   await page.click('#prompt-more');

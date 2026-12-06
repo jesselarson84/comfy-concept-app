@@ -124,8 +124,9 @@
     <section id="results" class="results empty">
       <div class="results-head">
         <span>This session <span id="results-count" class="muted"></span></span>
-        <!-- Batch 23: Gemma scores the finished pictures against their prompts (marks the best, flags problems) -->
-        <button id="btn-pick-best" class="link pick-best" type="button" hidden>Pick best</button>
+        <!-- Batch 36: Qwen checks every finished picture by itself (best / problem badges); videos: Pick best take -->
+        <span id="qwen-checked" class="qwen-checked" hidden><i class="i i-sparkles gm-icon" aria-hidden="true"></i><span></span></span>
+        <button id="btn-pick-best" class="link pick-best" type="button" hidden>Pick best take</button>
         <button id="btn-clear" class="link">clear finished</button>
       </div>
       <div id="thumbs" class="thumbs"></div>

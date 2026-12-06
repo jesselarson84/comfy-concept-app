@@ -17,20 +17,32 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
         h('img', { alt: '', loading: 'lazy' }), h('span.thumb-bar', {}, h('span.thumb-fill')), h('span.thumb-label'));
     }
     el.className = `thumb s-${it.status}${it.files?.length && !it.image ? ' is-file' : ''}`;
-    el.title = it.error || (it.rank?.note ? `${it.rank.score}/10 · ${it.rank.note}` : '') || ''; // batch 33: no prompt tooltip (it popped up on long-press)
-    // batch 23: Gemma's Pick best marks the best picture(s) and flags the ones with problems
-    el.classList.toggle('rank-best', !!it.rank?.best); el.classList.toggle('rank-flag', !!it.rank?.flag);
+    el.title = it.error || (it.rank?.note ? `${it.rank.score}/10 · ${it.rank.note}` : '') || (it.review?.note || ''); // batch 33: no prompt tooltip (it popped up on long-press)
+    // batch 36: Qwen's auto-check marks the best picture and flags the ones with a problem (Keep hides
+    // the flag); a video take Qwen reviewed shows its score (best teal, problem amber)
+    const flag = !!(it.rank?.flag && !it.rank.kept) || !!(it.review?.problem && !it.review.best);
+    el.classList.toggle('rank-best', !!(it.rank?.best || it.review?.best)); el.classList.toggle('rank-flag', flag);
+    el.classList.toggle('rank-score', !!it.review);
     const img = el.querySelector('img');
     if (it.image && !img.getAttribute('src')) img.src = viewUrl(it.image, { thumb: true });
     if (modelThumbs && it.status === 'done' && !it.image && it.files?.length && !el._thumb) modelThumbs.attach(el, img, it.files[0], it.meta?.parent?.image || refImage(it.meta?.reference));
     el.querySelector('.thumb-fill').style.width = `${Math.round((it.progress || 0) * 100)}%`;
     el.querySelector('.thumb-label').textContent = {
       submitting: '…', queued: 'queued', running: `${Math.round((it.progress || 0) * 100)}%`,
-      error: 'failed', cancelled: 'cancelled', done: it.rank?.best ? 'best' : it.rank?.flag ? '⚠' : it.favorite ? '★' : (!it.image && it.files?.length ? fileLabel(it.files[0]) : ''),
+      error: 'failed', cancelled: 'cancelled', done: doneLabel(it, flag),
     }[it.status] ?? '';
     if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
   });
   for (const [k, el] of existing) if (!keep.has(k)) el.remove();
+}
+
+/** A finished tile's corner label: Qwen's verdict first, then favorite, then the file kind. */
+function doneLabel(it, flag) {
+  if (it.review) return `${it.review.best ? '★ ' : flag ? '⚠ ' : ''}${Number(it.review.score).toFixed(1)}`;
+  if (it.rank?.best) return 'best';
+  if (flag && it.rank) return `⚠ ${it.rank.tag || ''}`.trim();
+  if (it.favorite) return '★';
+  return !it.image && it.files?.length ? fileLabel(it.files[0]) : '';
 }
 
 /** The job's source picture (first LoadImage reference) as a /view ref, if any. */

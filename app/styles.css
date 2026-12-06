@@ -892,6 +892,8 @@ body.node-view-on #btn-import-media { display: none; }
 .bs-label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bs-sub { font-size: 13px; color: var(--c-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bs-step.done .bs-t, .bs-step.failed .bs-t { opacity: .7; }
+.bs-vset { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 8px 4px 2px; }
+.bs-vmore { padding: 6px 4px 10px 44px; text-align: left; }
 .bs-more { min-width: 40px; min-height: 40px; background: transparent; border: 0; color: var(--c-muted); }
 .bs-clear { justify-self: start; }
 .bs-empty { padding: 10px 4px; }
@@ -1158,12 +1160,72 @@ body:has(.prompt-editor:not([hidden])) .claude-fab { display: none; }
 .cl-savebar-no { background: transparent; color: #c9c9cd; border: 1px solid #3a3b3f; }
 /* Batch 22: inside ComfyUI's sidebar the real node graph is right beside the app: no node-view button */
 .in-comfy #btn-canvas { display: none; }
-/* ==== Batch 23: Gemma (local) ==== */
+/* ==== Batch 23: Gemma (local); batch 36: Qwen 4 ==== */
 .results-head .pick-best { margin-left: auto; margin-right: 12px; }
 .results-head .pick-best[hidden] { display: none; }
+.results-head .qwen-checked { margin-left: auto; margin-right: 12px; display: inline-flex; align-items: center; gap: 6px; color: var(--c-muted); font-size: 14px; }
+.results-head .qwen-checked[hidden] { display: none; }
+.results-head .qwen-checked + .pick-best { margin-left: 0; }
+.qwen-checked .i { width: 18px; height: 18px; }
 .thumb.rank-best { outline: 2px solid #12C2AA; outline-offset: -2px; }
-.thumb.rank-best .thumb-label { background: #12C2AA; color: #062b26; font-weight: 700; }
-.thumb.rank-flag { opacity: .7; }
+.thumb.s-done.rank-best .thumb-label, .thumb.s-done.rank-flag .thumb-label, .thumb.s-done.rank-score .thumb-label { inset: auto 6px 6px auto; border-radius: 6px; padding: 1px 7px; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.thumb.s-done.rank-best .thumb-label { background: #12C2AA; color: #062b26; }
+.thumb.rank-flag { outline: 2px solid #F2A93B; outline-offset: -2px; }
+.thumb.s-done.rank-flag .thumb-label { background: #F2A93B; color: #2b1a02; }
+.thumb.s-done.rank-score:not(.rank-best):not(.rank-flag) .thumb-label { background: #000b; color: #fff; }
+/* the viewer's "Qwen found a problem" box (auto-check) */
+.viewer-problem { border: 1px solid #8a6a2a; background: #3a2c10; border-radius: 16px; padding: 12px; display: grid; gap: 12px; margin-bottom: 12px; }
+.viewer-problem[hidden] { display: none; }
+.viewer-problem .vp-head { display: flex; gap: 10px; align-items: flex-start; color: #F2C779; }
+.viewer-problem .vp-head > .i { flex: none; width: 20px; height: 20px; margin-top: 2px; }
+.viewer-problem .vp-head b { display: block; color: #fff; font-size: 15px; }
+.viewer-problem .vp-note { display: block; font-size: 14px; line-height: 1.4; }
+.viewer-problem .vp-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.viewer-problem .vp-acts .btn { min-height: 44px; justify-content: center; gap: 8px; }
+/* the prompt's "Written by Qwen from your photo" chip */
+.qw-chip { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 6px 8px 8px; border-radius: 14px; background: var(--c-card, #26272b); }
+.qw-chip[hidden] { display: none; }
+.qw-chip > img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; flex: none; }
+.qw-chip-t { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.qw-chip-t b { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.qw-chip-t small { font-size: 12.5px; line-height: 1.35; }
+/* Variants sheet: counts, footer, three buttons */
+.gm-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.gm-step { display: grid; gap: 6px; }
+.gm-step-l { font-size: 13px; }
+.gm-step-c { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; height: 44px; border-radius: 12px; background: var(--c-input); overflow: hidden; }
+.gm-step-c button { height: 100%; border: 0; background: transparent; color: var(--c-fg); display: grid; place-items: center; cursor: pointer; }
+.gm-step-n { text-align: center; font-weight: 600; font-size: 16px; }
+.gm-foot { margin: 0; font-size: 13px; }
+.gm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.gm-actions .btn { gap: 8px; }
+.gm-actions .btn[disabled] { opacity: .5; }
+/* Best take (video) */
+.bt-list { display: grid; gap: 10px; overflow-y: auto; min-height: 0; }
+.bt-take { display: grid; grid-template-columns: 112px 1fr; gap: 12px; padding: 10px; border-radius: 14px; background: var(--c-card, #26272b); border: 2px solid transparent; }
+.bt-take.best { border-color: #12C2AA; }
+.bt-take > img, .bt-noimg { width: 112px; height: 76px; border-radius: 8px; object-fit: cover; background: #0004; }
+.bt-body { display: grid; gap: 4px; min-width: 0; }
+.bt-head { display: flex; align-items: center; gap: 8px; }
+.bt-best { background: #12C2AA; color: #062b26; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
+.bt-bar { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 6px; font-size: 12.5px; }
+.bt-track { height: 5px; border-radius: 3px; background: #3a3b40; overflow: hidden; }
+.bt-track i { display: block; height: 100%; background: #9B7CF0; }
+.bt-note { margin: 4px 0 0; font-size: 13.5px; line-height: 1.35; }
+.bt-take.flag .bt-note { color: #F2C779; }
+/* Files: Qwen's caption under a search result, and a video's caption + tags in the player */
+.hcap { grid-column: 1 / -1; background: var(--c-card, #26272b); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; }
+.hcap p { margin: 0; font-size: 14px; line-height: 1.4; }
+.hcap mark { background: #4b3d7a; color: inherit; border-radius: 4px; padding: 0 2px; }
+.hcap small { font-size: 12px; }
+.hq-hint { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; margin: 4px 0 8px; }
+.vp-info { padding: 12px 16px 0; display: grid; gap: 8px; }
+.vp-info[hidden] { display: none; }
+.vp-info p { margin: 0; font-size: 15px; line-height: 1.4; display: flex; gap: 8px; align-items: flex-start; }
+.vp-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.vp-tag { border: 1px solid var(--c-border, #3a3b40); border-radius: 999px; padding: 3px 12px; font-size: 13.5px; }
+.vp-tag.motion { border-color: #9B7CF0; }
+.vp-info small { font-size: 12.5px; }
 .gm-icon { color: #9B7CF0; }
 .gm-sheet { max-height: 86dvh; display: flex; flex-direction: column; gap: 10px; }
 .gm-sheet .sheet-title { display: flex; align-items: center; gap: 8px; }
@@ -1238,7 +1300,11 @@ body:has(.prompt-editor:not([hidden])) .claude-fab { display: none; }
 .lt-seg button.on { background: #3c3d42; color: #fff; font-weight: 600; }
 .lt-note { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin: 8px 0 0; }
 .lt-caps { display: grid; gap: 8px; }
-.lt-cap { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: start; }
+.lt-cap { display: grid; grid-template-columns: 56px 1fr 32px; gap: 8px; align-items: start; }
+.lt-redo.busy i { animation: pcspin 1s linear infinite; }
+.lt-caphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.lt-capok { color: var(--text-2, inherit); }
+.lt-capok .i-check { color: #12C2AA; }
 .lt-cap img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; }
 .lt-cap textarea { min-height: 56px; font-size: 13px; }
 .lt-go { margin-top: auto; width: 100%; height: 50px; }

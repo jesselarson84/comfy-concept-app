@@ -91,8 +91,10 @@ export class Viewer {
     this.when = h('span.viewer-when');
     this.meta = h('div.viewer-meta', {}, this.when, h('button.link.viewer-details-link', { type: 'button', dataset: { act: 'details' }, onclick: () => this.openDetails() }, 'Details'));
     this.tags = h('div.viewer-tags', { hidden: true });
+    // Batch 36: auto-check found a problem: what it is, Keep (hides it) or Re-roll (a new seed).
+    this.problem = h('div.viewer-problem', { hidden: true, role: 'status' });
     this.strip = h('div.viewer-strip', { role: 'listbox', 'aria-label': 'All pictures' });
-    this.bottom = h('div.viewer-bottom', {}, h('div.viewer-info', {}, this.caption, this.meta, this.tags), this.strip);
+    this.bottom = h('div.viewer-bottom', {}, h('div.viewer-info', {}, this.problem, this.caption, this.meta, this.tags), this.strip);
     this.root = h('div.viewer', { role: 'dialog', 'aria-modal': 'true', hidden: true }, this.top, this.stage, this.bottom);
     document.body.append(this.root);
     this.#layoutSlides();
@@ -243,8 +245,21 @@ export class Viewer {
     const tags = (it.tags || []).slice(0, 12);
     this.tags.replaceChildren(...tags.map((t) => this.#tagBtn(t)));
     this.tags.hidden = !tags.length;
+    this.#paintProblem(it);
     this.#paintStrip(list);
     if (this.details) this.#fillDetails();
+  }
+
+  #paintProblem(it) {
+    const r = it.rank;
+    const show = !!(r?.flag && !r.kept && this.hooks.onReroll);
+    this.problem.hidden = !show;
+    if (!show) return this.problem.replaceChildren();
+    this.problem.replaceChildren(
+      h('div.vp-head', {}, h('i.i.i-info', { 'aria-hidden': 'true' }), h('span', {}, h('b', {}, 'Qwen found a problem'), h('span.vp-note', {}, r.note || `Check the ${r.tag}.`))),
+      h('div.vp-acts', {},
+        h('button.btn', { type: 'button', dataset: { act: 'keep' }, onclick: () => { this.hooks.onKeep?.(it); this.#paintProblem(it); } }, 'Keep'),
+        h('button.btn.primary', { type: 'button', dataset: { act: 'reroll' }, onclick: () => this.hooks.onReroll(it) }, h('i.i.i-rotate-cw'), 'Re-roll')));
   }
 
   #at(it) { return it.at || it.meta?.createdAt || null; }
@@ -270,8 +285,8 @@ export class Viewer {
         { act: 'reuse', icon: 'i-rotate-ccw', label: 'Reuse settings', sub: 'Its prompt, seed and model', hidden: !this.hooks.onReuse, fn: run((cur) => { this.close(); this.hooks.onReuse(cur); }) },
         // Batch 16: only while Use Claude is on (Settings).
         { act: 'ask-claude', icon: claudeLogo(18), label: 'Ask Claude about this', sub: 'Opens the Claude chat with this picture', hidden: !this.hooks.onAskClaude || !this.hooks.claudeOn?.(), fn: run((cur) => this.hooks.onAskClaude(cur)) },
-        // Batch 23: Gemma rewrites this picture's prompt from your notes (local, free).
-        { act: 'change-it', icon: 'i-sparkles', label: 'Change it…', sub: 'Say what to change; Gemma rewrites the prompt', hidden: !this.hooks.onChangeIt || !this.hooks.gemmaOn?.() || !it.image, fn: run((cur) => this.hooks.onChangeIt(cur)) },
+        // Batch 23: rewrites this picture's prompt from your notes (local, free). Batch 36: Qwen.
+        { act: 'change-it', icon: 'i-sparkles', label: 'Change it…', sub: 'Say what to change; Qwen rewrites the prompt', hidden: !this.hooks.onChangeIt || !this.hooks.qwenOn?.() || !it.image, fn: run((cur) => this.hooks.onChangeIt(cur)) },
         // Batch 19: made by a workflow Claude built that is not saved yet -> keep it as a preset.
         { act: 'save-workflow', icon: 'i-save', label: 'Save workflow as preset', sub: `${it.meta?.claudeGraph?.name || "Claude's workflow"} · not saved yet`, hidden: !this.hooks.onSaveWorkflow || !this.hooks.claudeUnsaved?.(it), fn: run((cur) => this.hooks.onSaveWorkflow(cur)) },
       ] },
@@ -342,7 +357,7 @@ export class Viewer {
       facts.length ? h('div.vd-sec', {}, 'Info') : null,
       facts.length ? h('div.vd-facts', {}, ...facts.map(([k, v, wide]) => h(`div.vd-fact${wide ? '.wide' : ''}`, {}, h('span.vd-k', {}, k), h('span.vd-v', {}, String(v))))) : null,
       saved ? h('div.vd-sec', {}, 'Saved to') : null, saved,
-      // batch 23: the tagger's one-line caption (Gemma)
+      // batch 23: the tagger's one-line caption (batch 36: Qwen)
       it.tagsBy?.caption ? h('div.vd-sec', {}, 'Caption') : null,
       it.tagsBy?.caption ? h('div.vd-card.vd-caption', {}, it.tagsBy.caption) : null,
       tags.length ? h('div.vd-sec', {}, 'Tags') : null,

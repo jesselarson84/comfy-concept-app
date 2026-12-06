@@ -3,7 +3,7 @@
 //   - claudeLogo(): the Claude burst in Claude's clay colour (#D97757);
 //   - TalkInput: the rounded input bar (text, small mic, orange send arrow) and
 //     the "Listening…" panel; speech sends by itself when you stop talking;
-//   - ClaudeSheet (batch 17): Write prompt (the prompt's ⋮). Batch 31: Gemma only
+//   - ClaudeSheet (batch 17): Write prompt (the prompt's ⋮). Batch 31: the local model only (batch 36: Qwen)
 //     (local, free); Claude left the prompt box;
 //   - ChatSheet (batch 19, batch 31): THE one place for Claude: the button bottom
 //     right on every screen. It shows which screen it is talking about (label)
@@ -140,8 +140,8 @@ class Sheet {
   close() { this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
 }
 
-/** Batch 23: the prompt maker's engines: Gemma (local, free) and Claude's models. */
-export const ENGINE_NAMES = { gemma: 'Gemma', ...MODEL_NAMES };
+/** Batch 23: the prompt maker's engines: the local model (batch 36: Qwen, free) and Claude's models. */
+export const ENGINE_NAMES = { qwen: 'Qwen', ...MODEL_NAMES };
 
 function modelSwitch(get, set, keys = Object.keys(MODEL_NAMES)) {
   const seg = h('div.cl-seg', { role: 'radiogroup', 'aria-label': 'Model' });
@@ -160,17 +160,17 @@ function modelSwitch(get, set, keys = Object.keys(MODEL_NAMES)) {
  */
 export class ClaudeSheet extends Sheet {
   /**
-   * engines() -> the choices of the prompt maker, batch 31: ['gemma'] (Claude moved to the one chat button)
-   * (batch 23: Gemma when Ollama has it, Claude's models while Use Claude is on).
+   * engines() -> the choices of the prompt maker, batch 31: ['qwen'] (Claude moved to the one chat button)
+   * (batch 36: Qwen when Ollama has it).
    */
-  constructor({ defaultModel = () => 'gemma', engines = () => ['gemma'], icon = null } = {}) { super(); this.defaultModel = defaultModel; this.engines = engines; this.icon = icon; this.model = null; }
+  constructor({ defaultModel = () => 'qwen', engines = () => ['qwen'], icon = null } = {}) { super(); this.defaultModel = defaultModel; this.engines = engines; this.icon = icon; this.model = null; }
 
   open({ mode = 'prompt', listen: talkNow = false, onAsk, onApplied }) {
     const question = mode === 'question';
     const keys = question ? Object.keys(MODEL_NAMES) : this.engines();
     this.model ||= this.defaultModel();
     if (!keys.includes(this.model)) this.model = keys.includes(this.defaultModel()) ? this.defaultModel() : keys[0];
-    const who = () => (this.model === 'gemma' ? 'Gemma' : 'Claude');
+    const who = () => (this.model === 'qwen' ? 'Qwen' : 'Claude');
     // Batch 19: the Negative prompt's ⋮ has the same Write / Talk prompt; Claude writes only that text.
     const negative = mode === 'negative';
     const title = question ? 'Ask Claude' : negative ? 'Write negative prompt' : 'Write prompt';
@@ -183,15 +183,15 @@ export class ClaudeSheet extends Sheet {
         const r = await onAsk(text, this.model);
         if (!question && r.actions?.length) { this.close(); await onApplied(r); return; }
         out.replaceChildren(h('div.cl-you', {}, text), h('div.cl-text', {}, r.reply),
-          h('span.cl-cost', {}, `${r.modelName || ENGINE_NAMES[r.model] || ''} · ${r.model === 'gemma' ? 'free, on your PC' : fmtCost(r.costUsd)}${question ? ' · answers only, never changes the form' : ''}`));
+          h('span.cl-cost', {}, `${r.modelName || ENGINE_NAMES[r.model] || ''} · ${r.model === 'qwen' ? 'free, on your PC' : fmtCost(r.costUsd)}${question ? ' · answers only, never changes the form' : ''}`));
       } catch (e) { out.replaceChildren(h('div.cl-you', {}, text), h('div.cl-error', { role: 'alert' }, e.message)); }
       talk.busy = false;
     } });
     const el = h('div.sheet.claude-sheet', { role: 'dialog', 'aria-label': title, dataset: { mode } },
       h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, this.model === 'gemma' ? this.icon?.(18) || null : claudeLogo(18), title), keys.length > 1 ? modelSwitch(() => this.model, (k) => { this.model = k; }, keys) : null),
+      h('div.cl-sheet-head', {}, h('span.cl-title', {}, this.model === 'qwen' ? this.icon?.(18) || null : claudeLogo(18), title), keys.length > 1 ? modelSwitch(() => this.model, (k) => { this.model = k; }, keys) : null),
       out, talk.root,
-      question ? null : h('span.cl-hint', {}, `${negative ? 'Only the negative prompt' : 'Only the prompt'} is written; nothing else changes. You press Run. Gemma is free and runs on your PC.`));
+      question ? null : h('span.cl-hint', {}, negative ? 'Only the negative prompt is written; nothing else changes. You press Run. Qwen is free and runs on your PC.' : 'Qwen writes the prompt. Ask for something this preset can’t make (a video, music, a 3D model) and it switches to the preset that can. You press Run. Qwen is free and runs on your PC.'));
     this.show(el);
     this.talk = talk;
     if (talkNow && talk.speech) talk.startListening(); else setTimeout(() => talk.ta.focus(), 50);

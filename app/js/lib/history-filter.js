@@ -4,6 +4,8 @@
 // so "neon studio" finds a picture tagged neon + studio. Batch 13: plain color
 // tags (an older tagger wrote them) are ignored everywhere - not searched, not shown.
 // Filters: type (image / video / 3D / audio), model, date range, tags; batch 19: Favorites.
+// Batch 36: Qwen's motion and camera tags (from watching the whole clip), and search by
+// word root: "walking" finds "walks", and small words (a, the, of) are skipped.
 
 export const TYPES = [
   { key: 'image', label: 'Images' }, { key: 'video', label: 'Video' },
@@ -13,7 +15,33 @@ export const DATES = [
   { key: 'today', label: 'Today' }, { key: 'yesterday', label: 'Yesterday' },
   { key: 'week', label: 'Last 7 days' }, { key: 'month', label: 'This month' },
 ];
-export const TAG_GROUPS = ['genre', 'mood', 'palette', 'setting', 'lighting', 'medium'];
+export const TAG_GROUPS = ['genre', 'mood', 'palette', 'setting', 'lighting', 'medium', 'motion', 'camera'];
+/** Batch 36: the groups Qwen only sets after watching a clip. */
+export const CLIP_GROUPS = ['motion', 'camera'];
+
+const STOP = new Set('a an the of in on at to and or with by for from is are it its this that'.split(' '));
+/** Batch 36: a word's root, so walking / walks / walked all match walk. */
+export function stem(w) {
+  w = String(w || '').toLowerCase();
+  if (w.length > 5 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
+  for (const x of ['ing', 'ed', 'es', 's']) {
+    if (w.length - x.length >= 3 && w.endsWith(x) && !(x === 's' && w.endsWith('ss'))) {
+      w = w.slice(0, -x.length);
+      return x !== 's' && w.length > 3 && w.at(-1) === w.at(-2) ? w.slice(0, -1) : w; // running -> runn -> run
+    }
+  }
+  return w;
+}
+/** The search's words: lower case, no small words. */
+export const queryWords = (q) => String(q || '').toLowerCase().split(/[\s,]+/).filter((w) => w && !STOP.has(w));
+const words = (t) => String(t || '').toLowerCase().split(/[^a-z0-9']+/).filter(Boolean);
+
+/** Batch 36: [{ t, hit }] pieces of a text, hit = a search word (by root) - for highlighting a caption. */
+export function highlight(text, q) {
+  const want = new Set(queryWords(q).map(stem));
+  if (!want.size) return [{ t: String(text || ''), hit: false }];
+  return String(text || '').split(/([A-Za-z0-9']+)/).filter((t) => t !== '').map((t) => ({ t, hit: /[A-Za-z0-9]/.test(t) && want.has(stem(t)) }));
+}
 
 /** image | video | 3d | audio | file for a History entry. */
 export function entryType(e) {
@@ -65,8 +93,11 @@ export function matches(e, f = {}, { labelOf, now } = {}) {
   const r = dateRange(f.date, now);
   if (r && !(e.createdAt >= r[0] && e.createdAt < r[1])) return false;
   if (f.tags?.size) { const t = new Set(entryTags(e)); for (const x of f.tags) if (!t.has(x)) return false; }
-  const words = String(f.q || '').toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length) { const hay = haystack(e, labelOf); if (!words.every((w) => hay.includes(w))) return false; }
+  const q = queryWords(f.q);
+  if (q.length) {
+    const hay = haystack(e, labelOf), roots = new Set(words(hay).map(stem));
+    if (!q.every((w) => hay.includes(w) || roots.has(stem(w)))) return false;
+  }
   return true;
 }
 

@@ -236,10 +236,10 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
       'Sharp, well lit pictures where the subject is clear; crop out other people.',
     ] },
     { head: 'Captions', list: style ? [
-      'Gemma writes them; check them on the next screen.',
+      'Qwen writes them; check them on the next screen.',
       'Describe what is in each picture (the subject, the place), not the style itself: the trigger word stands for the style.',
     ] : [
-      'Gemma writes them, starting with the trigger word; check them on the next screen.',
+      'Qwen writes them, starting with the trigger word; check them on the next screen.',
       'Describe only what changes from picture to picture: pose, clothes if they vary, background, lighting, camera angle.',
       'Leave out what never changes (face, hair colour, the object\'s shape and colours) so it binds to the trigger word.',
     ] },

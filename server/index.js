@@ -6,7 +6,8 @@
 //   /api/workflows  GET   presets with detected controls + default (fresh-client preset); POST import (multipart or JSON)
 //   /api/history    GET   sessions -> entries; POST add entry
 //   /api/history/:id PATCH favourite / images / status
-//   /api/history/:id/preview POST image bytes: 3D still / video first frame for the tagger (batch 9)
+//   /api/history/:id/preview POST image bytes: 3D still / video first frame for the tagger (batch 9);
+//                   ?clip=1: a grid of frames from the whole video (batch 36: motion and camera tags)
 //   /api/tagger     GET status, POST {enabled}  background History tags (server/tagger.js)
 //   /api/events     GET   Server-Sent Events ("workflows" when the folder changes)
 //   /share          POST  Android share target
@@ -16,7 +17,7 @@
 //   Batch 31 - the LoRA Manager: /api/train/queue GET; POST /api/train/jobs (queue one), /remove {id},
 //                   /order {ids}, /schedule {at|null}, /start (now), /clear; /api/loras GET, /check, /delete,
 //                   /import (raw .safetensors), /keep {key, step}, /samples/<slug>/<file> (server/lora-library.js)
-//   /api/gemma      GET status; /api/gemma/{write,describe,variations,rank,revise,caption} POST (batch 23; caption batch 29, server/gemma.js)
+//   /api/qwen       GET status; /api/qwen/{write,describe,variations,rank,review,revise,caption} POST (batch 36, server/qwen.js; was Gemma)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
 //   /api/memory/settings GET, POST {textEncoderCpu}  the memory switch (data/memory-settings.json)
@@ -57,7 +58,7 @@ import { HistoryStore } from './history.js';
 import { createOllama } from './ollama.js';
 import { createHardware, readGpuBusy } from './hardware.js';
 import { createTagger } from './tagger.js';
-import { createGemma } from './gemma.js';
+import { createQwen } from './qwen.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
 import { createLoraLibrary, LoraMeta } from './lora-library.js';
@@ -114,12 +115,12 @@ export function createApp(cfg, opts = {}) {
   const memory = createMemory({ cfg, hardware, ollama, getComfyUrl: () => cfg.comfyUrl, ...(env ? { env } : {}) });
   const comfyInfo = createComfyInfo({ getComfyUrl: () => cfg.comfyUrl });
   // Batch 9: History tags in the background, only while the GPU is quiet (no game, no ComfyUI job).
-  // Batch 23: the tagger also writes a one-line caption, on the same local Gemma as the prompt helper.
-  const tagger = createTagger({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, getOllamaUrl: () => cfg.ollamaUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), log, model: cfg.gemmaModel, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.tagger || {}) });
-  // Batch 23: Gemma (local, Ollama) as a free prompt helper; never while ComfyUI is generating.
+  // Batch 23: the tagger also writes a one-line caption. Batch 36: on Qwen 4, like every behind-the-scenes job.
+  const tagger = createTagger({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, getOllamaUrl: () => cfg.ollamaUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), log, model: cfg.qwenModel, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.tagger || {}) });
   // Batch 24: Launch ComfyUI from the phone (starts Comfy Desktop on this PC).
   const launcher = createComfyLauncher({ cfg, probe: () => probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500), log, ...(opts.launchComfy ? { start: opts.launchComfy, exists: () => true } : {}) });
-  const gemma = createGemma({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.gemmaModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  // Batch 36: Qwen 4 (local, Ollama) behind the scenes: prompt help, auto-check, video review, captions.
+  const qwen = createQwen({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.qwenModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   // Batch 30: Train a LoRA runs AI Toolkit on this PC (server/trainer.js).
   // Batch 31: a queue that lives through a restart (data/training/queue.json), and the
   // LoRA Manager's Library (server/lora-library.js; what the app knows: data/loras.json).
@@ -274,7 +275,7 @@ export function createApp(cfg, opts = {}) {
       if (fid && !folder) return json(res, 404, { error: 'No such folder' });
       const sessions = history.list({ favoritesOnly: url.searchParams.get('favorites') === '1', only: folder ? new Set(folder.items) : null });
       // preview: the tagger already has a still for this 3D model / video (batch 9)
-      for (const s of sessions) s.entries = s.entries.map((e) => (tagger.hasPreview(e.id) ? { ...e, preview: true } : e));
+      for (const s of sessions) s.entries = s.entries.map((e) => (tagger.hasPreview(e.id) ? { ...e, preview: true, ...(tagger.hasClip(e.id) ? { clip: true } : {}) } : e)); // batch 36: clip = a frame grid
       return json(res, 200, { sessions });
     }
     if (p === '/api/tagger' && req.method === 'GET') return json(res, 200, tagger.status());
@@ -287,7 +288,7 @@ export function createApp(cfg, opts = {}) {
     if (pv && req.method === 'POST') {
       const buf = await readBody(req, 4 * 1024 * 1024);
       if (!buf.length) return json(res, 400, { error: 'Empty image' });
-      try { return json(res, 200, await tagger.savePreview(pv[1], buf)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      try { return json(res, 200, await tagger.savePreview(pv[1], buf, { clip: url.searchParams.get('clip') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     // Delete results from the PC (History multi-select). Each file must resolve
     // inside ComfyUI's output/<outputSubfolder>/ (server/outputs.js deleteAppFile);
@@ -471,14 +472,14 @@ export function createApp(cfg, opts = {}) {
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
-    // ---- Batch 23: Gemma (local prompt helper) ----
-    if (p === '/api/gemma' && req.method === 'GET') return json(res, 200, await gemma.status());
+    // ---- Batch 36: Qwen 4 (local, behind the scenes; was Gemma, batch 23) ----
+    if (p === '/api/qwen' && req.method === 'GET') return json(res, 200, await qwen.status());
     {
-      const gm = /^\/api\/gemma\/(write|describe|variations|rank|revise|caption)$/.exec(p);
+      const gm = /^\/api\/qwen\/(write|describe|variations|rank|review|revise|caption)$/.exec(p);
       if (gm && req.method === 'POST') {
         let body = {};
-        try { const t = (await readBody(req, 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
-        try { return json(res, 200, await gemma[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
+        try { const t = (await readBody(req, 24 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } // review: video frames
+        try { return json(res, 200, await qwen[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       }
     }
     // ---- Batch 30: LoRA training (AI Toolkit); batch 31: a queue with a start time ----

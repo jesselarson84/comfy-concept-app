@@ -1,7 +1,7 @@
 // ollama.js - unloads the local Ollama's models (127.0.0.1:11434) to free VRAM.
 // -----------------------------------------------------------------------------
-// GPU sharing: the 2080 Ti (11 GB) is shared between ComfyUI and Ollama (the
-// History tagger's gemma3:4b, server/tagger.js). Before each ComfyUI batch the
+// GPU sharing: the card is shared between ComfyUI and Ollama (batch 36: Qwen 4,
+// server/qwen.js and the Files tagger, server/tagger.js). Before each ComfyUI batch the
 // memory profile (server/memory.js) may call unloadAll(), which asks Ollama
 // which models are loaded (/api/ps) and sends each one `keep_alive: 0` -
 // Ollama's documented way to unload a model right away.

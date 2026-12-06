@@ -17,7 +17,7 @@ import http from 'node:http';
 import { readBody } from '../server/multipart.js';
 
 export const MOCK_MODELS = [
-  { name: 'gemma3:4b', vision: true, size: 3338801804, family: 'gemma3' },
+  { name: 'qwen4:35b-a3b', vision: true, size: 23300000000, family: 'qwen4moe' }, // batch 36: the app's only Ollama model
   { name: 'llama3.2:3b', vision: false, size: 2019393189, family: 'llama' },
 ];
 
@@ -67,11 +67,11 @@ function structuredReply(msgs, last) {
   return JSON.stringify({ reply: 'Nice idea. Here is a prompt.', prompt: `concept art of ${subject}, dramatic lighting, wide shot`, negative: null, action: null });
 }
 
-// Batch 23: the Gemma prompt helper (server/gemma.js): a JSON schema with prompt / prompts / score.
+// Batch 23 (Gemma) / 36 (Qwen, server/qwen.js): the prompt helper, a JSON schema with prompt / prompts / score.
 //   prompts  -> as many prompts as the schema's minItems, each different
 //   score    -> 9 with no note, or 3 "melted fingers" when the prompt says BROKEN
 //   prompt   -> "<what the user said>, cinematic" (with images: "seen: N picture")
-function gemmaReply(format, msgs, last) {
+function helperReply(format, msgs, last) {
   const props = format?.properties || {};
   const user = String(last.content || '');
   const said = (/The user(?: says|'s notes):([\s\S]*)$/.exec(user) || /Idea: """([\s\S]*?)"""/.exec(user) || [])[1] || user;
@@ -81,13 +81,31 @@ function gemmaReply(format, msgs, last) {
   return null;
 }
 
-/** Batch 23: the local Gemma (tagger + prompt helper); tests that use it pass it in extraModels. */
-export const GEMMA_12B = { name: 'gemma3:12b', vision: true, size: 8149190253, family: 'gemma3' };
+/** Batch 36: Qwen 4 (tagger + prompt helper + checks); in MOCK_MODELS already. */
+export const QWEN_4 = MOCK_MODELS[0];
 
-// extraModels: more installed models (e.g. a 12B one) for fit tests.
+// Batch 36: Qwen's jobs that think send no `format` (it loops with one); the job is told by its system text.
+//   route  -> keeps the preset, or the first video preset when the user says "video"; "wide" -> 16:9
+//   rank   -> 9, or 3 "hands" when the prompt says BROKEN
+//   review -> 8 / 9 / 8, or 3s and problem when the prompt says BROKEN
+function thinkingReply(msgs, last) {
+  const sys = String(msgs.find((x) => x.role === 'system')?.content || '');
+  const user = String(last.content || '');
+  if (/You also pick the model \(preset\)/.test(sys)) {
+    const said = (/The user says:([\s\S]*)$/.exec(user) || [])[1] || user;
+    const cur = (/The current preset is (\S+)/.exec(sys) || [])[1];
+    const video = /video|clip/i.test(said) ? (/^(\S+) \| [^|]+ \| video/m.exec(sys) || [])[1] : null;
+    return '<think>pick a preset</think>' + JSON.stringify({ preset: video || cur || '', aspect: /wide/i.test(said) ? '16:9' : '', prompt: `${said.trim().slice(0, 80)}, cinematic` });
+  }
+  if (/You check AI-generated pictures/.test(sys)) return JSON.stringify(/BROKEN/.test(user) ? { score: 3, note: 'Melted fingers on the left hand.', problem: 'hands' } : { score: 9, note: '', problem: '' });
+  if (/You review AI-generated video clips/.test(sys)) return JSON.stringify(/BROKEN/.test(user) ? { motion: 3, prompt: 4, quality: 4, note: 'Left leg melts into the floor near the end.', problem: true } : { motion: 9, prompt: 9, quality: 8, note: 'Smooth walk, the camera push matches.', problem: false });
+  return null;
+}
+
+// extraModels: more installed models (e.g. a 12B one) for fit tests. exclude: names not installed (batch 36: ['qwen4:35b-a3b'] = no Qwen).
 // vramFraction: { name: 0.6 } -> /api/ps reports size_vram = size * 0.6 (partly in RAM).
-export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction = {} } = {}) {
-  const MODELS = [...MOCK_MODELS, ...extraModels];
+export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction = {}, exclude = [] } = {}) {
+  const MODELS = [...MOCK_MODELS, ...extraModels].filter((m) => !exclude.includes(m.name));
   const requests = [];
   const loaded = new Set();
   const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -115,12 +133,18 @@ export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction =
     if (p === '/api/generate') {
       const m = find(body?.model);
       if (!m) return json(res, 404, { error: 'model not found' });
-      if (body.keep_alive === 0 || body.keep_alive === '0') { loaded.delete(m.name); return json(res, 200, { model: m.name, response: '', done: true, done_reason: 'unload' }); }
-      loaded.add(m.name);
+      const unload = body.keep_alive === 0 || body.keep_alive === '0';
+      if (unload && !body.prompt) { loaded.delete(m.name); return json(res, 200, { model: m.name, response: '', done: true, done_reason: 'unload' }); }
+      if (!unload) loaded.add(m.name); // keep_alive 0 with a prompt: answers, then unloads
       // Batch 9: the History tagger (a picture + a JSON schema) gets tags back.
-      if (body.images?.length && body.format) {
+      // Batch 36: Qwen thinks while tagging, so no format: the prompt says "Tag this ...";
+      // a video's frame grid ("Tag this video clip") gets motion and camera tags too.
+      if (body.images?.length && (body.format || /^Tag this/.test(String(body.prompt || '')))) {
         if (!m.vision) return json(res, 400, { error: 'this model does not support images' });
-        return json(res, 200, { model: m.name, done: true, response: JSON.stringify({ genre: ['Sci-Fi', 'product'], mood: ['epic'], palette: ['cool blues'], colors: ['blue', 'Orange', 'blue'], setting: ['studio'], lighting: ['neon lit'], medium: ['3D Render', 'photograph'], caption: 'A  red   sports car in a neon studio' }) });
+        const clip = /^Tag this video clip/.test(String(body.prompt || ''));
+        const tags = { genre: ['Sci-Fi', 'product'], mood: ['epic'], palette: ['cool blues'], colors: ['blue', 'Orange', 'blue'], setting: ['studio'], lighting: ['neon lit'], medium: ['3D Render', 'photograph'], caption: 'A  red   sports car in a neon studio' };
+        if (clip) Object.assign(tags, { motion: ['walking', 'toward camera'], camera: ['slow push in'], caption: 'A woman walks toward the camera as it slowly pushes in' });
+        return json(res, 200, { model: m.name, done: true, response: (body.think ? '<think>looking</think>' : '') + JSON.stringify(tags) });
       }
       return json(res, 200, { model: m.name, response: 'ok', done: true });
     }
@@ -130,8 +154,8 @@ export function createMockOllama({ tokenMs = 5, extraModels = [], vramFraction =
       const msgs = Array.isArray(body.messages) ? body.messages : [];
       const last = [...msgs].reverse().find((x) => x.role === 'user') || { content: '' };
       if (last.images?.length && !m.vision) return json(res, 400, { error: 'this model does not support images' });
-      loaded.add(m.name);
-      const reply = body.format?.properties?.blocks ? builderReply(last) : body.format ? gemmaReply(body.format, msgs, last) ?? structuredReply(msgs, last) : proseReply(msgs, last);
+      if (!(body.keep_alive === 0 || body.keep_alive === '0')) loaded.add(m.name);
+      const reply = body.format?.properties?.blocks ? builderReply(last) : body.format ? helperReply(body.format, msgs, last) ?? structuredReply(msgs, last) : thinkingReply(msgs, last) ?? proseReply(msgs, last);
       if (body.stream === false) return json(res, 200, { model: m.name, message: { role: 'assistant', content: reply }, done: true });
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
       const chunks = reply.match(/[\s\S]{1,7}/g);

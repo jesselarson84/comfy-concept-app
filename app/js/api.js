@@ -74,8 +74,9 @@ export const clearSchedule = () => req('POST', '/api/schedule/clear', {});
 // Batch 9: History tags (background tagger) and the stills it reads for 3D / video.
 export const getTagger = () => req('GET', '/api/tagger');
 export const setTagger = (enabled) => req('POST', '/api/tagger', { enabled });
-export async function uploadPreview(id, blob) {
-  const r = await fetch(`/api/history/${encodeURIComponent(id)}/preview`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+/** clip: batch 36, the still is a grid of frames from the whole video (motion and camera tags). */
+export async function uploadPreview(id, blob, { clip = false } = {}) {
+  const r = await fetch(`/api/history/${encodeURIComponent(id)}/preview${clip ? '?clip=1' : ''}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
   if (!r.ok) throw new Error(`Preview upload failed (${r.status})`);
   return r.json();
 }
@@ -91,12 +92,13 @@ export async function askClaude(body) {
   return data;
 }
 
-// Batch 23: Gemma (local, in Ollama on the PC). task: write | describe | variations | rank | revise.
-export const getGemma = () => req('GET', '/api/gemma');
-export async function askGemma(task, body) {
-  const r = await fetch(`/api/gemma/${task}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+// Batch 36: Qwen 4 (local, in Ollama on the PC; it replaced Gemma).
+// task: write | describe | variations | rank | review | revise | caption.
+export const getQwen = () => req('GET', '/api/qwen');
+export async function askQwen(task, body) {
+  const r = await fetch(`/api/qwen/${task}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(data.error || `Gemma failed (${r.status})`), { code: data.code, status: r.status });
+  if (!r.ok) throw Object.assign(new Error(data.error || `Qwen failed (${r.status})`), { code: data.code, status: r.status });
   return data;
 }
 

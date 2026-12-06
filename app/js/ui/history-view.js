@@ -16,7 +16,8 @@
 // filter (no ★ Favorites button); the stats' today / this month toggle.
 import { h, toast } from './dom.js';
 import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder } from '../api.js';
-import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY } from '../lib/history-filter.js';
+import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords } from '../lib/history-filter.js';
+import { clipSheet } from './qwen.js';
 import { viewUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
 import { fileLabel } from '../lib/outputs.js';
@@ -492,16 +493,24 @@ export class HistoryView {
 
   /**
    * Send the tagger a still for 3D models and videos, once: a 3D tile's still when
-   * the tile renders it (ModelThumbs.onStill, lazy as before), a video's first frame.
+   * the tile renders it (ModelThumbs.onStill, lazy as before). Batch 36: a video sends
+   * a grid of frames from the whole clip (Qwen tags motion and camera from it), also
+   * for videos tagged before from their first frame only.
    */
   async sendPreviews() {
     const need = (e) => e && !e.tags && !e.preview && !this.previewing.has(e.id);
-    const send = async (e, blob) => { this.previewing.add(e.id); try { if (blob) { await uploadPreview(e.id, blob); e.preview = true; } } catch { /* the tagger skips it */ } };
+    const needClip = (e) => !e.clip && !e.tags?.clip && !this.previewing.has(e.id);
+    const send = async (e, blob, opt) => { this.previewing.add(e.id); try { if (blob) { await uploadPreview(e.id, blob, opt); e.preview = true; if (opt?.clip) e.clip = true; } } catch { /* the tagger skips it */ } };
     if (this.modelThumbs) {
       const byFile = new Map(this.allEntries().filter((e) => need(e) && entryType(e) === '3d').map((e) => [`${e.files[0].subfolder || ''}/${e.files[0].filename}`, e]));
       this.modelThumbs.onStill = (file, blob) => { const e = byFile.get(`${file.subfolder || ''}/${file.filename}`); if (need(e)) send(e, blob); };
     }
-    for (const e of this.allEntries()) if (need(e) && entryType(e) === 'video') await send(e, await firstFrame(viewUrl(e.files[0])));
+    for (const e of this.allEntries()) {
+      if (entryType(e) !== 'video' || !needClip(e)) continue;
+      const grid = await clipSheet(viewUrl(e.files[0])).catch(() => null);
+      if (grid) await send(e, grid, { clip: true });
+      else if (need(e)) await send(e, await firstFrame(viewUrl(e.files[0])));
+    }
   }
 
   render() {
@@ -513,6 +522,8 @@ export class HistoryView {
     if (!all.length && !projectsCache()?.projects?.length) { this.list.replaceChildren(...top, h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
     const shown = filtering ? all.filter((e) => matches(e, this.filter, { labelOf: this.labelOf })) : all;
     const head = filtering ? [h('div.hresults', {}, `${shown.length} ${shown.length === 1 ? 'result' : 'results'}`, h('button.link', { type: 'button', dataset: { act: 'clear-filters' }, onclick: () => this.clearFilters() }, 'Clear'))] : [];
+    // Batch 36: a search that matched what Qwen saw in a clip says so.
+    if (filtering && shown.some((e) => e.tags?.clip && this.#capHits(e))) head.push(h('p.hq-hint.muted', {}, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }), h('span', {}, 'Qwen matched what happens in the clip, not just the prompt.')));
     if (filtering && !shown.length) { this.list.replaceChildren(...top, ...head, h('p.muted', {}, 'Nothing matches.')); this.paintSelection(); return; }
     // Batch 19: always by project. Folder groups (most recently used first) stay open;
     // the projects in them (also most recent first) are collapsible and start collapsed.
@@ -617,6 +628,17 @@ export class HistoryView {
    * header opens / closes it (closed at first); a closed project builds no tiles.
    * Batch 32: children = its folders' sections; count and allIds include everything below.
    */
+  /** Batch 36: does the search hit a word of this entry's caption? */
+  #capHits(e) {
+    const q = queryWords(this.filter?.q);
+    return !!(q.length && e.tags?.caption && highlight(e.tags.caption, this.filter.q).some((p) => p.hit));
+  }
+  #capCard(e) {
+    const type = entryType(e);
+    const meta = [this.labelOf?.(e.workflow) || e.workflow, type === 'video' ? 'video' : null, e.tags?.clip ? 'Qwen watched the whole clip' : null].filter(Boolean).join(' · ');
+    return h('div.hcap', { dataset: { cap: e.id } }, h('p', {}, ...highlight(e.tags.caption, this.filter.q).map((p) => (p.hit ? h('mark', {}, p.t) : p.t))), h('small.muted', {}, meta));
+  }
+
   #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false, drop = null } = {}) {
     {
       const open = this.openProjects.has(key);
@@ -644,10 +666,15 @@ export class HistoryView {
           if (this.modelThumbs && /\.(glb|gltf)$/i.test(e.files[0].filename || '')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
-          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow }));
+          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null }));
           return b;
         }),
       ];
+      // Batch 36: while searching, a match's caption shows under it, the matched words marked.
+      if (open && String(this.filter?.q || '').trim()) {
+        const byId = new Map(s.entries.map((e) => [e.id, e]));
+        for (let i = tiles.length - 1; i >= 0; i--) { const e = byId.get(tiles[i].dataset.id); if (e && this.#capHits(e)) tiles.splice(i + 1, 0, this.#capCard(e)); }
+      }
       const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
       const n = count ?? s.entries.length;
       // Batch 34: projects and their folders get New folder (Unsorted cannot hold folders).

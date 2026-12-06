@@ -11,13 +11,13 @@ import { JobQueue } from './job-queue.js';
 import { injectParams } from './lib/workflow-inject.js';
 import { viewUrl, inputViewUrl } from './comfy-client.js';
 import { sizeFor } from './lib/aspect.js';
-import { batchSeeds } from './lib/seed.js';
+import { batchSeeds, randomSeed } from './lib/seed.js';
 import { PromptPanel } from './ui/prompt-panel.js';
 import { ReferenceSlots } from './ui/reference.js';
 import { renderThumbs } from './ui/thumbs.js';
 import { ModelThumbs } from './ui/model-thumbs.js';
 import { Viewer } from './ui/viewer.js';
-import { HistoryView, confirmDialog } from './ui/history-view.js';
+import { HistoryView, confirmDialog, firstFrame } from './ui/history-view.js';
 import { setKeepAwake, setRunStatus, bridge as nativeBridge, has as hasNative, absoluteUrl } from './native.js';
 import { clampPresetValues, applyPresetParams, formatPrompt, dropEmptyOptional } from './lib/presets.js';
 import { detectControls } from './lib/workflow-detect.js';
@@ -46,9 +46,9 @@ import { textEncoderOnCpu, tiledVaeDecode, hasVaeDecode, wantTiledDecode, isOom 
 import { withUpscale, pickUpscaleModel, RESOLUTIONS } from './lib/resolution.js';
 import { ProjectChip, ProjectSheet, loadProjects, projectLabel, getCurrentProject, getCurrentFolder } from './ui/projects.js';
 import { PcCard } from './ui/pc-card.js';
-import { BatchSheet, rowsOf } from './ui/batch-sheet.js';
+import { BatchSheet, rowsOf, nextClockTime, clockLabel } from './ui/batch-sheet.js';
 import { ClaudeSheet, ChatSheet, VariationsSheet, downscale, downscaleBlob, claudeLogo } from './ui/claude.js';
-import { VariationsSheet as GemmaVariationsSheet, ChangeSheet, gemmaIcon } from './ui/gemma.js';
+import { VariationsSheet as QwenVariationsSheet, ChangeSheet, BestTakeSheet, qwenIcon, clipSheet, blobBase64 } from './ui/qwen.js';
 import { LaunchOverlay } from './ui/comfy-launch.js';
 import { ActionMenu } from './ui/action-menu.js';
 import { speechSupport } from './lib/speech.js';
@@ -57,6 +57,9 @@ import { aspectLabel } from './lib/aspect.js';
 import { LoraRow } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
+
+/** Batch 36: the session pictures Qwen is checking right now (auto-check). */
+const checking = new Set();
 
 // Batch 22: shown in ComfyUI's left sidebar (the "Concept" tab of the ComfyUI add-on,
 // comfyui/ComfyUI-AIWorkflowMenu/web/concept_sidebar.js, opens /?in=comfy). The URL is
@@ -228,9 +231,12 @@ const viewer = new Viewer({
   // Batch 16: ⋮ Ask Claude about this (only while Use Claude is on). Batch 31: opens the one chat with this picture.
   onAskClaude: (it) => openChat({ screen: viewerScreen(it) }),
   claudeOn: () => claudeOn(),
-  // Batch 23: Gemma rewrites this result's prompt from your notes (Make more → Change it…).
+  // Batch 23: rewrites this result's prompt from your notes (Make more → Change it…). Batch 36: Qwen.
   onChangeIt: (it) => openChangeIt(it),
-  gemmaOn: () => gemmaOn(),
+  qwenOn: () => qwenOn(),
+  // Batch 36: auto-check found a problem -> Keep (hides it) or Re-roll (a new seed, one picture).
+  onKeep: (it) => { if (it.rank) it.rank.kept = true; paintThumbs(); },
+  onReroll: (it) => reroll(it),
   // Batch 19: a result of a Claude workflow that is not saved yet -> Save workflow as preset.
   claudeUnsaved: (it) => !!it?.meta?.claudeGraph?.graph && !claudeSaved(it.meta.claudeGraph.key),
   onSaveWorkflow: (it) => saveClaudeWorkflow(it.meta.claudeGraph),
@@ -529,10 +535,10 @@ async function beforeComfyQueue(workflowId) {
 }
 
 // ---- generate --------------------------------------------------------------
-async function generate({ prompts = null } = {}) {
+async function generate({ prompts = null, reroll = false } = {}) {
   if (isLocked()) return busy();
   if (await trainingBlocksRun()) return; // batch 31: a LoRA has the graphics card
-  const r = await buildRun({ prompts });
+  const r = await buildRun({ prompts, reroll });
   if (r?.jobs) await startRun(r.workflowId, r.jobs);
 }
 
@@ -622,8 +628,11 @@ async function updateEdited() {
 }
 
 /** The jobs for the form as it is now ({ workflowId, jobs, seedMode }), or null after saying what is missing. */
-/** @param o.prompts  batch 23: one prompt per picture (Gemma's variations); the batch is their count. */
-async function buildRun({ prompts = null } = {}) {
+/**
+ * @param o.prompts  batch 23: one prompt per picture (Qwen's variations); the batch is their count.
+ * @param o.reroll   batch 36: Re-roll, one picture with a new seed.
+ */
+async function buildRun({ prompts = null, reroll = false } = {}) {
   if (!current?.ok || !current.workflow) return toast(current?.availability?.reason || 'Pick a usable preset first', 6000);
   if (current.availability?.status === 'unavailable') return toast(`Unavailable: ${current.availability.reason}`, 8000);
   const c = current.controls;
@@ -652,10 +661,13 @@ async function buildRun({ prompts = null } = {}) {
     const r = clampPresetValues(ai, { params: v.params, width: size.width, height: size.height, batch });
     params = r.params; batch = r.batch ?? v.batch;
     if (r.size) size = r.size;
+    // every prompt is its own job (batch size 1), so many variants are not capped by the batch limit
+    if (prompts?.length) { batch = prompts.length; r.notes = r.notes.filter((x) => !/batch/i.test(x)); }
     if (r.notes.length) toast(r.notes.join('; '), 6000);
   }
+  if (reroll) batch = 1;
   const prompt = ai ? formatPrompt(ai, v.prompt) : v.prompt;
-  const seeds = c.seed.length ? batchSeeds(batch, v.seedMode, v.seed) : Array.from({ length: batch }, () => undefined);
+  const seeds = c.seed.length ? (reroll ? [randomSeed()] : batchSeeds(batch, v.seedMode, v.seed)) : Array.from({ length: batch }, () => undefined);
   const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
   const jobs = seeds.map((seed, i) => {
@@ -762,7 +774,7 @@ function paintThumbs() {
   }, modelThumbs);
   const locked = isLocked();
   // Batch 17: Claude's orange marks stay until the run finishes.
-  if (wasLocked && !locked) markChanged([]);
+  if (wasLocked && !locked) { markChanged([]); setTimeout(() => autoCheck(), 0); }
   wasLocked = locked;
   setKeepAwake(locked); // Android app: screen stays on while a run is going
   $('#btn-cancel').hidden = !locked;
@@ -778,8 +790,13 @@ function paintThumbs() {
   setRunStatus({ current: pr.current, total: pr.total, running: locked && pr.total > 0, done: pr.done });
   $('#results-count').textContent = queue.items.length ? `${queue.items.filter((i) => i.image).length} / ${queue.items.length}` : '';
   $('#results').classList.toggle('empty', !queue.items.length);
-  // Batch 23: Gemma's Pick best, once there are two finished pictures.
-  $('#btn-pick-best').hidden = !gemmaOn() || locked || live().filter((x) => x.status === 'done' && x.image).length < 2;
+  // Batch 36: Qwen checks every finished picture by itself (auto-check); videos get Pick best take.
+  const finished = live().filter((x) => x.status === 'done');
+  const checked = finished.filter((x) => x.rank).length, busyCheck = checking.size > 0;
+  const qc = $('#qwen-checked');
+  qc.hidden = !qwenOn() || (!checked && !busyCheck);
+  qc.querySelector('span').textContent = busyCheck ? 'Qwen is checking…' : `Qwen checked ${checked}`;
+  $('#btn-pick-best').hidden = !qwenOn() || locked || finished.filter(isVideoItem).length < 2;
 }
 let raf = 0;
 queue.addEventListener('change', () => {
@@ -881,17 +898,17 @@ function resume() {
 // Files + selection, Viewer, LoRA Library / Train / Queue, Settings) and sends that
 // screen's pictures. Claude fills in the form (or the LoRA job's preview prompts) and
 // stops; the user presses Run. What it changed gets an orange dot / outline until the
-// run finishes. The prompt's ⋮ Write / Talk prompt is Gemma only now.
+// run finishes. The prompt's ⋮ Write / Talk prompt is Qwen only now (batch 36; was Gemma).
 let claudeStatus = null;
 const claudeOn = () => !!claudeStatus?.enabled;
 const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); } });
 const variationsSheet = new VariationsSheet();
-// Batch 23: Gemma (local, in Ollama) - free prompt help next to Claude.
-let gemmaStatus = null;
-const gemmaOn = () => !!gemmaStatus?.available;
-async function loadGemma() { try { gemmaStatus = await api.getGemma(); } catch { gemmaStatus = null; } paintThumbs(); }
-// The prompt maker (the prompt's ⋮): Gemma, when Ollama has it. Batch 31: no Claude here.
-const claudeSheet = new ClaudeSheet({ defaultModel: () => 'gemma', engines: () => (gemmaOn() ? ['gemma'] : []), icon: () => gemmaIcon() });
+// Batch 36: Qwen 4 (local, in Ollama; it replaced Gemma) - free prompt help and checks next to Claude.
+let qwenStatus = null;
+const qwenOn = () => !!qwenStatus?.available;
+async function loadQwen() { try { qwenStatus = await api.getQwen(); } catch { qwenStatus = null; } paintThumbs(); }
+// The prompt maker (the prompt's ⋮): Qwen, when Ollama has it. Batch 31: no Claude here.
+const claudeSheet = new ClaudeSheet({ defaultModel: () => 'qwen', engines: () => (qwenOn() ? ['qwen'] : []), icon: () => qwenIcon() });
 const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'opus' });
 // The floating Ask Claude button: bottom right on every screen while Use Claude is on.
 const claudeFab = h('button.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(24));
@@ -934,14 +951,15 @@ async function claudeAsk(body) {
  * (listening at once). Batch 19: Claude writes only that text, no settings.
  */
 function openPromptHelp({ listen = false, field = 'prompt' } = {}) {
-  if (!gemmaOn()) return;
+  if (!qwenOn()) return;
   if (isLocked()) return busy();
   claudeSheet.open({
     mode: field === 'negative' ? 'negative' : 'prompt', listen,
     onAsk: (text) => {
       if (isLocked()) throw new Error('Wait for the run to finish first');
-      // Batch 23: Gemma writes only that prompt (local, free).
-      return api.askGemma('write', { field, text, form: formForClaude() });
+      // Qwen writes only that prompt (local, free). Batch 36: for the prompt it may also pick
+      // the preset that fits the request (smarter routing; thinking on).
+      return api.askQwen('write', { field, text, form: formForClaude(), presets: field === 'prompt' ? presetsForQwen() : undefined });
     },
     onApplied: (r) => applyClaude(r),
   });
@@ -1044,69 +1062,206 @@ async function openChat({ screen } = {}) {
   });
 }
 
-// ---- Batch 23: Gemma (local) features --------------------------------------------
+// ---- Batch 36: Qwen 4 (local, behind the scenes; it replaced Gemma, batch 23) ----------
 /** Takes down a long "working…" toast. */
 const hideToast = () => document.getElementById('toast')?.classList.remove('show');
-const promptMakerSub = (what) => `Gemma writes ${what} (free, on your PC)`;
-/** Gemma's answers: a busy ComfyUI (409) says to wait; everything else as it comes. */
-async function gemmaAsk(task, body) {
+const promptMakerSub = (what) => `Qwen writes ${what} (free, on your PC)`;
+/** Qwen's answers: a busy ComfyUI (409) says to wait; everything else as it comes. */
+async function qwenAsk(task, body) {
   if (isLocked()) throw new Error('Wait for the run to finish first');
-  return api.askGemma(task, body);
+  return api.askQwen(task, body);
 }
-/** The first picture loaded in a slot, as a ComfyUI /view ref (input folder). */
-function firstRefImage() {
-  const ref = Object.values(refs.values || {}).find((x) => typeof x === 'string' && x);
-  if (!ref) return null;
+/** A slot / upload ref ("sub/name.png") as a ComfyUI /view ref in the input folder. */
+function inputImage(ref) {
   const i = ref.lastIndexOf('/');
   return { filename: i >= 0 ? ref.slice(i + 1) : ref, subfolder: i >= 0 ? ref.slice(0, i) : '', type: 'input' };
 }
-/** "Prompt from reference": Gemma looks at the loaded picture and writes a prompt. */
-async function promptFromReference() {
-  const image = firstRefImage();
-  if (!image) return toast('Load a picture first');
-  if (isLocked()) return busy();
-  toast('Gemma is looking at your picture…', 60000);
-  let r;
-  try { r = await gemmaAsk('describe', { image, form: formForClaude() }); } catch (e) { toast(e.message, 8000); return; }
-  await applyClaude(r);
-  toast('Prompt written from your reference');
+/** Smarter routing (batch 36): the presets Qwen may switch to when it writes the prompt. */
+function presetsForQwen() {
+  return workflows.filter((w) => isUsable(w) && !w.claudeGraph && !String(w.id).startsWith('desktop:'))
+    .map((w) => ({ id: w.id, label: w.short || w.label, output: w.ai?.output || 'image', note: String(w.ai?.description || '').slice(0, 80) })).slice(0, 80);
 }
-/** "Vary per picture…": Gemma writes one prompt per picture of the batch; Run runs them. */
-const gemmaVariations = new GemmaVariationsSheet();
+
+// "Prompt from a photo…" (any preset): Qwen looks at a photo or moodboard from the phone
+// and writes a matching prompt for the current preset. The photo is not used as a
+// reference: a chip under the prompt shows it, with Again and Remove.
+const photoPick = h('input', { type: 'file', accept: 'image/*', hidden: true });
+document.body.append(photoPick);
+let fromPhoto = null; // { ref, image, preset, busy }
+const photoChip = h('div.qw-chip', { hidden: true });
+$('.prompt-field').append(photoChip);
+function paintPhotoChip() {
+  photoChip.hidden = !fromPhoto;
+  if (!fromPhoto) return photoChip.replaceChildren();
+  photoChip.replaceChildren(
+    h('img', { src: inputViewUrl(fromPhoto.ref), alt: '' }),
+    h('span.qw-chip-t', {}, h('b', {}, qwenIcon(), fromPhoto.busy ? 'Qwen is looking at your photo…' : 'Written by Qwen from your photo'),
+      h('small.muted', {}, `Matched to ${fromPhoto.preset || 'this preset'} · not used as a reference`)),
+    h('button.icon-btn', { type: 'button', 'aria-label': 'Write it again', title: 'Again', dataset: { act: 'photo-again' }, disabled: !!fromPhoto.busy, onclick: () => writeFromPhoto() }, h('i.i.i-rotate-cw')),
+    h('button.icon-btn', { type: 'button', 'aria-label': 'Remove', title: 'Remove', dataset: { act: 'photo-remove' }, onclick: () => { fromPhoto = null; paintPhotoChip(); } }, h('i.i.i-x')));
+}
+function promptFromPhoto() {
+  if (isLocked()) return busy();
+  photoPick.value = '';
+  photoPick.click();
+}
+photoPick.addEventListener('change', async () => {
+  const file = photoPick.files?.[0];
+  if (!file) return;
+  let ref;
+  try { ref = (await comfy.uploadImage(file)).ref; } catch (e) { return toast(e.message, 6000); }
+  fromPhoto = { ref, image: inputImage(ref) };
+  await writeFromPhoto();
+});
+async function writeFromPhoto() {
+  if (!fromPhoto || fromPhoto.busy) return;
+  if (isLocked()) return busy();
+  fromPhoto.busy = true; paintPhotoChip();
+  let r;
+  try { r = await qwenAsk('describe', { image: fromPhoto.image, form: formForClaude() }); } catch (e) { toast(e.message, 8000); }
+  if (!fromPhoto) return;
+  fromPhoto.busy = false;
+  if (r) { await applyClaude(r); fromPhoto.preset = current?.short || current?.label; }
+  paintPhotoChip();
+}
+
+// How long one job of a preset takes here (measured on this device), for "about 15 min".
+const SPEED_STORE = 'conceptJobSecs.v1';
+const runningSince = new Map();
+queue.addEventListener('change', (e) => {
+  const it = e.detail;
+  if (!it?.key) return;
+  if (it.status === 'running' && !runningSince.has(it.key)) runningSince.set(it.key, Date.now());
+  if (it.status === 'done' && runningSince.has(it.key) && it.meta?.workflow) {
+    const sec = (Date.now() - runningSince.get(it.key)) / 1000;
+    runningSince.delete(it.key);
+    try { const m = JSON.parse(localStorage.getItem(SPEED_STORE) || '{}'); const old = m[it.meta.workflow]; m[it.meta.workflow] = old ? old * 0.7 + sec * 0.3 : sec; localStorage.setItem(SPEED_STORE, JSON.stringify(m)); } catch {}
+  }
+});
+const jobSeconds = (id) => { try { return JSON.parse(localStorage.getItem(SPEED_STORE) || '{}')[id] || null; } catch { return null; } };
+
+/** "Vary per picture…": Qwen writes N prompt variants (2-48); Run now or Tonight (the Batch at 11:30 PM). */
+const qwenVariations = new QwenVariationsSheet();
+const TONIGHT = '23:30';
 async function varyPerPicture() {
   if (isLocked()) return busy();
   const v = panel.values();
   if (!v.prompt.trim()) return toast('Write the idea in the prompt first');
-  const n = Math.max(2, Math.min(8, v.batch > 1 ? v.batch : 4));
-  toast(`Gemma is writing ${n} prompts…`, 60000);
+  const idea = v.prompt;
+  const n = Math.max(2, Math.min(48, v.batch > 1 ? v.batch : 8));
+  toast(`Qwen is writing ${n} prompts…`, 120000);
   let r;
-  try { r = await gemmaAsk('variations', { prompt: v.prompt, n, form: formForClaude() }); } catch (e) { toast(e.message, 8000); return; }
+  try { r = await qwenAsk('variations', { prompt: idea, n, form: formForClaude() }); } catch (e) { toast(e.message, 8000); return; }
   hideToast();
-  gemmaVariations.open({ prompts: r.prompts, onRun: (prompts) => generate({ prompts }) });
+  const sec = jobSeconds(current?.id);
+  qwenVariations.open({
+    prompts: r.prompts, each: 1, tonight: clockLabel(TONIGHT),
+    more: async (k, have) => (await qwenAsk('variations', { prompt: idea, n: Math.max(2, k), form: formForClaude(), avoid: have })).prompts.slice(0, k),
+    onRun: (prompts, each) => generate({ prompts: prompts.flatMap((p) => Array(each).fill(p)) }),
+    onTonight: (prompts, each) => variantsTonight(idea, prompts, each),
+    estimate: (pics) => (sec ? sec * pics : null),
+  });
 }
-/** "Pick best": Gemma scores this session's finished pictures against their prompts. */
-async function pickBest() {
-  const items = queue.items.filter((x) => !x.deleted && x.status === 'done' && x.image);
-  if (items.length < 2) return toast('Make at least two pictures first');
+/** Tonight: the variants go into the Batch as one set (a row per variant), starting at 11:30 PM. */
+async function variantsTonight(idea, prompts, each) {
+  const r = await buildRun({ prompts: prompts.flatMap((p) => Array(each).fill(p)) });
+  if (!r?.jobs) return;
+  const seeds = (current.controls?.seed || []).map((t) => ({ node: String(t.node), input: String(t.input) }));
+  const set = { id: 'v' + Math.random().toString(36).slice(2, 9), idea: String(idea).replace(/\s+/g, ' ').slice(0, 80), each, of: prompts.length };
+  const jobs = withMemoryOptions(r.workflowId, r.jobs).map((j, i) => {
+    const k = Math.floor(i / each);
+    return { graph: j.workflow, meta: { ...j.meta, variantSet: { ...set, n: k + 1 } }, seeds, randomSeed: r.seedMode !== 'locked', label: `Variant ${k + 1} of ${prompts.length}`, group: `${set.id}-${k}` };
+  });
+  if (!(await batchSheet.add(jobs))) return;
+  try {
+    const d = await api.getSchedule();
+    if (d.state === 'idle') { const at = nextClockTime(TONIGHT); await api.startSchedule(at); toast(`${prompts.length} variants start at ${clockLabel(TONIGHT)}`); }
+    else toast(`${prompts.length} variants added to the batch (it already has a start)`, 6000);
+  } catch (e) { toast(e.message, 6000); }
+  batchSheet.open();
+}
+
+// Auto-check (batch 36): after every run Qwen checks each new picture against its prompt.
+// The best one gets a teal "best", a picture with a problem an amber "⚠ eyes"; the
+// viewer shows the problem with Keep / Re-roll. (It replaced Gemma's Pick best button.)
+async function autoCheck() {
+  if (!qwenOn() || isLocked()) return;
+  const items = queue.items.filter((x) => !x.deleted && x.status === 'done' && x.image && !x.rank && !checking.has(x.key));
+  if (!items.length) return;
+  for (const it of items) checking.add(it.key);
+  paintThumbs();
+  try {
+    const r = await api.askQwen('rank', { items: items.map((it) => ({ image: it.image, prompt: it.meta?.prompt || '' })) });
+    items.forEach((it, i) => { const x = r.ranks[i]; if (x) it.rank = { ...x, flag: !!x.tag }; });
+    markBest();
+  } catch (e) { if (e.code !== 'busy') toast(`Qwen check: ${e.message}`, 6000); } // busy: a new run started; checked after it
+  finally { for (const it of items) checking.delete(it.key); paintThumbs(); viewer.refresh(); }
+}
+/** The best checked picture of the session (7/10 or more, no problem) gets "best". */
+function markBest() {
+  const ranked = queue.items.filter((x) => !x.deleted && x.rank);
+  const top = Math.max(...ranked.filter((x) => !x.rank.flag).map((x) => x.rank.score), 0);
+  for (const x of ranked) x.rank.best = ranked.length > 1 && !x.rank.flag && x.rank.score === top && top >= 7;
+}
+/** Re-roll: the same preset, prompt and settings with a new seed, one picture. */
+async function reroll(it) {
+  if (isLocked()) return busy();
+  if (it.rank) it.rank.kept = true;
+  if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
+  viewer.hooks.onReuse(it);
+  await generate({ reroll: true });
+}
+
+// Video: "Pick best take" - Qwen watches each take (a grid of frames across the clip)
+// and scores Motion / Prompt / Quality, with a note; Re-roll the worst, Keep best only.
+const bestTake = new BestTakeSheet();
+function isVideoItem(x) { return !x.image && !!x.files?.[0] && fileKind(x.files[0]) === 'video'; }
+async function pickBestTake() {
+  const takes = queue.items.filter((x) => !x.deleted && x.status === 'done' && isVideoItem(x));
+  if (takes.length < 2) return toast('Make at least two takes first');
   if (isLocked()) return busy();
   const btn = $('#btn-pick-best');
-  btn.disabled = true; btn.textContent = 'Picking…';
+  btn.disabled = true; btn.textContent = 'Qwen is watching…';
   try {
-    const r = await gemmaAsk('rank', { items: items.map((it) => ({ image: it.image, prompt: it.meta?.prompt || '' })) });
-    const best = Math.max(...r.ranks.map((x) => x.score));
-    items.forEach((it, i) => { const x = r.ranks[i]; if (x) it.rank = { ...x, best: x.score === best && best >= 6, flag: x.score <= 4 }; });
-    const flagged = items.filter((it) => it.rank?.flag);
-    toast(`Best: ${items.filter((it) => it.rank?.best).length} marked (${best}/10)${flagged.length ? `. ${flagged.length} with problems: ${flagged[0].rank.note || 'low score'}` : ''}`, 8000);
-  } catch (e) { toast(e.message, 8000); } finally { btn.disabled = false; btn.textContent = 'Pick best'; paintThumbs(); }
+    const grids = [];
+    for (const t of takes) {
+      const g = await clipSheet(viewUrl(t.files[0]));
+      if (!g) throw new Error('A take could not be read on this device');
+      grids.push(g);
+      t.still ??= await firstFrame(viewUrl(t.files[0]), 480).then((b) => (b ? URL.createObjectURL(b) : null));
+    }
+    const r = await qwenAsk('review', { takes: await Promise.all(takes.map(async (t, i) => ({ frames: await blobBase64(grids[i]), prompt: t.meta?.prompt || '' }))) });
+    takes.forEach((t, i) => { t.review = r.takes[i]; });
+    const top = Math.max(...takes.map((t) => t.review?.score || 0));
+    for (const t of takes) if (t.review) t.review.best = t.review.score === top;
+    paintThumbs();
+    bestTake.open({
+      takes: takes.map((t, i) => ({ n: i + 1, still: t.still, review: t.review, item: t })),
+      onReroll: (w) => reroll(w.item),
+      onKeepBest: async (best, others) => {
+        const ids = others.map((o) => o.item.historyId).filter(Boolean);
+        if (!(await confirmDialog(`Delete the other ${others.length} ${others.length === 1 ? 'take' : 'takes'} from the PC and Files? Take ${best.n} stays.`, 'Delete'))) return;
+        if (ids.length) {
+          const d = await api.deleteHistory(ids).catch((e) => { toast(e.message, 6000); return null; });
+          if (d?.refused?.length) toast(`Not deleted: ${d.refused[0].reason}`, 8000);
+        }
+        for (const o of others) o.item.deleted = true;
+        historyDirty = true;
+        paintThumbs();
+        toast(`Kept take ${best.n}`);
+      },
+    });
+  } catch (e) { toast(e.message, 8000); } finally { btn.disabled = false; btn.textContent = 'Pick best take'; }
 }
-$('#btn-pick-best').addEventListener('click', () => pickBest());
-/** Viewer ⋮ "Change it…": Gemma rewrites the result's prompt from your notes. */
+$('#btn-pick-best').addEventListener('click', () => pickBestTake());
+
+/** Viewer ⋮ "Change it…": Qwen rewrites the result's prompt from your notes. */
 const changeSheet = new ChangeSheet();
 function openChangeIt(it) {
-  if (!gemmaOn()) return;
+  if (!qwenOn()) return;
   changeSheet.open({
     item: it,
-    onAsk: (feedback) => gemmaAsk('revise', { image: it.image, prompt: it.meta?.prompt || '', feedback, form: formForClaude() }),
+    onAsk: (feedback) => qwenAsk('revise', { image: it.image, prompt: it.meta?.prompt || '', feedback, form: formForClaude() }),
     onDone: async (r) => {
       if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
       if (historyView.on) { historyView.close(); await afterBack(); }
@@ -1154,11 +1309,11 @@ function openEditor(field = 'prompt') {
 }
 $('#prompt-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarget, [
   { items: [
-    { act: 'write-prompt', icon: gemmaIcon(), label: 'Write prompt…', sub: promptMakerSub('the prompt'), hidden: !gemmaOn(), fn: () => openPromptHelp() },
-    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: !gemmaOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true }) },
-    // Batch 23: Gemma only (local, free).
-    { act: 'prompt-from-ref', icon: 'i-image', label: 'Prompt from reference', sub: 'Gemma describes your picture', hidden: !gemmaOn() || !firstRefImage(), fn: () => promptFromReference() },
-    { act: 'vary-per-picture', icon: 'i-shuffle', label: 'Vary per picture…', sub: 'Gemma writes one prompt per picture of the batch', hidden: !gemmaOn(), fn: () => varyPerPicture() },
+    { act: 'write-prompt', icon: qwenIcon(), label: 'Write prompt…', sub: promptMakerSub('the prompt'), hidden: !qwenOn(), fn: () => openPromptHelp() },
+    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: !qwenOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true }) },
+    // Batch 36: Qwen (local, free). Prompt from a photo works on any preset (it replaced Prompt from reference).
+    { act: 'prompt-from-photo', icon: 'i-image-plus', label: 'Prompt from a photo…', sub: 'Qwen looks at a photo or moodboard and writes a matching prompt', hidden: !qwenOn(), fn: () => promptFromPhoto() },
+    { act: 'vary-per-picture', icon: 'i-shuffle', label: 'Vary per picture…', sub: 'Qwen writes prompt variants: run them now or overnight', hidden: !qwenOn(), fn: () => varyPerPicture() },
   ] },
   { items: [
     { act: 'expand', icon: 'i-maximize-2', label: 'Expand', fn: () => openEditor() },
@@ -1168,8 +1323,8 @@ $('#prompt-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarge
 // Batch 19: the same options as Prompt (Claude writes only the negative prompt), plus Remove.
 $('#neg-more').addEventListener('click', (e) => fieldMenu.open(e.currentTarget, [
   { items: [
-    { act: 'write-prompt', icon: gemmaIcon(), label: 'Write prompt…', sub: promptMakerSub('the negative prompt'), hidden: !gemmaOn(), fn: () => openPromptHelp({ field: 'negative' }) },
-    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: !gemmaOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true, field: 'negative' }) },
+    { act: 'write-prompt', icon: qwenIcon(), label: 'Write prompt…', sub: promptMakerSub('the negative prompt'), hidden: !qwenOn(), fn: () => openPromptHelp({ field: 'negative' }) },
+    { act: 'talk-prompt', icon: 'i-mic', label: 'Talk prompt', sub: 'Say it; it gets written for you', hidden: !qwenOn() || !speechSupport(), fn: () => openPromptHelp({ listen: true, field: 'negative' }) },
   ] },
   { items: [
     { act: 'expand', icon: 'i-maximize-2', label: 'Expand', fn: () => openEditor('negative') },
@@ -1319,7 +1474,7 @@ async function start() {
   await loadWorkflows();
   loadMemorySettings();
   await loadClaude();
-  loadGemma(); // batch 23: not awaited, so a dropped run is restored at once
+  loadQwen(); // not awaited, so a dropped run is restored at once
   await handleLaunchParams();
   // Jobs still active when the page was dropped (Android background): back in
   // the strip and locked, results caught up from /history.
@@ -1342,4 +1497,4 @@ async function start() {
 start();
 // For tests and poking around from DevTools.
 window.conceptApp = { loraManager, savePreset, maskSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
-  lock, resume, connBanner, launchOverlay, gemma: { get status() { return gemmaStatus; }, variations: gemmaVariations, change: changeSheet, pickBest, loadGemma }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };
+  lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };
