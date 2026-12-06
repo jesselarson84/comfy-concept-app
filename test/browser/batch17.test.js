@@ -18,7 +18,7 @@ const errors = [];
 const LONG = 'A weathered scout mech crouched in a foggy pine forest at dawn, moss on the armor plates, heavy rain, sodium light, cinematic, anamorphic flare, wet reflections, steam rising, low angle shot, highly detailed, 35mm film grain, shallow depth of field, dramatic clouds, rusty bolts, chipped paint, glowing visor';
 
 before(async () => {
-  s = await startStack({ stepMs: 40, folderWorkflows: false });
+  s = await startStack({ stepMs: 40, folderWorkflows: false, ollamaOptions: { exclude: ['qwen4:35b-a3b'] } }); // batch 36: no Qwen here (its auto-check and menu items are tested in batch23)
   browser = await launch();
   ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   page = await ctx.newPage();
