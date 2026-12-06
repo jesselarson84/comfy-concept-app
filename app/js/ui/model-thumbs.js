@@ -6,6 +6,12 @@
 // offscreen WebGL renderer, so offscreen tiles never create WebGL contexts.
 // Until a still exists (or if rendering fails) the tile shows the source
 // picture used for the 3D job, else a neutral 3D placeholder.
+// Batch 36: videos too. A video's still is a real frame from inside the clip (not
+// frame 0, which is often black on a fade-in): a few points are tried and the first
+// one that is not dark is kept, else the brightest. Same cache, same lazy queue, so
+// old videos get theirs the first time they are seen. Until then (or if the video
+// cannot be read) the tile shows the source picture of an image-to-video job, else
+// a play-icon placeholder, never a black tile.
 import { viewUrl } from '../comfy-client.js';
 import { getThumb, putThumb, thumbKey } from '../lib/thumb-cache.js';
 
@@ -74,13 +80,51 @@ export async function renderStill(file) {
   }
 }
 
+/** Batch 36: a frame from inside a video as a JPEG Blob (not a dark one when the clip has a brighter one). */
+export function videoStill(url, { maxSide = 512, points = [0.25, 0.5, 0.1, 0.75, 0.9], dark = 28, timeoutMs = 20000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    const probe = document.createElement('canvas'); probe.width = probe.height = 24;
+    const pctx = probe.getContext('2d', { willReadFrequently: true });
+    let i = 0, best = null, done = false;
+    const end = (b, err) => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); v.load(); if (b) resolve(b); else reject(err || new Error('no frame')); };
+    const t = setTimeout(() => (best ? snap(best.time, true) : end(null, new Error('video timed out'))), timeoutMs);
+    const luma = () => { pctx.drawImage(v, 0, 0, 24, 24); const d = pctx.getImageData(0, 0, 24, 24).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2]; return s / (d.length / 4); };
+    const snap = (time, final) => {
+      const draw = () => {
+        const k = Math.min(1, maxSide / Math.max(v.videoWidth || 1, v.videoHeight || 1));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(v.videoWidth * k)); c.height = Math.max(1, Math.round(v.videoHeight * k));
+        try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); stats.renders++; c.toBlob((b) => end(b), 'image/jpeg', 0.85); } catch (e) { end(null, e); }
+      };
+      if (final && Math.abs(v.currentTime - time) > 1e-3) { v.addEventListener('seeked', draw, { once: true }); v.currentTime = time; } else draw();
+    };
+    const next = () => {
+      if (i >= points.length) return best ? snap(best.time, true) : end(null);
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 2; // a stream-recorded webm has no duration
+      v.currentTime = Math.max(0, Math.min(dur * points[i++], dur - 0.05));
+    };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+    v.addEventListener('loadeddata', next, { once: true });
+    v.addEventListener('seeked', () => {
+      if (done) return;
+      let l; try { l = luma(); } catch (e) { return end(null, e); }
+      if (!best || l > best.l) best = { l, time: v.currentTime };
+      if (l >= dark) snap(v.currentTime, false); else next();
+    });
+    v.addEventListener('error', () => end(null, new Error('video could not be read')), { once: true });
+    v.src = url;
+  });
+}
+
 const SKIP = Symbol('offscreen');
 const is3dModel = (f) => /\.(glb|gltf)$/i.test(f?.filename || '');
+export const isVideoFile = (f) => f?.kind === 'video' || /\.(mp4|webm|mov|mkv)$/i.test(f?.filename || '');
 
 /** Lazy thumbnails for 3D tiles. One instance per page. */
 export class ModelThumbs {
-  constructor({ render = renderStill } = {}) {
+  constructor({ render = renderStill, renderVideo = (f) => videoStill(viewUrl(f)) } = {}) {
     this.render = render;
+    this.renderVideo = renderVideo;
     this.queue = [];
     this.busy = false;
     this.pending = new Map(); // key -> Promise<Blob|null>
@@ -92,27 +136,29 @@ export class ModelThumbs {
       : null;
   }
 
-  /** A 3D tile: img gets the still when the tile is first seen. */
+  /** A 3D or (batch 36) video tile: img gets the still when the tile is first seen. */
   attach(tile, img, file, fallback) {
-    if (!is3dModel(file)) return;
-    tile.classList.add('is-3d');
-    tile._thumb = { img, file, fallback };
+    const video = isVideoFile(file);
+    if (!is3dModel(file) && !video) return;
+    const ph = video ? 'ph-video' : 'ph-3d';
+    tile.classList.add(video ? 'is-video' : 'is-3d');
+    tile._thumb = { img, file, fallback, ph };
     // The source picture may be gone from ComfyUI's input folder: then the placeholder.
-    img.addEventListener('error', () => { if (!tile.classList.contains('has-still')) { img.removeAttribute('src'); tile.classList.add('ph-3d'); } });
+    img.addEventListener('error', () => { if (!tile.classList.contains('has-still')) { img.removeAttribute('src'); tile.classList.add(ph); } });
     if (fallback && !img.getAttribute('src')) img.src = viewUrl(fallback, { thumb: true });
-    if (!fallback && !img.getAttribute('src')) tile.classList.add('ph-3d');
+    if (!fallback && !img.getAttribute('src')) tile.classList.add(ph);
     const url = this.urls.get(thumbKey(file));
     if (url) return this.#show(tile, url);
     if (this.io) this.io.observe(tile); else this.#load(tile);
   }
 
   /** After generation: render the still in the background (once). */
-  prefetch(file) { if (is3dModel(file)) this.#still(file).catch(() => {}); }
+  prefetch(file) { if (is3dModel(file) || isVideoFile(file)) this.#still(file).catch(() => {}); }
 
   #show(tile, url) {
     const t = tile._thumb; if (!t) return;
     t.img.src = url; t.img.hidden = false;
-    tile.classList.remove('ph-3d'); tile.classList.add('has-still');
+    tile.classList.remove('ph-3d', 'ph-video'); tile.classList.add('has-still');
   }
 
   async #load(tile) {
@@ -140,7 +186,7 @@ export class ModelThumbs {
     const p = (async () => {
       const hit = await getThumb(key);
       if (hit) { stats.cacheHits++; return hit; }
-      const blob = await this.#enqueue(() => (wanted() ? this.render(file) : Promise.reject(SKIP)));
+      const blob = await this.#enqueue(() => (wanted() ? (isVideoFile(file) ? this.renderVideo(file) : this.render(file)) : Promise.reject(SKIP)));
       if (blob) await putThumb(key, blob);
       return blob;
     })().catch((e) => { if (e !== SKIP) stats.failures++; this.pending.delete(key); throw e; });

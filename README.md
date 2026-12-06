@@ -159,6 +159,10 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 - **LoRA captions:** *Caption all with Qwen* writes every caption in one style ("photo of <trigger>, <pose>, <angle>, <light>, <background>": only what changes, never the subject itself); each caption has a redo button.
 - **GPU sharing:** it never runs while ComfyUI is generating unless 10 GB or more is free (the server answers 409 "ComfyUI is generating"), and the memory profile unloads it before every ComfyUI job.
 
+## Video thumbnails (batch 36)
+
+Video tiles (Files and *This session*) show a real frame from inside the clip, not the first frame (often black on a fade-in): `videoStill` in `app/js/ui/model-thumbs.js` tries 25 / 50 / 10 / 75 / 90 % of the clip and keeps the first frame that is not dark, else the brightest. Stills go through the same lazy one-at-a-time queue and IndexedDB cache as the 3D stills, so older videos get theirs the first time they are seen. Until then an image-to-video tile shows its source picture, else a play-icon placeholder, never a black tile.
+
 ## GPU & memory profiles (RTX 5080, 16 GB)
 
 The PC has an **RTX 5080 (16 GB)**, so the app picks the *large* profile. The *small* column is kept for cards under 12 GB (the presets were first tuned on an RTX 2080 Ti, 11 GB). Time estimates in the app (LoRA training) are for the 5080.

@@ -467,6 +467,9 @@ input[type=range].sl::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .thumb.is-3d img { display: block; }
 .thumb.is-3d.ph-3d { background: var(--c-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='28' height='28'%3E%3Cg fill='none' stroke='%238a8a8a' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M12 2 3 7v10l9 5 9-5V7z'/%3E%3Cpath d='M3 7l9 5 9-5M12 12v10'/%3E%3C/g%3E%3C/svg%3E") center / 40% no-repeat; }
 .thumb.is-3d.ph-3d img { display: none; }
+/* Batch 36: a video whose still is not made yet (or cannot be): a play icon, not a black tile */
+.thumb.is-video.ph-video { background: var(--c-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='28' height='28'%3E%3Cg fill='none' stroke='%238a8a8a' stroke-width='1.6' stroke-linejoin='round'%3E%3Crect x='2.5' y='4.5' width='19' height='15' rx='3'/%3E%3Cpath d='M10 9v6l5-3z'/%3E%3C/g%3E%3C/svg%3E") center / 40% no-repeat; }
+.thumb.is-video.ph-video img { display: none; }
 .thumb.is-3d .thumb-label { inset: auto 4px 2px auto; font-size: 11px; color: var(--c-fg); background: #000a; padding: 1px 5px; border-radius: 4px; }
 
 /* ---- History selection, Google Photos layout (batch 3 follow-up) ---- */

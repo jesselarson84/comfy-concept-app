@@ -663,7 +663,8 @@ export class HistoryView {
         ...files.map((e) => {
           const img = h('img', { alt: '', loading: 'lazy' });
           const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' } }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
-          if (this.modelThumbs && /\.(glb|gltf)$/i.test(e.files[0].filename || '')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
+          // Batch 36: videos get a real frame too (model-thumbs.js), never a black tile.
+          if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
           this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null }));
