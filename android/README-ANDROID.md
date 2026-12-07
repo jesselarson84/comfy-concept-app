@@ -26,7 +26,9 @@ $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 # -> app\build\outputs\apk\debug\app-debug.apk
 ```
 
-**Gallery (version 7, batch 32):** the web app calls `AndroidBridge.galleryNext()` just before it opens its picture input; the next image chooser then goes straight to the photo picker (`MediaStore.ACTION_PICK_IMAGES` on Android 13+, `ACTION_PICK` before), with no camera and no file browser. Other picture inputs keep the usual chooser.
+**Gallery (version 7, batch 32):** the web app calls `AndroidBridge.galleryNext()` just before it opens its picture input; the next image chooser then goes straight to the photo picker (`MediaStore.ACTION_PICK_IMAGES` on Android 13+, `ACTION_PICK` before), with no camera and no file browser.
+
+**No camera beside the file picker (version 8, batch 37):** every input without `capture` (Photo or video from this device, Files on a reference image, Pick video, Prompt from a photo, LoRA training +, Audio file) opens the document picker straight away, with Google Drive, Downloads and the gallery in its side menu and no Camera choice. Audio inputs list audio files only (`audio/*` plus `application/ogg`). Only the Camera / Take a photo / Record video buttons (`capture`) open the camera.
 
 **Your server address (version 6):** put `comfy.serverUrl=https://<your-pc>.<tailnet>.ts.net` in `android/local.properties` (git-ignored) before building. The app then starts on that address without asking, and Android's *Clear data* no longer loses it (it wipes the saved address, not the built-in one). Settings can still change it. Without the line the app asks on first start, as before.
 
@@ -101,7 +103,7 @@ Tick these off on the **phone** and on the **tablet**:
 2. **Share from Photos**: share a photo to Comfy UI. The app opens on *FLUX.2 Klein 4B Image Edit* with that photo in the slot.
 3. **Share a screenshot**, using the screenshot preview's Share button: same result.
 4. **Share 3 images at once**: a message says only the first is used, and the first is in the slot.
-5. **Camera capture**: on *FLUX.2 Klein 4B Image Edit*, tap **Camera** in the slot. The camera app opens; take a photo and accept it, and it uploads into the slot. Also test **Pick**: the picker offers Photos/Files plus Camera.
+5. **Camera capture**: on *FLUX.2 Klein 4B Image Edit*, tap **Camera** in the slot. The camera app opens; take a photo and accept it, and it uploads into the slot. Also test **Files**: the file picker opens with Google Drive in its side menu and no Camera choice.
 6. *(Import workflow was removed with the ⋮ menu in batch 5.)*
 7. **Save to gallery**: in the viewer, tap Save. A "Saved to Pictures/Comfy UI" message appears and the image is in the gallery. On an Android 8/9 device, the first Save asks for storage permission.
 8. **Share out**: in the viewer, tap Share. The share sheet opens, and sending to e.g. Messages or Drive delivers the real image.
@@ -134,7 +136,7 @@ Tick these off on the **phone** and on the **tablet**:
   - Downloads from other sites open in the browser.
 - **File chooser.**
   - `capture` inputs go straight to the camera.
-  - Image inputs get the system picker plus a Camera entry.
+  - Every other input opens the document picker on its own (no Camera entry; batch 37).
   - Other inputs, such as the `.json` import, use `*/*`, because many providers label `.json` as octet-stream.
 - **`setAllowContentAccess(false)`.** The spec said "only as needed". Uploads from the file chooser are read by the WebView in the app's own process and should not need it. If picking a photo ever fails, flipping this one line to `true` in `MainActivity.setupWebView` is the first thing to try.
 - **No analytics.** WebView metrics opt-out and Safe Browsing are off (manifest meta-data and `setSafeBrowsingEnabled(false)`). Safe Browsing sends URL lookups to Google, which is pointless for a tailnet-only app. `allowBackup=false`. Cleartext HTTP is off (`usesCleartextTraffic=false` plus a network security config).

@@ -1,5 +1,5 @@
 // reference.js - reference image slots (one per LoadImage node).
-// A picture can come from: file picker, camera, paste (Ctrl+V / long-press
+// A picture can come from: the gallery, the file picker (Files: Drive too), camera, paste (Ctrl+V / long-press
 // paste), "From Comfy UI" (a grid of the app's own results, ui/output-picker.js),
 // "Use as reference" in the viewer, or the Android share sheet (see
 // server/share.js). Either way the full-resolution file is uploaded to
@@ -42,6 +42,8 @@ export class ReferenceSlots {
         h('div.ref-body', {}, preview, empty),
         h('div.ref-buttons', {},
           h('button.btn', { dataset: { from: 'gallery' }, onclick: () => this.openGallery(slot.node, fileIn) }, 'Gallery'), // batch 32: was "Pick"
+          // batch 37: Files opens the device's file picker (Google Drive, Downloads, Files, the gallery)
+          h('button.btn', { dataset: { from: 'files' }, onclick: () => fileIn.click() }, 'Files'),
           h('button.btn', { onclick: () => camIn.click() }, 'Camera'),
           h('button.btn', { onclick: () => this.pasteFromClipboard(slot.node) }, 'Paste'),
           h('button.btn', { dataset: { from: 'comfy' }, onclick: () => this.onPickFromComfy?.(slot.node) }, 'From Comfy UI')),

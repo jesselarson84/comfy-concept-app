@@ -435,7 +435,7 @@ On the phone, with Tailscale connected, `https://<pc-name>.<tailnet>.ts.net/` sh
 
 - [ ] Open the address in **Safari** → Share → **Add to Home Screen**. The Android Share-sheet entry isn't available there.
 
-**Optional:** a small native Android app wraps the same page and adds saving to the gallery, sharing and voice input. See [ANDROID_SPEC.md](ANDROID_SPEC.md) and `android/README-ANDROID.md`. Put your address in `android/local.properties` as `comfy.serverUrl=https://...` before building, so *Clear data* on the phone keeps it. Batch 32 is **versionCode 7**: rebuild and reinstall it so the reference image's **Gallery** button opens the photo picker straight away (an older build still works; it shows the usual chooser).
+**Optional:** a small native Android app wraps the same page and adds saving to the gallery, sharing and voice input. See [ANDROID_SPEC.md](ANDROID_SPEC.md) and `android/README-ANDROID.md`. Put your address in `android/local.properties` as `comfy.serverUrl=https://...` before building, so *Clear data* on the phone keeps it. Batch 32 is **versionCode 7**: rebuild and reinstall it so the reference image's **Gallery** button opens the photo picker straight away (an older build still works; it shows the usual chooser). Batch 37 is **versionCode 8**: "from this device" pickers open your files and Google Drive with no Camera choice, and audio pickers show audio only.
 
 **Done when:** a **Comfy UI** icon is on the home screen and opens the app full screen, without the browser bar.
 
