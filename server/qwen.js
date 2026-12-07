@@ -1,0 +1,300 @@
+// qwen.js - batch 36: Qwen 4 (35B MoE, local in Ollama) is the app's behind-the-scenes AI.
+// It replaced Gemma 3 (batch 23). Claude stays for the interactive chat.
+// -----------------------------------------------------------------------------
+// What it does (each one a short request; nothing is ever queued in ComfyUI here):
+//   write       Write prompt / Talk prompt: the prompt (or the negative prompt) from what
+//               you said. For the prompt it also picks the preset that fits the request
+//               (thinking on) when you ask for something the current one can't make.
+//   describe    a prompt written from a photo or moodboard ("Prompt from a photo…")
+//   variations  N different prompts from one idea (2-48; "Vary per picture…", overnight)
+//   rank        each finished picture checked against its prompt (auto-check after a run):
+//               score, a short note and a one-word problem for the badge
+//   review      video takes scored on motion, prompt and quality from a strip of frames
+//   revise      "Change it…": a result + your notes -> a rewritten prompt
+//   caption     a LoRA training caption (one style for the whole set)
+// The Files tagger (server/tagger.js) uses the same model for captions and tags.
+//
+// Thinking (Qwen 4 has off / low / high): off for the quick writing jobs, on for the
+// judging jobs, where the Dec 5 test showed far fewer mistakes with it. With thinking
+// on, Ollama's JSON `format` makes this model loop, so those answers are parsed from
+// the text instead (asked for as JSON, capped by num_predict).
+//
+// GPU sharing: every answer unloads the model (keep_alive 0), so the card is free for
+// renders. A job of several answers in a row (rank, review, variations, Caption all)
+// keeps it loaded until its last answer (`hold`). While ComfyUI is generating it runs
+// only when QWEN_FREE_MB of VRAM is free; otherwise the request gets a 409.
+//
+//   GET  /api/qwen           { available, model, name, reason? }
+//   POST /api/qwen/<task>    see the functions below
+// -----------------------------------------------------------------------------
+
+export const QWEN_NAME = 'Qwen 4';
+export const QWEN_MODEL = 'qwen4:35b-a3b';
+/** Free VRAM Qwen needs to run next to a ComfyUI job (its active experts + room for the picture). */
+export const QWEN_FREE_MB = 10000;
+/** Thinking per job (false = off). */
+export const THINK = { write: false, route: 'high', describe: false, variations: false, rank: 'low', review: 'low', revise: false, caption: false, tags: 'low' };
+const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
+const clip = (s, n) => String(s ?? '').trim().slice(0, n);
+
+const PROMPT_RULES = [
+  'Write prompts for an AI image or video generator: natural, concrete, visual sentences.',
+  'Describe subject, setting, composition, lighting, colour and style. No lists, no hashtags, no quality-tag spam, no camera brands.',
+  'Keep what the user asked for. Do not add text, logos or people they did not ask for. Under 80 words.',
+].join('\n');
+
+const SCHEMA_PROMPT = { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'] };
+
+/** A model answer -> object (tolerates ```json fences, a <think> block and prose around the JSON). */
+export function parseJson(text) {
+  const s = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+  try { return JSON.parse(s); } catch {}
+  const m = /\{[\s\S]*\}/.exec(s);
+  if (m) { try { return JSON.parse(m[0]); } catch {} }
+  return null;
+}
+
+/** A prompt as the form takes it: one paragraph, no quotes around it, not empty. */
+export function cleanPrompt(p, max = 2000) {
+  const s = String(p ?? '').replace(/\s*\n+\s*/g, ' ').replace(/^["'“]+|["'”]+$/g, '').trim();
+  return s ? s.slice(0, max) : null;
+}
+
+/** 1-10, one decimal. */
+const score10 = (n) => Math.max(1, Math.min(10, Math.round((Number(n) || 1) * 10) / 10));
+/** A one- or two-word problem for a badge ("eyes", "hands", "text"), or ''. */
+export const problemWord = (s) => String(s || '').toLowerCase().replace(/[^a-z\s-]/g, '').trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 14);
+
+export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, freeVramMB = async () => null, fetchImpl = fetch, log = () => {} }) {
+  async function status() {
+    try {
+      const r = await fetchImpl(getOllamaUrl() + '/api/tags', { signal: AbortSignal.timeout(3000) });
+      const names = ((await r.json()).models || []).map((m) => m.name || m.model);
+      const ok = names.some((n) => n === model || n === `${model}:latest`);
+      return { available: ok, model, name: QWEN_NAME, ...(ok ? {} : { reason: `${model} is not installed in Ollama (ollama pull ${model})` }) };
+    } catch {
+      return { available: false, model, name: QWEN_NAME, reason: 'Ollama is not running on the PC' };
+    }
+  }
+
+  /** While ComfyUI is generating, only when there is room for Qwen on the GPU. */
+  async function guard() {
+    let q;
+    try { q = await (await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(3000) })).json(); } catch { return; } // ComfyUI off: nothing to share with
+    if ((q.queue_running?.length || 0) + (q.queue_pending?.length || 0) === 0) return;
+    const loaded = await qwenLoaded();
+    const free = await freeVramMB().catch(() => null);
+    if (loaded || (free !== null && free >= QWEN_FREE_MB)) return;
+    throw err(409, 'ComfyUI is generating and the GPU is full. Qwen runs when the run is done.', { code: 'busy' });
+  }
+  /** Qwen already in VRAM (it then costs nothing extra). */
+  async function qwenLoaded() {
+    try { return ((await (await fetchImpl(getOllamaUrl() + '/api/ps', { signal: AbortSignal.timeout(2000) })).json()).models || []).some((m) => (m.name || m.model) === model); } catch { return false; }
+  }
+  /** Unload now (after a job that held it). Never throws. */
+  async function unload() {
+    try { const r = await fetchImpl(getOllamaUrl() + '/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(4000) }); await r.arrayBuffer().catch(() => {}); } catch {}
+  }
+
+  /** A picture from ComfyUI (/view) as base64 for the model. */
+  async function picture(img) {
+    if (!img || typeof img !== 'object' || !img.filename || /[\\/]|\.\./.test(String(img.filename)) || /\.\.|:/.test(String(img.subfolder || ''))) throw err(400, 'Bad picture');
+    const type = ['output', 'input', 'temp'].includes(img.type) ? img.type : 'output';
+    const q = new URLSearchParams({ filename: img.filename, subfolder: img.subfolder || '', type });
+    const r = await fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw err(404, `Could not load ${img.filename} from ComfyUI (${r.status})`);
+    return Buffer.from(await r.arrayBuffer()).toString('base64');
+  }
+
+  /**
+   * One chat request. -> parsed object
+   * think: false | 'low' | 'high'. hold: keep the model loaded for the next answer of the same job.
+   */
+  async function ask({ system, user, images = [], format, temperature = 0.7, think = false, hold = false, numCtx = 8192 }) {
+    await guard();
+    let r;
+    try {
+      r = await fetchImpl(getOllamaUrl() + '/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(240000),
+        body: JSON.stringify({
+          model, stream: false, keep_alive: hold ? '2m' : 0, think,
+          ...(think ? {} : { format }), // thinking + format loops on this model
+          options: { temperature, num_ctx: numCtx, num_predict: think ? 3072 : 1536 },
+          messages: [{ role: 'system', content: system }, { role: 'user', content: user, ...(images.length ? { images } : {}) }],
+        }),
+      });
+    } catch (e) { throw err(503, 'Ollama is not answering on the PC. Is it running?'); }
+    if (!r.ok) { const t = await r.text().catch(() => ''); log('qwen:', r.status, t.slice(0, 200)); throw err(502, `Qwen failed (${r.status}): ${t.slice(0, 160)}`); }
+    const out = parseJson((await r.json()).message?.content);
+    if (!out) throw err(502, 'Qwen gave no usable answer. Try again.');
+    return out;
+  }
+  /** Runs fn(hold) over a list; the model stays loaded until the last one, and is unloaded after a failure. */
+  async function each(list, fn) {
+    const out = [];
+    try { for (let i = 0; i < list.length; i++) out.push(await fn(list[i], i < list.length - 1, i)); }
+    catch (e) { await unload(); throw e; }
+    return out;
+  }
+
+  const formLine = (form = {}) => [form.presetName ? `Model: ${clip(form.presetName, 80)}.` : '', form.prompt ? `Current prompt: """${clip(form.prompt, 2000)}"""` : 'The prompt box is empty.'].filter(Boolean).join('\n');
+  const reply = (changes, what) => ({ reply: what, actions: [{ type: 'form', changes }], model: 'qwen', modelName: QWEN_NAME, costUsd: 0 });
+  /** The presets the app sent for routing: [{ id, label, output }], at most 80. */
+  const presetList = (presets) => (Array.isArray(presets) ? presets : []).filter((p) => p && typeof p.id === 'string').slice(0, 80)
+    .map((p) => ({ id: clip(p.id, 80), label: clip(p.label, 60), output: clip(p.output || 'image', 12), note: clip(p.note, 80) }));
+
+  /**
+   * Write prompt / Talk prompt: the prompt or the negative prompt only.
+   * Batch 36 (smarter routing): with `presets` the prompt answer may also switch to the
+   * preset that fits the request (a video asked for on an image preset, a named model,
+   * a size), with thinking on. The current preset stays unless it can't do the job.
+   */
+  async function write({ field = 'prompt', text, form = {}, presets = null }) {
+    const t = clip(text, 4000);
+    if (!t) throw err(400, 'Say what you want first');
+    const negative = field === 'negative';
+    const list = negative ? [] : presetList(presets);
+    if (list.length > 1) return route({ text: t, form, list });
+    const system = negative
+      ? 'You write the NEGATIVE prompt for an AI image generator: a short comma-separated list of things to keep out of the picture. Answer with JSON {"prompt": "..."} only.'
+      : `${PROMPT_RULES}\nWrite ONE prompt from what the user says. If there is a current prompt and the user asks for a change, rewrite it with the change. Answer with JSON {"prompt": "..."} only.`;
+    const user = `${formLine(form)}${negative && form.negative ? `\nCurrent negative prompt: """${clip(form.negative, 1000)}"""` : ''}\n\nThe user says: ${t}`;
+    const p = cleanPrompt((await ask({ system, user, format: SCHEMA_PROMPT, think: THINK.write })).prompt, negative ? 1000 : 2000);
+    if (!p) throw err(502, 'Qwen wrote an empty prompt. Try again.');
+    return reply({ [negative ? 'negative' : 'prompt']: p }, negative ? 'Wrote the negative prompt.' : 'Wrote the prompt.');
+  }
+
+  async function route({ text, form, list }) {
+    const cur = list.find((p) => p.id === form.preset);
+    const system = [
+      PROMPT_RULES,
+      'You also pick the model (preset) for the request. Presets, one per line as id | name | makes | note:',
+      ...list.map((p) => `${p.id} | ${p.label} | ${p.output}${p.note ? ` | ${p.note}` : ''}`),
+      `The current preset is ${cur ? `${cur.id} (${cur.label}, makes ${cur.output})` : 'unknown'}.`,
+      'Keep the current preset unless the request needs something it cannot make (a video, music, sound, speech or a 3D model on an image preset, or the other way round) or names another model. Then pick the best preset for it.',
+      'aspect: "16:9", "9:16", "1:1", "4:3", "3:4", "21:9" when the user asks for a shape (wide, tall, square, phone wallpaper, banner), else "".',
+      'If there is a current prompt and the user asks for a change, rewrite it with the change. Write the prompt for the preset you picked (for video: what moves and how the camera moves).',
+      'Answer with JSON {"preset": "<id>", "aspect": "", "prompt": "..."} only.',
+    ].join('\n');
+    const out = await ask({ system, user: `${formLine(form)}\n\nThe user says: ${text}`, think: THINK.route, temperature: 0.4 });
+    const p = cleanPrompt(out.prompt);
+    if (!p) throw err(502, 'Qwen wrote an empty prompt. Try again.');
+    const changes = { prompt: p };
+    const pick = list.find((x) => x.id === String(out.preset || '').trim());
+    if (pick && pick.id !== form.preset) changes.preset = pick.id;
+    if (/^\d{1,2}:\d{1,2}$/.test(String(out.aspect || '').trim())) changes.aspect = String(out.aspect).trim();
+    return reply(changes, changes.preset ? `Switched to ${pick.label} and wrote the prompt.` : 'Wrote the prompt.');
+  }
+
+  /**
+   * "Prompt from a photo…": a prompt that recreates / matches a photo or moodboard for the
+   * current preset. The photo is only looked at, never used as a reference.
+   */
+  async function describe({ image, text = '', form = {} }) {
+    const img = await picture(image);
+    const system = `${PROMPT_RULES}\nLook at the picture (a photo or a moodboard) and write ONE prompt that would make a matching result${form.presetName ? ` with ${clip(form.presetName, 80)}` : ''}: subject, setting, composition, lighting, colours and style. For a moodboard, catch its shared look. Answer with JSON {"prompt": "..."} only.`;
+    const user = `${form.presetName ? `Model: ${clip(form.presetName, 80)}.\n` : ''}${clip(text, 1000) ? `Also: ${clip(text, 1000)}` : 'Describe this picture as a prompt.'}`;
+    const p = cleanPrompt((await ask({ system, user, images: [img], format: SCHEMA_PROMPT, temperature: 0.4, think: THINK.describe })).prompt);
+    if (!p) throw err(502, 'Qwen could not describe the picture. Try again.');
+    return reply({ prompt: p }, 'Wrote a prompt from your photo.');
+  }
+
+  /**
+   * A LoRA training caption for one picture. Batch 36: one style for the whole set.
+   * Character / object: "photo of <trigger>, " then only what changes (pose, angle, light,
+   * background) as short comma-separated phrases, never the subject's own features.
+   * Style: what is shown, ending with "in <trigger> style". hold: more pictures follow.
+   */
+  async function caption({ image, trigger = '', kind = 'character', hold = false }) {
+    const img = await picture(image);
+    const t = String(trigger || '').replace(/[^\w -]/g, '').trim().slice(0, 40) || 'subject';
+    const style = kind === 'style';
+    const system = style
+      ? `Write a training caption for a style LoRA. Describe what the picture shows (subjects, setting, composition) as short comma-separated phrases, but NOT its art style, colours or technique, and end with "in ${t} style". Under 30 words. Answer with JSON {"prompt": "..."} only.`
+      : `Write a training caption for a LoRA of one character or object, always in the same form: "photo of ${t}, <pose or framing>, <view angle and facing>, <light>, <background>". Short comma-separated phrases, lower case, under 30 words. Describe only what changes between pictures. Never describe the ${t} itself (its face, body, fur, colours, shape or clothes that always appear). Answer with JSON {"prompt": "..."} only.`;
+    const p = cleanPrompt((await ask({ system, user: 'Caption this picture.', images: [img], format: SCHEMA_PROMPT, temperature: 0.2, think: THINK.caption, hold: !!hold })).prompt);
+    if (!p) throw err(502, 'Qwen could not caption the picture. Try again.');
+    return { caption: style || p.toLowerCase().startsWith(`photo of ${t.toLowerCase()}`) ? p : `photo of ${t}, ${p.replace(/^photo of\s+/i, '')}` };
+  }
+
+  /** One idea -> n different prompts (2-48; asked 8 at a time so each batch stays varied). */
+  async function variations({ prompt, n = 4, form = {}, avoid = [] }) {
+    const base = clip(prompt, 2000);
+    if (!base) throw err(400, 'Write a prompt first');
+    const count = Math.max(2, Math.min(48, Number(n) || 4));
+    const seen = new Set((Array.isArray(avoid) ? avoid : []).map((p) => cleanPrompt(p)).filter(Boolean));
+    const prompts = [];
+    const chunks = Array.from({ length: Math.ceil(count / 8) }, (_, i) => Math.min(8, count - i * 8));
+    await each(chunks, async (k, hold) => {
+      const system = `${PROMPT_RULES}\nWrite ${k} different prompts from the user's idea, one per picture. Keep the subject and intent; vary composition, camera angle, lighting, time of day, mood, palette or setting so each picture is clearly different. Answer with JSON {"prompts": [...]} only.`;
+      const format = { type: 'object', properties: { prompts: { type: 'array', items: { type: 'string' }, minItems: k, maxItems: k } }, required: ['prompts'] };
+      const taken = [...seen, ...prompts].slice(-16);
+      const user = `${form.presetName ? `Model: ${clip(form.presetName, 80)}.\n` : ''}Idea: """${base}"""${taken.length ? `\nAlready written (do not repeat these): ${taken.map((p) => `"${clip(p, 140)}"`).join('; ')}` : ''}`;
+      const out = await ask({ system, user, format, temperature: 0.9, think: THINK.variations, hold });
+      for (const p of (Array.isArray(out.prompts) ? out.prompts : []).map((x) => cleanPrompt(x)).filter(Boolean)) if (!seen.has(p) && !prompts.includes(p)) prompts.push(p);
+    });
+    if (prompts.length < Math.min(2, count)) throw err(502, 'Qwen did not write enough variations. Try again.');
+    return { prompts: prompts.slice(0, count), model: 'qwen', modelName: QWEN_NAME, costUsd: 0 };
+  }
+
+  /**
+   * Auto-check: each picture scored 1-10 against its prompt, a short note on what is wrong,
+   * and a one-word problem for the thumbnail badge ("eyes", "hands", "text"; '' when fine).
+   */
+  async function rank({ items = [] }) {
+    const list = (Array.isArray(items) ? items : []).slice(0, 24);
+    if (!list.length) throw err(400, 'Nothing to check');
+    const system = [
+      'You check AI-generated pictures. Score how well the picture matches its prompt and how clean it is, from 1 (wrong or broken) to 10 (spot on, no flaws).',
+      'Look for: extra or melted fingers, broken anatomy, soft or wrong eyes, garbled text, artifacts, the subject cut off at the edge, something the prompt asked for that is missing.',
+      'note: one plain sentence (at most 20 words) saying what is wrong, empty when nothing is. problem: the main problem in one or two words (e.g. "eyes", "hands", "text", "cropped", "missing dog"), empty when nothing is wrong.',
+      'Answer with JSON {"score": n, "note": "...", "problem": "..."} only.',
+    ].join('\n');
+    const ranks = await each(list, async (it, hold) => {
+      const img = await picture(it.image);
+      const out = await ask({ system, user: `Prompt: """${clip(it.prompt, 1500)}"""`, images: [img], temperature: 0, think: THINK.rank, hold });
+      const score = Math.round(score10(out.score));
+      const note = clip(out.note, 160);
+      return { score, note, tag: score <= 6 ? problemWord(out.problem) || (note ? 'check' : '') : '' };
+    });
+    return { ranks, model: 'qwen', modelName: QWEN_NAME, costUsd: 0 };
+  }
+
+  /**
+   * Batch 36: video takes. Each take is a strip of frames from the clip in time order (one
+   * JPEG, base64, made by the app), scored on motion (smooth, natural, nothing melting),
+   * prompt (what happens matches what was asked) and quality (sharp, clean), with a note.
+   */
+  async function review({ takes = [] }) {
+    const list = (Array.isArray(takes) ? takes : []).slice(0, 8);
+    if (!list.length) throw err(400, 'Nothing to review');
+    for (const t of list) if (typeof t?.frames !== 'string' || t.frames.length < 100 || t.frames.length > 4e6 || !/^[A-Za-z0-9+/=]+$/.test(t.frames)) throw err(400, 'Bad frames');
+    const system = [
+      'You review AI-generated video clips. Each picture is a grid of frames from one clip, in time order left to right, top to bottom.',
+      'Score from 1 to 10: motion (smooth and natural, no melting or popping limbs, no sudden jumps), prompt (what happens and how the camera moves match the prompt), quality (sharp, clean, good light).',
+      'note: one plain sentence (at most 16 words): what is good, or the main problem and when it happens if you can tell (e.g. "Left leg melts into the floor near the end."). problem: true when something is clearly broken.',
+      'Answer with JSON {"motion": n, "prompt": n, "quality": n, "note": "...", "problem": false} only.',
+    ].join('\n');
+    const out = await each(list, async (t, hold) => {
+      const o = await ask({ system, user: `Prompt: """${clip(t.prompt, 1500)}"""${t.seconds ? `\nThe clip is ${Math.round(Number(t.seconds) * 10) / 10} s long.` : ''}`, images: [t.frames], temperature: 0, think: THINK.review, hold, numCtx: 16384 });
+      const m = score10(o.motion), p = score10(o.prompt), q = score10(o.quality);
+      const score = Math.round(((m + p + q) / 3) * 10) / 10;
+      return { motion: m, prompt: p, quality: q, score, note: clip(o.note, 140), problem: o.problem === true || score < 5 };
+    });
+    return { takes: out, model: 'qwen', modelName: QWEN_NAME, costUsd: 0 };
+  }
+
+  /** "Change it…": the result + its prompt + the user's notes -> a rewritten prompt. */
+  async function revise({ image, prompt, feedback, form = {} }) {
+    const f = clip(feedback, 2000);
+    if (!f) throw err(400, 'Say what to change first');
+    const img = await picture(image);
+    const system = `${PROMPT_RULES}\nThe picture was made from the prompt below. Rewrite the prompt so the next picture follows the user's notes. Keep everything they did not ask to change. Answer with JSON {"prompt": "..."} only.`;
+    const user = `${form.presetName ? `Model: ${clip(form.presetName, 80)}.\n` : ''}Prompt it was made from: """${clip(prompt, 2000)}"""\n\nThe user's notes: ${f}`;
+    const p = cleanPrompt((await ask({ system, user, images: [img], format: SCHEMA_PROMPT, temperature: 0.5, think: THINK.revise })).prompt);
+    if (!p) throw err(502, 'Qwen wrote an empty prompt. Try again.');
+    return reply({ prompt: p }, 'Rewrote the prompt from your notes.');
+  }
+
+  return { status, write, describe, variations, rank, review, revise, caption, unload, model };
+}

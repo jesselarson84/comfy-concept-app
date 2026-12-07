@@ -336,7 +336,7 @@ test('Claude chat: told the screen, gets its pictures up to the limit, writes pr
 test('the app: no Claude in the prompt box or the Files selection bar; one chat; LoRA button and training banner', () => {
   const main = read('app/js/main.js');
   assert.doesNotMatch(main, /AskSheet|openAsk\(/, 'the separate Ask sheet is gone');
-  assert.doesNotMatch(main, /claudeLogo\(18\), label: 'Write prompt/, 'Write prompt is Gemma only');
+  assert.doesNotMatch(main, /claudeLogo\(18\), label: 'Write prompt/, 'Write prompt is Qwen only');
   assert.match(main, /onAskClaude: \(it\) => openChat\(\{ screen: viewerScreen\(it\) \}\)/, 'the viewer opens the same chat with the picture');
   assert.match(main, /historyView\.selection\(\)/, 'the chat reads the Files selection');
   assert.match(main, /loraManager\.setSamplePrompts/);

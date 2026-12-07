@@ -19,7 +19,7 @@ const resetClaude = () => fetch(s.claudeBase + '/mock/reset', { method: 'POST' }
 const claudeReqs = async () => (await fetch(s.claudeBase + '/mock/requests')).json();
 
 before(async () => {
-  s = await startStack({ stepMs: 30, folderWorkflows: false, projects: true, claude: true });
+  s = await startStack({ stepMs: 30, folderWorkflows: false, projects: true, claude: true, ollamaOptions: { exclude: ['qwen4:35b-a3b'] } });
   fs.mkdirSync(path.join(s.projectsDir, 'Apps', 'Cache'), { recursive: true });
   const cache = await j('POST', '/api/projects', { path: 'Apps/Cache' });
   s.mock.files.set('output/concept-app/c1.png', pngBytes());
@@ -53,7 +53,7 @@ test('workflow picker: the picked row is highlighted, with no ✓', async () => 
   await app(() => window.conceptApp.picker.close?.());
 });
 
-test('Negative prompt ⋮: Expand like Prompt, plus Remove; batch 31: no Claude in it (Write prompt is Gemma only, not installed here)', async () => {
+test('Negative prompt ⋮: Expand like Prompt, plus Remove; batch 31: no Claude in it (Write prompt is Qwen only, not installed here)', async () => {
   await page.click('#preset-btn'); await page.click('#picker .ent[data-preset="ai:flux1-dev-gguf"] .nm').catch(() => {});
   await app(() => window.conceptApp.picker.close?.());
   await app(() => { const w = window.conceptApp.workflows.find((x) => x.ok && x.controls?.negative?.length); window.conceptApp.selectPreset(w.id, { remember: false }); window.conceptApp.panel.setNegOn(true); });

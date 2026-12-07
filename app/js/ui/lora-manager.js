@@ -6,7 +6,8 @@
 //            once, checkpoints. Select + Delete (its training goes too), + Add (a
 //            .safetensors file), tap = details: settings, preview pictures by step,
 //            checkpoints with "Keep this one".
-//   Train    batch 29/30's flow (pictures, name, kind, base model, Gemma's captions)
+//   Train    batch 29/30's flow (pictures, name, kind, base model, captions; batch 36: Qwen,
+//            one caption style for the set, Caption all with Qwen + a redo per caption)
 //            plus a collapsed Advanced section and the preview prompts; ends with
 //            "Add to queue" or "Start now".
 //   Queue    the overnight queue on the PC (server/trainer.js): a start time, Start
@@ -19,7 +20,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
-import { askGemma } from '../api.js';
+import { askQwen } from '../api.js';
 import { confirmDialog } from './history-view.js';
 import {
   TRAINABLE, FAMILIES, RESOLUTIONS, SETTING_LIMITS, slugify, comfySteps, trainMinutes, durationText, trainingGraph,
@@ -356,7 +357,7 @@ export class LoraManager {
       h('div.lt-label', {}, 'Base model'), h('div.lt-models', {}, seg('family', this.models().map(([k, m]) => [k, m.label]))),
       this.checklist(),
       this.toolkit ? this.advanced() : null,
-      h('p.lt-note', {}, `${video}FLUX.2 is too big to train on a 16 GB card. Gemma writes the captions on the PC; you can check and edit them before training.${this.toolkit === false ? ' AI Toolkit is not set up on the PC, so ComfyUI\'s own (slow) training node trains it: one at a time, no queue.' : ''}`),
+      h('p.lt-note', {}, `${video}FLUX.2 is too big to train on a 16 GB card. Qwen writes the captions on the PC, all in one style; you can check and edit them before training.${this.toolkit === false ? ' AI Toolkit is not set up on the PC, so ComfyUI\'s own (slow) training node trains it: one at a time, no queue.' : ''}`),
       d.error ? h('p.lt-err', { role: 'alert' }, d.error) : null,
       h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lt-captions' }, onclick: () => this.captions() }, 'Next: captions')));
   }
@@ -450,13 +451,9 @@ export class LoraManager {
         const up = await upload(await shrink(d.files[i], px), `img${String(i + 1).padStart(2, '0')}.png`, d.folder);
         d.items.push({ name: up.name, url: d.files[i]._url, file: d.files[i], caption: '' });
       }
-      for (let i = 0; i < d.items.length; i++) {
-        prog.textContent = `Gemma is writing caption ${i + 1} of ${d.items.length}…`;
-        const r = await askGemma('caption', { image: { filename: d.items[i].name, subfolder: d.folder, type: 'input' }, trigger: d.trigger, kind: d.kind });
-        d.items[i].caption = r.caption;
-      }
+      await this.captionAll((i) => { prog.textContent = `Qwen is writing caption ${i + 1} of ${d.items.length}…`; });
     } catch (e) {
-      // no Gemma: a plain caption with the trigger word still trains
+      // no Qwen: a plain caption with the trigger word still trains
       for (const it of d.items) it.caption ||= d.kind === 'style' ? `a picture in ${d.trigger} style` : `photo of ${d.trigger}`;
       this.toast(`Captions: ${e.message}. Plain captions were used; edit them if you like.`, 8000);
       if (d.items.length < d.files.length) { d.error = e.message; d.step = 'setup'; return this.paint(); }
@@ -466,14 +463,46 @@ export class LoraManager {
     this.paint();
   }
 
+  /** Batch 36: Qwen captions every picture in one style; it stays loaded until the last one. */
+  async captionAll(onEach = () => {}) {
+    const d = this.draft;
+    for (let i = 0; i < d.items.length; i++) {
+      onEach(i);
+      d.items[i].caption = (await this.captionOne(i, i < d.items.length - 1)).caption;
+    }
+    d.qwenCaptioned = true;
+  }
+  captionOne(i, hold = false) {
+    const d = this.draft;
+    return askQwen('caption', { image: { filename: d.items[i].name, subfolder: d.folder, type: 'input' }, trigger: d.trigger, kind: d.kind, hold });
+  }
+
   steps() { return this.toolkit ? this.draft.settings?.steps || this.settingsFor().steps : comfySteps(this.draft.items.length); }
 
   paintCaptions() {
     const d = this.draft;
-    const boxes = d.items.map((it) => { const ta = h('textarea', { rows: 2, 'aria-label': `Caption for ${it.name}` }); ta.value = it.caption; ta.oninput = () => { it.caption = ta.value; }; return h('div.lt-cap', {}, h('img', { src: it.url, alt: '' }), ta); });
+    // Batch 36: a redo per caption, and Caption all with Qwen (one style for the whole set).
+    const boxes = d.items.map((it, i) => {
+      const ta = h('textarea', { rows: 2, 'aria-label': `Caption for ${it.name}` }); ta.value = it.caption; ta.oninput = () => { it.caption = ta.value; };
+      const redo = h('button.icon-btn.lt-redo', { type: 'button', 'aria-label': `Write caption ${i + 1} again`, title: 'Write it again', dataset: { act: 'lt-redo' }, onclick: async () => {
+        redo.disabled = true; redo.classList.add('busy');
+        try { it.caption = ta.value = (await this.captionOne(i)).caption; } catch (e) { this.toast(e.message, 6000); }
+        redo.disabled = false; redo.classList.remove('busy');
+      } }, h('i.i.i-rotate-cw'));
+      return h('div.lt-cap', {}, h('img', { src: it.url, alt: '' }), ta, redo);
+    });
+    const all = h('button.btn.lt-capall', { type: 'button', dataset: { act: 'lt-caption-all' }, onclick: async () => {
+      all.disabled = true;
+      try { await this.captionAll((i) => { all.lastChild.textContent = `Captioning ${i + 1} of ${d.items.length}…`; }); } catch (e) { this.toast(e.message, 6000); }
+      this.paint();
+    } }, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }), h('span', {}, 'Caption all with Qwen'));
+    const what = d.kind === 'style' ? 'what is shown, ending with the style word' : 'the trigger word first, then only what changes (pose, angle, light, background)';
     const n = this.steps();
     const head = h('div.lm-bar', {}, h('button.icon-btn', { type: 'button', 'aria-label': 'Back to set up', dataset: { act: 'lt-back' }, onclick: () => { d.step = 'setup'; this.paint(); } }, h('i.i.i-chevron-left')), h('b.lm-dname', {}, `Captions: ${d.name}`));
-    const kids = [head, h('p.lt-note', {}, `Trigger word: "${d.trigger}". Use it in a prompt to bring in what the LoRA learned.`), h('div.lt-caps', {}, ...boxes)];
+    const kids = [head, h('p.lt-note', {}, `Trigger word: "${d.trigger}". Use it in a prompt to bring in what the LoRA learned.`),
+      h('div.lt-caphead', {}, h('span.muted', {}, `Captions (${d.items.length})`), all),
+      d.qwenCaptioned ? h('p.lt-note.lt-capok', {}, h('i.i.i-check'), ` Qwen captioned all ${d.items.length} the same way: ${what}.${d.kind === 'style' ? '' : ` It never describes the ${d.kind === 'object' ? 'object' : 'subject'} itself, so the LoRA learns it.`}`) : null,
+      h('div.lt-caps', {}, ...boxes)].filter(Boolean);
     if (this.toolkit) {
       const s = d.settings;
       const prompts = h('div.lm-prompts-edit', {}, ...d.samplePrompts.map((p, i) => {

@@ -15,8 +15,9 @@
 // button in the search box with removable chips for active filters; Favorites is a
 // filter (no ★ Favorites button); the stats' today / this month toggle.
 import { h, toast } from './dom.js';
-import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder } from '../api.js';
-import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY } from '../lib/history-filter.js';
+import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope } from '../api.js';
+import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords } from '../lib/history-filter.js';
+import { clipSheet } from './qwen.js';
 import { viewUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
 import { fileLabel } from '../lib/outputs.js';
@@ -492,16 +493,24 @@ export class HistoryView {
 
   /**
    * Send the tagger a still for 3D models and videos, once: a 3D tile's still when
-   * the tile renders it (ModelThumbs.onStill, lazy as before), a video's first frame.
+   * the tile renders it (ModelThumbs.onStill, lazy as before). Batch 36: a video sends
+   * a grid of frames from the whole clip (Qwen tags motion and camera from it), also
+   * for videos tagged before from their first frame only.
    */
   async sendPreviews() {
     const need = (e) => e && !e.tags && !e.preview && !this.previewing.has(e.id);
-    const send = async (e, blob) => { this.previewing.add(e.id); try { if (blob) { await uploadPreview(e.id, blob); e.preview = true; } } catch { /* the tagger skips it */ } };
+    const needClip = (e) => !e.clip && !e.tags?.clip && !this.previewing.has(e.id);
+    const send = async (e, blob, opt) => { this.previewing.add(e.id); try { if (blob) { await uploadPreview(e.id, blob, opt); e.preview = true; if (opt?.clip) e.clip = true; } } catch { /* the tagger skips it */ } };
     if (this.modelThumbs) {
       const byFile = new Map(this.allEntries().filter((e) => need(e) && entryType(e) === '3d').map((e) => [`${e.files[0].subfolder || ''}/${e.files[0].filename}`, e]));
       this.modelThumbs.onStill = (file, blob) => { const e = byFile.get(`${file.subfolder || ''}/${file.filename}`); if (need(e)) send(e, blob); };
     }
-    for (const e of this.allEntries()) if (need(e) && entryType(e) === 'video') await send(e, await firstFrame(viewUrl(e.files[0])));
+    for (const e of this.allEntries()) {
+      if (entryType(e) !== 'video' || !needClip(e)) continue;
+      const grid = await clipSheet(viewUrl(e.files[0])).catch(() => null);
+      if (grid) await send(e, grid, { clip: true });
+      else if (need(e)) await send(e, await firstFrame(viewUrl(e.files[0])));
+    }
   }
 
   render() {
@@ -513,6 +522,8 @@ export class HistoryView {
     if (!all.length && !projectsCache()?.projects?.length) { this.list.replaceChildren(...top, h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
     const shown = filtering ? all.filter((e) => matches(e, this.filter, { labelOf: this.labelOf })) : all;
     const head = filtering ? [h('div.hresults', {}, `${shown.length} ${shown.length === 1 ? 'result' : 'results'}`, h('button.link', { type: 'button', dataset: { act: 'clear-filters' }, onclick: () => this.clearFilters() }, 'Clear'))] : [];
+    // Batch 36: a search that matched what Qwen saw in a clip says so.
+    if (filtering && shown.some((e) => e.tags?.clip && this.#capHits(e))) head.push(h('p.hq-hint.muted', {}, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }), h('span', {}, 'Qwen matched what happens in the clip, not just the prompt.')));
     if (filtering && !shown.length) { this.list.replaceChildren(...top, ...head, h('p.muted', {}, 'Nothing matches.')); this.paintSelection(); return; }
     // Batch 19: always by project. Folder groups (most recently used first) stay open;
     // the projects in them (also most recent first) are collapsible and start collapsed.
@@ -525,7 +536,7 @@ export class HistoryView {
       const n = b.projects.reduce((a, p) => a + p.entries.length, 0);
       const hd = h('div.hgroup', { dataset: { group: b.head } }, h('i.i.i-folder'), h('span.hg-name', {}, b.head), h('span.hg-n', {}, `${b.projects.length} ${b.projects.length === 1 ? 'project' : 'projects'} · ${n}`));
       const rel = b.group.join('/');
-      this.#rowMenu(hd, () => this.startNaming({ kind: 'group', group: rel, label: b.head }));
+      this.#rowMenu(hd, () => this.startNaming({ kind: 'group', group: rel, label: b.head }), () => this.deleteScope({ group: rel }));
       const naming = this.naming?.kind === 'group' && this.naming.group === rel ? [this.#nameRow()] : [];
       // Batch 19: each folder is one card holding its projects (option B).
       return [h('div.hgroup-card', { dataset: { group: b.head } }, hd, ...naming, ...secs)];
@@ -579,15 +590,37 @@ export class HistoryView {
       h('button.icon-btn.hname-no', { type: 'button', 'aria-label': 'Cancel', title: 'Cancel', dataset: { act: 'name-cancel' }, onpointerdown: keep, onclick: cancel }, '✕'));
   }
 
-  /** A row's menu (New folder): right-click with a mouse, long-press on touch. */
-  #rowMenu(el, onNew) {
+  /**
+   * Batch 36: delete a project, a folder in one, or a grouping folder, with every output in it
+   * (from the PC; Drive copies to the Drive trash), after a confirm that says how many.
+   */
+  async deleteScope(scope) {
+    let info;
+    try { info = await deleteProjectScope(scope, true); } catch (e) { toast(e.message, 6000); return; }
+    const n = info.entries, what = info.kind === 'project' ? 'project' : 'folder';
+    const inside = info.kind === 'group' && info.ids.length ? ` and its ${info.ids.length} ${info.ids.length === 1 ? 'project' : 'projects'}` : '';
+    const outs = n ? ` ${n} ${n === 1 ? 'output' : 'outputs'} in it ${n === 1 ? 'is' : 'are'} deleted from the PC too (Drive copies go to the Drive trash).` : ' It is empty.';
+    const own = info.kind === 'folder' ? '' : ' Your own files in it stay on Drive.';
+    if (!(await confirmDialog(`Delete the ${what} "${info.label}"${inside}?${outs}${own}`, 'Delete'))) return;
+    const filesOf = new Map([...this.entries.values()].map((e) => [e.id, e.files || []]));
+    try {
+      const r = await deleteProjectScope(scope);
+      for (const id of r.deleted) for (const f of filesOf.get(id) || []) deleteThumb(thumbKey(f));
+      if (!r.removed) toast(`Deleted ${r.deleted.length}; ${r.refused.length} not deleted (${r.refused[0].reason}), so the ${what} stays`, 8000);
+      else toast(`Deleted "${info.label}"${r.kept ? ' (its folder stays on Drive: it has other files)' : ''}`, r.kept ? 6000 : 3000);
+    } catch (e) { toast(e.message, 8000); }
+    await this.load();
+  }
+
+  /** A row's menu (New folder, batch 36: Delete): right-click with a mouse, long-press on touch. */
+  #rowMenu(el, onNew, onDelete) {
     // the menu opens where the row was right-clicked / pressed
     const open = (x, y) => {
       if (this.selecting || this.rowMenu.isOpen) return;
       navigator.vibrate?.(15);
       const right = Math.min(innerWidth - 8, Math.max(x + 200, 268));
       const at = { getBoundingClientRect: () => ({ top: y, bottom: y, left: x, right }), setAttribute: () => {} };
-      this.rowMenu.open(at, [{ items: [{ act: 'new-folder', icon: 'i-folder-plus', label: 'New folder', fn: onNew }] }]);
+      this.rowMenu.open(at, [{ items: [{ act: 'new-folder', icon: 'i-folder-plus', label: 'New folder', fn: onNew }, ...(onDelete ? [{ act: 'delete-folder', icon: 'i-trash-2', label: 'Delete', danger: true, fn: onDelete }] : [])] }]);
     };
     let timer = null, start = null, fired = false;
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!fired) open(e.clientX, e.clientY); });
@@ -617,6 +650,17 @@ export class HistoryView {
    * header opens / closes it (closed at first); a closed project builds no tiles.
    * Batch 32: children = its folders' sections; count and allIds include everything below.
    */
+  /** Batch 36: does the search hit a word of this entry's caption? */
+  #capHits(e) {
+    const q = queryWords(this.filter?.q);
+    return !!(q.length && e.tags?.caption && highlight(e.tags.caption, this.filter.q).some((p) => p.hit));
+  }
+  #capCard(e) {
+    const type = entryType(e);
+    const meta = [this.labelOf?.(e.workflow) || e.workflow, type === 'video' ? 'video' : null, e.tags?.clip ? 'Qwen watched the whole clip' : null].filter(Boolean).join(' · ');
+    return h('div.hcap', { dataset: { cap: e.id } }, h('p', {}, ...highlight(e.tags.caption, this.filter.q).map((p) => (p.hit ? h('mark', {}, p.t) : p.t))), h('small.muted', {}, meta));
+  }
+
   #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false, drop = null } = {}) {
     {
       const open = this.openProjects.has(key);
@@ -641,13 +685,19 @@ export class HistoryView {
         ...files.map((e) => {
           const img = h('img', { alt: '', loading: 'lazy' });
           const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' } }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
-          if (this.modelThumbs && /\.(glb|gltf)$/i.test(e.files[0].filename || '')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
+          // Batch 36: videos get a real frame too (model-thumbs.js), never a black tile.
+          if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
-          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow }));
+          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null }));
           return b;
         }),
       ];
+      // Batch 36: while searching, a match's caption shows under it, the matched words marked.
+      if (open && String(this.filter?.q || '').trim()) {
+        const byId = new Map(s.entries.map((e) => [e.id, e]));
+        for (let i = tiles.length - 1; i >= 0; i--) { const e = byId.get(tiles[i].dataset.id); if (e && this.#capHits(e)) tiles.splice(i + 1, 0, this.#capCard(e)); }
+      }
       const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
       const n = count ?? s.entries.length;
       // Batch 34: projects and their folders get New folder (Unsorted cannot hold folders).
@@ -662,7 +712,7 @@ export class HistoryView {
         open && tiles.length ? h('div.thumbs.grid', {}, tiles) : null,
         open && empty && !naming ? h('p.muted.hf-empty', {}, 'Empty. Move pictures here, or pick this folder for new outputs.') : null,
         ...(open ? children : []));
-      if (drop?.project) this.#rowMenu(sec.querySelector('h3'), () => this.startNaming({ kind: 'folder', pid: drop.project, path: drop.folder || '', key, label, depth: depth + 1 }));
+      if (drop?.project) this.#rowMenu(sec.querySelector('h3'), () => this.startNaming({ kind: 'folder', pid: drop.project, path: drop.folder || '', key, label, depth: depth + 1 }), () => this.deleteScope(drop.folder ? { project: drop.project, folder: drop.folder } : { project: drop.project }));
       return sec;
     }
   }

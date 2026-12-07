@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startStack, ROOT, pngBytes } from './helpers.js';
-import { GEMMA_12B } from '../mock-ollama.js';
 import { HistoryStore } from '../../server/history.js';
 import { createTagger, normalizeTags, tagSource, taggable, TAG_GROUPS } from '../../server/tagger.js';
 import { entryType, matches, dateRange, statsOf, isFiltering, timeLabel, entryTags } from '../../app/js/lib/history-filter.js';
@@ -70,16 +69,18 @@ test('tagger: waits for 3 quiet minutes, then tags ONE item per check with the v
   let s = await r.tagger.tick();
   assert.equal(s.tagged, 1, 'one item per check');
   const gen = r.calls.find((c) => c.url.endsWith('/api/generate'));
-  assert.equal(gen.body.model, 'gemma3:12b'); // batch 23: Gemma 12B (config gemmaModel)
-  assert.ok(gen.body.format?.properties?.caption, 'batch 23: a caption too');
+  assert.equal(gen.body.model, 'qwen4:35b-a3b'); // batch 36: Qwen 4 (config qwenModel)
+  assert.match(gen.body.prompt, /caption:/, 'batch 23: a caption too');
+  assert.equal(gen.body.think, 'low', 'batch 36: thinks a little');
   assert.equal(gen.body.images.length, 1);
-  assert.equal(gen.body.keep_alive, '20s', 'VRAM goes back within seconds');
-  assert.ok(gen.body.format?.properties?.palette, 'JSON schema answer');
+  assert.equal(gen.body.keep_alive, 0, 'batch 36: unloaded right after the answer');
+  assert.equal(gen.body.format, undefined, 'thinking + format loops on Qwen: JSON is asked for in the prompt');
+  assert.match(gen.body.prompt, /palette/);
   s = await r.tagger.tick();
   assert.deepEqual([s.tagged, s.total, s.status], [2, 2, 'done']);
   const e = r.history.data.entries[1];
   assert.equal(e.tags.colors, undefined, 'batch 13: no plain color tags');
-  assert.equal(e.tags.model, 'gemma3:12b');
+  assert.equal(e.tags.model, 'qwen4:35b-a3b');
 });
 
 test('tagger never competes with a game or ComfyUI: a busy GPU pauses it, unloads the model and restarts the quiet clock', async () => {
@@ -134,14 +135,14 @@ test('tagger: off switch (saved), skips after repeated failures, 3D / video read
 });
 
 test('API: /api/tagger status + switch, still upload, History says which entries have a still; tags show in History', async () => {
-  const s = await startStack({ ollamaOptions: { extraModels: [GEMMA_12B] }, appOptions: { gpuUtil: async () => 2, tagger: { quietMs: 0 } } });
+  const s = await startStack({ appOptions: { gpuUtil: async () => 2, tagger: { quietMs: 0 } } });
   try {
     s.mock.files.set('output/concept-app/p_00001_.png', pngBytes());
     const add = (b) => fetch(s.base + '/api/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
     const pic = await add({ workflow: 'ai:z-image-turbo', prompt: 'neon city', images: [img('p_00001_.png')], status: 'done' });
     const glb = await add({ workflow: 'ai:hunyuan3d-21', prompt: '', images: [], files: [{ ...img('m_00001_.glb'), kind: '3d' }], status: 'done' });
     let st = await (await fetch(s.base + '/api/tagger')).json();
-    assert.deepEqual([st.enabled, st.tagged, st.total, st.model], [true, 0, 2, 'gemma3:12b']);
+    assert.deepEqual([st.enabled, st.tagged, st.total, st.model], [true, 0, 2, 'qwen4:35b-a3b']);
     assert.equal((await fetch(`${s.base}/api/history/${glb.id}/preview`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: pngBytes() })).status, 200);
     assert.equal((await fetch(`${s.base}/api/history/nope/preview`, { method: 'POST', body: pngBytes() })).status, 404);
     await s.app.tagger.tick(); await s.app.tagger.tick();
@@ -198,7 +199,7 @@ test('History UI wiring: search + chips + stats strip + tagging switch; viewer t
   assert.doesNotMatch(hv, /thumb-time/, 'batch 10: no times on the tiles (the date is in the viewer)');
   assert.match(hv, /localStorage\.setItem\('historyStatsOpen'/);
   assert.match(hv, /setTagger\(e\.target\.checked\)/);
-  assert.match(hv, /uploadPreview\(e\.id, blob\)/);
+  assert.match(hv, /uploadPreview\(e\.id, blob, opt\)/); // batch 36: a video sends a frame grid ({ clip: true })
   assert.match(hv, /this\.modelThumbs\.onStill = /, '3D stills only as tiles render them (lazy)');
   assert.match(read('app/js/ui/model-thumbs.js'), /this\.onStill\?\.\(t\.file, blob\)/);
   assert.match(viewer, /this\.hooks\.onTag\?\.\(t\)/);

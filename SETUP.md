@@ -47,7 +47,7 @@ Commands are for **PowerShell** on the PC unless a step says otherwise.
 | 7 | [Keep it running](#7-keep-it-running) | Optional (recommended) |
 | 8 | [Reach it from your phone with Tailscale](#8-reach-it-from-your-phone-with-tailscale) | Required for phone use |
 | 9 | [Install it on the phone or tablet](#9-install-it-on-the-phone-or-tablet) | Required for phone use |
-| 10 | [Claude features](#10-claude-features) (and the free local Gemma) | Optional |
+| 10 | [Claude features](#10-claude-features) (and the free local Qwen) | Optional |
 | 11 | [LoRA training (AI Toolkit)](#11-lora-training-ai-toolkit) | Optional |
 | 12 | [Troubleshooting](#12-troubleshooting) | |
 
@@ -466,28 +466,34 @@ It uses the **Anthropic API**, which is billed separately from a Claude.ai subsc
 
 **If it fails:** see [Claude errors](#claude-no-api-key-the-api-key-was-refused-or-monthly-limit-reached).
 
-### Gemma, the free local helper (optional)
+### Qwen, the free local helper (optional)
 
-Gemma runs on your own PC through **Ollama**. It writes and varies prompts, describes a reference picture, picks the best of a batch, rewrites a prompt from your notes, and captions results so Files can be searched. It needs about 8 GB of GPU memory; the app never runs it while ComfyUI is generating.
+Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). It writes and varies prompts, picks the right preset for a request, checks every new picture after a run, reviews video takes, writes a prompt from a photo, captions LoRA pictures, and tags results (videos with motion and camera tags) so Files can be searched. It is unloaded after every answer, so the GPU stays free for renders; the app never runs it while ComfyUI is generating (unless 10 GB is free).
 
 - [ ] Install Ollama from https://ollama.com/download and start it.
-- [ ] Download the model:
+- [ ] Download the model (about 36 GB; most of it stays in RAM, so a 16 GB card is fine):
 
   ```powershell
-  ollama pull gemma3:12b
+  ollama pull qwen4:35b-a3b
+  ```
+
+- [ ] Optional: remove the old Gemma models the app used before (keep any another app still uses):
+
+  ```powershell
+  ollama rm gemma3:12b
   ```
 
 **Done when**
 
 ```powershell
-(Invoke-WebRequest http://127.0.0.1:3100/api/gemma -UseBasicParsing).Content   # "available": true
+(Invoke-WebRequest http://127.0.0.1:3100/api/qwen -UseBasicParsing).Content   # "available": true
 ```
 
-**If it fails:** `"reason"` in that answer says what is missing (Ollama not running, or the model not pulled).
+**If it fails:** `"reason"` in that answer says what is missing (Ollama not running, or the model not pulled). A different model name goes in `config.local.json` as `"qwenModel"`.
 
 ## 11. LoRA training (AI Toolkit)
 
-The **LoRA Manager** (puzzle button in the top bar, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (the LoRA button in the top bar, three stacked slabs, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
@@ -508,7 +514,7 @@ The **LoRA Manager** (puzzle button in the top bar, or *+ LoRA › Train new*) t
 
 - [ ] Restart the app.
 
-Nothing else to set up for batch 31's queue, checkpoints and preview pictures: the queue lives in the app's `data/training/queue.json`, LoRA records in `data/loras.json` (both git-ignored), checkpoints go next to the LoRA in `output/loras/concept/<model>/`, and preview pictures in `data/training/<name>/samples/`. Preview pictures add time to a run (the Train tab shows how much).
+Nothing else to set up for batch 31's queue, checkpoints and preview pictures: the queue lives in the app's `data/training/queue.json`, LoRA records in `data/loras.json` (both git-ignored), checkpoints go next to the LoRA in `output/loras/concept/<model>/`, and preview pictures in `data/training/<name>/samples/`. Preview pictures add time to a run (the Train tab shows how much). Captions are written by Qwen (*Caption all with Qwen*, see *Qwen, the free local helper* above); without Qwen you type them yourself.
 
 AI Toolkit uses the model files ComfyUI already has (it reads ComfyUI's models folder). The first Z-Image run downloads the Z-Image training adapter and text encoder files; the first Wan 2.2 run downloads Wan's 4-bit helper and text encoder (several GB). If ComfyUI's folders are not found, set `"comfyInputDir"`, `"comfyOutputDir"` and `"comfyModelsDir"` in `config.local.json`.
 

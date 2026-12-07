@@ -26,11 +26,14 @@ export class VideoPlayer {
     this.scrub = h('input.ap-scrub', { type: 'range', min: 0, max: 0, step: 0.01, value: 0, 'aria-label': 'Position' });
     this.time = h('span.ap-time', {}, '0:00 / 0:00');
     this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks));
+    // Batch 36: Qwen's caption and tags under the player (purple = motion and camera).
+    this.info = h('div.vp-info', { hidden: true });
     this.ov.root.append(this.top,
       h('div.vp-stage', { onclick: () => this.toggle() }, v, this.status),
       h('div.ov-bottom', {},
         this.scrub,
-        h('div.ap-row', {}, this.playBtn, this.time, h('span.spacer'), this.loopBtn)));
+        h('div.ap-row', {}, this.playBtn, this.time, h('span.spacer'), this.loopBtn)),
+      this.info);
     for (const ev of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'seeked']) v.addEventListener(ev, () => this.#paint());
     v.addEventListener('loadeddata', () => { if (this.state === 'loading') { this.state = 'ready'; this.status.hidden = true; } });
     v.addEventListener('error', () => { if (this.state !== 'closed' && v.getAttribute('src')) { this.state = 'error'; this.status.textContent = 'This video cannot be played here. Download it instead.'; this.status.hidden = false; } });
@@ -43,9 +46,10 @@ export class VideoPlayer {
 
   close() { this.ov.close(); }
 
-  open(file) {
+  open(file, meta = {}) {
     this.#stop();
     this.file = file;
+    this.#paintInfo(meta?.tags);
     this.top.setTitle(file.filename);
     this.state = 'loading';
     this.status.textContent = 'Loading…'; this.status.hidden = false;
@@ -53,6 +57,19 @@ export class VideoPlayer {
     this.video.load();
     this.ov.show();
     this.#paint();
+  }
+
+  #paintInfo(t) {
+    const MOTION = ['motion', 'camera'], BASE = ['setting', 'mood', 'lighting', 'genre', 'medium'];
+    const tag = (x, cls = '') => h(`span.vp-tag${cls}`, {}, x);
+    const motion = t ? MOTION.flatMap((g) => t[g] || []) : [];
+    const base = t ? [...new Set(BASE.flatMap((g) => t[g] || []))].slice(0, 4) : [];
+    this.info.hidden = !(t?.caption || motion.length || base.length);
+    if (this.info.hidden) { this.info.replaceChildren(); return; }
+    this.info.replaceChildren(
+      t.caption ? h('p', {}, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }), h('span', {}, t.caption)) : '',
+      h('div.vp-tags', {}, ...motion.map((x) => tag(x, '.motion')), ...base.map((x) => tag(x))),
+      motion.length ? h('small.muted', {}, 'Purple = motion and camera tags, new with Qwen') : '');
   }
 
   toggle() { const v = this.video; if (v.paused || v.ended) v.play().catch(() => {}); else v.pause(); }
