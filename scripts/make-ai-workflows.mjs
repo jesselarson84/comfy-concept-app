@@ -673,14 +673,15 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
 {
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Photo or concept art #image');
-  const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 'moge_2_vitl_normal_fp16.safetensors' }, 'Load MoGe')), image: L(img), resolution_level: 9, fov_x_degrees: 0, batch_size: 1, force_projection: true, apply_mask: false, refine_steps: 0 }, 'MoGe: estimate geometry');
+    // batch 33: sky / invalid areas masked out (they came out blotchy and haloed the edges against them)
+const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 'moge_2_vitl_normal_fp16.safetensors' }, 'Load MoGe')), image: L(img), resolution_level: 9, fov_x_degrees: 0, batch_size: 1, force_projection: true, apply_mask: true, refine_steps: 0 }, 'MoGe: estimate geometry');
   const depth = n('MoGeRender', { moge_geometry: L(geo), output: 'depth' }, 'Depth (white near)');
   const normal = n('MoGeRender', { moge_geometry: L(geo), output: 'normal_directx' }, 'Normal');
   save(n, L(depth), 'depth_map', 'Save depth'); save(n, L(normal), 'normal_map', 'Save normal');
   files['wf-depth-normal'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Depth + Normal', menuPath: 'Textures/Depth + Normal', menuOrder: 7,
     source: 'Comfy UI Ideas doc, depth and normal estimation from images. MoGe-2 (installed, ComfyUI core nodes).', output: 'image',
-    description: 'Depth and surface normals of a whole scene from one photo or piece of concept art (MoGe-2): sculpting reference, parallax cards, quick relief. For the fine detail of a flat texture use PBR Maps instead.',
+    description: 'Depth and surface normals of a whole scene from one photo or piece of concept art (MoGe-2). The sky is left out, so it is black in the depth map and edges against it stay sharp.',
     params: {
       detail: { node: geo, input: 'resolution_level', also: [], type: 'int', min: 0, max: 9, default: 9, label: 'Detail', control: 'stepper', info: 'How much detail MoGe resolves: 9 is the most (and slowest), 0 the fastest.' },
       convention: { node: normal, input: 'output', type: 'enum', options: ['normal_directx', 'normal_opengl'], default: 'normal_directx', label: 'Normal for', control: 'seg', labels: { normal_directx: 'Unreal (DirectX)', normal_opengl: 'OpenGL' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
