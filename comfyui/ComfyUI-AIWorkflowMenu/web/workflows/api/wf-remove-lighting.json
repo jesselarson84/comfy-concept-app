@@ -174,7 +174,7 @@
   "inputs": {
    "filename_prefix": "concept-app/texture_delight",
    "images": [
-    "11",
+    "21",
     0
    ]
   },
@@ -201,11 +201,14 @@
    "image": [
     "6",
     0
-   ]
+   ],
+   "upscale_method": "lanczos",
+   "megapixels": 1,
+   "resolution_steps": 16
   },
-  "class_type": "FluxKontextImageScale",
+  "class_type": "ImageScaleToTotalPixels",
   "_meta": {
-   "title": "Scale input"
+   "title": "Scale to about 1 MP (shape kept)"
   }
  },
  "15": {
@@ -234,6 +237,18 @@
    "title": "Reference method (negative)"
   }
  },
+ "17": {
+  "inputs": {
+   "image": [
+    "6",
+    0
+   ]
+  },
+  "class_type": "GetImageSize",
+  "_meta": {
+   "title": "Input size"
+  }
+ },
  "20": {
   "inputs": {
    "switch": true,
@@ -253,6 +268,28 @@
  },
  "21": {
   "inputs": {
+   "image": [
+    "11",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": [
+    "17",
+    0
+   ],
+   "height": [
+    "17",
+    1
+   ],
+   "crop": "disabled"
+  },
+  "class_type": "ImageScale",
+  "_meta": {
+   "title": "Result at the input size"
+  }
+ },
+ "22": {
+  "inputs": {
    "lora_name": "qwen-image-edit-2511-pbr-v2.safetensors",
    "strength_model": 1,
    "model": [
@@ -263,23 +300,6 @@
   "class_type": "LoraLoaderModelOnly",
   "_meta": {
    "title": "PBR LoRA (albedo)"
-  }
- },
- "22": {
-  "inputs": {
-   "switch": true,
-   "on_false": [
-    "20",
-    0
-   ],
-   "on_true": [
-    "21",
-    0
-   ]
-  },
-  "class_type": "ComfySwitchNode",
-  "_meta": {
-   "title": "PBR LoRA on / off"
   }
  }
 }

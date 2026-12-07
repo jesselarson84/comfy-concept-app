@@ -155,8 +155,34 @@
  },
  "12": {
   "inputs": {
-   "images": [
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  vec3 lo = vec3(0.0), mean = vec3(0.0);\n  for (int y = -8; y <= 8; y++) for (int x = -8; x <= 8; x++)\n    lo += texture(u_image0, fract(v_texCoord + vec2(float(x), float(y)) * 0.0156)).rgb;\n  lo /= 289.0;\n  for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++)\n    mean += texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 12.0).rgb;\n  mean /= 144.0;\n  vec3 c = texture(u_image0, v_texCoord).rgb;\n  fragColor0 = vec4(clamp(c - (lo - mean), 0.0, 1.0), 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
     "11",
+    0
+   ]
+  },
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "Even out big light and dark patches"
+  }
+ },
+ "13": {
+  "inputs": {
+   "image": [
+    "12",
+    0
+   ]
+  },
+  "class_type": "SplitImageWithAlpha",
+  "_meta": {
+   "title": "Even out big light and dark patches: RGB"
+  }
+ },
+ "14": {
+  "inputs": {
+   "images": [
+    "13",
     0
    ],
    "factor": 1.4
@@ -166,11 +192,11 @@
    "title": "Push contrast"
   }
  },
- "13": {
+ "15": {
   "inputs": {
    "filename_prefix": "concept-app/grunge_map",
    "images": [
-    "12",
+    "14",
     0
    ]
   },
@@ -179,7 +205,7 @@
    "title": "Save Image"
   }
  },
- "14": {
+ "16": {
   "inputs": {
    "value": "both"
   },

@@ -146,7 +146,7 @@ test('UI wiring: folder drill-down in the project picker, folder on the chip and
 test('Concept Looks: one preset; only the picked model\'s graph is queued; the others are pruned', () => {
   const p = load('wf-concept-looks');
   assert.ok(p.ok, p.error);
-  assert.deepEqual(p.manifest.params.model.options, ['zimage', 'qwen', 'flux']);
+  assert.deepEqual(p.manifest.params.model.options, ['zimage', 'flux']); // batch 33: Qwen-Image removed (it ignored the guide)
   assert.equal(p.manifest.params.model.default, 'zimage');
   assert.match(p.manifest.params.model.labels.flux, /FLUX\.1 Dev/);
   assert.match(p.manifest.params.model.info, /non-commercial/);
@@ -156,8 +156,7 @@ test('Concept Looks: one preset; only the picked model\'s graph is queued; the o
   const loaders = (g) => Object.values(g).filter((n) => /UNETLoader|UnetLoaderGGUF|CheckpointLoader/.test(n.class_type)).map((n) => n.inputs.unet_name || n.inputs.ckpt_name);
   assert.deepEqual(loaders(applyPresetParams(p.manifest, p.workflow, { model: 'zimage' })), ['z_image_turbo_bf16.safetensors']);
   assert.deepEqual(loaders(applyPresetParams(p.manifest, p.workflow, { model: 'flux' })), ['flux1-dev-fp8-e4m3fn.safetensors']);
-  assert.deepEqual(loaders(applyPresetParams(p.manifest, p.workflow, { model: 'qwen' })), ['qwen-image-2512-Q4_K_S.gguf']);
-  for (const m of ['zimage', 'qwen', 'flux']) {
+  for (const m of ['zimage', 'flux']) {
     const g = applyPresetParams(p.manifest, p.workflow, { model: m, guide: 'pose' });
     assert.ok(!Object.values(g).some((n) => n.class_type === 'ComfySwitchNode' && typeof n.inputs.switch === 'boolean'), 'fixed switches are gone');
     assert.equal(Object.values(g).filter((n) => n.class_type === 'SaveImage').length, 1);
@@ -191,7 +190,7 @@ test('Concept Looks lists only the models that are installed (each checked on it
   const objectInfo = Object.fromEntries([...classes].map((c) => [c, { input: { required: {} } }]));
   objectInfo.UNETLoader = { input: { required: { unet_name: [['z_image_turbo_bf16.safetensors']] } } };
   const m = withInstalledBranches(p, p.manifest, { objectInfo });
-  assert.deepEqual(m.params.model.options, ['zimage', 'qwen']);
+  assert.deepEqual(m.params.model.options, ['zimage']);
   assert.equal(m.params.model.default, 'zimage');
   assert.ok(checkInstalled(applyPresetParams(p.manifest, p.workflow, { model: 'zimage' }), { objectInfo }).ok);
 });
@@ -226,7 +225,7 @@ test('small ones: batch 1 by default, Gallery opens the photos, models tab order
   assert.match(read('app/js/ui/lora-manager.js'), /addFromComfy\(\)/);
   assert.match(read('app/js/ui/output-picker.js'), /multi = false, max = 100, onPickMany/);
   for (const old of ['ai:wf-concept-edges', 'ai:wf-concept-depth', 'ai:wf-concept-pose', 'ai:wf-concept-flux', 'ai:wf-concept-qwen']) assert.equal(resolvePresetId(old, []), 'ai:wf-concept-looks', old);
-  assert.equal(resolvePresetId('ai:wf-voice-line-sfx', []), 'ai:wf-voice-line-swap');
+  assert.equal(resolvePresetId('ai:wf-voice-line-sfx', []), 'ai:tts-voxcpm2', 'batch 33: Voice from Prompt retired for VoxCPM2');
   const fb = load('wf-flipbook');
   assert.equal(fb.manifest.label, 'VFX Flipbook Sheet');
   assert.doesNotMatch(JSON.stringify(fb.manifest), /Ã/);

@@ -163,31 +163,25 @@ test('Photo to 3D Model: Qwen clean-up behind a lazy switch, then the Hunyuan3D 
   assert.deepEqual(preset.params.lightning.when, { param: 'cleanup', is: true });
 });
 
-test('Sound workflows: voice line in the target voice, a set of sound effect takes; batch 32: Change My Voice', () => {
-  const swap = load('wf-voice-line-swap');
-  assert.equal(swap.preset.group, 'Sound');
-  // batch 33: VoxCPM2 speaks the line straight in the target voice (was Chatterbox TTS + voice conversion)
-  const tts = Object.values(swap.workflow).find((n) => n.class_type === 'VoxCPM_TTS');
-  const clone = swap.workflow[tts.inputs.voice_config[0]];
-  assert.equal(clone.class_type, 'VoxCPM_VoiceCloning', 'the target sample sets the voice');
-  assert.equal(swap.workflow[clone.inputs.reference_audio[0]].class_type, 'LoadAudio');
-  assert.deepEqual(swap.preset.inputs.map((i) => i.label), ['Target voice']);
-  assert.ok(!Object.values(swap.workflow).some((n) => /^Chatterbox/.test(n.class_type)), 'no Chatterbox left');
-  assert.equal(swap.preset.label, 'Voice from Prompt');
+test('Sound workflows: Change My Voice; sound effect takes in Stable Audio 3 SFX (batch 33: Voice from Prompt and Sound FX from Prompt removed)', () => {
+  for (const gone of ['wf-voice-line-swap', 'wf-sfx-set']) assert.ok(!fs.existsSync(presetFile(gone)), gone);
   // batch 32: Change My Voice - the recording is the source, a designed voice is the target
   const cmv = load('wf-change-my-voice');
   const cvc = Object.values(cmv.workflow).find((n) => n.class_type === 'ChatterboxVC');
-  assert.equal(cmv.workflow[cvc.inputs.source_audio[0]].class_type, 'LoadAudio', 'your recording keeps its timing');
+  // batch 33: the recording passes Unique Length (Chatterbox kept results by length only)
+  const uniq = cmv.workflow[cvc.inputs.source_audio[0]];
+  assert.equal(uniq.class_type, 'ConceptAudioUnique');
+  assert.equal(cmv.workflow[uniq.inputs.audio[0]].class_type, 'LoadAudio', 'your recording keeps its timing');
+  assert.deepEqual(uniq.inputs.other, cvc.inputs.target_voice_audio, 'a new target voice also changes the key');
   const des = cmv.workflow[cvc.inputs.target_voice_audio[0]];
   assert.equal(des.class_type, 'UnifiedVoiceDesignerNode');
   assert.equal(cvc.inputs.target_voice_audio[1], 1, 'preview_audio');
   assert.equal(cmv.workflow[des.inputs.TTS_engine[0]].inputs.model_variant, 'Voice Design - 1.7B VoiceDesign');
   assert.equal(cmv.workflow[des.inputs.voice_instruction[0]].class_type, 'PrimitiveString', 'the prompt describes the voice');
 
-  const set = load('wf-sfx-set');
+  const set = load('sa3-small-sfx');
   assert.equal(set.workflow[set.preset.params.takes.node].class_type, 'EmptyLatentAudio');
-  assert.equal(set.preset.label, 'Sound FX from Prompt');
   assert.deepEqual(set.preset.params.takes.options, [1, 2, 4, 8]);
-  assert.equal(set.preset.params.takes.default, 4);
+  assert.equal(set.preset.params.takes.default, 1);
   assert.equal(set.preset.maxBatch, 1, 'the takes are the batch');
 });

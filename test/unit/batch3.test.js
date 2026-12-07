@@ -371,7 +371,18 @@ test('settings audit: graph switches and links (Qwen Lightning, Hunyuan cut-out 
   assert.deepEqual(hy['19:13'].inputs.image, ['25', 0]);
   assert.deepEqual([hy['25'].inputs.on_true, hy['25'].inputs.on_false], [['24', 0], ['2', 0]]);
   assert.deepEqual(hy['10'].inputs.mesh, ['26', 0]); assert.deepEqual(hy['26'].inputs.mesh, ['19:9', 0]);
-  for (const [id, node, save, def] of [['upscale-4x-model', '5', '4', 1], ['realesrgan-video', '13', '11', 0.5]]) {
+  // batch 33: the image upscaler has one Output size choice (2x, 4x, 1K, 2K, 4K)
+  const up = preset('upscale-4x-model');
+  const saved = (size) => { // what Save Image gets, through the size switch (pruned or not)
+    const g = applyPresetParams(up.manifest, up.workflow, clampPresetValues(up.manifest, { params: { size } }).params);
+    let n = g[g['8'].inputs.images[0]];
+    if (n.class_type === 'ComfySwitchNode') n = g[(n.inputs.switch ? n.inputs.on_true : n.inputs.on_false)[0]];
+    return n;
+  };
+  assert.deepEqual([saved('2x').class_type, saved('2x').inputs.scale_by], ['ImageScaleBy', 0.5]);
+  assert.deepEqual([saved('4x').class_type, saved('4x').inputs.scale_by], ['ImageScaleBy', 1]);
+  assert.deepEqual([saved('2048').class_type, saved('2048').inputs.longer_edge], ['ResizeImagesByLongerEdge', 2048]);
+  for (const [id, node, save, def] of [['realesrgan-video', '13', '11', 0.5]]) {
     const p = preset(id);
     assert.equal(p.workflow[node].class_type, 'ImageScaleBy');
     assert.deepEqual(p.workflow[save].inputs.images, [node, 0]);
