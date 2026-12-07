@@ -20,9 +20,11 @@ export function splitOutputs(outputs = {}) {
     for (const f of o['3d'] || []) files.push({ ...f, kind: '3d' });
     for (const a of o.audio || []) files.push({ ...a, kind: 'audio' });
   }
-  // Pass-through previews (temp) of a graph that also saved a real result are noise.
-  const saved = files.length || images.some((i) => i.type !== 'temp');
-  return { images: saved ? images.filter((i) => i.type !== 'temp') : images, files };
+  // Pass-through previews (temp) of a graph that also saved a real result are noise:
+  // preview pictures and (batch 36) preview audio/video, e.g. PreviewAudio beside SaveAudio.
+  const real = (x) => x.type !== 'temp';
+  const saved = files.some(real) || images.some(real);
+  return saved ? { images: images.filter(real), files: files.filter(real) } : { images, files };
 }
 
 /** Adds v (cache key for /view URLs, see comfy-client.js viewUrl) to every output. */

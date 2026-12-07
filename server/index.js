@@ -312,6 +312,10 @@ export function createApp(cfg, opts = {}) {
           const left = { images: [], files: [] }, gone = [];
           for (const key of ['images', 'files']) {
             for (const f of e[key] || []) {
+              // A ComfyUI preview (type temp, e.g. PreviewAudio) is not a saved result: there is
+              // nothing of ours to delete (ComfyUI empties its temp folder on start), so it just
+              // leaves History. Before this, such an entry could never be deleted.
+              if ((f?.type || 'output') === 'temp') continue;
               let r;
               try { r = await deleteAppFile(f, { outputDir, outputSubfolder: cfg.outputSubfolder, unlink: opts.unlink, wait: opts.wait, anywhere: e.origin === 'desktop' }); } catch (err) { r = { ok: false, reason: err.message }; }
               if (r.ok) { gone.push(f); continue; }

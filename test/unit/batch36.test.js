@@ -109,3 +109,21 @@ test('app wiring: the approved UI text for every Qwen feature', () => {
   assert.match(read('app/sw.js'), /'\/js\/ui\/qwen\.js'/);
   for (const f of ['app/js/main.js', 'app/js/api.js', 'app/js/ui/claude.js', 'app/js/ui/lora-manager.js']) assert.doesNotMatch(read(f), /askGemma|gemmaOn|\/api\/gemma/, f);
 });
+
+test('audio previews: a saved result drops temp audio/video previews; an entry left with only a preview can be deleted', async () => {
+  const { splitOutputs } = await import('../../app/js/lib/outputs.js');
+  const out = splitOutputs({ 1: { audio: [{ filename: 'v_00001.flac', subfolder: 'concept-app', type: 'output' }] }, 2: { audio: [{ filename: 'ComfyUI_temp_ab_00001.flac', subfolder: '', type: 'temp' }] } });
+  assert.deepEqual(out.files.map((f) => f.filename), ['v_00001.flac'], 'PreviewAudio beside SaveAudio is not recorded');
+  assert.equal(splitOutputs({ 2: { audio: [{ filename: 't.flac', type: 'temp' }] } }).files.length, 1, 'a preview-only graph keeps its preview');
+
+  const root = fs.mkdtempSync(path.join((await import('node:os')).tmpdir(), 'cc-del36-'));
+  const outputDir = path.join(root, 'output'); fs.mkdirSync(path.join(outputDir, 'concept-app'), { recursive: true });
+  const st = await startStack({ outputDir });
+  try {
+    const post = (p, b) => fetch(st.base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.json());
+    const e = await post('/api/history', { workflow: 'ai:wf-change-my-voice', prompt: '', files: [{ filename: 'ComfyUI_temp_ab_00001.flac', subfolder: '', type: 'temp', kind: 'audio' }] });
+    const r = await post('/api/history/delete', { ids: [e.id] });
+    assert.deepEqual(r.deleted, [e.id]);
+    assert.deepEqual(r.refused, []);
+  } finally { await st.close(); }
+});

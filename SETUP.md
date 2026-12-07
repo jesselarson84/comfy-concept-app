@@ -493,7 +493,7 @@ Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). I
 
 ## 11. LoRA training (AI Toolkit)
 
-The **LoRA Manager** (puzzle button in the top bar, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (the LoRA button in the top bar, three stacked slabs, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
@@ -514,7 +514,7 @@ The **LoRA Manager** (puzzle button in the top bar, or *+ LoRA › Train new*) t
 
 - [ ] Restart the app.
 
-Nothing else to set up for batch 31's queue, checkpoints and preview pictures: the queue lives in the app's `data/training/queue.json`, LoRA records in `data/loras.json` (both git-ignored), checkpoints go next to the LoRA in `output/loras/concept/<model>/`, and preview pictures in `data/training/<name>/samples/`. Preview pictures add time to a run (the Train tab shows how much).
+Nothing else to set up for batch 31's queue, checkpoints and preview pictures: the queue lives in the app's `data/training/queue.json`, LoRA records in `data/loras.json` (both git-ignored), checkpoints go next to the LoRA in `output/loras/concept/<model>/`, and preview pictures in `data/training/<name>/samples/`. Preview pictures add time to a run (the Train tab shows how much). Captions are written by Qwen (*Caption all with Qwen*, see *Qwen, the free local helper* above); without Qwen you type them yourself.
 
 AI Toolkit uses the model files ComfyUI already has (it reads ComfyUI's models folder). The first Z-Image run downloads the Z-Image training adapter and text encoder files; the first Wan 2.2 run downloads Wan's 4-bit helper and text encoder (several GB). If ComfyUI's folders are not found, set `"comfyInputDir"`, `"comfyOutputDir"` and `"comfyModelsDir"` in `config.local.json`.
 
