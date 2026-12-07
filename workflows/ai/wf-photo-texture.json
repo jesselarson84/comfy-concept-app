@@ -5,7 +5,7 @@
   "label": "Photo to Texture",
   "menuPath": "Textures/Photo to Texture",
   "menuOrder": 0,
-  "source": "Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal), then the Make Seamless redraw / blend and a model upscale.",
+  "source": "Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal) on a square crop, then the Make Seamless pattern / cut join and a model upscale.",
   "output": "image",
   "description": "A phone photo of a surface in, a flat tiling texture out. Say which surface, what to keep and what to lose, e.g. \"flatten the dented panel, keep every paint chip\".",
   "promptDefault": "Use the main surface in the photo and keep all of its own detail, colours and pattern",
@@ -15,7 +15,7 @@
   },
   "params": {
    "tiling": {
-    "node": "100",
+    "node": "37",
     "input": "value",
     "type": "enum",
     "options": [
@@ -37,108 +37,48 @@
     "set": {
      "off": [
       {
-       "node": "46",
+       "node": "31",
        "input": "direction",
        "value": "both"
       },
       {
-       "node": "48",
-       "input": "direction",
-       "value": "both"
-      },
-      {
-       "node": "57",
-       "input": "value",
-       "value": false
-      },
-      {
-       "node": "58",
-       "input": "value",
-       "value": false
-      },
-      {
-       "node": "95",
+       "node": "32",
        "input": "switch",
        "value": false
       }
      ],
      "both": [
       {
-       "node": "46",
+       "node": "31",
        "input": "direction",
        "value": "both"
       },
       {
-       "node": "48",
-       "input": "direction",
-       "value": "both"
-      },
-      {
-       "node": "57",
-       "input": "value",
-       "value": true
-      },
-      {
-       "node": "58",
-       "input": "value",
-       "value": true
-      },
-      {
-       "node": "95",
+       "node": "32",
        "input": "switch",
        "value": true
       }
      ],
      "x": [
       {
-       "node": "46",
+       "node": "31",
        "input": "direction",
        "value": "x"
       },
       {
-       "node": "48",
-       "input": "direction",
-       "value": "x"
-      },
-      {
-       "node": "57",
-       "input": "value",
-       "value": true
-      },
-      {
-       "node": "58",
-       "input": "value",
-       "value": false
-      },
-      {
-       "node": "95",
+       "node": "32",
        "input": "switch",
        "value": true
       }
      ],
      "y": [
       {
-       "node": "46",
+       "node": "31",
        "input": "direction",
        "value": "y"
       },
       {
-       "node": "48",
-       "input": "direction",
-       "value": "y"
-      },
-      {
-       "node": "57",
-       "input": "value",
-       "value": false
-      },
-      {
-       "node": "58",
-       "input": "value",
-       "value": true
-      },
-      {
-       "node": "95",
+       "node": "32",
        "input": "switch",
        "value": true
       }
@@ -147,7 +87,7 @@
     "info": "Which way the result repeats without a visible seam. Both: left-right and top-bottom (a normal tiling texture). Horizontal: left-right only, e.g. a trim or border strip. Vertical: top-bottom only. Off: the cleaned-up picture as it is."
    },
    "even": {
-    "node": "44",
+    "node": "30",
     "input": "switch",
     "type": "enum",
     "options": [
@@ -169,50 +109,15 @@
     },
     "info": "Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept."
    },
-   "method": {
-    "node": "93",
-    "input": "value",
-    "type": "enum",
-    "options": [
-     false,
-     true
-    ],
-    "default": false,
-    "label": "Seam fix",
-    "control": "seg",
-    "labels": {
-     "false": "Blend",
-     "true": "AI redraw"
-    },
-    "when": {
-     "param": "tiling",
-     "notIn": [
-      "off"
-     ]
-    },
-    "info": "Blend (default): fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere. Works on any surface, and is the one to use for fine grain (carpet, fabric, gravel, concrete), which the AI redraw repaints into something else. AI redraw: Z-Image redraws the whole texture so it tiles, with no soft band at the joins; use it for surfaces with clear structure (tiles, bricks, planks)."
-   },
-   "strength": {
-    "node": "47",
-    "input": "denoise",
-    "type": "number",
-    "min": 0.4,
-    "max": 0.85,
-    "step": 0.05,
-    "default": 0.7,
-    "label": "Redraw strength",
-    "control": "slider",
-    "info": "How much of the texture is redrawn so it tiles. 0.7 (tested on a tile photo) tiles cleanly and keeps the look of the original; lower stays closer to the original (the edges may tile less cleanly); higher redraws more freely.",
-    "when": {
-     "param": "tiling",
-     "notIn": [
-      "off"
-     ]
-    }
-   },
    "size": {
-    "node": "98",
-    "input": "longer_edge",
+    "node": "35",
+    "input": "width",
+    "also": [
+     {
+      "node": "35",
+      "input": "height"
+     }
+    ],
     "type": "enum",
     "options": [
      1024,
@@ -227,7 +132,7 @@
      "2048": "2K",
      "4096": "4K"
     },
-    "info": "Size of the long side of the finished texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size."
+    "info": "Size of the finished square texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size."
    },
    "lightning": {
     "node": "20",
@@ -322,7 +227,7 @@
   "maxBatch": 2,
   "vram": {
    "estMB": 22000,
-   "basis": "qwen_image_edit_2511_fp8mixed (fp8) for the edit, then Z-Image Turbo for the seamless redraw (one at a time)"
+   "basis": "qwen_image_edit_2511_fp8mixed (fp8) for the edit"
   },
   "gguf": {
    "node": "1",
@@ -405,10 +310,7 @@
   },
   "7": {
    "inputs": {
-    "prompt": [
-     "27",
-     0
-    ],
+    "prompt": "Describe the edit here.",
     "clip": [
      "4",
      0
@@ -424,7 +326,7 @@
    },
    "class_type": "TextEncodeQwenImageEditPlus",
    "_meta": {
-    "title": "Edit (your notes + the texture instruction)"
+    "title": "Edit (your notes + the texture instruction) #prompt"
    }
   },
   "8": {
@@ -530,12 +432,13 @@
      0
     ],
     "upscale_method": "lanczos",
-    "megapixels": 1,
-    "resolution_steps": 16
+    "width": 1024,
+    "height": 1024,
+    "crop": "center"
    },
-   "class_type": "ImageScaleToTotalPixels",
+   "class_type": "ImageScale",
    "_meta": {
-    "title": "Scale to about 1 MP (shape kept)"
+    "title": "Square centre crop, 1 MP"
    }
   },
   "15": {
@@ -590,7 +493,7 @@
    },
    "class_type": "GetImageSize",
    "_meta": {
-    "title": "Edited size"
+    "title": "Even out lighting: size"
    }
   },
   "22": {
@@ -603,7 +506,7 @@
    },
    "class_type": "ComfyMathExpression",
    "_meta": {
-    "title": "Edited size: width"
+    "title": "Even out lighting: width"
    }
   },
   "23": {
@@ -616,194 +519,13 @@
    },
    "class_type": "ComfyMathExpression",
    "_meta": {
-    "title": "Edited size: height"
+    "title": "Even out lighting: height"
    }
   },
   "24": {
    "inputs": {
-    "expression": "a // 16 * 16",
-    "values.a": [
-     "22",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Width, multiple of 16"
-   }
-  },
-  "25": {
-   "inputs": {
-    "expression": "a // 16 * 16",
-    "values.a": [
-     "23",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Height, multiple of 16"
-   }
-  },
-  "26": {
-   "inputs": {
     "image": [
      "11",
-     0
-    ],
-    "upscale_method": "lanczos",
-    "width": [
-     "24",
-     1
-    ],
-    "height": [
-     "25",
-     1
-    ],
-    "crop": "center"
-   },
-   "class_type": "ImageScale",
-   "_meta": {
-    "title": "Snap to multiple of 16"
-   }
-  },
-  "27": {
-   "inputs": {
-    "value": "Describe the edit here."
-   },
-   "class_type": "PrimitiveString",
-   "_meta": {
-    "title": "Your notes #prompt"
-   }
-  },
-  "28": {
-   "inputs": {
-    "unet_name": "z_image_turbo_bf16.safetensors",
-    "weight_dtype": "default"
-   },
-   "class_type": "UNETLoader",
-   "_meta": {
-    "title": "Load Diffusion Model"
-   }
-  },
-  "29": {
-   "inputs": {
-    "clip_name": "qwen_3_4b.safetensors",
-    "type": "lumina2",
-    "device": "default"
-   },
-   "class_type": "CLIPLoader",
-   "_meta": {
-    "title": "Load CLIP"
-   }
-  },
-  "30": {
-   "inputs": {
-    "vae_name": "ae.safetensors"
-   },
-   "class_type": "VAELoader",
-   "_meta": {
-    "title": "Load VAE"
-   }
-  },
-  "31": {
-   "inputs": {
-    "shift": 3,
-    "sampling": "flow",
-    "model": [
-     "28",
-     0
-    ]
-   },
-   "class_type": "ModelSamplingAuraFlow",
-   "_meta": {
-    "title": "ModelSamplingAuraFlow"
-   }
-  },
-  "32": {
-   "inputs": {
-    "text": [
-     "34",
-     0
-    ],
-    "clip": [
-     "29",
-     0
-    ]
-   },
-   "class_type": "CLIPTextEncode",
-   "_meta": {
-    "title": "Seamless prompt"
-   }
-  },
-  "33": {
-   "inputs": {
-    "conditioning": [
-     "32",
-     0
-    ]
-   },
-   "class_type": "ConditioningZeroOut",
-   "_meta": {
-    "title": "Conditioning Zero Out"
-   }
-  },
-  "34": {
-   "inputs": {
-    "string_a": [
-     "27",
-     0
-    ],
-    "string_b": "seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text",
-    "delimiter": ". "
-   },
-   "class_type": "StringConcatenate",
-   "_meta": {
-    "title": "Seamless prompt: your notes + seamless words"
-   }
-  },
-  "35": {
-   "inputs": {
-    "image": [
-     "26",
-     0
-    ]
-   },
-   "class_type": "GetImageSize",
-   "_meta": {
-    "title": "Even out lighting: size"
-   }
-  },
-  "36": {
-   "inputs": {
-    "expression": "a",
-    "values.a": [
-     "35",
-     0
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Even out lighting: width"
-   }
-  },
-  "37": {
-   "inputs": {
-    "expression": "a",
-    "values.a": [
-     "35",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Even out lighting: height"
-   }
-  },
-  "38": {
-   "inputs": {
-    "image": [
-     "26",
      0
     ],
     "upscale_method": "area",
@@ -816,19 +538,19 @@
     "title": "Even out lighting: shrink to 6 x 6 (the large-scale light)"
    }
   },
-  "39": {
+  "25": {
    "inputs": {
     "image": [
-     "38",
+     "24",
      0
     ],
     "upscale_method": "bilinear",
     "width": [
-     "36",
+     "22",
      1
     ],
     "height": [
-     "37",
+     "23",
      1
     ],
     "crop": "disabled"
@@ -838,10 +560,10 @@
     "title": "Even out lighting: stretch back"
    }
   },
-  "40": {
+  "26": {
    "inputs": {
     "image": [
-     "39",
+     "25",
      0
     ]
    },
@@ -850,14 +572,14 @@
     "title": "Even out lighting: invert"
    }
   },
-  "41": {
+  "27": {
    "inputs": {
     "image1": [
-     "26",
+     "11",
      0
     ],
     "image2": [
-     "40",
+     "26",
      0
     ],
     "blend_factor": 0.5,
@@ -868,10 +590,10 @@
     "title": "Even out lighting: (picture + 1 - light) / 2"
    }
   },
-  "42": {
+  "28": {
    "inputs": {
     "images": [
-     "41",
+     "27",
      0
     ],
     "mean": 0.25,
@@ -882,14 +604,14 @@
     "title": "Even out lighting: picture - light + 0.5"
    }
   },
-  "43": {
+  "29": {
    "inputs": {
     "image_target": [
-     "42",
+     "28",
      0
     ],
     "image_ref": [
-     "26",
+     "11",
      0
     ],
     "method": "reinhard_lab",
@@ -901,15 +623,15 @@
     "title": "Even out lighting: original colours back"
    }
   },
-  "44": {
+  "30": {
    "inputs": {
     "switch": true,
     "on_false": [
-     "26",
+     "11",
      0
     ],
     "on_true": [
-     "43",
+     "29",
      0
     ]
    },
@@ -918,909 +640,29 @@
     "title": "Even out lighting (on / off)"
    }
   },
-  "45": {
+  "31": {
    "inputs": {
-    "pixels": [
-     "44",
-     0
-    ],
-    "vae": [
-     "30",
-     0
-    ]
-   },
-   "class_type": "VAEEncode",
-   "_meta": {
-    "title": "Seamless: encode"
-   }
-  },
-  "46": {
-   "inputs": {
-    "model": [
-     "31",
-     0
-    ],
-    "direction": "both",
-    "seed": 0
-   },
-   "class_type": "ConceptSeamlessModel",
-   "_meta": {
-    "title": "Seamless: wrap-around model"
-   }
-  },
-  "47": {
-   "inputs": {
-    "seed": 0,
-    "steps": 8,
-    "cfg": 1,
-    "sampler_name": "res_multistep",
-    "scheduler": "simple",
-    "denoise": 0.6,
-    "model": [
-     "46",
-     0
-    ],
-    "positive": [
-     "32",
-     0
-    ],
-    "negative": [
-     "33",
-     0
-    ],
-    "latent_image": [
-     "45",
-     0
-    ]
-   },
-   "class_type": "KSampler",
-   "_meta": {
-    "title": "Seamless: redraw"
-   }
-  },
-  "48": {
-   "inputs": {
-    "samples": [
-     "47",
-     0
-    ],
-    "vae": [
+    "image": [
      "30",
      0
     ],
     "direction": "both",
-    "wrap": 8
+    "mode": "auto"
    },
-   "class_type": "ConceptVAEDecodeSeamless",
+   "class_type": "ConceptPatternTile",
    "_meta": {
-    "title": "Seamless: decode (wrapped edges)"
+    "title": "Tile: whole repeats (or a cut join when there is no clear repeat)"
    }
   },
-  "49": {
-   "inputs": {
-    "image": [
-     "44",
-     0
-    ]
-   },
-   "class_type": "GetImageSize",
-   "_meta": {
-    "title": "Seam: image size"
-   }
-  },
-  "50": {
-   "inputs": {
-    "expression": "a",
-    "values.a": [
-     "49",
-     0
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Seam: width"
-   }
-  },
-  "51": {
-   "inputs": {
-    "expression": "a",
-    "values.a": [
-     "49",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Seam: height"
-   }
-  },
-  "52": {
-   "inputs": {
-    "expression": "a // 2",
-    "values.a": [
-     "50",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Seam: half width"
-   }
-  },
-  "53": {
-   "inputs": {
-    "expression": "a // 2",
-    "values.a": [
-     "51",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Seam: half height"
-   }
-  },
-  "54": {
-   "inputs": {
-    "expression": "a - b",
-    "values.a": [
-     "50",
-     1
-    ],
-    "values.b": [
-     "52",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Seam: rest of width"
-   }
-  },
-  "55": {
-   "inputs": {
-    "expression": "a - b",
-    "values.a": [
-     "51",
-     1
-    ],
-    "values.b": [
-     "53",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Seam: rest of height"
-   }
-  },
-  "56": {
-   "inputs": {
-    "expression": "max(64, min(a, b) // 3)",
-    "values.a": [
-     "50",
-     1
-    ],
-    "values.b": [
-     "51",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Blend: band width"
-   }
-  },
-  "57": {
-   "inputs": {
-    "value": true
-   },
-   "class_type": "PrimitiveBoolean",
-   "_meta": {
-    "title": "Tile horizontally"
-   }
-  },
-  "58": {
-   "inputs": {
-    "value": true
-   },
-   "class_type": "PrimitiveBoolean",
-   "_meta": {
-    "title": "Tile vertically"
-   }
-  },
-  "59": {
-   "inputs": {
-    "image": [
-     "44",
-     0
-    ],
-    "width": [
-     "54",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ],
-    "x": [
-     "52",
-     1
-    ],
-    "y": 0
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Horizontal: shift half: right part"
-   }
-  },
-  "60": {
-   "inputs": {
-    "image": [
-     "44",
-     0
-    ],
-    "width": [
-     "52",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ],
-    "x": 0,
-    "y": 0
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Horizontal: shift half: left part"
-   }
-  },
-  "61": {
-   "inputs": {
-    "image1": [
-     "59",
-     0
-    ],
-    "direction": "right",
-    "match_image_size": false,
-    "spacing_width": 0,
-    "spacing_color": "black",
-    "image2": [
-     "60",
-     0
-    ]
-   },
-   "class_type": "ImageStitch",
-   "_meta": {
-    "title": "Horizontal: shift half: shifted"
-   }
-  },
-  "62": {
-   "inputs": {
-    "value": 0,
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ]
-   },
-   "class_type": "SolidMask",
-   "_meta": {
-    "title": "Horizontal seam (blend): empty mask"
-   }
-  },
-  "63": {
-   "inputs": {
-    "expression": "a - b // 2",
-    "values.a": [
-     "54",
-     1
-    ],
-    "values.b": [
-     "56",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Horizontal seam (blend): band x"
-   }
-  },
-  "64": {
-   "inputs": {
-    "value": 1,
-    "width": [
-     "56",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ]
-   },
-   "class_type": "SolidMask",
-   "_meta": {
-    "title": "Horizontal seam (blend): vertical band (solid)"
-   }
-  },
-  "65": {
-   "inputs": {
-    "destination": [
-     "62",
-     0
-    ],
-    "source": [
-     "64",
-     0
-    ],
-    "x": [
-     "63",
-     1
-    ],
-    "y": 0,
-    "operation": "or"
-   },
-   "class_type": "MaskComposite",
-   "_meta": {
-    "title": "Horizontal seam (blend): vertical band"
-   }
-  },
-  "66": {
-   "inputs": {
-    "mask": [
-     "65",
-     0
-    ]
-   },
-   "class_type": "MaskToImage",
-   "_meta": {
-    "title": "Horizontal seam (blend): mask to image"
-   }
-  },
-  "67": {
-   "inputs": {
-    "image": [
-     "66",
-     0
-    ],
-    "upscale_method": "bilinear",
-    "width": 64,
-    "height": 64,
-    "crop": "disabled"
-   },
-   "class_type": "ImageScale",
-   "_meta": {
-    "title": "Horizontal seam (blend): shrink mask"
-   }
-  },
-  "68": {
-   "inputs": {
-    "image": [
-     "67",
-     0
-    ],
-    "blur_radius": 8,
-    "sigma": 4
-   },
-   "class_type": "ImageBlur",
-   "_meta": {
-    "title": "Horizontal seam (blend): feather"
-   }
-  },
-  "69": {
-   "inputs": {
-    "image": [
-     "68",
-     0
-    ],
-    "upscale_method": "bilinear",
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ],
-    "crop": "disabled"
-   },
-   "class_type": "ImageScale",
-   "_meta": {
-    "title": "Horizontal seam (blend): mask full size"
-   }
-  },
-  "70": {
-   "inputs": {
-    "image": [
-     "69",
-     0
-    ],
-    "channel": "red"
-   },
-   "class_type": "ImageToMask",
-   "_meta": {
-    "title": "Horizontal seam (blend): soft band"
-   }
-  },
-  "71": {
-   "inputs": {
-    "destination": [
-     "61",
-     0
-    ],
-    "source": [
-     "44",
-     0
-    ],
-    "x": 0,
-    "y": 0,
-    "resize_source": false,
-    "mask": [
-     "70",
-     0
-    ]
-   },
-   "class_type": "ImageCompositeMasked",
-   "_meta": {
-    "title": "Horizontal seam (blend): unshifted over the line"
-   }
-  },
-  "72": {
-   "inputs": {
-    "image": [
-     "71",
-     0
-    ],
-    "width": [
-     "52",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ],
-    "x": [
-     "54",
-     1
-    ],
-    "y": 0
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Horizontal: shift back: right part"
-   }
-  },
-  "73": {
-   "inputs": {
-    "image": [
-     "71",
-     0
-    ],
-    "width": [
-     "54",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ],
-    "x": 0,
-    "y": 0
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Horizontal: shift back: left part"
-   }
-  },
-  "74": {
-   "inputs": {
-    "image1": [
-     "72",
-     0
-    ],
-    "direction": "right",
-    "match_image_size": false,
-    "spacing_width": 0,
-    "spacing_color": "black",
-    "image2": [
-     "73",
-     0
-    ]
-   },
-   "class_type": "ImageStitch",
-   "_meta": {
-    "title": "Horizontal: shift back: shifted"
-   }
-  },
-  "75": {
-   "inputs": {
-    "switch": [
-     "57",
-     0
-    ],
-    "on_false": [
-     "44",
-     0
-    ],
-    "on_true": [
-     "74",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "Horizontal tiling (on / off)"
-   }
-  },
-  "76": {
-   "inputs": {
-    "image": [
-     "75",
-     0
-    ],
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "55",
-     1
-    ],
-    "x": 0,
-    "y": [
-     "53",
-     1
-    ]
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Vertical: shift half: bottom part"
-   }
-  },
-  "77": {
-   "inputs": {
-    "image": [
-     "75",
-     0
-    ],
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "53",
-     1
-    ],
-    "x": 0,
-    "y": 0
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Vertical: shift half: top part"
-   }
-  },
-  "78": {
-   "inputs": {
-    "image1": [
-     "76",
-     0
-    ],
-    "direction": "down",
-    "match_image_size": false,
-    "spacing_width": 0,
-    "spacing_color": "black",
-    "image2": [
-     "77",
-     0
-    ]
-   },
-   "class_type": "ImageStitch",
-   "_meta": {
-    "title": "Vertical: shift half: shifted"
-   }
-  },
-  "79": {
-   "inputs": {
-    "value": 0,
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ]
-   },
-   "class_type": "SolidMask",
-   "_meta": {
-    "title": "Vertical seam (blend): empty mask"
-   }
-  },
-  "80": {
-   "inputs": {
-    "expression": "a - b // 2",
-    "values.a": [
-     "55",
-     1
-    ],
-    "values.b": [
-     "56",
-     1
-    ]
-   },
-   "class_type": "ComfyMathExpression",
-   "_meta": {
-    "title": "Vertical seam (blend): band y"
-   }
-  },
-  "81": {
-   "inputs": {
-    "value": 1,
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "56",
-     1
-    ]
-   },
-   "class_type": "SolidMask",
-   "_meta": {
-    "title": "Vertical seam (blend): horizontal band (solid)"
-   }
-  },
-  "82": {
-   "inputs": {
-    "destination": [
-     "79",
-     0
-    ],
-    "source": [
-     "81",
-     0
-    ],
-    "x": 0,
-    "y": [
-     "80",
-     1
-    ],
-    "operation": "or"
-   },
-   "class_type": "MaskComposite",
-   "_meta": {
-    "title": "Vertical seam (blend): horizontal band"
-   }
-  },
-  "83": {
-   "inputs": {
-    "mask": [
-     "82",
-     0
-    ]
-   },
-   "class_type": "MaskToImage",
-   "_meta": {
-    "title": "Vertical seam (blend): mask to image"
-   }
-  },
-  "84": {
-   "inputs": {
-    "image": [
-     "83",
-     0
-    ],
-    "upscale_method": "bilinear",
-    "width": 64,
-    "height": 64,
-    "crop": "disabled"
-   },
-   "class_type": "ImageScale",
-   "_meta": {
-    "title": "Vertical seam (blend): shrink mask"
-   }
-  },
-  "85": {
-   "inputs": {
-    "image": [
-     "84",
-     0
-    ],
-    "blur_radius": 8,
-    "sigma": 4
-   },
-   "class_type": "ImageBlur",
-   "_meta": {
-    "title": "Vertical seam (blend): feather"
-   }
-  },
-  "86": {
-   "inputs": {
-    "image": [
-     "85",
-     0
-    ],
-    "upscale_method": "bilinear",
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "51",
-     1
-    ],
-    "crop": "disabled"
-   },
-   "class_type": "ImageScale",
-   "_meta": {
-    "title": "Vertical seam (blend): mask full size"
-   }
-  },
-  "87": {
-   "inputs": {
-    "image": [
-     "86",
-     0
-    ],
-    "channel": "red"
-   },
-   "class_type": "ImageToMask",
-   "_meta": {
-    "title": "Vertical seam (blend): soft band"
-   }
-  },
-  "88": {
-   "inputs": {
-    "destination": [
-     "78",
-     0
-    ],
-    "source": [
-     "75",
-     0
-    ],
-    "x": 0,
-    "y": 0,
-    "resize_source": false,
-    "mask": [
-     "87",
-     0
-    ]
-   },
-   "class_type": "ImageCompositeMasked",
-   "_meta": {
-    "title": "Vertical seam (blend): unshifted over the line"
-   }
-  },
-  "89": {
-   "inputs": {
-    "image": [
-     "88",
-     0
-    ],
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "53",
-     1
-    ],
-    "x": 0,
-    "y": [
-     "55",
-     1
-    ]
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Vertical: shift back: bottom part"
-   }
-  },
-  "90": {
-   "inputs": {
-    "image": [
-     "88",
-     0
-    ],
-    "width": [
-     "50",
-     1
-    ],
-    "height": [
-     "55",
-     1
-    ],
-    "x": 0,
-    "y": 0
-   },
-   "class_type": "ImageCrop",
-   "_meta": {
-    "title": "Vertical: shift back: top part"
-   }
-  },
-  "91": {
-   "inputs": {
-    "image1": [
-     "89",
-     0
-    ],
-    "direction": "down",
-    "match_image_size": false,
-    "spacing_width": 0,
-    "spacing_color": "black",
-    "image2": [
-     "90",
-     0
-    ]
-   },
-   "class_type": "ImageStitch",
-   "_meta": {
-    "title": "Vertical: shift back: shifted"
-   }
-  },
-  "92": {
-   "inputs": {
-    "switch": [
-     "58",
-     0
-    ],
-    "on_false": [
-     "75",
-     0
-    ],
-    "on_true": [
-     "91",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "Vertical tiling (on / off)"
-   }
-  },
-  "93": {
-   "inputs": {
-    "value": false
-   },
-   "class_type": "PrimitiveBoolean",
-   "_meta": {
-    "title": "Method: AI redraw (true) / blend (false)"
-   }
-  },
-  "94": {
-   "inputs": {
-    "switch": [
-     "93",
-     0
-    ],
-    "on_false": [
-     "92",
-     0
-    ],
-    "on_true": [
-     "48",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "AI redraw or blend"
-   }
-  },
-  "95": {
+  "32": {
    "inputs": {
     "switch": true,
     "on_false": [
-     "26",
+     "11",
      0
     ],
     "on_true": [
-     "94",
+     "31",
      0
     ]
    },
@@ -1829,7 +671,7 @@
     "title": "Make it tile (on / off)"
    }
   },
-  "96": {
+  "33": {
    "inputs": {
     "model_name": "4x-UltraSharp.safetensors"
    },
@@ -1838,14 +680,14 @@
     "title": "Load Upscale Model"
    }
   },
-  "97": {
+  "34": {
    "inputs": {
     "upscale_model": [
-     "96",
+     "33",
      0
     ],
     "image": [
-     "95",
+     "32",
      0
     ]
    },
@@ -1854,24 +696,27 @@
     "title": "Upscale 4x (model)"
    }
   },
-  "98": {
+  "35": {
    "inputs": {
-    "images": [
-     "97",
+    "image": [
+     "34",
      0
     ],
-    "longer_edge": 2048
+    "upscale_method": "lanczos",
+    "width": 2048,
+    "height": 2048,
+    "crop": "disabled"
    },
-   "class_type": "ResizeImagesByLongerEdge",
+   "class_type": "ImageScale",
    "_meta": {
-    "title": "Texture size"
+    "title": "Texture size (square)"
    }
   },
-  "99": {
+  "36": {
    "inputs": {
     "filename_prefix": "concept-app/photo_texture",
     "images": [
-     "98",
+     "35",
      0
     ]
    },
@@ -1880,7 +725,7 @@
     "title": "Save Image"
    }
   },
-  "100": {
+  "37": {
    "inputs": {
     "value": "both"
    },
