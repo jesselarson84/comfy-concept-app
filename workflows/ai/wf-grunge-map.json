@@ -22,7 +22,7 @@
   },
   "params": {
    "tiling": {
-    "node": "15",
+    "node": "16",
     "input": "value",
     "type": "enum",
     "options": [
@@ -81,7 +81,7 @@
     "info": "Which way the result repeats without a visible seam. Both: left-right and top-bottom (a normal tiling texture). Horizontal: left-right only, e.g. a trim or border strip. Vertical: top-bottom only."
    },
    "contrast": {
-    "node": "13",
+    "node": "14",
     "input": "factor",
     "type": "number",
     "min": 1,
@@ -285,8 +285,20 @@
   },
   "13": {
    "inputs": {
-    "images": [
+    "image": [
      "12",
+     0
+    ]
+   },
+   "class_type": "SplitImageWithAlpha",
+   "_meta": {
+    "title": "Even out big light and dark patches: RGB"
+   }
+  },
+  "14": {
+   "inputs": {
+    "images": [
+     "13",
      0
     ],
     "factor": 1.4
@@ -296,11 +308,11 @@
     "title": "Push contrast"
    }
   },
-  "14": {
+  "15": {
    "inputs": {
     "filename_prefix": "concept-app/grunge_map",
     "images": [
-     "13",
+     "14",
      0
     ]
    },
@@ -309,7 +321,7 @@
     "title": "Save Image"
    }
   },
-  "15": {
+  "16": {
    "inputs": {
     "value": "both"
    },

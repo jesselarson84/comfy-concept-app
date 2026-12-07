@@ -40,6 +40,57 @@ void main() {
 }
 `;
 
+// PBR Maps: is the minority tone of the height detail light (light mortar, grout) or dark (crevices)?
+// Skewness over a 64 x 64 grid of samples: 1 = light gaps (flip the height), 0 = dark gaps.
+const GAP_TONE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  float m2 = 0.0, m3 = 0.0;
+  for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+    float d = texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 64.0).r - 0.5;
+    m2 += d * d; m3 += d * d * d;
+  }
+  m2 /= 4096.0; m3 /= 4096.0;
+  float skew = m3 / max(pow(m2, 1.5), 1e-6);
+  fragColor0 = vec4(vec3(skew > 0.0 ? 1.0 : 0.0), 1.0);
+}
+`;
+// PBR Maps: height up the right way. u_int0: 0 auto (from the 1 x 1 gap tone), 1 lighter is up, 2 darker is up.
+const RAISED_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+uniform sampler2D u_image1;
+uniform int u_int0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  vec3 c = texture(u_image0, v_texCoord).rgb;
+  bool flip = u_int0 == 2 || (u_int0 == 0 && texture(u_image1, vec2(0.5)).r > 0.5);
+  fragColor0 = vec4(flip ? 1.0 - c : c, 1.0);
+}
+`;
+// PBR Maps: unit-length normal from the x slope (u_image0) and y slope (u_image1), both 0.5 = flat.
+const NORMALIZE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+uniform sampler2D u_image1;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  vec3 nrm = normalize(vec3(texture(u_image0, v_texCoord).r * 2.0 - 1.0, texture(u_image1, v_texCoord).r * 2.0 - 1.0, 1.0));
+  fragColor0 = vec4(nrm * 0.5 + 0.5, 1.0);
+}
+`;
+
+// Core GLSL Shader node; it always returns RGBA, so the alpha channel is split off (outputs stay RGB)
+function glsl(n, shader, image, title) {
+  const sh = n('GLSLShader', { fragment_shader: shader, size_mode: 'from_input', 'images.image0': image }, title);
+  return n('SplitImageWithAlpha', { image: L(sh) }, title + ': RGB');
+}
+
 // Black background clamp (Flipbook): the background colour is the darkest of eight samples near the
 // frame edges (the effect sits in the middle); it is subtracted and the rest stretched back to full range.
 const BLACK_BG_SHADER = `#version 300 es
@@ -384,8 +435,8 @@ const files = {};
   const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: L(z.vae), direction: 'both', wrap: 8 }, 'VAE Decode (Seamless)');
   const yuv = n('ImageRGBToYUV', { image: L(dec) }, 'Grayscale (luma)');
   // batch 33: big light and dark patches are what make the repeat show when it tiles; flatten them (wrapping, so it still tiles)
-  const flat = n('GLSLShader', { fragment_shader: FLATTEN_SHADER, size_mode: 'from_input', 'images.image0': L(yuv, 0) }, 'Even out big light and dark patches');
-  const con = n('AdjustContrast', { images: L(flat, 0), factor: 1.4 }, 'Push contrast');
+  const flat = glsl(n, FLATTEN_SHADER, L(yuv, 0), 'Even out big light and dark patches');
+  const con = n('AdjustContrast', { images: L(flat), factor: 1.4 }, 'Push contrast');
   n('SaveImage', { filename_prefix: 'concept-app/grunge_map', images: L(con) }, 'Save Image');
   files['wf-grunge-map'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Grunge Map', menuPath: 'Textures/Grunge Map', menuOrder: 4,
@@ -417,7 +468,8 @@ const files = {};
   add('72', 'ComfyMathExpression', { expression: 'int(round(a ** 0.5))', 'values.a': 16 }, 'Columns = square root of frames');
   // batch 33: the clip's 'black' is often dark navy; take the background from the frame edges and pull it to pure black
   add('75', 'GLSLShader', { fragment_shader: BLACK_BG_SHADER, size_mode: 'from_input', 'images.image0': ['71', 0] }, 'Background to pure black');
-  add('73', 'ImageGrid', { images: ['75', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
+  add('76', 'SplitImageWithAlpha', { image: ['75', 0] }, 'Drop the alpha channel');
+  add('73', 'ImageGrid', { images: ['76', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
   add('74', 'SaveImage', { filename_prefix: 'concept-app/flipbook', images: ['73', 0] }, 'Save Image');
   const p = w.preset.params;
   files['wf-flipbook'] = { preset: {
@@ -539,8 +591,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // height = the picture's own detail: brightness minus its wide average (drops lighting gradients)
   const wide = n('ImageBlur', { image: L(lum, 0), blur_radius: 31, sigma: 10 }, 'Height: wide average');
   const hp0 = signedDiff(n, L(lum, 0), L(wide), 'Height: detail');
-  // light = high fits most textures (dark crevices); light mortar / grout needs the other way
-  const hp = n('ComfySwitchNode', { switch: false, on_false: L(hp0), on_true: L(n('ImageInvert', { image: L(hp0) }, 'Height: dark is high')) }, 'Height from (light / dark is high)');
+  // batch 33: which way is up. Gaps (mortar, grout, cracks) are thin, so they are the minority tone: a few light
+  // outliers mean light gaps (sink them), a few dark ones mean dark crevices. Auto reads that from the picture.
+  const raised = n('PrimitiveInt', { value: 0 }, 'Raised parts (0 auto, 1 lighter, 2 darker)');
+  const skew = n('GLSLShader', { fragment_shader: GAP_TONE_SHADER, size_mode: 'custom', 'size_mode.width': 1, 'size_mode.height': 1, 'images.image0': L(hp0) }, 'Height: are the gaps light?');
+  const hpS = n('GLSLShader', { fragment_shader: RAISED_SHADER, size_mode: 'from_input', 'images.image0': L(hp0), 'images.image1': L(skew), 'ints.u_int0': L(raised) }, 'Height: raised parts up');
+  const hp = n('SplitImageWithAlpha', { image: L(hpS) }, 'Height: RGB');
   const heightC = contrast(n, L(hp), 2, 'Height: depth');
   const height = n('ImageBlur', { image: L(heightC), blur_radius: 1, sigma: 0.6 }, 'Height');
   // normal: slopes of the height (wrap-around, so a tiling texture stays tiling)
@@ -551,7 +607,9 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // DirectX (Unreal): green = 0.5 + (h(y-1) - h(y+1)) / 2, which is what dy is; OpenGL flips it
   const gyFlip = n('ImageInvert', { image: L(gy) }, 'Normal y: OpenGL flip');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(gyFlip), on_true: L(gy) }, 'Normal convention (DirectX / OpenGL)');
-  const normal = packRGB(n, s, L(gx), L(green), L(solid(n, s, 0xFFFFFF, 'Normal: blue = up')), 'Normal map');
+  // batch 33: a real (unit-length) normal from the two slopes
+  const normalS = n('GLSLShader', { fragment_shader: NORMALIZE_SHADER, size_mode: 'from_input', 'images.image0': L(gx), 'images.image1': L(green) }, 'Normal map (normalised)');
+  const normal = n('SplitImageWithAlpha', { image: L(normalS) }, 'Normal map');
   const rough = n('AdjustBrightness', { images: L(contrast(n, L(n('ImageInvert', { image: L(hp) }, 'Roughness: dark = rough')), 1.4, 'Roughness: spread')), factor: 1 }, 'Roughness level');
   const ao = cavityAO(n, L(height), s);
   // batch 32: RMA instead of ORM (R = roughness, G = metallic, B = AO); no metal from a photo, so G is black
@@ -563,12 +621,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   files['wf-pbr-maps'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'PBR Maps', menuPath: 'Textures/PBR Maps', menuOrder: 5,
     source: 'Comfy UI Ideas doc, PBR textures: single-image material extraction. Classic image-based method (like Materialize / CrazyBump), core nodes only.', output: 'image',
-    description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Normal and height are solid; roughness and AO are a starting point to refine.',
+    description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Gaps such as mortar and grout are found and sunk. Normal and height follow the detail in the picture; roughness and AO are a starting point to refine.',
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Map size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of every map (the base colour is resized to match).' },
       normal: { node: strength[0].node, input: 'factor', also: [strength[1]], type: 'number', min: 1, max: 2, step: 0.1, default: 2, label: 'Normal strength', control: 'slider', info: 'How deep the surface detail looks in the normal map. Lower for subtle surfaces (painted plaster), higher for strong relief (brick, bark).' },
       depth: { node: heightC, input: 'factor', type: 'number', min: 1, max: 2, step: 0.1, default: 2, label: 'Height contrast', control: 'slider', info: 'How far apart the high and low points of the height map are. Also drives the normal map and AO.' },
-      invert: { node: hp, input: 'switch', type: 'enum', options: [false, true], default: false, label: 'Raised parts are', control: 'seg', labels: { false: 'Lighter', true: 'Darker' }, info: 'Which parts of the picture stick out. Most surfaces: lighter (dark crevices and cracks sit lower). Light mortar or grout between darker bricks or tiles: darker.' },
+      raised: { node: raised, input: 'value', type: 'enum', options: [0, 1, 2], default: 0, label: 'Raised parts are', control: 'seg', labels: { 0: 'Auto', 1: 'Lighter', 2: 'Darker' }, info: 'Which parts of the picture stick out. Auto finds the gaps (mortar, grout, cracks: the thin lines) and sinks them. Pick Lighter or Darker if Auto gets it wrong.' },
       roughness: { node: rough, input: 'factor', type: 'number', min: 0.4, max: 1.6, step: 0.05, default: 1, label: 'Roughness', control: 'slider', info: 'Overall roughness: lower is shinier, higher is duller. The pattern comes from the picture (darker crevices rougher).' },
       green: { node: green, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Normal for', control: 'seg', labels: { false: 'OpenGL', true: 'Unreal (DirectX)' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
     },

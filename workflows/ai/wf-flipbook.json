@@ -364,7 +364,7 @@
   "73": {
    "inputs": {
     "images": [
-     "75",
+     "76",
      0
     ],
     "columns": [
@@ -405,6 +405,18 @@
    "class_type": "GLSLShader",
    "_meta": {
     "title": "Background to pure black"
+   }
+  },
+  "76": {
+   "inputs": {
+    "image": [
+     "75",
+     0
+    ]
+   },
+   "class_type": "SplitImageWithAlpha",
+   "_meta": {
+    "title": "Drop the alpha channel"
    }
   }
  }
