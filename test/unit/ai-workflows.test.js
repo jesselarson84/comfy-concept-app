@@ -17,7 +17,7 @@ const WF = ids.filter((id) => id.startsWith('wf-'));
 test('kinds: every preset is a model or a workflow; workflows live in task sections, models in output sections', () => {
   assert.deepEqual(KINDS, ['model', 'workflow']);
   assert.deepEqual(WORKFLOW_GROUPS, ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
-  assert.equal(WF.length, 18); // batch 32: the five Concept Looks are one; Voice Line with Sound out, Change My Voice in. Batch 35: +7. Batch 33 (Notion): Texture Upscale merged into the upscaler, Voice from Prompt and Sound FX from Prompt out
+  assert.equal(WF.length, 18); // batch 32: the five Concept Looks are one; Voice Line with Sound out, Change My Voice in. Batch 35: +7. Batch 38 (Notion): Texture Upscale merged into the upscaler, Voice from Prompt and Sound FX from Prompt out
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);
@@ -126,7 +126,7 @@ test('ComfyUI menus: AI Models (sub sections like the app) and AI Workflows; UI 
   const stale = buildManifest({ presets, packEntries: [...pack.entries, { menu: 'models', path: 'Image/Text to Image/Old', file: 'image/old.json' }], hasFile: (f) => f !== 'image/old.json' });
   assert.equal(stale.manifest.entries.find((x) => x.path === 'Image/Text to Image/Old'), undefined, 'pack entry whose file was deleted is dropped');
   assert.ok(e('Audio/Text to Speech/VoxCPM2'), 'batch 27: and Audio (batch 33: VoxCPM2)');
-  assert.equal(e('3D/MoGe Image to Mesh'), undefined, 'batch 33 (Notion): MoGe menu entry removed');
+  assert.equal(e('3D/MoGe Image to Mesh'), undefined, 'batch 38 (Notion): MoGe menu entry removed');
   const kept = buildManifest({ presets, packEntries: [...pack.entries, { menu: 'models', path: '3D/Pack Only', file: '3d/pack_only.json' }], hasFile: () => true });
   assert.ok(kept.manifest.entries.find((x) => x.path === '3D/Pack Only'), 'pack-only entry kept in AI Models');
   assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 18);

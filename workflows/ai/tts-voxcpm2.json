@@ -4,7 +4,7 @@
   "label": "VoxCPM2 Text to Speech",
   "menuPath": "Audio/Text to Speech/VoxCPM2",
   "menuOrder": 1,
-  "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format. Batch 33: tested on the PC: short standard descriptions gave the steadiest adult voices (an empty one gave a random voice, sometimes childlike or whispered; temperature 0.7 was worse), so the default is \"warm female voice\"; the level (which ran from -19 to -50 dB) is set to about -16 LUFS by Finish Audio.",
+  "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format. Batch 38: tested on the PC: short standard descriptions gave the steadiest adult voices (an empty one gave a random voice, sometimes childlike or whispered; temperature 0.7 was worse), so the default is \"warm female voice\"; the level (which ran from -19 to -50 dB) is set to about -16 LUFS by Finish Audio.",
   "output": "audio",
   "description": "Speaks the text you type. Give a voice sample to copy that voice, or describe the voice in Voice description. Fine for client work (Apache 2.0). Only copy voices you have permission to use.",
   "params": {

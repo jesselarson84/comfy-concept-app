@@ -225,7 +225,7 @@ def paste_windows(orig, new, sr, windows, fade_s):
             ramp = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, f))
             g[:f] = ramp
             g[-f:] = ramp[::-1]
-        # batch 33: the redraw of a short window came out up to 12 dB quieter than the music
+        # batch 38: the redraw of a short window came out up to 12 dB quieter than the music
         # around it; bring it to the original's level. A redraw more than 18 dB too quiet is
         # near silence (the model failed there), so that window keeps the original.
         ro = float(np.sqrt(np.mean(orig[:, s:e] ** 2))) + 1e-9
@@ -261,7 +261,7 @@ def _istft(S, n_fft, hop, length):
 def time_stretch(x, rate, n_fft=2048, hop=512):
     """rate > 1 = faster/shorter. x: 1-D, or [C, N] for channels stretched together.
 
-    Phase-locked vocoder. Batch 33: the channels share one phase track (from their sum), and each
+    Phase-locked vocoder. Batch 38: the channels share one phase track (from their sum), and each
     keeps its own phase offset from it, so a stereo picture stays where it was (stretched one by
     one, left and right drifted apart and the image smeared). At a sudden rise in level (a drum
     hit) the phases restart from the input, so attacks stay sharp instead of smeared; with the
@@ -639,7 +639,7 @@ class ConceptStemSplit:
         ref = x.mean(0)
         mean, std = ref.mean(), ref.std() + 1e-8
         x = (x - mean) / std
-        # batch 33: two passes, the second shifted by half a second, averaged (Demucs' "shifts"):
+        # batch 38: two passes, the second shifted by half a second, averaged (Demucs' "shifts"):
         # less of the singer is left in the other stems
         sh = int(msr * 0.5)
         a = self._separate(model, x, msr, dev)

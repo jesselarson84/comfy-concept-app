@@ -4,7 +4,7 @@
   "label": "ACE-Step 1.5 XL Text to Music",
   "menuPath": "Audio/Music/ACE-Step 1.5 XL",
   "menuOrder": 1,
-  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B) Batch 33: Length grows to fit the lyrics; peak at -1 dB and a 1.5 s fade out at the end (no clipped drums, no click).",
+  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B) Batch 38: Length grows to fit the lyrics; peak at -1 dB and a 1.5 s fade out at the end (no clipped drums, no click).",
   "output": "audio",
   "description": "A song from style tags and lyrics. Type the words in Lyrics; leave [instrumental] there for no vocals.",
   "params": {

@@ -4,7 +4,7 @@
   "label": "LTX-2.5 Video Control",
   "menuPath": "Video/Video to Video/LTX-2.5 Control",
   "menuOrder": 0,
-  "source": "The ComfyUI template video_ltx2_3_ic_lora (IC-LoRA Union Control) on the LTX-2.5 two-stage setup of LTX-2.5 Text to Video: the control video guides stage 1 (half size, with the IC-LoRA), stage 2 refines at full size on the base model. Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control (made for 2.3), same-seed tested on LTX-2.5 against strength 0. Batch 33: sound checked on the PC: the second (upscale) pass barely changes it; 99% of its energy is below about 9 kHz either way, a limit of the LTX audio decoder, so it is only levelled (Finish Audio, about -16 LUFS). Base 1408 x 768 so 16:9 can be picked (1280 x 768 rounded it to 5:3).",
+  "source": "The ComfyUI template video_ltx2_3_ic_lora (IC-LoRA Union Control) on the LTX-2.5 two-stage setup of LTX-2.5 Text to Video: the control video guides stage 1 (half size, with the IC-LoRA), stage 2 refines at full size on the base model. Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control (made for 2.3), same-seed tested on LTX-2.5 against strength 0. Batch 38: sound checked on the PC: the second (upscale) pass barely changes it; 99% of its energy is below about 9 kHz either way, a limit of the LTX audio decoder, so it is only levelled (Finish Audio, about -16 LUFS). Base 1408 x 768 so 16:9 can be picked (1280 x 768 rounded it to 5:3).",
   "output": "video",
   "description": "A new clip that moves like your video. Follow picks what is copied: Pose (how a person moves), Depth (shapes and camera move) or Edges (outlines). The look and sound come from your prompt. Sizes are multiples of 128: 16:9 is 1408 x 768; a new form starts square. Free commercial use under US$10M yearly revenue.",
   "size": {

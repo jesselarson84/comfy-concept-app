@@ -371,7 +371,7 @@ test('settings audit: graph switches and links (Qwen Lightning, Hunyuan cut-out 
   assert.deepEqual(hy['19:13'].inputs.image, ['25', 0]);
   assert.deepEqual([hy['25'].inputs.on_true, hy['25'].inputs.on_false], [['24', 0], ['2', 0]]);
   assert.deepEqual(hy['10'].inputs.mesh, ['26', 0]); assert.deepEqual(hy['26'].inputs.mesh, ['19:9', 0]);
-  // batch 33: the image upscaler has one Output size choice (2x, 4x, 1K, 2K, 4K)
+  // batch 38: the image upscaler has one Output size choice (2x, 4x, 1K, 2K, 4K)
   const up = preset('upscale-4x-model');
   const saved = (size) => { // what Save Image gets, through the size switch (pruned or not)
     const g = applyPresetParams(up.manifest, up.workflow, clampPresetValues(up.manifest, { params: { size } }).params);

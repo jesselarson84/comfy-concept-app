@@ -98,7 +98,7 @@ def _refine(ac, H, W, dx, dy):
 def find_repeat(g, axis):
     """Repeat vector along 'x' or 'y' in analysis pixels: (vx, vy, score) or None.
 
-    g is one analysis copy or a list of them (one per colour channel). Batch 33: in gray a blue
+    g is one analysis copy or a list of them (one per colour channel). Batch 38: in gray a blue
     dot and a yellow diamond of the same brightness look alike, so a wallpaper that alternates
     them was cut at half its real repeat; the channels' autocorrelations are averaged instead."""
     gs = g if isinstance(g, (list, tuple)) else [g]

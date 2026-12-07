@@ -74,7 +74,7 @@ test('Concept Looks (Pose) uses DWPose; Concept Looks (Depth) estimates with Dep
   assert.equal(pose.workflow[sw.inputs.on_true[0]].class_type, 'DWPreprocessor');
   assert.equal(pose.manifest.params.source.default, true, 'a photo is the default');
   assert.equal(of(pose.workflow, 'ZImageFunControlnet').length, 1);
-  // batch 32: Concept Looks (one preset) with FLUX.1 Dev estimates depth with Depth Anything 3 (batch 33: Qwen-Image removed)
+  // batch 32: Concept Looks (one preset) with FLUX.1 Dev estimates depth with Depth Anything 3 (batch 38: Qwen-Image removed)
   const cl = load('wf-concept-looks');
   for (const model of ['flux']) {
     const g = applyPresetParams(cl.manifest, cl.workflow, { model, guide: 'depth' });

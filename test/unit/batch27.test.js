@@ -10,9 +10,9 @@ import { applyPresetParams, formatPrompt, SUBGROUPS, menuParts } from '../../app
 const read = (id) => JSON.parse(fs.readFileSync(presetFile(id), 'utf8'));
 const defaults = (pr, over = {}) => ({ ...Object.fromEntries(Object.entries(pr.params).map(([k, p]) => [k, p.default])), ...over });
 
-test('batch 33: Make Seamless Join cuts and joins along the best line (Pattern Tile, mode cut) in the chosen direction', () => {
+test('batch 38: Make Seamless Join cuts and joins along the best line (Pattern Tile, mode cut) in the chosen direction', () => {
   // batch 27-37 faded the picture over a shifted copy of itself (an offset blend), which doubled
-  // features such as mortar lines; batch 33 replaced it with a crop and min-error cut in pattern_tile.py
+  // features such as mortar lines; batch 38 replaced it with a crop and min-error cut in pattern_tile.py
   const p = read('wf-make-seamless');
   assert.equal(p.preset.params.method.labels.blend, 'Join');
   for (const tiling of ['both', 'x', 'y']) {
@@ -33,7 +33,7 @@ test('batch 27: Tiling setting on the three seamless workflows; Even out lightin
     // batch 28: the wrap-around model and the seamless decode follow the setting (and the blend passes, where there are any)
     const dirs = t.set.x.filter((s) => s.input === 'direction').map((s) => wf[s.node]);
     // batch 37: Make Seamless's Pattern tile follows it too
-    // batch 33: Photo to Texture tiles with Pattern Tile only (the AI redraw is gone there)
+    // batch 38: Photo to Texture tiles with Pattern Tile only (the AI redraw is gone there)
     const want = { 'wf-grunge-map': [['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], 'wf-make-seamless': [['ConceptPatternTile', 'x'], ['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], 'wf-photo-texture': [['ConceptPatternTile', 'x']] }[id];
     assert.deepEqual(dirs.map((n) => [n.class_type, n.inputs.direction]).sort(), want, id);
   }
@@ -55,7 +55,7 @@ test('batch 27: Photo to Texture crops to the surface you name and straightens i
   const f = formatPrompt(p.preset, 'the grey wall tiles');
   assert.match(f, /^the grey wall tiles\. Show only that surface/);
   assert.match(f, /filling the whole image edge to edge/, '"show only" alone zoomed out into a room');
-  // batch 33: no seam repaint any more, so the notes go only into the edit
+  // batch 38: no seam repaint any more, so the notes go only into the edit
   const edit = Object.values(p.workflow).filter((n) => /#prompt/.test(n._meta?.title || ''));
   assert.deepEqual(edit.map((n) => n.class_type), ['TextEncodeQwenImageEditPlus']);
 });

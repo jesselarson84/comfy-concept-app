@@ -51,14 +51,14 @@ test('Photo to Texture: your notes go into the edit with lighting removal; tilin
   assert.match(f, /straight-on/); assert.match(f, /crop out anything that is not that surface/); assert.match(f, /no shadows, highlights or reflections/);
   assert.doesNotMatch(f, /texture map/, '"texture map" gave an illustrated look');
   assert.match(formatPrompt(m, ''), /^Use the main surface in the photo/);
-  // edit -> (tile switch: Pattern Tile) -> 4x model -> square size (batch 33)
+  // edit -> (tile switch: Pattern Tile) -> 4x model -> square size (batch 38)
   assert.equal(nodes(p, 'TextEncodeQwenImageEditPlus').length, 2);
   // batch 27: Tiling Off / Both / Horizontal / Vertical (Off sets the preset's own tile switch)
   assert.deepEqual(m.params.tiling.options, ['off', 'both', 'x', 'y']);
   const tile = p.workflow[m.params.tiling.set.off.find((t) => t.input === 'switch').node];
   assert.equal(tile.class_type, 'ComfySwitchNode');
   assert.equal(paramActive(m.params.even, { tiling: 'off' }, m.params), false, 'Even out lighting dims with Tiling off');
-  assert.equal(m.params.method, undefined, 'batch 33: no AI redraw method here');
+  assert.equal(m.params.method, undefined, 'batch 38: no AI redraw method here');
   assert.deepEqual(m.params.size.options, [1024, 2048, 4096]);
   assert.equal(nodes(p, 'SaveImage').length, 1);
 });
@@ -71,7 +71,7 @@ test('PBR Maps (image math): six maps, wrap-around slopes, DirectX by default, R
   assert.equal(p.manifest.vram.estMB < 1000, true);
   assert.ok(!Object.values(p.workflow).some((n) => /Loader|Sampler/.test(n.class_type)), 'no model, no sampler');
   assert.equal(p.manifest.params.green.default, true, 'Unreal (DirectX) green by default');
-  assert.equal(p.manifest.params.raised.default, 0, 'batch 33: Auto (the gaps are found and sunk)');
+  assert.equal(p.manifest.params.raised.default, 0, 'batch 38: Auto (the gaps are found and sunk)');
   // every blur stays inside ComfyUI's limits (sigma > 10 made ComfyUI silently drop 5 of the 6 maps)
   for (const [, n] of nodes(p, 'ImageBlur')) { assert.ok(n.inputs.sigma <= 10 && n.inputs.blur_radius <= 31, JSON.stringify(n.inputs)); }
   for (const [, n] of nodes(p, 'AdjustContrast')) assert.ok(n.inputs.factor <= 2);

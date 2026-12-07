@@ -11,10 +11,10 @@ import { presetFile } from './helpers.js';
 const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 const run = (p, params = {}) => applyPresetParams(p.manifest, p.workflow, clampPresetValues(p.manifest, { params }).params);
 
-test('Remove Lighting: the PBR LoRA sits after the Lightning switch, always on (batch 33), with its albedo instruction', () => {
+test('Remove Lighting: the PBR LoRA sits after the Lightning switch, always on (batch 38), with its albedo instruction', () => {
   const p = load('wf-remove-lighting');
   assert.ok(p.ok, p.error);
-  assert.equal(p.manifest.params.pbr, undefined, 'batch 33: no off option (it wiped the picture flat)');
+  assert.equal(p.manifest.params.pbr, undefined, 'batch 38: no off option (it wiped the picture flat)');
   assert.match(p.manifest.promptDefault, /albedo map/);
   const g = run(p);
   assert.equal(g['22'].inputs.lora_name, 'qwen-image-edit-2511-pbr-v2.safetensors');

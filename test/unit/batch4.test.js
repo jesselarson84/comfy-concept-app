@@ -250,7 +250,7 @@ test('banner: resume() hides it and starts a fresh grace period', () => {
 
 // ---- D. an info text for every control every bundled workflow exposes -------------
 
-test('info: every control of every bundled AI preset (61 with the retired ones; batch 33: three removed) has a plain-language text', async () => {
+test('info: every control of every bundled AI preset (61 with the retired ones; batch 38: three removed) has a plain-language text', async () => {
   const st = await startStack({ folderWorkflows: false });
   try {
     const list = (await (await fetch(st.base + '/api/workflows')).json()).workflows.filter((w) => w.id.startsWith('ai:'));

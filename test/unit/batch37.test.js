@@ -68,8 +68,8 @@ test('Make Seamless: Method is Auto / Join / Pattern / AI redraw, Auto by defaul
   assert.deepEqual(out({}), ['ConceptPatternTile', 'auto'], 'Auto: the pattern tile, which falls back to the cut join');
   assert.deepEqual(out({ method: 'pattern' }), ['ConceptPatternTile', 'pattern']);
   assert.deepEqual(out({ method: 'redraw' }), ['ConceptVAEDecodeSeamless', undefined]);
-  assert.deepEqual(out({ method: 'blend' }), ['ConceptPatternTile', 'cut'], 'batch 33: Join is the cut join (the option keeps its id, blend)');
-  // batch 33: no fallback input any more; it works on the evened-out picture
+  assert.deepEqual(out({ method: 'blend' }), ['ConceptPatternTile', 'cut'], 'batch 38: Join is the cut join (the option keeps its id, blend)');
+  // batch 38: no fallback input any more; it works on the evened-out picture
   assert.equal(wf[pat].inputs.fallback, undefined);
   assert.equal(wf[wf[pat].inputs.image[0]]._meta.title, 'Even out lighting (on / off)');
   // redraw settings only show with AI redraw

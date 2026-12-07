@@ -163,12 +163,12 @@ test('Photo to 3D Model: Qwen clean-up behind a lazy switch, then the Hunyuan3D 
   assert.deepEqual(preset.params.lightning.when, { param: 'cleanup', is: true });
 });
 
-test('Sound workflows: Change My Voice; sound effect takes in Stable Audio 3 SFX (batch 33: Voice from Prompt and Sound FX from Prompt removed)', () => {
+test('Sound workflows: Change My Voice; sound effect takes in Stable Audio 3 SFX (batch 38: Voice from Prompt and Sound FX from Prompt removed)', () => {
   for (const gone of ['wf-voice-line-swap', 'wf-sfx-set']) assert.ok(!fs.existsSync(presetFile(gone)), gone);
   // batch 32: Change My Voice - the recording is the source, a designed voice is the target
   const cmv = load('wf-change-my-voice');
   const cvc = Object.values(cmv.workflow).find((n) => n.class_type === 'ChatterboxVC');
-  // batch 33: the recording passes Unique Length (Chatterbox kept results by length only)
+  // batch 38: the recording passes Unique Length (Chatterbox kept results by length only)
   const uniq = cmv.workflow[cvc.inputs.source_audio[0]];
   assert.equal(uniq.class_type, 'ConceptAudioUnique');
   assert.equal(cmv.workflow[uniq.inputs.audio[0]].class_type, 'LoadAudio', 'your recording keeps its timing');

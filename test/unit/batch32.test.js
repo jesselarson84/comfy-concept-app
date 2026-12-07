@@ -146,7 +146,7 @@ test('UI wiring: folder drill-down in the project picker, folder on the chip and
 test('Concept Looks: one preset; only the picked model\'s graph is queued; the others are pruned', () => {
   const p = load('wf-concept-looks');
   assert.ok(p.ok, p.error);
-  assert.deepEqual(p.manifest.params.model.options, ['zimage', 'flux']); // batch 33: Qwen-Image removed (it ignored the guide)
+  assert.deepEqual(p.manifest.params.model.options, ['zimage', 'flux']); // batch 38: Qwen-Image removed (it ignored the guide)
   assert.equal(p.manifest.params.model.default, 'zimage');
   assert.match(p.manifest.params.model.labels.flux, /FLUX\.1 Dev/);
   assert.match(p.manifest.params.model.info, /non-commercial/);
@@ -225,7 +225,7 @@ test('small ones: batch 1 by default, Gallery opens the photos, models tab order
   assert.match(read('app/js/ui/lora-manager.js'), /addFromComfy\(\)/);
   assert.match(read('app/js/ui/output-picker.js'), /multi = false, max = 100, onPickMany/);
   for (const old of ['ai:wf-concept-edges', 'ai:wf-concept-depth', 'ai:wf-concept-pose', 'ai:wf-concept-flux', 'ai:wf-concept-qwen']) assert.equal(resolvePresetId(old, []), 'ai:wf-concept-looks', old);
-  assert.equal(resolvePresetId('ai:wf-voice-line-sfx', []), 'ai:tts-voxcpm2', 'batch 33: Voice from Prompt retired for VoxCPM2');
+  assert.equal(resolvePresetId('ai:wf-voice-line-sfx', []), 'ai:tts-voxcpm2', 'batch 38: Voice from Prompt retired for VoxCPM2');
   const fb = load('wf-flipbook');
   assert.equal(fb.manifest.label, 'VFX Flipbook Sheet');
   assert.doesNotMatch(JSON.stringify(fb.manifest), /Ã/);

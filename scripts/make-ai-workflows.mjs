@@ -272,7 +272,7 @@ const files = {};
   const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
   const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / the rest (false)');
   // Batch 37: Pattern (ComfyUI-AIWorkflowMenu/pattern_tile.py): find the repeat, straighten, crop to
-  // whole repeats. Batch 33: with no clear repeat it now crops a little and joins along the best cut
+  // whole repeats. Batch 38: with no clear repeat it now crops a little and joins along the best cut
   // (the old Blend faded the picture over a half-shifted copy of itself, so features showed twice).
   const pat = n('ConceptPatternTile', { image: L(even), direction: 'both', mode: 'auto' }, 'Pattern: whole repeats (or a cut join when there is no clear repeat)');
   const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(pat), on_true: L(red.out) }, 'AI redraw or pattern / cut join');
@@ -314,7 +314,7 @@ const files = {};
   const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: L(sm), positive: L(z.pos), negative: L(z.neg), latent_image: L(lat) }, 'KSampler');
   const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: L(z.vae), direction: 'both', wrap: 8 }, 'VAE Decode (Seamless)');
   const yuv = n('ImageRGBToYUV', { image: L(dec) }, 'Grayscale (luma)');
-  // batch 33: big light and dark patches are what make the repeat show when it tiles; flatten them (wrapping, so it still tiles)
+  // batch 38: big light and dark patches are what make the repeat show when it tiles; flatten them (wrapping, so it still tiles)
   const flat = glsl(n, FLATTEN_SHADER, L(yuv, 0), 'Even out big light and dark patches');
   const con = n('AdjustContrast', { images: L(flat), factor: 1.4 }, 'Push contrast');
   n('SaveImage', { filename_prefix: 'concept-app/grunge_map', images: L(con) }, 'Save Image');
@@ -346,7 +346,7 @@ const files = {};
   add('70', 'VideoFrameSample', { video: ['57', 0], num_frames: 16, strategy: 'uniform', seed: 0 }, 'Pick evenly spaced frames');
   add('71', 'GetVideoComponents', { video: ['70', 0] }, 'Frames');
   add('72', 'ComfyMathExpression', { expression: 'int(round(a ** 0.5))', 'values.a': 16 }, 'Columns = square root of frames');
-  // batch 33: the clip's 'black' is often dark navy; take the background from the frame edges and pull it to pure black
+  // batch 38: the clip's 'black' is often dark navy; take the background from the frame edges and pull it to pure black
   add('75', 'GLSLShader', { fragment_shader: BLACK_BG_SHADER, size_mode: 'from_input', 'images.image0': ['71', 0] }, 'Background to pure black');
   add('76', 'SplitImageWithAlpha', { image: ['75', 0] }, 'Drop the alpha channel');
   add('73', 'ImageGrid', { images: ['76', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
@@ -471,7 +471,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // height = the picture's own detail: brightness minus its wide average (drops lighting gradients)
   const wide = n('ImageBlur', { image: L(lum, 0), blur_radius: 31, sigma: 10 }, 'Height: wide average');
   const hp0 = signedDiff(n, L(lum, 0), L(wide), 'Height: detail');
-  // batch 33: which way is up. Gaps (mortar, grout, cracks) are thin, so they are the minority tone: a few light
+  // batch 38: which way is up. Gaps (mortar, grout, cracks) are thin, so they are the minority tone: a few light
   // outliers mean light gaps (sink them), a few dark ones mean dark crevices. Auto reads that from the picture.
   const raised = n('PrimitiveInt', { value: 0 }, 'Raised parts (0 auto, 1 lighter, 2 darker)');
   const skew = n('GLSLShader', { fragment_shader: GAP_TONE_SHADER, size_mode: 'custom', 'size_mode.width': 1, 'size_mode.height': 1, 'images.image0': L(hp0) }, 'Height: are the gaps light?');
@@ -487,7 +487,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // DirectX (Unreal): green = 0.5 + (h(y-1) - h(y+1)) / 2, which is what dy is; OpenGL flips it
   const gyFlip = n('ImageInvert', { image: L(gy) }, 'Normal y: OpenGL flip');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(gyFlip), on_true: L(gy) }, 'Normal convention (DirectX / OpenGL)');
-  // batch 33: a real (unit-length) normal from the two slopes
+  // batch 38: a real (unit-length) normal from the two slopes
   const normalS = n('GLSLShader', { fragment_shader: NORMALIZE_SHADER, size_mode: 'from_input', 'images.image0': L(gx), 'images.image1': L(green) }, 'Normal map (normalised)');
   const normal = n('SplitImageWithAlpha', { image: L(normalS) }, 'Normal map');
   const rough = n('AdjustBrightness', { images: L(contrast(n, L(n('ImageInvert', { image: L(hp) }, 'Roughness: dark = rough')), 1.4, 'Roughness: spread')), factor: 1 }, 'Roughness level');
@@ -553,7 +553,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
 {
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Photo or concept art #image');
-    // batch 33: sky / invalid areas masked out (they came out blotchy and haloed the edges against them)
+    // batch 38: sky / invalid areas masked out (they came out blotchy and haloed the edges against them)
 const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 'moge_2_vitl_normal_fp16.safetensors' }, 'Load MoGe')), image: L(img), resolution_level: 9, fov_x_degrees: 0, batch_size: 1, force_projection: true, apply_mask: true, refine_steps: 0 }, 'MoGe: estimate geometry');
   const depth = n('MoGeRender', { moge_geometry: L(geo), output: 'depth' }, 'Depth (white near)');
   const normal = n('MoGeRender', { moge_geometry: L(geo), output: 'normal_directx' }, 'Normal');
@@ -578,14 +578,14 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   wf['6']._meta.title = 'Photo #image';
   delete wf['12']; // its own Save: the edit goes on into the tiling + sizing below
   for (const k of ['17', '18', '19', '21']) delete wf[k]; // and its resize back to the input's shape
-  // batch 33: a texture is square, so the edit works on a square centre crop of the photo (1 MP)
+  // batch 38: a texture is square, so the edit works on a square centre crop of the photo (1 MP)
   wf['14'] = { inputs: { image: ['6', 0], upscale_method: 'lanczos', width: 1024, height: 1024, crop: 'center' }, class_type: 'ImageScale', _meta: { title: 'Square centre crop, 1 MP' } };
   const ids = Object.keys(wf).map(Number).filter(Number.isFinite);
   let next = Math.max(...ids) + 1;
   const n = (class_type, inputs, title) => { const id = String(next++); wf[id] = { inputs, class_type, _meta: { title } }; return id; };
   const edited = '11';
   wf['7']._meta.title = 'Edit (your notes + the texture instruction) #prompt';
-  // Batch 33: tiled the way Make Seamless does it (pattern_tile.py): a clear repeat (bricks, tiles,
+  // Batch 38: tiled the way Make Seamless does it (pattern_tile.py): a clear repeat (bricks, tiles,
   // planks) is straightened and cropped to whole repeats; anything else is joined along the best
   // cut. The fade (Blend) doubled the mortar and bent the rows; the AI redraw smeared: both gone.
   const even = evenLight(n, L(edited));
@@ -630,7 +630,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   const lat = n('EmptyLatentAudio', { seconds: 6, batch_size: 1 }, 'Length');
   const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'lcm', scheduler: 'simple', denoise: 1, model: L(ck, 0), positive: L(pos), negative: L(neg), latent_image: L(lat) }, 'KSampler');
   const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(ck, 2) }, 'VAE Decode Audio');
-  // batch 33: the decoder's own level left loud takes over full scale (clipped), and the sound
+  // batch 38: the decoder's own level left loud takes over full scale (clipped), and the sound
   // stopped dead at the end of the length: peak at -1 dB, a short fade in and a fade out
   const fin = n('ConceptAudioFinish', { audio: L(dec), level: 'peak', peak_db: -1, fade_in_ms: 5, fade_out_ms: 250, sample_rate: 0 }, 'Finish: level and fades');
   n('SaveAudioAdvanced', { filename_prefix: 'concept-app/sfx', format: 'mp3', 'format.quality': 'V0', audio: L(fin) }, 'Save Audio');
@@ -640,7 +640,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
     description: 'Sound effects and short ambiences from a description (Stable Audio 3 Small SFX): impacts, whooshes, doors, machines, room tone. Up to 2 minutes. Weaker on music and very specific sounds.',
     params: {
       seconds: { node: lat, input: 'seconds', type: 'number', min: 1, max: 120, step: 0.5, default: 6, label: 'Length', control: 'slider', format: 's', info: 'Length of the sound in seconds (up to 2 minutes). Short one-shots: 1-5 s; ambiences: 20 s or more. The last quarter second fades out.' },
-      // batch 33: moved here from Sound FX from Prompt (retired)
+      // batch 38: moved here from Sound FX from Prompt (retired)
       takes: { node: lat, input: 'batch_size', type: 'enum', options: [1, 2, 4, 8], default: 1, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run, to pick the best from.' },
       steps: { node: ks, input: 'steps', type: 'int', min: 4, max: 16, default: 8, label: 'Steps', control: 'stepper', info: 'Refinement passes. The model is made for about 8.' },
     },
@@ -655,7 +655,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   const { g, n } = graph();
   const src = n('LoadAudio', { audio: 'recording.wav' }, 'Your recording');
   const target = n('LoadAudio', { audio: 'voice_sample.wav' }, 'Target voice');
-  // batch 33: Chatterbox keeps results by recording length only, so a new target voice or a new
+  // batch 38: Chatterbox keeps results by recording length only, so a new target voice or a new
   // recording of the same length gave the last result back; Unique Length changes that key
   const uniq = n('ConceptAudioUnique', { audio: L(src), other: L(target) }, 'New clip for the cache');
   const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(uniq), target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 1.0, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Chatterbox voice conversion');
@@ -853,7 +853,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const desc = n('PrimitiveString', { value: '' }, 'Voice to sound like #prompt');
   const eng = n('Qwen3TTSEngineNode', { model_variant: 'Voice Design - 1.7B VoiceDesign', device: 'auto', voice_preset: 'None (Zero-shot / Custom)', language: 'English', instruct: '', top_k: 50, top_p: 1, temperature: 0.9, repetition_penalty: 1.05, max_new_tokens: 2048, runtime_mode: '⚠️ Shared Runtime' }, 'Qwen3-TTS engine (VoiceDesign)');
   const design = n('UnifiedVoiceDesignerNode', { TTS_engine: L(eng), reference_text: 'The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.', seed: 0, voice_instruction: L(desc) }, 'Design the voice (sample)');
-  const uniq = n('ConceptAudioUnique', { audio: L(rec), other: L(design, 1) }, 'New clip for the cache'); // batch 33: as Voice Swap
+  const uniq = n('ConceptAudioUnique', { audio: L(rec), other: L(design, 1) }, 'New clip for the cache'); // batch 38: as Voice Swap
   const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(uniq), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 1.0, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
   const fin = n('ConceptAudioFinish', { audio: L(vc), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 0, sample_rate: 48000 }, 'Level, 48 kHz');
   n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(fin) }, 'Save Audio');
