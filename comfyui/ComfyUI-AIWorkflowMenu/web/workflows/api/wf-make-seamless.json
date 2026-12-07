@@ -1177,17 +1177,64 @@
   },
   "class_type": "PrimitiveBoolean",
   "_meta": {
-   "title": "Method: AI redraw (true) / blend (false)"
+   "title": "Method: AI redraw (true) / the rest (false)"
   }
  },
  "72": {
+  "inputs": {
+   "image": [
+    "22",
+    0
+   ],
+   "fallback": [
+    "70",
+    0
+   ],
+   "direction": "both",
+   "mode": "auto"
+  },
+  "class_type": "ConceptPatternTile",
+  "_meta": {
+   "title": "Pattern: whole repeats (or the blend when there is no clear repeat)"
+  }
+ },
+ "73": {
+  "inputs": {
+   "value": true
+  },
+  "class_type": "PrimitiveBoolean",
+  "_meta": {
+   "title": "Method: pattern / auto (true) / blend (false)"
+  }
+ },
+ "74": {
+  "inputs": {
+   "switch": [
+    "73",
+    0
+   ],
+   "on_false": [
+    "70",
+    0
+   ],
+   "on_true": [
+    "72",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Pattern or blend"
+  }
+ },
+ "75": {
   "inputs": {
    "switch": [
     "71",
     0
    ],
    "on_false": [
-    "70",
+    "74",
     0
    ],
    "on_true": [
@@ -1197,14 +1244,23 @@
   },
   "class_type": "ComfySwitchNode",
   "_meta": {
-   "title": "AI redraw or blend"
+   "title": "AI redraw or pattern / blend"
   }
  },
- "73": {
+ "76": {
+  "inputs": {
+   "value": "auto"
+  },
+  "class_type": "PrimitiveString",
+  "_meta": {
+   "title": "Method choice"
+  }
+ },
+ "77": {
   "inputs": {
    "filename_prefix": "concept-app/texture_seamless",
    "images": [
-    "72",
+    "75",
     0
    ]
   },
@@ -1213,7 +1269,7 @@
    "title": "Save Image"
   }
  },
- "74": {
+ "78": {
   "inputs": {
    "value": "both"
   },

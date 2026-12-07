@@ -238,6 +238,39 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
   }
 
   /**
+   * Batch 37: what one picture is checked against. With a prompt: the prompt (plus the picture
+   * it started from, when there is one). Without a prompt (Make Seamless, Upscale ...): the
+   * picture it started from and what the tool does: did it keep the subject and material and
+   * do its job cleanly. With neither: only how clean the picture is.
+   */
+  function rankRequest(it, system) {
+    const prompt = clip(it.prompt, 1500);
+    const task = clip(it.task, 600);
+    const withInput = !!(it.input && typeof it.input === 'object' && it.input.filename);
+    const lines = [];
+    if (task) lines.push(`Tool: ${task}`);
+    if (prompt) lines.push(`Prompt: """${prompt}"""`);
+    if (withInput) lines.push('The first picture is what the tool started from; the second is the result to score.');
+    if (!prompt) {
+      return {
+        withInput,
+        system: [
+          'You check pictures made by an AI tool. There is no prompt for this one, and that is normal: never mention a prompt.',
+          withInput
+            ? 'Compare the result with the picture it started from: score from 1 (wrong or broken) to 10 (spot on) how well it kept the same subject, material, pattern and colours while doing what the tool does, and how clean it is.'
+            : 'Score from 1 (broken) to 10 (clean, no flaws) how clean the picture is and whether it does what the tool does.',
+          'Look for: artifacts, smears, ghosted or doubled shapes, visible seams or lines, the material turned into something else, broken anatomy.',
+          'note: one plain sentence (at most 20 words) saying what is wrong, empty when nothing is. problem: the main problem in one or two words (e.g. "seam", "ghosting", "changed material"), empty when nothing is wrong.',
+          'Answer with JSON {"score": n, "note": "...", "problem": "..."} only.',
+        ].join('\n'),
+        user: lines.join('\n') || 'Check this picture.',
+      };
+    }
+    return { withInput, system, user: lines.join('\n') };
+  }
+  const rankUnchecked = () => ({ score: 0, note: '', tag: '', unchecked: true });
+
+  /**
    * Auto-check: each picture scored 1-10 against its prompt, a short note on what is wrong,
    * and a one-word problem for the thumbnail badge ("eyes", "hands", "text"; '' when fine).
    */
@@ -252,10 +285,16 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     ].join('\n');
     const ranks = await each(list, async (it, hold) => {
       const img = await picture(it.image);
-      const out = await ask({ system, user: `Prompt: """${clip(it.prompt, 1500)}"""`, images: [img], temperature: 0, think: THINK.rank, hold });
+      const q = rankRequest(it, system);
+      const images = [img];
+      if (q.withInput) { try { images.unshift(await picture(it.input)); } catch { return rankUnchecked(); } }
+      const out = await ask({ system: q.system, user: q.user, images, temperature: 0, think: THINK.rank, hold });
       const score = Math.round(score10(out.score));
       const note = clip(out.note, 160);
-      return { score, note, tag: score <= 6 ? problemWord(out.problem) || (note ? 'check' : '') : '' };
+      const problem = out.problem;
+      // batch 37: a missing prompt is never a problem with the picture
+      if (/\b(empty|missing|blank|no) prompt\b|\bprompt (was |is )?(empty|missing|blank|not provided)\b|\bno prompt (was )?(given|provided)\b/i.test(`${note} ${problem}`)) return rankUnchecked();
+      return { score, note, tag: score <= 6 ? problemWord(problem) || (note ? 'check' : '') : '' };
     });
     return { ranks, model: 'qwen', modelName: QWEN_NAME, costUsd: 0 };
   }

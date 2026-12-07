@@ -42,7 +42,91 @@ test('Picker inputs that are not cameras carry no capture attribute', () => {
   assert.doesNotMatch(lora, /capture:/);
 });
 
-test('versionCode 8 and shell-v56', () => {
+test('versionCode 8 and shell-v57', () => {
   assert.match(read('android/app/build.gradle'), /versionCode = 8/);
-  assert.match(read('app/sw.js'), /shell-v56/);
+  assert.match(read('app/sw.js'), /shell-v57/);
+});
+
+// ---- Make Seamless: Pattern method, Auto by default (COMFY-78, COMFY-79) ----------------
+import { applyPresetParams } from '../../app/js/lib/presets.js';
+
+test('Make Seamless: Method is Auto / Blend / Pattern / AI redraw, Auto by default', () => {
+  const p = JSON.parse(read('workflows/ai/wf-make-seamless.json'));
+  const m = p.preset.params.method;
+  assert.deepEqual([m.options, m.default], [['auto', 'blend', 'pattern', 'redraw'], 'auto']);
+  const wf = p.workflow;
+  const id = (cls) => Object.keys(wf).find((k) => wf[k].class_type === cls);
+  const pat = id('ConceptPatternTile');
+  assert.ok(pat, 'the Pattern Tile node is in the graph');
+  const save = wf[id('SaveImage')];
+  const out = (params) => {
+    const g = applyPresetParams(p.preset, wf, { ...Object.fromEntries(Object.entries(p.preset.params).map(([k, d]) => [k, d.default])), ...params });
+    // follow the switches from Save Image back to what feeds it
+    let link = save.inputs.images;
+    for (;;) { const n = g[link[0]]; if (n.class_type !== 'ComfySwitchNode') return [n.class_type, n.inputs.mode]; link = g[n.inputs.switch[0]].inputs.value ? n.inputs.on_true : n.inputs.on_false; }
+  };
+  assert.deepEqual(out({}), ['ConceptPatternTile', 'auto'], 'Auto: the pattern tile, which falls back to the blend');
+  assert.deepEqual(out({ method: 'pattern' }), ['ConceptPatternTile', 'pattern']);
+  assert.deepEqual(out({ method: 'redraw' }), ['ConceptVAEDecodeSeamless', undefined]);
+  assert.equal(out({ method: 'blend' })[0], 'ImageStitch', 'Blend: the offset blend passes');
+  // the pattern node falls back to the blend result and works on the evened-out picture
+  const blendOut = Object.values(wf).find((n) => n._meta.title === 'Pattern or blend').inputs.on_false;
+  assert.deepEqual(wf[pat].inputs.fallback, blendOut);
+  assert.equal(wf[wf[pat].inputs.image[0]]._meta.title, 'Even out lighting (on / off)');
+  // redraw settings only show with AI redraw
+  assert.deepEqual(p.preset.params.strength.when, { param: 'method', is: 'redraw' });
+  assert.deepEqual(p.preset.params.steps.when, { param: 'method', is: 'redraw' });
+  assert.match(m.info, /carpet into gravel/);
+});
+
+test('Pattern Tile node: registered in the pack, same inputs as the object_info fixture', () => {
+  const py = read('comfyui/ComfyUI-AIWorkflowMenu/pattern_tile.py');
+  assert.match(py, /class ConceptPatternTile/);
+  assert.match(py, /"mode": \(\["auto", "pattern"\]/);
+  assert.match(read('comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), /from \.pattern_tile import NODE_CLASS_MAPPINGS/);
+  const oi = JSON.parse(read('test/fixtures/object-info.json')).ConceptPatternTile;
+  assert.deepEqual(oi.input_order.required, ['image', 'fallback', 'direction', 'mode']);
+  assert.ok(JSON.parse(read('comfyui/ComfyUI-AIWorkflowMenu/web/workflows/api/wf-make-seamless.json')), 'menu copy rebuilt');
+});
+
+// ---- Qwen check: no "empty prompt" flag; compare with the input picture (COMFY-80) --------
+import { before, after } from 'node:test';
+import { startStack, pngBytes } from './helpers.js';
+let s;
+before(async () => { s = await startStack({ stepMs: 20, folderWorkflows: false }); s.mock.files.set('output/concept-app/g1.png', pngBytes()); s.mock.files.set('input//carpet.png', pngBytes()); });
+after(async () => { await s?.close(); });
+const post = async (task, body) => { const r = await fetch(`${s.base}/api/qwen/${task}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+const chats = async () => (await (await fetch(s.ollamaBase + '/mock/requests')).json()).filter((r) => r.path === '/api/chat');
+const out = { filename: 'g1.png', subfolder: 'concept-app', type: 'output' };
+const input = { filename: 'carpet.png', subfolder: '', type: 'input' };
+
+test('auto-check with no prompt: compared with the input picture, never about the prompt', async () => {
+  const r = await post('rank', { items: [{ image: out, prompt: '', task: 'Make Seamless: makes a texture tile', input }] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.ranks[0].score, r.body.ranks[0].tag], [8, '']);
+  const c = (await chats()).at(-1).body;
+  const sys = c.messages.find((m) => m.role === 'system').content, user = c.messages.find((m) => m.role === 'user');
+  assert.match(sys, /never mention a prompt/);
+  assert.match(sys, /Compare the result with the picture it started from/);
+  assert.equal(user.images.length, 2, 'the input picture first, then the result');
+  assert.match(user.content, /^Tool: Make Seamless/);
+  assert.doesNotMatch(user.content, /Prompt:/);
+});
+
+test('auto-check: a real problem still flags; an "empty prompt" answer never does', async () => {
+  const r = await post('rank', { items: [{ image: out, prompt: '', task: 'GHOST', input }, { image: out, prompt: '', task: 'EMPTYBUG', input }, { image: out, prompt: '', task: 'EMPTYBUG' }] });
+  assert.deepEqual(r.body.ranks.map((x) => x.tag), ['ghosting', '', '']);
+  assert.equal(r.body.ranks[1].note, '');
+  // with a prompt the usual check (and the input picture when there is one)
+  const p = await post('rank', { items: [{ image: out, prompt: 'a cat', task: 'Qwen Edit', input }] });
+  assert.equal(p.body.ranks[0].tag, '');
+  const c = (await chats()).at(-1).body;
+  assert.match(c.messages.find((m) => m.role === 'system').content, /You check AI-generated pictures/);
+  assert.match(c.messages.find((m) => m.role === 'user').content, /Prompt: """a cat"""/);
+});
+
+test('the app sends the tool and the reference picture with each picture it checks', () => {
+  const main = read('app/js/main.js');
+  assert.match(main, /api\.askQwen\('rank', \{ items: items\.map\(checkItem\) \}\)/);
+  assert.match(main, /function checkItem\(it\)[\s\S]*it\.meta\?\.reference[\s\S]*type: 'input'[\s\S]*return \{ image: it\.image, prompt: it\.meta\?\.prompt \|\| '', task, input \}/);
 });

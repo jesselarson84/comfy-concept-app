@@ -120,7 +120,7 @@ git --version    # any version
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 | **TTS Audio Suite** (diodiogod, `tts_audio_suite`) | Change My Voice (batch 32): its Qwen3-TTS engine and Voice Designer. The *Voice Design - 1.7B VoiceDesign* model downloads itself on first use. |
 
-- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
+- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Batch 37 adds a third, *Pattern Tile (whole repeats)*, for Make Seamless's Auto and Pattern methods: install it again and restart ComfyUI. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
 
   ```powershell
   cd <app-folder>

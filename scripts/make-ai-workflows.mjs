@@ -274,23 +274,35 @@ const files = {};
   const even = evenLight(n, L(snap));
   const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
   const bl = seamFix(n, L(even), { mode: 'blend' });
-  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / blend (false)'); // batch 32: Blend by default
-  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(bl.out), on_true: L(red.out) }, 'AI redraw or blend');
+  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / the rest (false)'); // batch 32: Blend by default
+  // Batch 37: Pattern (ComfyUI-AIWorkflowMenu/pattern_tile.py): find the repeat, straighten, crop to
+  // whole repeats. Auto (default) uses it only when the picture has a clear repeat, else the blend.
+  const pat = n('ConceptPatternTile', { image: L(even), fallback: L(bl.out), direction: 'both', mode: 'auto' }, 'Pattern: whole repeats (or the blend when there is no clear repeat)');
+  const usePat = n('PrimitiveBoolean', { value: true }, 'Method: pattern / auto (true) / blend (false)');
+  const pickP = n('ComfySwitchNode', { switch: L(usePat), on_false: L(bl.out), on_true: L(pat) }, 'Pattern or blend');
+  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(pickP), on_true: L(red.out) }, 'AI redraw or pattern / blend');
+  const methodChoice = n('PrimitiveString', { value: 'auto' }, 'Method choice');
   const s = { out: pickM };
   n('SaveImage', { filename_prefix: 'concept-app/texture_seamless', images: L(s.out) }, 'Save Image');
+  const mset = (pattern, mode, ai) => [{ node: usePat, input: 'value', value: pattern }, { node: pat, input: 'mode', value: mode }, { node: useAI, input: 'value', value: ai }];
   files['wf-make-seamless'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Make Seamless', menuPath: 'Textures/Make Seamless', menuOrder: 3,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend', output: 'image',
-    description: 'Makes a texture tile, left-right, top-bottom or both. Blend (default): the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; best for structured surfaces (tiles, bricks, planks), as it repaints fine grain.',
+    description: 'Makes a texture tile, left-right, top-bottom or both. Auto (default): a geometric pattern (carpet, tiles, wallpaper) is straightened and cropped to whole repeats so it lines up; anything else gets the Blend. Blend: the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; only for structured surfaces (tiles, bricks, planks), as it repaints fine grain.',
     promptDefault: 'the same material as the picture',
     promptFormat: { template: `{text}, ${SEAMLESS_WORDS}` },
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048], default: 1024, label: 'Working size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, info: 'Size of the long side while the seam is repainted, and of the result. 2K keeps more detail but takes about four times as long.' },
-      tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec] }),
-      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: false, label: 'Method', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, span2: true, info: SEAM_INFO },
-      strength: strengthParam(red.ks, { when: { param: 'method', is: true } }),
+      tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec, pat] }),
+      method: {
+        node: methodChoice, input: 'value', type: 'enum', options: ['auto', 'blend', 'pattern', 'redraw'], default: 'auto', label: 'Method', control: 'seg',
+        labels: { auto: 'Auto', blend: 'Blend', pattern: 'Pattern', redraw: 'AI redraw' }, span2: true,
+        set: { auto: mset(true, 'auto', false), blend: mset(false, 'auto', false), pattern: mset(true, 'pattern', false), redraw: mset(false, 'auto', true) },
+        info: 'Auto (default): looks for a repeating pattern first (no AI, instant). If there is a clear one (carpet, tiles, wallpaper, fabric prints) it uses Pattern, otherwise Blend. Pattern: measures how far the pattern goes before it repeats, straightens the photo so the pattern runs square, and crops to whole repeats, so the edges line up by construction; the result is a little smaller than the picture and is scaled back up. It fixes rotation and skew, not strong perspective. Blend: fades the picture over itself at the joins; for fine grain with no pattern (concrete, gravel, plain fabric). AI redraw: Z-Image redraws the whole texture; only for surfaces with clear structure (tiles, bricks, planks), as it turns fine grain such as carpet into gravel.',
+      },
+      strength: strengthParam(red.ks, { when: { param: 'method', is: 'redraw' } }),
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) first, so the colour is the same across the whole texture. Small detail is kept.' },
-      steps: { node: red.ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: true }, info: 'Refinement passes for the redraw. Z-Image Turbo is made for about 8.' },
+      steps: { node: red.ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: 'redraw' }, info: 'Refinement passes for the redraw. Z-Image Turbo is made for about 8.' },
     },
     maxBatch: 4, vram: { estMB: 13800, basis: 'batch 28: Z-Image Turbo bf16 img2img at the working size (no ControlNet any more)' },
     info: { image: 'The texture to make tileable. Square power-of-two textures work best; other shapes are kept.', prompt: 'Optional: what the material is ("mossy cobblestones", "grey wall tiles with white grout"). Helps the redraw stay true to it. Leave empty to keep it as the picture shows.' },

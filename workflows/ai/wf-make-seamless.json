@@ -7,7 +7,7 @@
   "menuOrder": 3,
   "source": "Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend",
   "output": "image",
-  "description": "Makes a texture tile, left-right, top-bottom or both. Blend (default): the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; best for structured surfaces (tiles, bricks, planks), as it repaints fine grain.",
+  "description": "Makes a texture tile, left-right, top-bottom or both. Auto (default): a geometric pattern (carpet, tiles, wallpaper) is straightened and cropped to whole repeats so it lines up; anything else gets the Blend. Blend: the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; only for structured surfaces (tiles, bricks, planks), as it repaints fine grain.",
   "promptDefault": "the same material as the picture",
   "promptFormat": {
    "template": "{text}, seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text"
@@ -31,7 +31,7 @@
     "info": "Size of the long side while the seam is repainted, and of the result. 2K keeps more detail but takes about four times as long."
    },
    "tiling": {
-    "node": "74",
+    "node": "78",
     "input": "value",
     "type": "enum",
     "options": [
@@ -62,6 +62,11 @@
        "value": "both"
       },
       {
+       "node": "72",
+       "input": "direction",
+       "value": "both"
+      },
+      {
        "node": "35",
        "input": "value",
        "value": true
@@ -80,6 +85,11 @@
       },
       {
        "node": "26",
+       "input": "direction",
+       "value": "x"
+      },
+      {
+       "node": "72",
        "input": "direction",
        "value": "x"
       },
@@ -106,6 +116,11 @@
        "value": "y"
       },
       {
+       "node": "72",
+       "input": "direction",
+       "value": "y"
+      },
+      {
        "node": "35",
        "input": "value",
        "value": false
@@ -120,22 +135,96 @@
     "info": "Which way the result repeats without a visible seam. Both: left-right and top-bottom (a normal tiling texture). Horizontal: left-right only, e.g. a trim or border strip. Vertical: top-bottom only."
    },
    "method": {
-    "node": "71",
+    "node": "76",
     "input": "value",
     "type": "enum",
     "options": [
-     false,
-     true
+     "auto",
+     "blend",
+     "pattern",
+     "redraw"
     ],
-    "default": false,
+    "default": "auto",
     "label": "Method",
     "control": "seg",
     "labels": {
-     "false": "Blend",
-     "true": "AI redraw"
+     "auto": "Auto",
+     "blend": "Blend",
+     "pattern": "Pattern",
+     "redraw": "AI redraw"
     },
     "span2": true,
-    "info": "Blend (default): fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere. Works on any surface, and is the one to use for fine grain (carpet, fabric, gravel, concrete), which the AI redraw repaints into something else. AI redraw: Z-Image redraws the whole texture so it tiles, with no soft band at the joins; use it for surfaces with clear structure (tiles, bricks, planks)."
+    "set": {
+     "auto": [
+      {
+       "node": "73",
+       "input": "value",
+       "value": true
+      },
+      {
+       "node": "72",
+       "input": "mode",
+       "value": "auto"
+      },
+      {
+       "node": "71",
+       "input": "value",
+       "value": false
+      }
+     ],
+     "blend": [
+      {
+       "node": "73",
+       "input": "value",
+       "value": false
+      },
+      {
+       "node": "72",
+       "input": "mode",
+       "value": "auto"
+      },
+      {
+       "node": "71",
+       "input": "value",
+       "value": false
+      }
+     ],
+     "pattern": [
+      {
+       "node": "73",
+       "input": "value",
+       "value": true
+      },
+      {
+       "node": "72",
+       "input": "mode",
+       "value": "pattern"
+      },
+      {
+       "node": "71",
+       "input": "value",
+       "value": false
+      }
+     ],
+     "redraw": [
+      {
+       "node": "73",
+       "input": "value",
+       "value": false
+      },
+      {
+       "node": "72",
+       "input": "mode",
+       "value": "auto"
+      },
+      {
+       "node": "71",
+       "input": "value",
+       "value": true
+      }
+     ]
+    },
+    "info": "Auto (default): looks for a repeating pattern first (no AI, instant). If there is a clear one (carpet, tiles, wallpaper, fabric prints) it uses Pattern, otherwise Blend. Pattern: measures how far the pattern goes before it repeats, straightens the photo so the pattern runs square, and crops to whole repeats, so the edges line up by construction; the result is a little smaller than the picture and is scaled back up. It fixes rotation and skew, not strong perspective. Blend: fades the picture over itself at the joins; for fine grain with no pattern (concrete, gravel, plain fabric). AI redraw: Z-Image redraws the whole texture; only for surfaces with clear structure (tiles, bricks, planks), as it turns fine grain such as carpet into gravel."
    },
    "strength": {
     "node": "25",
@@ -150,7 +239,7 @@
     "info": "How much of the texture is redrawn so it tiles. 0.7 (tested on a tile photo) tiles cleanly and keeps the look of the original; lower stays closer to the original (the edges may tile less cleanly); higher redraws more freely.",
     "when": {
      "param": "method",
-     "is": true
+     "is": "redraw"
     }
    },
    "even": {
@@ -181,7 +270,7 @@
     "control": "stepper",
     "when": {
      "param": "method",
-     "is": true
+     "is": "redraw"
     },
     "info": "Refinement passes for the redraw. Z-Image Turbo is made for about 8."
    }
@@ -1375,17 +1464,64 @@
    },
    "class_type": "PrimitiveBoolean",
    "_meta": {
-    "title": "Method: AI redraw (true) / blend (false)"
+    "title": "Method: AI redraw (true) / the rest (false)"
    }
   },
   "72": {
+   "inputs": {
+    "image": [
+     "22",
+     0
+    ],
+    "fallback": [
+     "70",
+     0
+    ],
+    "direction": "both",
+    "mode": "auto"
+   },
+   "class_type": "ConceptPatternTile",
+   "_meta": {
+    "title": "Pattern: whole repeats (or the blend when there is no clear repeat)"
+   }
+  },
+  "73": {
+   "inputs": {
+    "value": true
+   },
+   "class_type": "PrimitiveBoolean",
+   "_meta": {
+    "title": "Method: pattern / auto (true) / blend (false)"
+   }
+  },
+  "74": {
+   "inputs": {
+    "switch": [
+     "73",
+     0
+    ],
+    "on_false": [
+     "70",
+     0
+    ],
+    "on_true": [
+     "72",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Pattern or blend"
+   }
+  },
+  "75": {
    "inputs": {
     "switch": [
      "71",
      0
     ],
     "on_false": [
-     "70",
+     "74",
      0
     ],
     "on_true": [
@@ -1395,14 +1531,23 @@
    },
    "class_type": "ComfySwitchNode",
    "_meta": {
-    "title": "AI redraw or blend"
+    "title": "AI redraw or pattern / blend"
    }
   },
-  "73": {
+  "76": {
+   "inputs": {
+    "value": "auto"
+   },
+   "class_type": "PrimitiveString",
+   "_meta": {
+    "title": "Method choice"
+   }
+  },
+  "77": {
    "inputs": {
     "filename_prefix": "concept-app/texture_seamless",
     "images": [
-     "72",
+     "75",
      0
     ]
    },
@@ -1411,7 +1556,7 @@
     "title": "Save Image"
    }
   },
-  "74": {
+  "78": {
    "inputs": {
     "value": "both"
    },
