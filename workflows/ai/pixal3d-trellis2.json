@@ -16,6 +16,22 @@
      true
     ],
     "default": false,
+    "set": {
+     "false": [
+      {
+       "node": "322",
+       "input": "filename_prefix",
+       "value": "concept-app/pixal3d"
+      }
+     ],
+     "true": [
+      {
+       "node": "322",
+       "input": "filename_prefix",
+       "value": "concept-app/trellis2"
+      }
+     ]
+    },
     "label": "Model",
     "control": "seg",
     "labels": {

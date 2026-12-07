@@ -19,6 +19,44 @@ function graph() {
   return { g, n };
 }
 const L = (id, slot = 0) => [String(id), slot];
+
+// Even out large-scale brightness (Grunge Map): a wrap-around blur over a quarter of the frame finds the big
+// light and dark patches, and their difference from the overall average is taken away. Fine detail stays.
+const FLATTEN_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  vec3 lo = vec3(0.0), mean = vec3(0.0);
+  for (int y = -8; y <= 8; y++) for (int x = -8; x <= 8; x++)
+    lo += texture(u_image0, fract(v_texCoord + vec2(float(x), float(y)) * 0.0156)).rgb;
+  lo /= 289.0;
+  for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++)
+    mean += texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 12.0).rgb;
+  mean /= 144.0;
+  vec3 c = texture(u_image0, v_texCoord).rgb;
+  fragColor0 = vec4(clamp(c - (lo - mean), 0.0, 1.0), 1.0);
+}
+`;
+
+// Black background clamp (Flipbook): the background colour is the darkest of eight samples near the
+// frame edges (the effect sits in the middle); it is subtracted and the rest stretched back to full range.
+const BLACK_BG_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+const vec2 EDGE[8] = vec2[8](vec2(0.03, 0.03), vec2(0.5, 0.03), vec2(0.97, 0.03), vec2(0.97, 0.5),
+                             vec2(0.97, 0.97), vec2(0.5, 0.97), vec2(0.03, 0.97), vec2(0.03, 0.5));
+void main() {
+  vec3 bg = vec3(1.0);
+  for (int i = 0; i < 8; i++) bg = min(bg, texture(u_image0, EDGE[i]).rgb);
+  bg = min(bg + 0.02, vec3(0.4));
+  vec3 c = texture(u_image0, v_texCoord).rgb;
+  fragColor0 = vec4(clamp((c - bg) / (1.0 - bg), 0.0, 1.0), 1.0);
+}
+`;
 const math = (n, expr, vals, title) => n('ComfyMathExpression', { expression: expr, ...Object.fromEntries(Object.entries(vals).map(([k, v]) => [`values.${k}`, v])) }, title || `= ${expr}`);
 const INT = 1; // ComfyMathExpression outputs: FLOAT, INT, BOOL
 
@@ -345,13 +383,15 @@ const files = {};
   const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: L(sm), positive: L(z.pos), negative: L(z.neg), latent_image: L(lat) }, 'KSampler');
   const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: L(z.vae), direction: 'both', wrap: 8 }, 'VAE Decode (Seamless)');
   const yuv = n('ImageRGBToYUV', { image: L(dec) }, 'Grayscale (luma)');
-  const con = n('AdjustContrast', { images: L(yuv, 0), factor: 1.4 }, 'Push contrast');
+  // batch 33: big light and dark patches are what make the repeat show when it tiles; flatten them (wrapping, so it still tiles)
+  const flat = n('GLSLShader', { fragment_shader: FLATTEN_SHADER, size_mode: 'from_input', 'images.image0': L(yuv, 0) }, 'Even out big light and dark patches');
+  const con = n('AdjustContrast', { images: L(flat, 0), factor: 1.4 }, 'Push contrast');
   n('SaveImage', { filename_prefix: 'concept-app/grunge_map', images: L(con) }, 'Save Image');
   files['wf-grunge-map'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Grunge Map', menuPath: 'Textures/Grunge Map', menuOrder: 4,
     source: 'Comfy UI Ideas doc, VFX Sprites and Grunge Maps: grunge, scratch and stain maps (authored)', output: 'image',
-    description: 'Seamless grayscale mask (grunge, scratches, stains, noise) to drive roughness or dirt blends in Unreal. Z-Image Turbo draws it tiling from the start (a model that cannot see edges), then grayscale and a contrast push.',
-    promptFormat: { template: '{text}, dense high-contrast grunge pattern filling the entire frame edge to edge, black and white, seamless tileable texture, top-down flat scan, even lighting, no objects' },
+    description: 'Seamless grayscale mask (grunge, scratches, stains, noise) to drive roughness or dirt blends in Unreal. Z-Image Turbo draws it tiling from the start, spread evenly so no one shape stands out when it repeats, then grayscale and a contrast push.',
+    promptFormat: { template: '{text}, dense high-contrast grunge pattern filling the entire frame edge to edge, evenly spread small and medium details of the same density everywhere, no single large shape or focal point, black and white, seamless tileable texture, top-down flat scan, even lighting, no objects' },
     size: { base: [1024, 1024], min: 512, max: 2048, multiple: 16 },
     params: {
       tiling: tilingParam(n, { dirs: [sm, dec] }),
@@ -375,7 +415,9 @@ const files = {};
   add('70', 'VideoFrameSample', { video: ['57', 0], num_frames: 16, strategy: 'uniform', seed: 0 }, 'Pick evenly spaced frames');
   add('71', 'GetVideoComponents', { video: ['70', 0] }, 'Frames');
   add('72', 'ComfyMathExpression', { expression: 'int(round(a ** 0.5))', 'values.a': 16 }, 'Columns = square root of frames');
-  add('73', 'ImageGrid', { images: ['71', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
+  // batch 33: the clip's 'black' is often dark navy; take the background from the frame edges and pull it to pure black
+  add('75', 'GLSLShader', { fragment_shader: BLACK_BG_SHADER, size_mode: 'from_input', 'images.image0': ['71', 0] }, 'Background to pure black');
+  add('73', 'ImageGrid', { images: ['75', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
   add('74', 'SaveImage', { filename_prefix: 'concept-app/flipbook', images: ['73', 0] }, 'Save Image');
   const p = w.preset.params;
   files['wf-flipbook'] = { preset: {
@@ -543,10 +585,10 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const est = n('ChordMaterialEstimation', { chord_model: L(model), image: L(img) }, 'CHORD: material estimation');
   const height = n('ChordNormalToHeight', { normal: L(est, 1) }, 'CHORD: normal to height');
   const s = sizeOf(n, L(img));
-  // CHORD's normal follows its training data (OpenGL); Unreal wants the green channel flipped
+  // CHORD's normal comes out DirectX (a lit top edge reads dark green; checked on a brick wall), so OpenGL gets the green channel flipped
   const ch = n('SplitImageChannels', { image: L(est, 1) }, 'Normal: channels');
   const gFlip = n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped');
-  const green = n('ComfySwitchNode', { switch: true, on_false: L(ch, 1), on_true: L(gFlip) }, 'Normal convention (DirectX / OpenGL)');
+  const green = n('ComfySwitchNode', { switch: true, on_false: L(gFlip), on_true: L(ch, 1) }, 'Normal convention (DirectX / OpenGL)');
   const normal = packRGB(n, s, L(ch, 0), L(green), L(ch, 2), 'Normal map');
   // CHORD's roughness, metalness and height come out mask-shaped ([b,h,w]); Image Blur and
   // Image Blend need [b,h,w,c], so they go through the app add-on's Grey Map to Image first
