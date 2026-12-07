@@ -4,12 +4,12 @@
   "label": "LTX-2.5 Video Control",
   "menuPath": "Video/Video to Video/LTX-2.5 Control",
   "menuOrder": 0,
-  "source": "The ComfyUI template video_ltx2_3_ic_lora (IC-LoRA Union Control) on the LTX-2.5 two-stage setup of LTX-2.5 Text to Video: the control video guides stage 1 (half size, with the IC-LoRA), stage 2 refines at full size on the base model. Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control (made for 2.3), same-seed tested on LTX-2.5 against strength 0.",
+  "source": "The ComfyUI template video_ltx2_3_ic_lora (IC-LoRA Union Control) on the LTX-2.5 two-stage setup of LTX-2.5 Text to Video: the control video guides stage 1 (half size, with the IC-LoRA), stage 2 refines at full size on the base model. Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control (made for 2.3), same-seed tested on LTX-2.5 against strength 0. Batch 33: sound checked on the PC: the second (upscale) pass barely changes it; 99% of its energy is below about 9 kHz either way, a limit of the LTX audio decoder, so it is only levelled (Finish Audio, about -16 LUFS). Base 1408 x 768 so 16:9 can be picked (1280 x 768 rounded it to 5:3).",
   "output": "video",
-  "description": "A new clip that moves like your video. Follow picks what is copied: Pose (how a person moves), Depth (shapes and camera move) or Edges (outlines). The look and sound come from your prompt. Free commercial use under US$10M yearly revenue.",
+  "description": "A new clip that moves like your video. Follow picks what is copied: Pose (how a person moves), Depth (shapes and camera move) or Edges (outlines). The look and sound come from your prompt. Sizes are multiples of 128: 16:9 is 1408 x 768; a new form starts square. Free commercial use under US$10M yearly revenue.",
   "size": {
    "base": [
-    1280,
+    1408,
     768
    ],
    "min": 512,
@@ -168,7 +168,7 @@
    "measuredTime": "41 s (Pose) to 56 s (Depth, first run) for 121 frames at 1280x768 with sound (PC test)"
   },
   "info": {
-   "prompt": "Describe what the new clip shows and what you hear: who or what moves, where, the lighting. The movement comes from your video, so you do not have to describe it.",
+   "prompt": "Describe what the new clip shows and what you hear: who or what moves, where, the lighting. The movement comes from your video, so you do not have to describe it. The sound is basic, like a phone recording (the model makes little above 9 kHz); it is set to an even level.",
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
    "video": "The video whose movement is copied: a person moving for Pose, any shot for Depth or Edges. Pick a size with the same shape (landscape / portrait): it is cropped to fit."
   },
@@ -303,7 +303,7 @@
   },
   "20": {
    "inputs": {
-    "width": 640,
+    "width": 704,
     "height": 384,
     "length": 121,
     "batch_size": 1
@@ -548,7 +548,7 @@
      0
     ],
     "audio": [
-     "41",
+     "95",
      0
     ],
     "fps": 24
@@ -799,6 +799,23 @@
    },
    "_meta": {
     "title": "Control choice"
+   }
+  },
+  "95": {
+   "inputs": {
+    "audio": [
+     "41",
+     0
+    ],
+    "level": "loudness",
+    "peak_db": -1,
+    "fade_in_ms": 0,
+    "fade_out_ms": 0,
+    "sample_rate": 0
+   },
+   "class_type": "ConceptAudioFinish",
+   "_meta": {
+    "title": "Sound level (about -16 LUFS)"
    }
   }
  }

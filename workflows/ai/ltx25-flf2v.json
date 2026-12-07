@@ -4,9 +4,9 @@
   "label": "LTX-2.5 First + Last Frame",
   "menuPath": "Video/Image to Video/LTX-2.5 First + Last Frame",
   "menuOrder": 1,
-  "source": "Batch 34: the ComfyUI template video_ltx2_5_flf2v (LTXVAddGuide on the first and last frame, LTXVCropGuides after sampling), on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale)",
+  "source": "Batch 34: the ComfyUI template video_ltx2_5_flf2v (LTXVAddGuide on the first and last frame, LTXVCropGuides after sampling), on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale) Batch 33: sound checked on the PC: the second (upscale) pass barely changes it; 99% of its energy is below about 9 kHz either way, a limit of the LTX audio decoder, so it is only levelled (Finish Audio, about -16 LUFS).",
   "output": "video",
-  "description": "A clip that starts on one picture and ends on another, with matching sound. 720p, 5 s by default. Free commercial use under US$10M yearly revenue.",
+  "description": "A clip that starts on one picture and ends on another, with matching sound. Pick 16:9 for 1280 x 704; a new form starts square. 5 s by default. Free commercial use under US$10M yearly revenue.",
   "size": {
    "base": [
     1280,
@@ -87,7 +87,7 @@
   },
   "heavy": true,
   "info": {
-   "prompt": "Describe how the shot moves from the first picture to the last, and what you hear. LTX-2.5 makes the sound from the same prompt.",
+   "prompt": "Describe how the shot moves from the first picture to the last, and what you hear. LTX-2.5 makes the sound from the same prompt. The sound is basic, like a phone recording (the model makes little above 9 kHz); it is set to an even level.",
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
    "image.14": "The first frame of the clip. It is fitted to the chosen size; use the same shape (landscape / portrait) for both pictures.",
    "image.18": "The last frame of the clip. Use a picture of the same scene and shape as the first one for a smooth change."
@@ -526,7 +526,7 @@
      0
     ],
     "audio": [
-     "41",
+     "95",
      0
     ],
     "fps": 24
@@ -709,6 +709,23 @@
    "class_type": "LTXVCropGuides",
    "_meta": {
     "title": "Drop the guide frames (stage 2)"
+   }
+  },
+  "95": {
+   "inputs": {
+    "audio": [
+     "41",
+     0
+    ],
+    "level": "loudness",
+    "peak_db": -1,
+    "fade_in_ms": 0,
+    "fade_out_ms": 0,
+    "sample_rate": 0
+   },
+   "class_type": "ConceptAudioFinish",
+   "_meta": {
+    "title": "Sound level (about -16 LUFS)"
    }
   }
  }
