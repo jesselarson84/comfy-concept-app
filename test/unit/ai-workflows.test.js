@@ -89,7 +89,7 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
 
 test('built-in instruction: an empty prompt uses promptDefault; a typed one replaces it', () => {
   const m = load('wf-remove-lighting').manifest;
-  assert.match(m.promptDefault, /Remove all shadows/);
+  assert.match(m.promptDefault, /albedo map/); // PBR LoRA: its own training instruction
   assert.equal(formatPrompt(m, ''), m.promptDefault);
   assert.equal(formatPrompt(m, '  '), m.promptDefault);
   assert.equal(formatPrompt(m, 'remove the hot spot only'), 'remove the hot spot only');

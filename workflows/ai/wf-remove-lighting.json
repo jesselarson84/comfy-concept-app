@@ -5,13 +5,13 @@
   "label": "Remove Lighting",
   "menuPath": "Textures/Remove Lighting",
   "menuOrder": 2,
-  "source": "Comfy UI Ideas doc, Texture Cleanup and Prep: delighting. Graph from the Qwen Image Edit 2511 preset.",
+  "source": "Comfy UI Ideas doc, Texture Cleanup and Prep: delighting. Graph from the Qwen Image Edit 2511 preset, plus the PBR LoRA (huggingface.co/Mike0021/qwen-image-edit-2511-pbr-lora, v2, Apache 2.0).",
   "output": "image",
-  "description": "Removes baked-in shadows and highlights from a photo texture so it works as albedo under Unreal lighting (Qwen Image Edit 2511). Not physically exact; compare with the original.",
-  "promptDefault": "Remove all shadows, highlights and reflections. Flat, even, diffuse lighting from every side. Keep exactly the same surface, colors, pattern and framing. Clean albedo texture.",
+  "description": "Removes baked-in shadows and highlights from a photo texture so it works as albedo under Unreal lighting (Qwen Image Edit 2511 + PBR LoRA). Keeps the surface detail; compare with the original.",
+  "promptDefault": "Turn this photo into its albedo map: the base colour of every surface, with all lighting, shadows and reflections removed.",
   "params": {
-   "lightning": {
-    "node": "20",
+   "pbr": {
+    "node": "22",
     "input": "switch",
     "type": "enum",
     "options": [
@@ -19,14 +19,72 @@
      true
     ],
     "default": true,
-    "label": "Lightning",
+    "label": "PBR LoRA",
     "control": "seg",
     "labels": {
      "false": "Off",
      "true": "On"
     },
     "span2": true,
-    "info": "Lightning is a speed-up add-on (a LoRA). On (the default): about 4 steps at guidance 1, a few seconds per image. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off."
+    "info": "A LoRA trained to turn photos into albedo maps (the surface colour with no light on it). On (the default): shadows, highlights and reflections go and the surface detail (grain, cracks, rust, stitching) stays. Off: the plain model, which tends to flatten the surface into smooth colour. Made for Lightning 4-step."
+   },
+   "lightning": {
+    "node": "20",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     "off",
+     "4",
+     "8"
+    ],
+    "default": "4",
+    "label": "Lightning",
+    "control": "seg",
+    "labels": {
+     "4": "4-step",
+     "8": "8-step",
+     "off": "Off"
+    },
+    "span2": true,
+    "set": {
+     "4": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "8": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "off": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ]
+    },
+    "info": "Lightning is a speed-up add-on (a LoRA). 4-step (the default): a few seconds per edit. 8-step: its 8-step version, about twice as long with a little more fine detail. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off."
    },
    "steps": {
     "node": "10",
@@ -40,19 +98,24 @@
     "modes": {
      "param": "lightning",
      "values": {
-      "true": {
+      "4": {
        "min": 2,
        "max": 8,
        "default": 4
       },
-      "false": {
+      "8": {
+       "min": 4,
+       "max": 12,
+       "default": 8
+      },
+      "off": {
        "min": 20,
        "max": 50,
        "default": 40
       }
      }
     },
-    "info": "How many refinement passes. With Lightning on the range is 2-8 (4 is what it is made for); with Lightning off it is 20-50 (40 by default). More takes longer and rarely helps past that."
+    "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
    },
    "cfg": {
     "node": "10",
@@ -66,7 +129,7 @@
     "control": "slider",
     "when": {
      "param": "lightning",
-     "is": false
+     "is": "off"
     },
     "offValue": 1,
     "info": "How strictly the model follows the prompt and avoids the negative prompt. Only used with Lightning off; with Lightning on it runs at 1 and this is greyed out."
@@ -116,6 +179,12 @@
    "measuredMB": 10400,
    "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 25): peak while running; ComfyUI also fills free VRAM with its cache"
   },
+  "files": [
+   {
+    "folder": "loras",
+    "file": "qwen-image-edit-2511-pbr-v2.safetensors"
+   }
+  ],
   "gguf": {
    "node": "1",
    "unet_name": "qwen-image-edit-2511-Q5_K_M.gguf",
@@ -157,7 +226,7 @@
     "shift": 3.1,
     "sampling": "flow",
     "model": [
-     "20",
+     "22",
      0
     ]
    },
@@ -378,6 +447,37 @@
    "class_type": "ComfySwitchNode",
    "_meta": {
     "title": "Lightning on/off"
+   }
+  },
+  "21": {
+   "inputs": {
+    "lora_name": "qwen-image-edit-2511-pbr-v2.safetensors",
+    "strength_model": 1,
+    "model": [
+     "20",
+     0
+    ]
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "PBR LoRA (albedo)"
+   }
+  },
+  "22": {
+   "inputs": {
+    "switch": true,
+    "on_false": [
+     "20",
+     0
+    ],
+    "on_true": [
+     "21",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "PBR LoRA on / off"
    }
   }
  }

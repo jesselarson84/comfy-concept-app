@@ -41,7 +41,7 @@ export const groupsFor = (kind) => (kind === 'workflow' ? WORKFLOW_GROUPS : GROU
 export const SUBGROUPS = {
   Image: ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'], // batch 14: Outpainting
   // batch 27: Video and Audio get sub sections too
-  Video: ['Text to Video', 'Image to Video', 'Extend', 'Upscale'], // batch 34: Extend (LTX-2.5 Extend Video)
+  Video: ['Text to Video', 'Image to Video', 'Video to Video', 'Extend', 'Upscale'], // batch 34: Extend (LTX-2.5 Extend Video); Video to Video: LTX-2.5 Video Control
   Audio: ['Music', 'Sound Effects', 'Text to Speech', 'Voice Swap'],
 };
 

@@ -91,7 +91,41 @@ export async function download(m, dest, { tries = 30, fetchImpl = fetch, wait = 
       await wait(Math.min(60000, 2000 * 2 ** (attempt - 1)));
     }
   }
+  if (m.rekey) { rekeySafetensors(tmp, `${tmp}.rekey`, m.rekey); fs.renameSync(`${tmp}.rekey`, tmp); }
   fs.renameSync(tmp, dest); // only a finished download gets the real name
+}
+
+/**
+ * Rename the tensors of a .safetensors file: drop every `remove` text from each name and put
+ * `prefix` in front (models.json "rekey"). For LoRAs saved with key names ComfyUI does not
+ * read, e.g. DiffSynth's "transformer_blocks.0.attn.to_q.lora_A.default.weight" ->
+ * "diffusion_model.transformer_blocks.0.attn.to_q.lora_A.weight". The tensor data is copied
+ * as it is (offsets in the header count from the start of the data, so they stay right).
+ */
+export function rekeySafetensors(src, dest, { prefix = '', remove = '' } = {}) {
+  const fd = fs.openSync(src, 'r');
+  try {
+    const len = Buffer.alloc(8);
+    fs.readSync(fd, len, 0, 8, 0);
+    const n = Number(len.readBigUInt64LE());
+    const head = Buffer.alloc(n);
+    fs.readSync(fd, head, 0, n, 8);
+    const out = {};
+    for (const [k, v] of Object.entries(JSON.parse(head.toString('utf8')))) {
+      const name = k === '__metadata__' || k.startsWith(prefix) ? k : prefix + (remove ? k.split(remove).join('') : k);
+      out[k === '__metadata__' ? k : name] = v;
+    }
+    let h = Buffer.from(JSON.stringify(out), 'utf8');
+    h = Buffer.concat([h, Buffer.alloc((8 - (h.length % 8)) % 8, 0x20)]); // header padded with spaces to 8 bytes
+    const lb = Buffer.alloc(8);
+    lb.writeBigUInt64LE(BigInt(h.length));
+    const w = fs.openSync(dest, 'w');
+    try {
+      fs.writeSync(w, lb); fs.writeSync(w, h);
+      const size = fs.fstatSync(fd).size, buf = Buffer.alloc(1 << 24);
+      for (let pos = 8 + n; pos < size;) { const r = fs.readSync(fd, buf, 0, buf.length, pos); fs.writeSync(w, buf, 0, r); pos += r; }
+    } finally { fs.closeSync(w); }
+  } finally { fs.closeSync(fd); }
 }
 
 function parseArgs(argv) {

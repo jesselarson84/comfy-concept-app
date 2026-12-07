@@ -28,7 +28,7 @@
    "shift": 3.1,
    "sampling": "flow",
    "model": [
-    "20",
+    "22",
     0
    ]
   },
@@ -249,6 +249,37 @@
   "class_type": "ComfySwitchNode",
   "_meta": {
    "title": "Lightning on/off"
+  }
+ },
+ "21": {
+  "inputs": {
+   "lora_name": "qwen-image-edit-2511-pbr-v2.safetensors",
+   "strength_model": 1,
+   "model": [
+    "20",
+    0
+   ]
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "PBR LoRA (albedo)"
+  }
+ },
+ "22": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "20",
+    0
+   ],
+   "on_true": [
+    "21",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "PBR LoRA on / off"
   }
  }
 }

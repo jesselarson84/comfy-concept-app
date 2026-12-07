@@ -172,6 +172,13 @@
     },
     {
       "menu": "models",
+      "path": "Video/Video to Video/LTX-2.5 Control",
+      "file": "api/ltx25-control.json",
+      "format": "api",
+      "preset": "ai:ltx25-control"
+    },
+    {
+      "menu": "models",
       "path": "Audio/Music/ACE-Step 1.5 XL",
       "file": "api/ace-step-15.json",
       "format": "api",

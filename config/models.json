@@ -765,6 +765,7 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors",
    "presets": [
+    "ltx25-control",
     "ltx25-extend",
     "ltx25-flf2v",
     "ltx25-i2v",
@@ -780,6 +781,7 @@
    "folder": "text_encoders",
    "url": "https://huggingface.co/Lightricks/LTX-2.5/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
    "presets": [
+    "ltx25-control",
     "ltx25-extend",
     "ltx25-flf2v",
     "ltx25-i2v",
@@ -795,6 +797,7 @@
    "folder": "vae",
    "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors",
    "presets": [
+    "ltx25-control",
     "ltx25-extend",
     "ltx25-flf2v",
     "ltx25-i2v",
@@ -809,6 +812,7 @@
    "folder": "vae",
    "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors",
    "presets": [
+    "ltx25-control",
     "ltx25-extend",
     "ltx25-flf2v",
     "ltx25-i2v",
@@ -823,6 +827,7 @@
    "folder": "latent_upscale_models",
    "url": "https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
    "presets": [
+    "ltx25-control",
     "ltx25-extend",
     "ltx25-flf2v",
     "ltx25-i2v",
@@ -921,6 +926,31 @@
     "wf-render-to-photo"
    ],
    "group": "Image"
+  },
+  {
+   "required": false,
+   "file": "qwen-image-edit-2511-pbr-v2.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Mike0021/qwen-image-edit-2511-pbr-lora/resolve/main/pbr2/step-4215.safetensors",
+   "presets": [
+    "wf-remove-lighting"
+   ],
+   "group": "Image",
+   "rekey": {
+    "prefix": "diffusion_model.",
+    "remove": ".default"
+   },
+   "note": "PBR LoRA v2 (pbr2/step-4215). Saved by DiffSynth with keys ComfyUI does not read: check-models --download renames them (rekey); a hand download needs the same, or ComfyUI loads nothing from it."
+  },
+  {
+   "required": false,
+   "file": "ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control/resolve/main/ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors",
+   "presets": [
+    "ltx25-control"
+   ],
+   "group": "Video"
   },
   {
    "required": false,

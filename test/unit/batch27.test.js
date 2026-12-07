@@ -117,7 +117,7 @@ test('batch 27: Photo to Texture crops to the surface you name and straightens i
 });
 
 test('batch 27: Video and Audio sub sections in the picker and ComfyUI menus', () => {
-  assert.deepEqual(SUBGROUPS.Video, ['Text to Video', 'Image to Video', 'Extend', 'Upscale']);
+  assert.deepEqual(SUBGROUPS.Video, ['Text to Video', 'Image to Video', 'Video to Video', 'Extend', 'Upscale']);
   assert.deepEqual(SUBGROUPS.Audio, ['Music', 'Sound Effects', 'Text to Speech', 'Voice Swap']);
   assert.deepEqual(menuParts('Video', 'Video/Image to Video/Wan 2.2 14B', 'Wan 2.2 14B Image to Video'), { subgroup: 'Image to Video', short: 'Wan 2.2 14B' });
   for (const f of fs.readdirSync(path.join(ROOT, 'workflows/ai'))) {
