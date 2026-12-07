@@ -7,7 +7,7 @@
   "menuOrder": 1,
   "source": "Comfy UI Ideas doc, VFX Sprites and Grunge Maps: flipbook sprite sheets, route 1 (Wan video, frames tiled). Graph from the Wan 2.2 5B preset.",
   "output": "image",
-  "description": "Smoke, fire, dust or sparks as a flipbook texture sheet for Unreal particle materials: a short Wan 2.2 clip on black, evenly spaced frames tiled into a grid. Use it additive, or remove the black.",
+  "description": "Smoke, fire, dust or sparks as a flipbook sheet for Unreal particles. Black background and a still camera are added for you. A start frame is optional. Use it additive, or remove the black.",
   "promptFormat": {
    "template": "Close-up VFX element: {text}. Large, filling most of the frame, it grows and changes shape over time, full life cycle from start to end. Isolated on a pure black background, centered, static locked-off camera, no camera movement."
   },

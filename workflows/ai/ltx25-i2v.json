@@ -6,7 +6,7 @@
   "menuOrder": 0,
   "source": "Batch 34: the ComfyUI template video_ltx2_5_i2v, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale)",
   "output": "video",
-  "description": "Animate a picture with synced sound (LTX-2.5 22B distilled, int8). 1280 x 704 (720p), 5 s by default: made at half size, then upscaled 2x. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
+  "description": "Animates a picture, with matching sound. 1280 x 704 (720p), 5 s by default. Free commercial use under US$10M yearly revenue.",
   "size": {
    "base": [
     1280,

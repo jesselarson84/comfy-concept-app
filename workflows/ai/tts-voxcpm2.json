@@ -6,7 +6,7 @@
   "menuOrder": 1,
   "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format",
   "output": "audio",
-  "description": "Text to speech with VoxCPM2 (48 kHz, 30 languages). Give a voice sample to clone it, or describe the voice in words. Apache 2.0 license (fine for client work). Only clone voices you have permission to use.",
+  "description": "Speaks the text you type. Give a voice sample to copy that voice, or describe the voice in Voice description. Fine for client work (Apache 2.0). Only copy voices you have permission to use.",
   "params": {
    "voice": {
     "node": "1",

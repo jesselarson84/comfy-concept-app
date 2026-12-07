@@ -7,7 +7,7 @@
   "menuOrder": 11,
   "source": "Batch 35: Stable Audio 3 Medium audio-to-audio with a latent noise mask (ConceptAudioSeamMask) so only a short window round each edit point is redrawn, then ConceptAudioPasteSeams puts only those windows back into the original with crossfades.",
   "output": "audio",
-  "description": "Smooths rough edits in a finished track: a short window round each edit point is redrawn by Stable Audio 3 Medium to flow from the music before into the music after. The rest of the track is untouched and the length stays the same.",
+  "description": "Smooths rough edits in a finished track. Type the time of each edit in Edit points, or leave it empty to find hard cuts. The rest of the track and its length stay the same.",
   "promptDefault": "instrumental music, seamless, continuous",
   "inputs": [
    {

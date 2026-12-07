@@ -6,7 +6,7 @@
   "menuOrder": 0,
   "source": "The ComfyUI template video_ltx2_3_ic_lora (IC-LoRA Union Control) on the LTX-2.5 two-stage setup of LTX-2.5 Text to Video: the control video guides stage 1 (half size, with the IC-LoRA), stage 2 refines at full size on the base model. Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control (made for 2.3), same-seed tested on LTX-2.5 against strength 0.",
   "output": "video",
-  "description": "Makes a new clip that moves like your video: the pose of a person (Pose), the shapes and camera move (Depth) or the outlines (Edges) are taken from it, the look and sound come from your prompt (LTX-2.5 22B + the Union Control IC-LoRA). LTX-2 Community License: free commercial use under US$10M yearly revenue.",
+  "description": "A new clip that moves like your video. Follow picks what is copied: Pose (how a person moves), Depth (shapes and camera move) or Edges (outlines). The look and sound come from your prompt. Free commercial use under US$10M yearly revenue.",
   "size": {
    "base": [
     1280,

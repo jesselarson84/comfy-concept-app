@@ -6,7 +6,7 @@
   "menuOrder": 2,
   "source": "Batch 33: the FLUX 3 Klein smoke-test settings with ReferenceLatent picture conditioning (as the FLUX.2 Klein edit template); a second picture is optional",
   "output": "image",
-  "description": "Edit a picture by describing the change (FLUX 3 Image Klein, Q8 GGUF, 15 steps). Add a second picture to combine things from both. FLUX Kommunity License: the model is non-commercial, but you may use its outputs commercially while your yearly revenue is under US$5M.",
+  "description": "Edit a picture by describing the change. Add a second picture to combine things from both. Outputs can be used commercially while your yearly revenue is under US$5M.",
   "params": {
    "steps": {
     "node": "7",

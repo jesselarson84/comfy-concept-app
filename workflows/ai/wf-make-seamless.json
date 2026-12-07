@@ -7,7 +7,7 @@
   "menuOrder": 3,
   "source": "Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend",
   "output": "image",
-  "description": "Makes a texture tile, left-right, top-bottom or both. Auto (default): a geometric pattern (carpet, tiles, wallpaper) is straightened and cropped to whole repeats so it lines up; anything else gets the Blend. Blend: the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; only for structured surfaces (tiles, bricks, planks), as it repaints fine grain.",
+  "description": "Makes a texture tile left-right, top-bottom or both. Auto picks the method for you.",
   "promptDefault": "the same material as the picture",
   "promptFormat": {
    "template": "{text}, seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text"

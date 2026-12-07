@@ -312,7 +312,7 @@ const files = {};
   files['wf-make-seamless'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Make Seamless', menuPath: 'Textures/Make Seamless', menuOrder: 3,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend', output: 'image',
-    description: 'Makes a texture tile, left-right, top-bottom or both. Auto (default): a geometric pattern (carpet, tiles, wallpaper) is straightened and cropped to whole repeats so it lines up; anything else gets the Blend. Blend: the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; only for structured surfaces (tiles, bricks, planks), as it repaints fine grain.',
+    description: 'Makes a texture tile left-right, top-bottom or both. Auto picks the method for you.',
     promptDefault: 'the same material as the picture',
     promptFormat: { template: `{text}, ${SEAMLESS_WORDS}` },
     params: {
@@ -379,7 +379,7 @@ const files = {};
   files['wf-flipbook'] = { preset: {
     kind: 'workflow', group: 'VFX', label: 'VFX Flipbook Sheet', menuPath: 'VFX/VFX Flipbook Sheet', menuOrder: 1, // batch 32: was Flipbook Sheet
     source: 'Comfy UI Ideas doc, VFX Sprites and Grunge Maps: flipbook sprite sheets, route 1 (Wan video, frames tiled). Graph from the Wan 2.2 5B preset.', output: 'image',
-    description: 'Smoke, fire, dust or sparks as a flipbook texture sheet for Unreal particle materials: a short Wan 2.2 clip on black, evenly spaced frames tiled into a grid. Use it additive, or remove the black.',
+    description: 'Smoke, fire, dust or sparks as a flipbook sheet for Unreal particles. Black background and a still camera are added for you. A start frame is optional. Use it additive, or remove the black.',
     promptFormat: { template: 'Close-up VFX element: {text}. Large, filling most of the frame, it grows and changes shape over time, full life cycle from start to end. Isolated on a pure black background, centered, static locked-off camera, no camera movement.' },
     size: { base: [704, 704], min: 480, max: 1024, multiple: 32 },
     params: {
@@ -623,7 +623,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   files['wf-photo-texture'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Photo to Texture', menuPath: 'Textures/Photo to Texture', menuOrder: 0,
     source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal), then the Make Seamless redraw / blend and a model upscale.', output: 'image',
-    description: 'A phone photo of a surface in, a flat tiling texture out: the surface you name is cropped out, straightened and evened out (Qwen Image Edit 2511), then made seamless and sized to 1K / 2K / 4K. Say what to keep and what to lose, e.g. "flatten the dented panel underneath, keep the chipped paint and every chip".',
+    description: 'A phone photo of a surface in, a flat tiling texture out. Say which surface, what to keep and what to lose, e.g. "flatten the dented panel, keep every paint chip".',
     promptDefault: 'Use the main surface in the photo and keep all of its own detail, colours and pattern',
     assistant: 'This preset turns a photo of a surface into a flat tiling texture with an image-EDIT model. The prompt box does NOT describe a picture: it holds short edit notes saying what to keep and what to remove or change about the surface, as one or two imperative sentences. Example: "Flatten the dented metal panel underneath so the surface is perfectly flat and straight; keep the chipped paint and every chip exactly as it is." Separate the surface the user wants (paint, rust, wood grain, chips, stains) from the shape or object it sits on (dents, curves, bolts, edges, perspective). Name the surface to keep (e.g. "the grey wall tiles"): the app crops to it, straightens it and removes shadows, highlights and reflections, so do not repeat that. No style words, no camera words.',
     // Batch 27: the photo does not have to be straight-on or only the surface (about 80% of it is

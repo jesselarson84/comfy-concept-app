@@ -6,7 +6,7 @@
   "menuOrder": 1,
   "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B)",
   "output": "audio",
-  "description": "Song from style tags + lyrics (ACE-Step 1.5 XL SFT, 50 steps): the full-quality XL model instead of the fast turbo one.",
+  "description": "A song from style tags and lyrics. Type the words in Lyrics; leave [instrumental] there for no vocals.",
   "params": {
    "lyrics": {
     "node": "94",
