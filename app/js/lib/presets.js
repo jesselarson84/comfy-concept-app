@@ -100,6 +100,7 @@ export function validatePreset(id, file) {
     if (p.control && !CONTROLS.includes(p.control)) return fail(`param ${key}: control must be one of ${CONTROLS.join(', ')}`);
     for (const w of p.when ? (p.when.all || [p.when]) : []) if (!(m.params[w.param])) return fail(`param ${key}: "when" names unknown param ${w.param}`);
     if (p.modes && !(m.params[p.modes.param])) return fail(`param ${key}: "modes" names unknown param ${p.modes.param}`);
+    if (p.modes?.and && !(m.params[p.modes.and])) return fail(`param ${key}: "modes.and" names unknown param ${p.modes.and}`);
     if (p.auto && (p.auto !== 'key' || !p.options.includes('auto'))) return fail(`param ${key}: auto must be "key" with an "auto" option`);
     if (p.info !== undefined && typeof p.info !== 'string') return fail(`param ${key}: info must be a string`);
     if (p.installed && !((p.installed.folder && p.installed.prefix) || (p.installed.fsFolder && p.installed.dir))) return fail(`param ${key}: "installed" needs folder + prefix or fsFolder + dir`);
@@ -158,6 +159,8 @@ export function validatePreset(id, file) {
 //   when     { param, is | in | notIn }  the setting only applies then (dimmed otherwise;
 //            offValue, if given, is what the graph gets while it doesn't apply)
 //   modes    { param, values: { [value]: { min, max, default } } }  range follows another setting
+//            and: a second setting; a 'value/value2' key wins over 'value' (Concept Looks:
+//            Follow layout by model and guide)
 //   zeroAtMax  the top of the range sends 0 (e.g. DecimateMesh 0 = full mesh)
 //   multiplyBy / divideBy  unit conversion into the graph (seconds -> tokens, % -> 0..1)
 //   auto     'key' (ACE-Step): the enum has an "auto" option although the node has no
@@ -173,7 +176,8 @@ export const CONTROLS = ['stepper', 'slider', 'select', 'seg', 'text'];
 
 /** Range of a numeric param (it may follow another param, manifest "modes"). */
 export function paramRange(p, values = {}) {
-  const m = p.modes ? p.modes.values?.[String(values[p.modes.param])] : null;
+  const v1 = p.modes ? String(values[p.modes.param]) : '';
+  const m = p.modes ? (p.modes.and ? p.modes.values?.[`${v1}/${values[p.modes.and]}`] : null) ?? p.modes.values?.[v1] : null;
   return { min: m?.min ?? p.min, max: m?.max ?? p.max, default: m?.default ?? p.default };
 }
 

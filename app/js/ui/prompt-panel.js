@@ -302,7 +302,7 @@ export class PromptPanel {
     // Settings whose range follows this one go back to that mode's default.
     let rerender = false;
     for (const [k, p] of Object.entries(ps)) {
-      if (p.modes?.param === key) { delete bag[k]; rerender = true; }
+      if (p.modes?.param === key || p.modes?.and === key) { delete bag[k]; rerender = true; }
       if (p.when?.param === key) rerender = true;
     }
     this.save();

@@ -222,24 +222,37 @@ const FULL = 'Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors';
 const UPSCALERS = { options: ['4x-UltraSharp.safetensors', '4x-ClearRealityV1.safetensors', '4x_NMKD-Siax_200k.pth', '4x_foolhardy_Remacri.pth', 'RealESRGAN_x4plus.safetensors'], labels: { '4x-UltraSharp.safetensors': 'UltraSharp', '4x-ClearRealityV1.safetensors': 'ClearReality', '4x_NMKD-Siax_200k.pth': 'NMKD-Siax', '4x_foolhardy_Remacri.pth': 'Remacri', 'RealESRGAN_x4plus.safetensors': 'RealESRGAN x4plus' } };
 const files = {};
 
-// ---- Textures / Upscale Texture --------------------------------------------
+// ---- Image / Model Upscale (2026-12-07: 4x Model Upscale and Upscale Texture merged) ----
+// One upscale with one Output size: 2x / 4x of the input, or 1K / 2K / 4K on the long
+// side. The model always enlarges 4x; 2x halves that, 1K-4K fit the long side. The
+// size setting flips one switch (scale or fit); "pruneSwitches" drops the unused branch.
 {
   const { g, n } = graph();
-  const img = n('LoadImage', { image: 'example.png' }, 'Texture #image');
+  const img = n('LoadImage', { image: 'example.png' }, 'Picture to upscale #image');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
   const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(img) }, 'Upscale 4x (model)');
-  const fit = n('ResizeImagesByLongerEdge', { images: L(up), longer_edge: 2048 }, 'Fit to texture size');
-  n('SaveImage', { filename_prefix: 'concept-app/texture_upscale', images: L(fit) }, 'Save Image');
-  files['wf-texture-upscale'] = { preset: {
-    kind: 'workflow', group: 'Textures', label: 'Upscale Texture', menuPath: 'Textures/Upscale Texture', menuOrder: 1,
-    source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: upscale (authored)', output: 'image',
-    description: 'Enlarge a texture, logo or photo with an upscale model, then fit it to 1K / 2K / 4K on the long side. No AI repainting, so logos and text stay exact.',
+  const by = n('ImageScaleBy', { upscale_method: 'lanczos', scale_by: 1, image: L(up) }, '2x / 4x');
+  const fit = n('ResizeImagesByLongerEdge', { images: L(up), longer_edge: 2048 }, 'Fit to 1K / 2K / 4K');
+  const pick = n('ComfySwitchNode', { switch: false, on_false: L(by), on_true: L(fit) }, 'Scale or fit');
+  const sizeSet = n('PrimitiveString', { value: '4x' }, 'Output size (setting)');
+  n('SaveImage', { filename_prefix: 'concept-app/upscale', images: L(pick) }, 'Save Image');
+  const scale = (v) => [{ node: pick, input: 'switch', value: false }, { node: by, input: 'scale_by', value: v }];
+  const fitTo = (v) => [{ node: pick, input: 'switch', value: true }, { node: fit, input: 'longer_edge', value: v }];
+  files['upscale-4x-model'] = { preset: {
+    kind: 'model', group: 'Image', label: 'Model Upscale', menuPath: 'Image/Upscale/Model Upscale', menuOrder: 2,
+    source: '2026-12-07: 4x Model Upscale and Upscale Texture in one preset (upscale model, then scale 2x / 4x or fit 1K / 2K / 4K).', output: 'image',
+    description: 'A fast, exact enlargement with an upscale model: 2x or 4x, or fitted to 1K / 2K / 4K. Nothing is repainted, so logos and text stay the same.',
     params: {
-      model: { node: um, input: 'model_name', type: 'enum', ...UPSCALERS, default: '4x-UltraSharp.safetensors', label: 'Model', control: 'select', info: 'Which upscale model. UltraSharp and Remacri keep edges crisp (logos, flat graphics); ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder.' },
-      size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of the result. The model enlarges 4x, then the picture is fitted to this size (the shape is kept).' },
+      size: {
+        node: sizeSet, input: 'value', type: 'enum', options: ['2x', '4x', '1024', '2048', '4096'], default: '4x', label: 'Output size', control: 'seg', span2: true,
+        labels: { '2x': '2x', '4x': '4x', 1024: '1K', 2048: '2K', 4096: '4K' },
+        set: { '2x': scale(0.5), '4x': scale(1), 1024: fitTo(1024), 2048: fitTo(2048), 4096: fitTo(4096) },
+        info: '2x or 4x: that many times the size of your picture. 1K / 2K / 4K: the long side is fitted to that size (the shape is kept), for textures.',
+      },
+      model: { node: um, input: 'model_name', type: 'enum', ...UPSCALERS, default: '4x-UltraSharp.safetensors', label: 'Model', control: 'select', info: 'Which upscale model. UltraSharp (the default) is clean and crisp; ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder; Remacri can invent scratch strokes and wipe fine grain.' },
     },
-    maxBatch: 4, vram: { estMB: 1800, basis: '67 MB upscale model; 4x activations on a 1K input' },
-    info: { image: 'The texture, logo or photo to enlarge. Nothing is repainted, so it stays faithful to the original.' },
+    maxBatch: 4, pruneSwitches: true, vram: { estMB: 1800, basis: '67 MB upscale model; tiled 4x activations on a 1K input' },
+    info: { image: 'The picture, texture or logo to enlarge. Nothing is repainted, so it stays faithful to the original.' },
   }, workflow: g };
 }
 
@@ -730,54 +743,18 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   if (!files['wf-photo-to-3d'].preset.params.lightning) delete files['wf-photo-to-3d'].preset.params.lightning;
 }
 
-// ---- Sound / Voice from Prompt (batch 8; batch 33: VoxCPM2) ---------------------------
-// VoxCPM2 speaks the line in a voice cloned from the target sample (one model, no separate
-// voice conversion step). Chatterbox TTS + Chatterbox VC did this before batch 33.
-{
-  const t = read('tts-voxcpm2.json');
-  const g = structuredClone(t.workflow);
-  g['4']._meta.title = 'Target voice';
-  g['2'].inputs.filename_prefix = 'concept-app/voice_line_swap';
-  g['1']._meta.title = 'Line to speak #prompt';
-  files['wf-voice-line-swap'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Voice from Prompt', menuPath: 'Sound/Voice from Prompt', menuOrder: 1, // batch 32: was Voice Line in Any Voice
-    source: 'Batch 33: VoxCPM2 text to speech with voice cloning from the target sample (was Chatterbox TTS + voice conversion).', output: 'audio',
-    description: 'Type a line; VoxCPM2 speaks it in the voice of your target sample (48 kHz). Only use voices you have permission to use.',
-    inputs: [{ kind: 'audio', node: '4', input: 'audio', label: 'Target voice' }],
-    params: { cfg: t.preset.params.cfg, steps: t.preset.params.steps },
-    maxBatch: 4, vram: t.preset.vram, files: t.preset.files,
-    info: { prompt: 'The line to speak. Punctuation shapes the delivery: "Wait... what?" vs "Wait. What?".', audio: 'Target voice: 5-15 s of clean speech in the voice to end up with. Record it with the Record button or pick a file.' },
-  }, workflow: g };
-}
+// 2026-12-07: Voice from Prompt (wf-voice-line-swap) removed: it gave the same output as
+// VoxCPM2 Text to Speech with a voice sample.
 
 // Batch 32: "Voice Line with Sound" (wf-voice-line-sfx, a line mixed over a sound bed) is gone:
 // Jesse wants voice and sound effects kept separate.
 
-// ---- Sound / Sound Effect Set (batch 8) -----------------------------------------------
-// One description, several takes in one run (the latent batch), to pick from.
-{
-  const sfx = read('sa3-small-sfx.json');
-  const wf = structuredClone(sfx.workflow);
-  const lat = Object.keys(wf).find((k) => wf[k].class_type === 'EmptyLatentAudio');
-  const save = Object.keys(wf).find((k) => wf[k].class_type === 'SaveAudioAdvanced');
-  wf[save].inputs.filename_prefix = 'concept-app/sfx_set';
-  const p = sfx.preset.params;
-  files['wf-sfx-set'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Sound FX from Prompt', menuPath: 'Sound/Sound FX from Prompt', menuOrder: 2, // batch 32: was Sound Effect Set
-    source: 'Batch 8 (1123 Change List): the Stable Audio 3 Small SFX preset with a latent batch.', output: 'audio',
-    description: 'One description, several different takes of the sound in one run (Stable Audio 3 Small SFX), to pick the best from.',
-    params: {
-      takes: { node: lat, input: 'batch_size', type: 'enum', options: [1, 2, 4, 8], default: 4, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run (1 = just one).' }, // batch 32: 1 added
-      seconds: p.seconds, steps: p.steps,
-    },
-    maxBatch: 1, vram: sfx.preset.vram, files: sfx.preset.files,
-    info: { prompt: 'Describe the sound and where it happens: "wooden door creak, slow", "laser zap, short", "footsteps on gravel".' },
-  }, workflow: wf };
-}
+// 2026-12-07: Sound FX from Prompt (wf-sfx-set) removed; its Takes setting is on Stable Audio 3 SFX.
 
 // ---- Concept / Concept Looks (batch 32: five presets in one) -------------------------
 // One entry with two settings: Guide (Edges / Depth / Depth pass / Pose) and Model
-// (Z-Image Turbo / Qwen-Image / FLUX.1 Dev). The five old graphs are grafted in whole
+// (Z-Image Turbo / FLUX.1 Dev; Qwen-Image was taken out 2026-12-07: it ignored every
+// guide). The old graphs are grafted in whole
 // (Z-Image edges, depth and pose, FLUX.1 Dev, Qwen-Image) around one picture and one
 // prompt, and switches pick the branch. The manifest's "pruneSwitches" makes the app
 // resolve those switches before queueing and drop every branch that is not used, so
@@ -793,7 +770,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const modelSet = n('PrimitiveString', { value: 'zimage' }, 'Model (setting)');
   const src = {
     ze: concept.edges, zd: concept.depth, zp: read('wf-concept-pose.json'),
-    fx: read('wf-concept-flux.json'), qw: read('wf-concept-qwen.json'),
+    fx: read('wf-concept-flux.json'),
   };
   const out = {}, ids = {}, P = {};
   for (const [pre, f] of Object.entries(src)) {
@@ -811,8 +788,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const zDepth = n('ComfySwitchNode', { switch: false, on_false: out.ze, on_true: out.zd }, 'Z-Image: edges or depth');
   const zPose = n('ComfySwitchNode', { switch: false, on_false: [zDepth, 0], on_true: out.zp }, 'Z-Image: or pose');
   const isFlux = n('ComfySwitchNode', { switch: false, on_false: [zPose, 0], on_true: out.fx }, 'Model: or FLUX.1 Dev');
-  const isQwen = n('ComfySwitchNode', { switch: false, on_false: [isFlux, 0], on_true: out.qw }, 'Model: or Qwen-Image');
-  n('SaveImage', { filename_prefix: 'concept-app/concept_looks', images: [isQwen, 0] }, 'Save Image');
+  n('SaveImage', { filename_prefix: 'concept-app/concept_looks', images: [isFlux, 0] }, 'Save Image');
   const mv = (pre, t) => ({ ...t, node: ids[pre](t.node) });
   const zdSource = ids.zd(P.zd.source.node);
   const guideFor = (v) => [
@@ -820,20 +796,19 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     { node: zPose, input: 'switch', value: v === 'pose' },
     { node: zdSource, input: 'switch', value: v === 'depth' },
     ...P.fx.guide.set[v].map((t) => mv('fx', t)), { node: ids.fx(P.fx.guide.node), input: 'value', value: v },
-    ...P.qw.guide.set[v].map((t) => mv('qw', t)), { node: ids.qw(P.qw.guide.node), input: 'value', value: v },
   ];
   const GUIDES = ['edges', 'depth', 'pass', 'pose'];
+  const FLUX_POSE = {}, FLUX_POSE_RELEASE = {}; // TODO item 95
   const zOnly = { param: 'model', is: 'zimage' };
   const params = {
     model: {
-      node: modelSet, input: 'value', type: 'enum', options: ['zimage', 'qwen', 'flux'], default: 'zimage', label: 'Model', control: 'seg', span2: true,
-      labels: { zimage: 'Z-Image Turbo', qwen: 'Qwen-Image', flux: 'FLUX.1 Dev' },
+      node: modelSet, input: 'value', type: 'enum', options: ['zimage', 'flux'], default: 'zimage', label: 'Model', control: 'seg', span2: true,
+      labels: { zimage: 'Z-Image Turbo', flux: 'FLUX.1 Dev' },
       set: {
-        zimage: [{ node: isFlux, input: 'switch', value: false }, { node: isQwen, input: 'switch', value: false }],
-        qwen: [{ node: isFlux, input: 'switch', value: false }, { node: isQwen, input: 'switch', value: true }],
-        flux: [{ node: isFlux, input: 'switch', value: true }, { node: isQwen, input: 'switch', value: false }],
+        zimage: [{ node: isFlux, input: 'switch', value: false }],
+        flux: [{ node: isFlux, input: 'switch', value: true }],
       },
-      info: 'Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. Qwen-Image: strong at following the prompt and at text, 4 steps with its Lightning LoRA. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work.',
+      info: 'Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work.',
     },
     guide: {
       node: guideSet, input: 'value', type: 'enum', options: GUIDES, default: 'edges', label: 'Guide by', control: 'seg', span2: true,
@@ -842,19 +817,20 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       info: 'What the picture keeps from your render or photo. Edges: outlines and panel lines (canny). Depth: the shapes and distances, worked out from a normal render. Depth pass: the picture already is a depth pass (white near) from Cinema 4D or Redshift. Pose: a person\'s pose, so a figure keeps its stance in a new look.',
     },
     strength: {
-      node: ids.ze(P.ze.strength.node), input: 'strength', also: [mv('zd', { node: P.zd.strength.node, input: 'strength' }), mv('zp', { node: P.zp.strength.node, input: 'strength' }), mv('fx', { node: P.fx.strength.node, input: 'strength' }), mv('qw', { node: P.qw.strength.node, input: 'strength' })],
+      node: ids.ze(P.ze.strength.node), input: 'strength', also: [mv('zd', { node: P.zd.strength.node, input: 'strength' }), mv('zp', { node: P.zp.strength.node, input: 'strength' }), mv('fx', { node: P.fx.strength.node, input: 'strength' })],
       type: 'number', min: 0.3, max: 1.2, step: 0.05, default: 0.75, label: 'Follow layout', control: 'slider',
-      modes: { param: 'model', values: { zimage: { default: 0.75 }, flux: { default: P.fx.strength.default }, qwen: { default: P.qw.strength.default } } },
-      info: 'How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. 0.65-0.9 is the usual range; pose works well up to 1.0.',
+      // 2026-12-07 check: Z-Image at 0.75 lost the layout with Depth and kept only half a pose; 1.0 held both
+      modes: { param: 'model', and: 'guide', values: { zimage: { default: 0.75 }, 'zimage/depth': { default: 1 }, 'zimage/pose': { default: 1 }, flux: { default: P.fx.strength.default }, ...FLUX_POSE } },
+      info: 'How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. Each model and guide starts at the value that held the layout in testing.',
     },
     release: {
-      node: ids.ze(P.ze.release.node), input: 'end_percent', also: [mv('zd', { node: P.zd.release.node, input: 'end_percent' }), mv('zp', { node: P.zp.release.node, input: 'end_percent' }), mv('fx', { node: P.fx.release.node, input: 'end_percent' }), mv('qw', { node: P.qw.release.node, input: 'end_percent' })],
+      node: ids.ze(P.ze.release.node), input: 'end_percent', also: [mv('zd', { node: P.zd.release.node, input: 'end_percent' }), mv('zp', { node: P.zp.release.node, input: 'end_percent' }), mv('fx', { node: P.fx.release.node, input: 'end_percent' })],
       type: 'number', min: 0.4, max: 1, step: 0.05, default: 1, label: 'Release at', control: 'slider',
-      modes: { param: 'model', values: { zimage: { default: 1 }, flux: { default: P.fx.release.default }, qwen: { default: P.qw.release.default } } },
+      modes: { param: 'model', and: 'guide', values: { zimage: { default: 1 }, flux: { default: P.fx.release.default }, ...FLUX_POSE_RELEASE } },
       info: 'When the guide lets go, as a share of the steps. 1 = guided to the end. Lower (0.6-0.8) lets the last steps add free detail on top of the fixed layout.',
     },
     detail: {
-      node: ids.ze(P.ze.detail.node), input: 'low_threshold', also: [mv('fx', { node: P.fx.detail.node, input: 'low_threshold' }), mv('qw', { node: P.qw.detail.node, input: 'low_threshold' })],
+      node: ids.ze(P.ze.detail.node), input: 'low_threshold', also: [mv('fx', { node: P.fx.detail.node, input: 'low_threshold' })],
       type: 'number', min: 0.05, max: 0.6, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', when: { param: 'guide', is: 'edges' },
       info: 'Edges only: which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.',
     },
@@ -864,17 +840,17 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       node: ids.ze(P.ze.steps.node), input: 'steps', also: [mv('zd', { node: P.zd.steps.node, input: 'steps' }), mv('zp', { node: P.zp.steps.node, input: 'steps' }), mv('fx', { node: P.fx.steps.node, input: 'steps' })],
       type: 'int', min: 6, max: 40, default: 8, label: 'Steps', control: 'stepper', when: { param: 'model', in: ['zimage', 'flux'] },
       modes: { param: 'model', values: { zimage: { min: 6, max: 12, default: 8 }, flux: { min: 12, max: 40, default: 24 } } },
-      info: 'Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30. (Qwen-Image runs 4 with its Lightning LoRA.)',
+      info: 'Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30.',
     },
     guidance: { ...mv('fx', P.fx.guidance), when: { param: 'model', is: 'flux' } },
   };
   // the old branch-level "Pose from" default stays: a photo (DWPose finds the pose)
   files['wf-concept-looks'] = { preset: {
     kind: 'workflow', group: 'Concept', label: 'Concept Looks', menuPath: 'Concept/Concept Looks', menuOrder: 1,
-    source: 'Batch 32: the five Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0; Qwen-Image 2512 + InstantX ControlNet Union (Depth Anything 3, DWPose).', output: 'image',
-    description: 'Keeps the camera and layout of a Cinema 4D greybox, a Redshift frame, a depth pass or a photo of a person, and changes the look from the prompt. Pick what it follows (edges, depth, a depth pass or a pose) and which model draws it (Z-Image Turbo fast, Qwen-Image, or FLUX.1 Dev non-commercial).',
+    source: 'Batch 32: the Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0 (Depth Anything 3, DWPose). Qwen-Image taken out 2026-12-07 (it ignored the guide).', output: 'image',
+    description: 'Keeps the camera and layout of a greybox, render, depth pass or photo of a person and changes the look from your prompt.',
     params, maxBatch: 8, pruneSwitches: true, branches: { param: 'model' },
-    vram: { estMB: 20500, basis: 'the biggest of the three: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM' },
+    vram: { estMB: 20500, basis: 'the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM' },
     gguf: src.fx.preset.gguf ? { ...src.fx.preset.gguf, node: ids.fx(src.fx.preset.gguf.node) } : undefined,
     info: { image: 'A frame from Cinema 4D (greybox or rough Redshift lighting), a depth pass (white near, black far), or a photo of a person for Pose. Its shape (fitted to about 1 MP) is the shape of the result.', prompt: 'The look: materials, lighting and mood, e.g. "broadcast studio set, brushed steel, warm LED strips, glossy black floor, haze". Ten variations of one camera angle: raise Batch.' },
   }, workflow: g };

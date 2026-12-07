@@ -5,9 +5,9 @@
   "label": "Concept Looks",
   "menuPath": "Concept/Concept Looks",
   "menuOrder": 1,
-  "source": "Batch 32: the five Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0; Qwen-Image 2512 + InstantX ControlNet Union (Depth Anything 3, DWPose).",
+  "source": "Batch 32: the Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0 (Depth Anything 3, DWPose). Qwen-Image taken out 2026-12-07 (it ignored the guide).",
   "output": "image",
-  "description": "Keeps the camera and layout of a Cinema 4D greybox, a Redshift frame, a depth pass or a photo of a person, and changes the look from the prompt. Pick what it follows (edges, depth, a depth pass or a pose) and which model draws it (Z-Image Turbo fast, Qwen-Image, or FLUX.1 Dev non-commercial).",
+  "description": "Keeps the camera and layout of a greybox, render, depth pass or photo of a person and changes the look from your prompt.",
   "params": {
    "model": {
     "node": "c4",
@@ -15,7 +15,6 @@
     "type": "enum",
     "options": [
      "zimage",
-     "qwen",
      "flux"
     ],
     "default": "zimage",
@@ -24,7 +23,6 @@
     "span2": true,
     "labels": {
      "zimage": "Z-Image Turbo",
-     "qwen": "Qwen-Image",
      "flux": "FLUX.1 Dev"
     },
     "set": {
@@ -33,23 +31,6 @@
        "node": "c7",
        "input": "switch",
        "value": false
-      },
-      {
-       "node": "c8",
-       "input": "switch",
-       "value": false
-      }
-     ],
-     "qwen": [
-      {
-       "node": "c7",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "c8",
-       "input": "switch",
-       "value": true
       }
      ],
      "flux": [
@@ -57,15 +38,10 @@
        "node": "c7",
        "input": "switch",
        "value": true
-      },
-      {
-       "node": "c8",
-       "input": "switch",
-       "value": false
       }
      ]
     },
-    "info": "Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. Qwen-Image: strong at following the prompt and at text, 4 steps with its Lightning LoRA. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work."
+    "info": "Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work."
    },
    "guide": {
     "node": "c3",
@@ -123,26 +99,6 @@
        "node": "fx_40",
        "input": "value",
        "value": "edges"
-      },
-      {
-       "node": "qw_30",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "qw_31",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "qw_32",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "qw_40",
-       "input": "value",
-       "value": "edges"
       }
      ],
      "depth": [
@@ -173,21 +129,6 @@
       },
       {
        "node": "fx_40",
-       "input": "value",
-       "value": "depth"
-      },
-      {
-       "node": "qw_31",
-       "input": "switch",
-       "value": true
-      },
-      {
-       "node": "qw_32",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "qw_40",
        "input": "value",
        "value": "depth"
       }
@@ -227,26 +168,6 @@
        "node": "fx_40",
        "input": "value",
        "value": "pass"
-      },
-      {
-       "node": "qw_30",
-       "input": "switch",
-       "value": true
-      },
-      {
-       "node": "qw_31",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "qw_32",
-       "input": "switch",
-       "value": false
-      },
-      {
-       "node": "qw_40",
-       "input": "value",
-       "value": "pass"
       }
      ],
      "pose": [
@@ -274,16 +195,6 @@
        "node": "fx_40",
        "input": "value",
        "value": "pose"
-      },
-      {
-       "node": "qw_32",
-       "input": "switch",
-       "value": true
-      },
-      {
-       "node": "qw_40",
-       "input": "value",
-       "value": "pose"
       }
      ]
     },
@@ -304,10 +215,6 @@
      {
       "node": "fx_42",
       "input": "strength"
-     },
-     {
-      "node": "qw_42",
-      "input": "strength"
      }
     ],
     "type": "number",
@@ -319,19 +226,23 @@
     "control": "slider",
     "modes": {
      "param": "model",
+     "and": "guide",
      "values": {
       "zimage": {
        "default": 0.75
       },
+      "zimage/depth": {
+       "default": 1
+      },
+      "zimage/pose": {
+       "default": 1
+      },
       "flux": {
        "default": 0.7
-      },
-      "qwen": {
-       "default": 0.9
       }
      }
     },
-    "info": "How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. 0.65-0.9 is the usual range; pose works well up to 1.0."
+    "info": "How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. Each model and guide starts at the value that held the layout in testing."
    },
    "release": {
     "node": "ze_13",
@@ -348,10 +259,6 @@
      {
       "node": "fx_42",
       "input": "end_percent"
-     },
-     {
-      "node": "qw_42",
-      "input": "end_percent"
      }
     ],
     "type": "number",
@@ -363,15 +270,13 @@
     "control": "slider",
     "modes": {
      "param": "model",
+     "and": "guide",
      "values": {
       "zimage": {
        "default": 1
       },
       "flux": {
        "default": 0.8
-      },
-      "qwen": {
-       "default": 1
       }
      }
     },
@@ -383,10 +288,6 @@
     "also": [
      {
       "node": "fx_20",
-      "input": "low_threshold"
-     },
-     {
-      "node": "qw_20",
       "input": "low_threshold"
      }
     ],
@@ -509,7 +410,7 @@
       }
      }
     },
-    "info": "Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30. (Qwen-Image runs 4 with its Lightning LoRA.)"
+    "info": "Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30."
    },
    "guidance": {
     "node": "fx_6",
@@ -535,7 +436,7 @@
   },
   "vram": {
    "estMB": 20500,
-   "basis": "the biggest of the three: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM"
+   "basis": "the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM"
   },
   "gguf": {
    "node": "fx_10",
@@ -1629,359 +1530,6 @@
     "title": "Apply ControlNet"
    }
   },
-  "qw_1": {
-   "inputs": {
-    "unet_name": "qwen-image-2512-Q4_K_S.gguf"
-   },
-   "class_type": "UnetLoaderGGUF",
-   "_meta": {
-    "title": "Unet Loader (GGUF)"
-   }
-  },
-  "qw_2": {
-   "inputs": {
-    "lora_name": "Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors",
-    "strength_model": 1,
-    "model": [
-     "qw_1",
-     0
-    ]
-   },
-   "class_type": "LoraLoaderModelOnly",
-   "_meta": {
-    "title": "Load LoRA (Lightning 4 steps)"
-   }
-  },
-  "qw_3": {
-   "inputs": {
-    "shift": 3.1,
-    "sampling": "flow",
-    "model": [
-     "qw_2",
-     0
-    ]
-   },
-   "class_type": "ModelSamplingAuraFlow",
-   "_meta": {
-    "title": "ModelSamplingAuraFlow"
-   }
-  },
-  "qw_4": {
-   "inputs": {
-    "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
-    "type": "qwen_image",
-    "device": "default"
-   },
-   "class_type": "CLIPLoader",
-   "_meta": {
-    "title": "Load CLIP"
-   }
-  },
-  "qw_5": {
-   "inputs": {
-    "text": [
-     "c2",
-     0
-    ],
-    "clip": [
-     "qw_4",
-     0
-    ]
-   },
-   "class_type": "CLIPTextEncode",
-   "_meta": {
-    "title": "Look"
-   }
-  },
-  "qw_6": {
-   "inputs": {
-    "text": "",
-    "clip": [
-     "qw_4",
-     0
-    ]
-   },
-   "class_type": "CLIPTextEncode",
-   "_meta": {
-    "title": "Negative (empty)"
-   }
-  },
-  "qw_8": {
-   "inputs": {
-    "image": [
-     "c1",
-     0
-    ],
-    "upscale_method": "lanczos",
-    "megapixels": 1,
-    "resolution_steps": 16
-   },
-   "class_type": "ImageScaleToTotalPixels",
-   "_meta": {
-    "title": "Fit to 1 MP"
-   }
-  },
-  "qw_12": {
-   "inputs": {
-    "vae_name": "qwen_image_vae.safetensors"
-   },
-   "class_type": "VAELoader",
-   "_meta": {
-    "title": "Load VAE"
-   }
-  },
-  "qw_13": {
-   "inputs": {
-    "image": [
-     "qw_8",
-     0
-    ]
-   },
-   "class_type": "GetImageSize",
-   "_meta": {
-    "title": "Size"
-   }
-  },
-  "qw_14": {
-   "inputs": {
-    "width": [
-     "qw_13",
-     0
-    ],
-    "height": [
-     "qw_13",
-     1
-    ],
-    "batch_size": 1
-   },
-   "class_type": "EmptySD3LatentImage",
-   "_meta": {
-    "title": "Latent (same shape as the render)"
-   }
-  },
-  "qw_17": {
-   "inputs": {
-    "seed": 0,
-    "steps": 4,
-    "cfg": 1,
-    "sampler_name": "euler",
-    "scheduler": "simple",
-    "denoise": 1,
-    "model": [
-     "qw_3",
-     0
-    ],
-    "positive": [
-     "qw_42",
-     0
-    ],
-    "negative": [
-     "qw_42",
-     1
-    ],
-    "latent_image": [
-     "qw_14",
-     0
-    ]
-   },
-   "class_type": "KSampler",
-   "_meta": {
-    "title": "KSampler"
-   }
-  },
-  "qw_18": {
-   "inputs": {
-    "samples": [
-     "qw_17",
-     0
-    ],
-    "vae": [
-     "qw_12",
-     0
-    ]
-   },
-   "class_type": "VAEDecode",
-   "_meta": {
-    "title": "VAE Decode"
-   }
-  },
-  "qw_20": {
-   "inputs": {
-    "image": [
-     "qw_8",
-     0
-    ],
-    "low_threshold": 0.2,
-    "high_threshold": 0.5
-   },
-   "class_type": "Canny",
-   "_meta": {
-    "title": "Edges (canny)"
-   }
-  },
-  "qw_21": {
-   "inputs": {
-    "model_name": "depth_anything_3_base.safetensors",
-    "weight_dtype": "default"
-   },
-   "class_type": "LoadDA3Model",
-   "_meta": {
-    "title": "Load Depth Anything 3"
-   }
-  },
-  "qw_22": {
-   "inputs": {
-    "da3_model": [
-     "qw_21",
-     0
-    ],
-    "image": [
-     "qw_8",
-     0
-    ],
-    "resolution": 1008,
-    "resize_method": "upper_bound_resize",
-    "mode": "mono"
-   },
-   "class_type": "DA3Inference",
-   "_meta": {
-    "title": "Depth Anything 3"
-   }
-  },
-  "qw_23": {
-   "inputs": {
-    "da3_geometry": [
-     "qw_22",
-     0
-    ],
-    "output": "depth",
-    "output.normalization": "v2_style",
-    "output.apply_sky_clip": false
-   },
-   "class_type": "DA3Render",
-   "_meta": {
-    "title": "Depth (white near)"
-   }
-  },
-  "qw_24": {
-   "inputs": {
-    "image": [
-     "qw_8",
-     0
-    ],
-    "detect_hand": "enable",
-    "detect_body": "enable",
-    "detect_face": "enable",
-    "resolution": 1024,
-    "bbox_detector": "yolox_l.onnx",
-    "pose_estimator": "dw-ll_ucoco_384.onnx",
-    "scale_stick_for_xinsr_cn": "disable"
-   },
-   "class_type": "DWPreprocessor",
-   "_meta": {
-    "title": "Pose (DWPose)"
-   }
-  },
-  "qw_30": {
-   "inputs": {
-    "switch": false,
-    "on_false": [
-     "qw_20",
-     0
-    ],
-    "on_true": [
-     "qw_8",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "Edges or depth pass"
-   }
-  },
-  "qw_31": {
-   "inputs": {
-    "switch": false,
-    "on_false": [
-     "qw_30",
-     0
-    ],
-    "on_true": [
-     "qw_23",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "or estimated depth"
-   }
-  },
-  "qw_32": {
-   "inputs": {
-    "switch": false,
-    "on_false": [
-     "qw_31",
-     0
-    ],
-    "on_true": [
-     "qw_24",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "or pose"
-   }
-  },
-  "qw_40": {
-   "inputs": {
-    "value": "edges"
-   },
-   "class_type": "PrimitiveString",
-   "_meta": {
-    "title": "Guide by (setting)"
-   }
-  },
-  "qw_41": {
-   "inputs": {
-    "control_net_name": "Qwen-Image-InstantX-ControlNet-Union.safetensors"
-   },
-   "class_type": "ControlNetLoader",
-   "_meta": {
-    "title": "Load ControlNet (InstantX Union)"
-   }
-  },
-  "qw_42": {
-   "inputs": {
-    "positive": [
-     "qw_5",
-     0
-    ],
-    "negative": [
-     "qw_6",
-     0
-    ],
-    "control_net": [
-     "qw_41",
-     0
-    ],
-    "image": [
-     "qw_32",
-     0
-    ],
-    "strength": 0.9,
-    "start_percent": 0,
-    "end_percent": 1,
-    "vae": [
-     "qw_12",
-     0
-    ]
-   },
-   "class_type": "ControlNetApplyAdvanced",
-   "_meta": {
-    "title": "Apply ControlNet"
-   }
-  },
   "c5": {
    "inputs": {
     "switch": false,
@@ -2035,26 +1583,9 @@
   },
   "c8": {
    "inputs": {
-    "switch": false,
-    "on_false": [
-     "c7",
-     0
-    ],
-    "on_true": [
-     "qw_18",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "Model: or Qwen-Image"
-   }
-  },
-  "c9": {
-   "inputs": {
     "filename_prefix": "concept-app/concept_looks",
     "images": [
-     "c8",
+     "c7",
      0
     ]
    },

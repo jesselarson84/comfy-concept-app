@@ -5,7 +5,7 @@
   },
   "class_type": "LoadImage",
   "_meta": {
-   "title": "Texture #image"
+   "title": "Picture to upscale #image"
   }
  },
  "2": {
@@ -35,6 +35,20 @@
  },
  "4": {
   "inputs": {
+   "upscale_method": "lanczos",
+   "scale_by": 1,
+   "image": [
+    "3",
+    0
+   ]
+  },
+  "class_type": "ImageScaleBy",
+  "_meta": {
+   "title": "2x / 4x"
+  }
+ },
+ "5": {
+  "inputs": {
    "images": [
     "3",
     0
@@ -43,14 +57,40 @@
   },
   "class_type": "ResizeImagesByLongerEdge",
   "_meta": {
-   "title": "Fit to texture size"
+   "title": "Fit to 1K / 2K / 4K"
   }
  },
- "5": {
+ "6": {
   "inputs": {
-   "filename_prefix": "concept-app/texture_upscale",
-   "images": [
+   "switch": false,
+   "on_false": [
     "4",
+    0
+   ],
+   "on_true": [
+    "5",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Scale or fit"
+  }
+ },
+ "7": {
+  "inputs": {
+   "value": "4x"
+  },
+  "class_type": "PrimitiveString",
+  "_meta": {
+   "title": "Output size (setting)"
+  }
+ },
+ "8": {
+  "inputs": {
+   "filename_prefix": "concept-app/upscale",
+   "images": [
+    "6",
     0
    ]
   },
