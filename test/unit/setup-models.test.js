@@ -18,7 +18,9 @@ test('models.json lists every model file a preset loads (and the small-GPU GGUF 
   for (const p of presets) {
     for (const n of Object.values(p.workflow)) {
       for (const v of Object.values(n?.inputs || {})) {
-        // .onnx pose detectors are downloaded by comfyui_controlnet_aux itself
+        // .onnx pose detectors and the preprocessors' own checkpoints (depth_anything_v2_vitl.pth)
+        // are downloaded by comfyui_controlnet_aux itself
+        if (/Preprocessor$/.test(n.class_type)) continue;
         if (typeof v === 'string' && /\.(safetensors|gguf|pth|ckpt|bin)$/i.test(v) && !names.has(v)) missing.push(`${p.id}: ${v}`);
       }
     }

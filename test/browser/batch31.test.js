@@ -52,7 +52,7 @@ test('the LoRA button opens the LoRA Manager: Library lists ComfyUI\'s LoRAs (no
   await page.waitForSelector('.lora-manager .lm-row');
   assert.equal(await page.getAttribute('#btn-lora', 'aria-pressed'), 'true');
   assert.deepEqual(await page.$$eval('.lora-manager .lm-tab', (b) => b.map((x) => x.textContent)), ['Library', 'Train', 'Queue']);
-  assert.deepEqual(await page.$$eval('.lora-manager .lm-name', (b) => b.map((x) => x.textContent)), ['FLUX-dev-lora-Logo-Design']);
+  assert.deepEqual(await page.$$eval('.lora-manager .lm-name', (b) => b.map((x) => x.textContent)), ['FLUX-dev-lora-Logo-Design', 'qwen-image-edit-2511-pbr-v2']); // the Union Control IC-LoRA is hidden like Lightning
   assert.equal(await page.isVisible('#btn-generate'), false, 'Run hides while it is open');
   await page.screenshot({ path: path.join(SHOTS, 'b31-library.png') });
   // details: a LoRA made elsewhere says what is unknown

@@ -15,8 +15,8 @@ export const FAMILIES = {
   wan22: 'Wan 2.2', hunyuan15: 'HunyuanVideo 1.5', ltx: 'LTX-2.5', other: 'Other', // batch 35: LTX-2.5 (camera LoRAs)
 };
 
-/** The presets' own speed-up LoRAs: never offered in the picker. */
-const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm/i;
+/** The presets' own speed-up LoRAs, and IC-LoRAs (they only work with a guide video, as in LTX-2.5 Control): never offered in the picker. */
+const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm|ic[-_]lora/i;
 
 /**
  * Which model a LoRA is for, from its path. LoRAs trained in the app are saved as

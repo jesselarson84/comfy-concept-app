@@ -68,7 +68,7 @@ test('picking a workflow: crumb shows its section; the picker reopens on the Wor
 });
 
 test('built-in instruction: shown as the placeholder; an empty prompt is allowed (asks for the picture instead)', async () => {
-  assert.match(await page.getAttribute('#prompt', 'placeholder'), /^Remove all shadows.*\(or type your own\)$/);
+  assert.match(await page.getAttribute('#prompt', 'placeholder'), /^Turn this photo into its albedo map.*\(or type your own\)$/);
   await page.fill('#prompt', '');
   await page.click('#btn-generate');
   await page.waitForFunction(() => /picture/i.test(document.getElementById('toast')?.textContent || ''));

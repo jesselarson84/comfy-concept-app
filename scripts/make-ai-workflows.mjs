@@ -250,13 +250,24 @@ const files = {};
   wf['6']._meta.title = 'Photo texture #image';
   wf['7']._meta.title = 'Instruction #prompt';
   wf['12'].inputs.filename_prefix = 'concept-app/texture_delight';
-  const params = structuredClone(q.preset.params);
+  // PBR LoRA (Mike0021 qwen-image-edit-2511-pbr-lora v2, trained on Blender renders with exact
+  // albedo): after the Lightning switch, on by default. Same-seed test on brick, leather and
+  // rusty metal photos: the prompt alone flattened the surface into plain colour (or redrew
+  // the bricks as a cartoon); with the LoRA the grain, cracks and rust stay and only the light
+  // goes. The file is the original with its keys renamed for ComfyUI (models.json "rekey").
+  wf['21'] = { inputs: { lora_name: 'qwen-image-edit-2511-pbr-v2.safetensors', strength_model: 1, model: L('20') }, class_type: 'LoraLoaderModelOnly', _meta: { title: 'PBR LoRA (albedo)' } };
+  wf['22'] = { inputs: { switch: true, on_false: L('20'), on_true: L('21') }, class_type: 'ComfySwitchNode', _meta: { title: 'PBR LoRA on / off' } };
+  wf['3'].inputs.model = L('22');
+  const params = {
+    pbr: { node: '22', input: 'switch', type: 'enum', options: [false, true], default: true, label: 'PBR LoRA', control: 'seg', labels: { false: 'Off', true: 'On' }, span2: true, info: 'A LoRA trained to turn photos into albedo maps (the surface colour with no light on it). On (the default): shadows, highlights and reflections go and the surface detail (grain, cracks, rust, stitching) stays. Off: the plain model, which tends to flatten the surface into smooth colour. Made for Lightning 4-step.' },
+    ...structuredClone(q.preset.params),
+  };
   files['wf-remove-lighting'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Remove Lighting', menuPath: 'Textures/Remove Lighting', menuOrder: 2,
-    source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: delighting. Graph from the Qwen Image Edit 2511 preset.', output: 'image',
-    description: 'Removes baked-in shadows and highlights from a photo texture so it works as albedo under Unreal lighting (Qwen Image Edit 2511). Not physically exact; compare with the original.',
-    promptDefault: 'Remove all shadows, highlights and reflections. Flat, even, diffuse lighting from every side. Keep exactly the same surface, colors, pattern and framing. Clean albedo texture.',
-    params, maxBatch: 4, vram: q.preset.vram, optional: q.preset.optional, files: q.preset.files, gguf: q.preset.gguf,
+    source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: delighting. Graph from the Qwen Image Edit 2511 preset, plus the PBR LoRA (huggingface.co/Mike0021/qwen-image-edit-2511-pbr-lora, v2, Apache 2.0).', output: 'image',
+    description: 'Removes baked-in shadows and highlights from a photo texture so it works as albedo under Unreal lighting (Qwen Image Edit 2511 + PBR LoRA). Keeps the surface detail; compare with the original.',
+    promptDefault: 'Turn this photo into its albedo map: the base colour of every surface, with all lighting, shadows and reflections removed.',
+    params, maxBatch: 4, vram: q.preset.vram, optional: q.preset.optional, files: [...(q.preset.files || []), { folder: 'loras', file: 'qwen-image-edit-2511-pbr-v2.safetensors' }], gguf: q.preset.gguf,
     info: { image: 'A photo texture with lighting baked in (shadows, hot spots, reflections).', prompt: 'Leave empty to use the built-in instruction (shown in the box). Type your own to change what is removed, e.g. "remove the shadow in the top left only".' },
   }, workflow: wf };
 }

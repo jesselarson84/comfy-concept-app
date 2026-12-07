@@ -36,18 +36,58 @@
     "input": "switch",
     "type": "enum",
     "options": [
-     false,
-     true
+     "off",
+     "4",
+     "8"
     ],
-    "default": true,
+    "default": "4",
     "label": "Lightning",
     "control": "seg",
     "labels": {
-     "false": "Off",
-     "true": "On"
+     "4": "4-step",
+     "8": "8-step",
+     "off": "Off"
     },
     "span2": true,
-    "info": "Lightning is a speed-up add-on (a LoRA). On (the default): about 4 steps at guidance 1, a few seconds per image. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off.",
+    "set": {
+     "4": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "8": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
+      }
+     ],
+     "off": [
+      {
+       "node": "20",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "2",
+       "input": "lora_name",
+       "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      }
+     ]
+    },
+    "info": "Lightning is a speed-up add-on (a LoRA). 4-step (the default): a few seconds per edit. 8-step: its 8-step version, about twice as long with a little more fine detail. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off.",
     "when": {
      "param": "cleanup",
      "is": true
