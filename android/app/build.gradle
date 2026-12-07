@@ -20,8 +20,8 @@ android {
         applicationId = 'app.jesse.comfyconcept'
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = '7' // batch 33: matches versionCode, so App info shows which build is installed
+        versionCode = 8
+        versionName = '8' // batch 33: matches versionCode, so App info shows which build is installed
         // Your server address, built in so Android's Clear data does not lose it.
         // Set comfy.serverUrl=https://... in android/local.properties (git-ignored).
         buildConfigField 'String', 'SERVER_URL', "\"${localServerUrl()}\""

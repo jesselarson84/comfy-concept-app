@@ -97,6 +97,8 @@ function thinkingReply(msgs, last) {
     const video = /video|clip/i.test(said) ? (/^(\S+) \| [^|]+ \| video/m.exec(sys) || [])[1] : null;
     return '<think>pick a preset</think>' + JSON.stringify({ preset: video || cur || '', aspect: /wide/i.test(said) ? '16:9' : '', prompt: `${said.trim().slice(0, 80)}, cinematic` });
   }
+  // batch 37: no prompt -> checked against the input picture; EMPTYBUG imitates the old "Empty prompt" answer
+  if (/You check pictures made by an AI tool/.test(sys)) return JSON.stringify(/EMPTYBUG/.test(user) ? { score: 3, note: 'Empty prompt provided, so no criteria to check against.', problem: 'empty prompt' } : /GHOST/.test(user) ? { score: 4, note: 'Doubled shapes along the right edge.', problem: 'ghosting' } : { score: 8, note: '', problem: '' });
   if (/You check AI-generated pictures/.test(sys)) return JSON.stringify(/BROKEN/.test(user) ? { score: 3, note: 'Melted fingers on the left hand.', problem: 'hands' } : { score: 9, note: '', problem: '' });
   if (/You review AI-generated video clips/.test(sys)) return JSON.stringify(/BROKEN/.test(user) ? { motion: 3, prompt: 4, quality: 4, note: 'Left leg melts into the floor near the end.', problem: true } : { motion: 9, prompt: 9, quality: 8, note: 'Smooth walk, the camera push matches.', problem: false });
   return null;

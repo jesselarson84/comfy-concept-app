@@ -62,12 +62,14 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   // offset blend, through a lazy switch; no ControlNet any more
   const ms = load('wf-make-seamless');
   assert.deepEqual(ms.manifest.files || [], []);
-  const sw = ms.workflow[ms.manifest.params.method.node];
-  assert.equal(sw.class_type, 'PrimitiveBoolean');
-  const pick = Object.values(ms.workflow).find((n) => n.class_type === 'ComfySwitchNode' && JSON.stringify(n.inputs.switch) === JSON.stringify([ms.manifest.params.method.node, 0]));
+  // batch 37: Method is Auto / Blend / Pattern / AI redraw (a choice node + switches set from it)
+  const m = ms.manifest.params.method;
+  assert.equal(ms.workflow[m.node].class_type, 'PrimitiveString');
+  const aiFlag = m.set.redraw.find((t) => t.value === true && ms.workflow[t.node].class_type === 'PrimitiveBoolean').node;
+  const pick = Object.values(ms.workflow).find((n) => n.class_type === 'ComfySwitchNode' && JSON.stringify(n.inputs.switch) === JSON.stringify([aiFlag, 0]));
   assert.equal(ms.workflow[pick.inputs.on_true[0]].class_type, 'ConceptVAEDecodeSeamless', 'AI redraw = the seamless decode of the redraw');
-  assert.deepEqual([ms.manifest.params.method.default, ms.manifest.params.strength.default], [false, 0.7], 'batch 32: Blend by default');
-  assert.deepEqual(ms.manifest.params.strength.when, { param: 'method', is: true }, 'redraw settings dim with Blend');
+  assert.deepEqual([m.default, ms.manifest.params.strength.default], ['auto', 0.7], 'batch 37: Auto by default (Pattern for a clear repeat, else Blend)');
+  assert.deepEqual(ms.manifest.params.strength.when, { param: 'method', is: 'redraw' }, 'redraw settings only with AI redraw');
   // Grunge Map (batch 28): drawn tiling from the start, no seam step and no ControlNet
   const gm = load('wf-grunge-map');
   assert.deepEqual(gm.manifest.files, []);

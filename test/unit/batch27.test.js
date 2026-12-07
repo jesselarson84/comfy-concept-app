@@ -55,12 +55,12 @@ test('batch 27: Grunge Map seam (blend): the edges wrap, and the fix never puts 
   // offset blend lives on as Make Seamless's (and Photo to Texture's) Blend method
   const p = read('wf-make-seamless');
   for (const [tiling, wantX, wantY] of [['both', true, true], ['x', true, false], ['y', false, true]]) {
-    const wf = applyPresetParams(p.preset, p.workflow, defaults(p.preset, { tiling, method: false, even: false }));
+    const wf = applyPresetParams(p.preset, p.workflow, defaults(p.preset, { tiling, method: 'blend', even: false }));
     // feed a picture whose every pixel says where it came from: "x,y"
     const W = 240, H = 160;
     const pic = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => `${x},${y}`));
     wf[byTitle(wf, 'Snap to multiple of 16')] = { class_type: 'INPUT', inputs: {}, _meta: { title: 'in' } };
-    const out = evalSeam(wf, byTitle(wf, 'AI redraw or blend'), pic, W, H);
+    const out = evalSeam(wf, byTitle(wf, 'AI redraw or pattern / blend'), pic, W, H); // batch 37: Blend picked
     const at = (x, y) => out[y][x];
     const nb = (a, b) => { // two pixels that came from neighbouring source pixels
       const [ax, ay] = a.split(',').map(Number), [bx, by] = b.split(',').map(Number);
@@ -87,7 +87,8 @@ test('batch 27: Tiling setting on the three seamless workflows; Even out lightin
     const wf = applyPresetParams(p.preset, p.workflow, defaults(p.preset, { tiling: 'x' }));
     // batch 28: the wrap-around model and the seamless decode follow the setting (and the blend passes, where there are any)
     const dirs = t.set.x.filter((s) => s.input === 'direction').map((s) => wf[s.node]);
-    assert.deepEqual(dirs.map((n) => [n.class_type, n.inputs.direction]).sort(), [['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], id);
+    // batch 37: Make Seamless's Pattern tile follows it too
+    assert.deepEqual(dirs.map((n) => [n.class_type, n.inputs.direction]).sort(), [...(id === 'wf-make-seamless' ? [['ConceptPatternTile', 'x']] : []), ['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], id);
     const flags = t.set.x.filter((s) => s.input === 'value').map((s) => wf[s.node].inputs.value);
     if (id !== 'wf-grunge-map') assert.deepEqual(flags, [true, false], `${id}: blend passes horizontal only`);
   }

@@ -1191,11 +1191,21 @@ async function autoCheck() {
   for (const it of items) checking.add(it.key);
   paintThumbs();
   try {
-    const r = await api.askQwen('rank', { items: items.map((it) => ({ image: it.image, prompt: it.meta?.prompt || '' })) });
+    const r = await api.askQwen('rank', { items: items.map(checkItem) });
     items.forEach((it, i) => { const x = r.ranks[i]; if (x) it.rank = { ...x, flag: !!x.tag }; });
     markBest();
   } catch (e) { if (e.code !== 'busy') toast(`Qwen check: ${e.message}`, 6000); } // busy: a new run started; checked after it
   finally { for (const it of items) checking.delete(it.key); paintThumbs(); viewer.refresh(); }
+}
+/** Batch 37: what Qwen checks a picture against: its prompt, the tool that made it and the
+ *  picture it started from (Make Seamless, Upscale ... often have no prompt at all). */
+function checkItem(it) {
+  const ref = Object.values(it.meta?.reference || {}).find((v) => typeof v === 'string' && v);
+  const i = ref ? ref.lastIndexOf('/') : -1;
+  const input = ref ? { filename: i >= 0 ? ref.slice(i + 1) : ref, subfolder: i >= 0 ? ref.slice(0, i) : '', type: 'input' } : undefined;
+  const w = workflows.find((x) => x.id === it.meta?.workflow);
+  const task = w ? `${w.label}${w.ai?.description ? `: ${w.ai.description}` : ''}`.slice(0, 600) : '';
+  return { image: it.image, prompt: it.meta?.prompt || '', task, input };
 }
 /** The best checked picture of the session (7/10 or more, no problem) gets "best". */
 function markBest() {

@@ -68,7 +68,8 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .ref-body { display: flex; justify-content: center; align-items: center; min-height: 80px; }
 .ref-preview { max-height: 160px; max-width: 100%; border-radius: 8px; }
 .ref-empty { font-size: 14px; color: var(--muted); text-align: center; }
-.ref-buttons { display: grid; grid-template-columns: 1fr 1fr 1fr 1.55fr; gap: 6px; }
+.ref-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } /* batch 37: Gallery Files Camera Paste, then From Comfy UI on its own row */
+.ref-buttons > [data-from="comfy"] { grid-column: 1 / -1; }
 .ref-buttons .btn { padding: 0 6px; white-space: nowrap; }
 
 .results { grid-area: results; border-top: 1px solid var(--line); background: var(--panel); padding: 6px 10px; min-height: 0; }

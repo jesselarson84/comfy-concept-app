@@ -637,15 +637,12 @@ public class MainActivity extends Activity {
 
     private void launchFileChooser(WebChromeClient.FileChooserParams params) {
         String[] accept = params.getAcceptTypes();
-        boolean any = accept == null || accept.length == 0 || allEmpty(accept);
         boolean imagesOnly = acceptsOnly(accept, "image/");
         boolean videosOnly = acceptsOnly(accept, "video/");
         // Batch 7: the Import button asks for "image/*,video/*" (a photo or a video).
         boolean media = !imagesOnly && !videosOnly && acceptsOnlyMedia(accept);
+        boolean audioOnly = acceptsOnlyAudio(accept);
         boolean multiple = params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE;
-        Intent photo = imagesOnly || media || any ? captureIntent(MediaStore.ACTION_IMAGE_CAPTURE, ".jpg") : null;
-        // one capture at a time (one output file): video when the page asks for video only
-        Intent capture = videosOnly ? captureIntent(MediaStore.ACTION_VIDEO_CAPTURE, ".mp4") : photo;
 
         // Batch 32: the "Gallery" button: straight to the phone's photos, no camera and no file browser.
         boolean gallery = imagesOnly && !params.isCaptureEnabled() && System.currentTimeMillis() < galleryUntil;
@@ -668,9 +665,16 @@ public class MainActivity extends Activity {
             }
         }
         // <input capture>: straight to the camera (the web app's "Camera" / "Record video" buttons).
-        if (params.isCaptureEnabled() && capture != null) {
-            startActivityForResult(capture, REQ_FILE_CHOOSER);
-            return;
+        // Batch 37: the camera is made only here. Every other picker ("from this device",
+        // Pick video, Files, Prompt from a photo, LoRA training +) opens the file picker
+        // alone, with Drive, Downloads and the gallery, and no Camera choice in front of it.
+        if (params.isCaptureEnabled() && !audioOnly) {
+            Intent capture = videosOnly ? captureIntent(MediaStore.ACTION_VIDEO_CAPTURE, ".mp4")
+                    : captureIntent(MediaStore.ACTION_IMAGE_CAPTURE, ".jpg");
+            if (capture != null) {
+                startActivityForResult(capture, REQ_FILE_CHOOSER);
+                return;
+            }
         }
         // Batch 8: OPEN_DOCUMENT, not GET_CONTENT. Newer Android sends an image/video
         // GET_CONTENT to the Photo Picker, which has no Google Drive; the document
@@ -684,11 +688,32 @@ public class MainActivity extends Activity {
         else if (media) {
             pick.setType("*/*");
             pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "video/*"});
+        } else if (audioOnly) {
+            // Batch 37: audio slots list audio files only (.ogg/.opus are often application/ogg).
+            pick.setType("*/*");
+            pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"audio/*", "application/ogg"});
         } else pick.setType("*/*");
         if (multiple) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        Intent chooser = Intent.createChooser(pick, getString(R.string.file_chooser_title));
-        if (capture != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[] {capture});
-        startActivityForResult(chooser, REQ_FILE_CHOOSER);
+        // no document picker at all: onShowFileChooser's catch shows "file_chooser_failed"
+        startActivityForResult(pick, REQ_FILE_CHOOSER);
+    }
+
+    /** Batch 37: only audio entries (audio/* or audio extensions such as .wav, .mp3). */
+    private static boolean acceptsOnlyAudio(String[] accept) {
+        if (accept == null) return false;
+        boolean any = false;
+        for (String raw : accept) {
+            if (raw == null) continue;
+            for (String part : raw.split(",")) {
+                String a = part.trim().toLowerCase(Locale.ROOT);
+                if (a.isEmpty()) continue;
+                any = true;
+                boolean audio = a.startsWith("audio/") || a.equals(".wav") || a.equals(".mp3") || a.equals(".m4a")
+                        || a.equals(".ogg") || a.equals(".opus") || a.equals(".flac") || a.equals(".aac");
+                if (!audio) return false;
+            }
+        }
+        return any;
     }
 
     /** Every accept entry starts with prefix ("image/", "video/"); image extensions count as image/. */

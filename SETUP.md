@@ -120,7 +120,7 @@ git --version    # any version
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 | **TTS Audio Suite** (diodiogod, `tts_audio_suite`) | Change My Voice (batch 32): its Qwen3-TTS engine and Voice Designer. The *Voice Design - 1.7B VoiceDesign* model downloads itself on first use. |
 
-- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
+- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Batch 37 adds a third, *Pattern Tile (whole repeats)*, for Make Seamless's Auto and Pattern methods: install it again and restart ComfyUI. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
 
   ```powershell
   cd <app-folder>
@@ -435,7 +435,7 @@ On the phone, with Tailscale connected, `https://<pc-name>.<tailnet>.ts.net/` sh
 
 - [ ] Open the address in **Safari** → Share → **Add to Home Screen**. The Android Share-sheet entry isn't available there.
 
-**Optional:** a small native Android app wraps the same page and adds saving to the gallery, sharing and voice input. See [ANDROID_SPEC.md](ANDROID_SPEC.md) and `android/README-ANDROID.md`. Put your address in `android/local.properties` as `comfy.serverUrl=https://...` before building, so *Clear data* on the phone keeps it. Batch 32 is **versionCode 7**: rebuild and reinstall it so the reference image's **Gallery** button opens the photo picker straight away (an older build still works; it shows the usual chooser).
+**Optional:** a small native Android app wraps the same page and adds saving to the gallery, sharing and voice input. See [ANDROID_SPEC.md](ANDROID_SPEC.md) and `android/README-ANDROID.md`. Put your address in `android/local.properties` as `comfy.serverUrl=https://...` before building, so *Clear data* on the phone keeps it. Batch 32 is **versionCode 7**: rebuild and reinstall it so the reference image's **Gallery** button opens the photo picker straight away (an older build still works; it shows the usual chooser). Batch 37 is **versionCode 8**: "from this device" pickers open your files and Google Drive with no Camera choice, and audio pickers show audio only.
 
 **Done when:** a **Comfy UI** icon is on the home screen and opens the app full screen, without the browser bar.
 
