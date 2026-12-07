@@ -506,6 +506,35 @@ class ConceptAudioFinish:
         return (_out(torch.stack([o[..., :n] for o in outs]), rate),)
 
 
+class ConceptAudioUnique:
+    """Chatterbox voice conversion keeps its results under a key made from the recording's
+    length and the settings only, so a new recording of the same length, or a new target voice,
+    gave back the last result. This adds 1 to 997 samples of silence to the end of the recording
+    (under 21 ms), the count taken from the content of both clips, so the key changes whenever
+    either clip does and stays the same when neither does."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"audio": ("AUDIO",)}, "optional": {"other": ("AUDIO",)}}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Adds a few samples of silence, the number set by the content of both clips, so a node that caches by clip length sees a new clip."
+
+    def run(self, audio, other=None):
+        import hashlib
+        h = hashlib.blake2b(digest_size=8)
+        for a in (audio, other):
+            if a is not None:
+                w, sr = _wave(a)
+                h.update(str(sr).encode())
+                h.update(w.float().contiguous().numpy().tobytes())
+        k = 1 + int.from_bytes(h.digest(), "little") % 997
+        w, sr = _wave(audio)
+        return (_out(torch.nn.functional.pad(w, (0, k)), sr),)
+
+
 def match_to(y, sr_y, ref, sr_ref, max_shift_ms=250.0):
     """Line a redrawn clip y [C, N] up with the track it came from, ref [C', M]: same sample
     rate, the same start (cross-correlation of the two envelopes, within max_shift_ms), the
@@ -672,6 +701,7 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioPasteSeams": ConceptAudioPasteSeams,
     "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
     "ConceptStemSplit": ConceptStemSplit,
+    "ConceptAudioUnique": ConceptAudioUnique,
     "ConceptAudioFinish": ConceptAudioFinish,
     "ConceptAudioMatch": ConceptAudioMatch,
 }
@@ -681,6 +711,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioPasteSeams": "Paste Seams Back",
     "ConceptAudioPitchTempo": "Change Key / Tempo",
     "ConceptStemSplit": "Split Stems (HDemucs)",
+    "ConceptAudioUnique": "Unique Length (cache fix)",
     "ConceptAudioFinish": "Finish Audio (level, fades)",
     "ConceptAudioMatch": "Match to Input (rate, start, length, level)",
 }

@@ -655,8 +655,12 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   const { g, n } = graph();
   const src = n('LoadAudio', { audio: 'recording.wav' }, 'Your recording');
   const target = n('LoadAudio', { audio: 'voice_sample.wav' }, 'Target voice');
-  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(src), target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Chatterbox voice conversion');
-  n('SaveAudio', { filename_prefix: 'concept-app/voice_swap', audio: L(vc) }, 'Save Audio');
+  // batch 33: Chatterbox keeps results by recording length only, so a new target voice or a new
+  // recording of the same length gave the last result back; Unique Length changes that key
+  const uniq = n('ConceptAudioUnique', { audio: L(src), other: L(target) }, 'New clip for the cache');
+  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(uniq), target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 1.0, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Chatterbox voice conversion');
+  const fin = n('ConceptAudioFinish', { audio: L(vc), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 0, sample_rate: 48000 }, 'Level, 48 kHz');
+  n('SaveAudio', { filename_prefix: 'concept-app/voice_swap', audio: L(fin) }, 'Save Audio');
   files['chatterbox-voice-swap'] = { preset: {
     kind: 'model', group: 'Audio', label: 'Chatterbox Voice Swap', menuPath: 'Audio/Voice Swap/Chatterbox Voice Swap', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Comfy UI Ideas doc, Audio: dialogue, option B (voice conversion). ChatterboxVC from ComfyUI-ChatterboxTTS (installed), zero-shot.', output: 'audio',
@@ -666,12 +670,12 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
       { kind: 'audio', node: target, input: 'audio', label: 'Target voice' },
     ],
     params: {
-      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 0.7, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the target voice. Higher sounds more like the target but can lose naturalness; 0.7 is the default.' },
+      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 1.0, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the target voice. Higher sounds more like the target but can lose naturalness.' },
       passes: { node: vc, input: 'refinement_passes', type: 'int', min: 1, max: 5, default: 1, label: 'Passes', control: 'stepper', info: 'Runs the conversion again on its own result to move further toward the target voice. More than 3 or so starts to distort.' },
       steps: { node: vc, input: 'n_timesteps', type: 'int', min: 4, max: 30, default: 10, label: 'Steps', control: 'stepper', info: 'Refinement passes inside each conversion. 10 is the default; more is slower and only slightly cleaner.' },
     },
     maxBatch: 1, vram: { estMB: 3500, basis: 'Chatterbox S3Gen + voice encoder (as the Chatterbox TTS preset)' },
-    info: { audio: 'Your recording: the line performed the way you want it (record it with the Record button, dry, in a quiet room). Target voice: 5-15 s of clean speech in the voice to end up with.' },
+    info: { audio: 'Your recording: the line performed the way you want it (record it with the Record button, dry, in a quiet room). Target voice: 10-20 s of clean speech in the voice to end up with, no music or room echo; a longer sample gets closer to the voice.' },
   }, workflow: g };
 }
 
@@ -849,15 +853,17 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const desc = n('PrimitiveString', { value: '' }, 'Voice to sound like #prompt');
   const eng = n('Qwen3TTSEngineNode', { model_variant: 'Voice Design - 1.7B VoiceDesign', device: 'auto', voice_preset: 'None (Zero-shot / Custom)', language: 'English', instruct: '', top_k: 50, top_p: 1, temperature: 0.9, repetition_penalty: 1.05, max_new_tokens: 2048, runtime_mode: '⚠️ Shared Runtime' }, 'Qwen3-TTS engine (VoiceDesign)');
   const design = n('UnifiedVoiceDesignerNode', { TTS_engine: L(eng), reference_text: 'The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.', seed: 0, voice_instruction: L(desc) }, 'Design the voice (sample)');
-  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(rec), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
-  n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(vc) }, 'Save Audio');
+  const uniq = n('ConceptAudioUnique', { audio: L(rec), other: L(design, 1) }, 'New clip for the cache'); // batch 33: as Voice Swap
+  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(uniq), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 1.0, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
+  const fin = n('ConceptAudioFinish', { audio: L(vc), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 0, sample_rate: 48000 }, 'Level, 48 kHz');
+  n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(fin) }, 'Save Audio');
   files['wf-change-my-voice'] = { preset: {
     kind: 'workflow', group: 'Sound', label: 'Change My Voice', menuPath: 'Sound/Change My Voice', menuOrder: 3,
     source: 'Batch 32: Qwen3-TTS 1.7B VoiceDesign (TTS Audio Suite Voice Designer) makes a sample of the described voice, then Chatterbox voice conversion (as Chatterbox Voice Swap).', output: 'audio',
     description: 'Record yourself saying a line, then describe the voice you want ("gravelly old pirate", "bright young woman, British"). Your timing, pacing and inflection stay exactly as you performed them; only the voice changes.',
     inputs: [{ kind: 'audio', node: rec, input: 'audio', label: 'Your recording' }],
     params: {
-      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 0.7, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the described voice. Higher sounds more like it but can lose naturalness; 0.7 is the default.' },
+      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 1.0, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the described voice. Higher sounds more like it but can lose naturalness.' },
       passes: { node: vc, input: 'refinement_passes', type: 'int', min: 1, max: 5, default: 1, label: 'Passes', control: 'stepper', info: 'Runs the conversion again on its own result to move further toward the voice. More than 3 or so starts to distort.' },
       language: { node: eng, input: 'language', type: 'enum', options: ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Japanese', 'Korean', 'Chinese', 'Russian'], default: 'English', label: 'Voice language', control: 'select', info: 'The language the designed voice speaks in its sample. Pick the language of your recording, so the accent fits.' },
     },
