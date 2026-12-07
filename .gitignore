@@ -37,3 +37,6 @@ claude-key.json
 
 # Claude Code local settings (personal permissions)
 .claude/settings.local.json
+
+# Python bytecode (ComfyUI add-on)
+__pycache__/

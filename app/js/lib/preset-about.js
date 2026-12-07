@@ -61,7 +61,7 @@ export const ABOUT = {
   'wf-smooth-seams': { steps: ['Marks a short window round each edit point', 'Redraws only those windows so the music flows on (Stable Audio 3 Medium)', 'Crossfades them back in'], when: 'A track with rough cuts or length edits. For a single pop or click use Fix Pops and Clicks.', time: '5 to 15 s' },
   'wf-key-tempo': { steps: ['Moves the key by the semitones you set', 'Speeds it up or slows it down by the percent you set'], when: 'Fit a track to another key or tempo. No AI; left and right are changed together, so the stereo stays as it was.', time: 'a few seconds' },
   'wf-split-stems': { steps: ['Splits the track into drums, bass, other and vocals (Hybrid Demucs)', 'Adds drums, bass and other back together as the instrumental'], when: 'Fix, mute or remix one part of a finished track.', time: '5 to 20 s' },
-  'wf-music-variation': { steps: ['Reads your track and description', 'Redraws it at the strength you set, same length and timing (Stable Audio 3 Medium)'], when: 'A new take on a track. To change only the key or speed use Change Key and Tempo.', time: '5 to 15 s' },
+  'wf-music-variation': { steps: ['Reads your track and description', 'Redraws it at the Change you set (Stable Audio 3 Medium)', 'Lines it up with your track: same sample rate, start, length and loudness'], when: 'A new take on a track. To change only the key or speed use Change Key and Tempo.', time: '5 to 15 s' },
 };
 
 /** Presets that load no AI model: their time has no "first run loads the models" note. */

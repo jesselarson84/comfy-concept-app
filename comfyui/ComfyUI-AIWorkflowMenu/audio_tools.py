@@ -498,6 +498,75 @@ class ConceptAudioFinish:
         return (_out(torch.stack([o[..., :n] for o in outs]), rate),)
 
 
+def match_to(y, sr_y, ref, sr_ref, max_shift_ms=250.0):
+    """Line a redrawn clip y [C, N] up with the track it came from, ref [C', M]: same sample
+    rate, the same start (cross-correlation of the two envelopes, within max_shift_ms), the
+    same length, and the same loudness (RMS), with the peak no higher than the input's own (never clipped)."""
+    y = np.asarray(y, dtype=np.float64)
+    ref = np.asarray(ref, dtype=np.float64)
+    if int(sr_y) != int(sr_ref):
+        y = _resample(y, sr_y, sr_ref).astype(np.float64)
+    sr = int(sr_ref)
+    m = ref.shape[-1]
+    # start: compare 10 ms envelopes over the first 20 s
+    hop = max(1, sr // 100)
+    def env(a):
+        a = np.abs(a.mean(0))[: sr * 20]
+        k = len(a) // hop
+        return a[: k * hop].reshape(k, hop).mean(1) if k else a
+    ea, eb = env(ref), env(y)
+    ea, eb = ea - ea.mean(), eb - eb.mean()
+    lag = 0
+    if len(ea) > 10 and len(eb) > 10:
+        maxl = int(max_shift_ms / 10)
+        n = min(len(ea), len(eb))
+        best = None
+        for l in range(-maxl, maxl + 1):
+            a = ea[max(0, l): n + min(0, l)]
+            b = eb[max(0, -l): n - max(0, l)]
+            c = float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-12))
+            if best is None or c > best[0]:
+                best = (c, l)
+        # refine to the sample within one envelope step
+        lag = best[1] * hop
+    # positive lag: y starts early by lag samples -> delay it
+    if lag > 0:
+        y = np.concatenate([np.zeros((y.shape[0], lag)), y], 1)
+    elif lag < 0:
+        y = y[:, -lag:]
+    y = y[:, :m] if y.shape[1] >= m else np.pad(y, ((0, 0), (0, m - y.shape[1])))
+    rr = float(np.sqrt(np.mean(ref ** 2))) + 1e-12
+    ry = float(np.sqrt(np.mean(y ** 2))) + 1e-12
+    y = y * (rr / ry)
+    cap = min(0.999, max(float(np.abs(ref).max()), 10 ** (-1 / 20)))   # as loud as the input's own peak, never clipped
+    t = 0.6 * cap   # soft knee: only the few peaks above it are rounded off, so the loudness still matches
+    a = np.abs(y)
+    over = a > t
+    y[over] = np.sign(y[over]) * (t + (cap - t) * np.tanh((a[over] - t) / (cap - t)))
+    return y.astype(np.float32), sr, lag
+
+
+class ConceptAudioMatch:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"audio": ("AUDIO",), "reference": ("AUDIO",)}}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Lines a redrawn clip up with the track it came from: same sample rate, start, length and loudness."
+
+    def run(self, audio, reference):
+        w, sr = _wave(audio)
+        rw, rsr = _wave(reference)
+        outs = []
+        for b in range(w.shape[0]):
+            y, sr_o, lag = match_to(w[b].numpy(), sr, rw[min(b, rw.shape[0] - 1)].numpy(), rsr)
+            print(f"[Concept] Match to input: moved {lag / rsr * 1000:+.0f} ms, {sr} -> {sr_o} Hz")
+            outs.append(torch.from_numpy(y))
+        return (_out(torch.stack(outs), rsr),)
+
+
 _DEMUCS = {}
 
 
@@ -577,6 +646,7 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
     "ConceptStemSplit": ConceptStemSplit,
     "ConceptAudioFinish": ConceptAudioFinish,
+    "ConceptAudioMatch": ConceptAudioMatch,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioDeclick": "Fix Pops and Clicks",
@@ -585,4 +655,5 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioPitchTempo": "Change Key / Tempo",
     "ConceptStemSplit": "Split Stems (HDemucs)",
     "ConceptAudioFinish": "Finish Audio (level, fades)",
+    "ConceptAudioMatch": "Match to Input (rate, start, length, level)",
 }

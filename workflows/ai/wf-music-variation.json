@@ -5,9 +5,9 @@
   "label": "Music Variation",
   "menuPath": "Sound/Music Variation",
   "menuOrder": 14,
-  "source": "Batch 35: Stable Audio 3 Medium audio-to-audio (LoadAudio > VAEEncodeAudio > KSampler at a lower denoise > VAEDecodeAudio), tested in ComfyUI 0.47.1. Chosen over ACE-Step 1.5 because it keeps the length and timing of the track.",
+  "source": "Batch 35: Stable Audio 3 Medium audio-to-audio (LoadAudio > VAEEncodeAudio > KSampler at a lower denoise > VAEDecodeAudio), tested in ComfyUI 0.47.1. Chosen over ACE-Step 1.5 because it keeps the length and timing of the track. Batch 33: lined up with the input afterwards (its sample rate, start, length and loudness).",
   "output": "audio",
-  "description": "A new take on a track: Stable Audio 3 Medium redraws it with the same length and timing, following your description. Low strength keeps it close (a remix of the sound); high strength keeps only the shape.",
+  "description": "A new take on a track: Stable Audio 3 Medium redraws it following your description, then it is lined up with your track (same sample rate, start, length and loudness). Low Change keeps it close (a remix of the sound); high Change keeps only the length and tempo.",
   "promptDefault": "instrumental music",
   "inputs": [
    {
@@ -186,13 +186,29 @@
     "format": "mp3",
     "format.quality": "V0",
     "audio": [
-     "23",
+     "25",
      0
     ]
    },
    "class_type": "SaveAudioAdvanced",
    "_meta": {
     "title": "Save Audio"
+   }
+  },
+  "25": {
+   "inputs": {
+    "audio": [
+     "23",
+     0
+    ],
+    "reference": [
+     "1",
+     0
+    ]
+   },
+   "class_type": "ConceptAudioMatch",
+   "_meta": {
+    "title": "Match the input: rate, start, length, level"
    }
   }
  }
