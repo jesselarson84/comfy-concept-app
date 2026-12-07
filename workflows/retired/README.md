@@ -34,3 +34,12 @@ Chatterbox Voice Swap and Change My Voice keep using Chatterbox voice conversion
 | FLUX.2 Dev Text to Image | FLUX 3 Klein Text to Image |
 | FLUX.1 Kontext | FLUX 3 Klein Image Edit |
 | VibeVoice TTS, Chatterbox TTS | VoxCPM2 Text to Speech |
+
+Batch 38 (2026-12-07): workflow verification. These were removed outright (no file kept here):
+
+| Removed | Use instead |
+|---|---|
+| Voice from Prompt | VoxCPM2 Text to Speech with a voice sample |
+| Sound FX from Prompt | Stable Audio 3 SFX (it has Takes now) |
+| Upscale Texture | the image upscaler (Output size 1K / 2K / 4K) |
+| Qwen-Image in Concept Looks | Z-Image Turbo or FLUX.1 Dev |

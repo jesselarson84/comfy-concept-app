@@ -116,7 +116,7 @@ git --version    # any version
 | **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill |
 | **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
 | **ComfyUI-Chatterbox** (wildminder) | Chatterbox Voice Swap, Change My Voice |
-| **ComfyUI-VoxCPM** | VoxCPM2 text to speech, Voice from Prompt (batch 33) |
+| **ComfyUI-VoxCPM** | VoxCPM2 text to speech (batch 33) |
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 | **TTS Audio Suite** (diodiogod, `tts_audio_suite`) | Change My Voice (batch 32): its Qwen3-TTS engine and Voice Designer. The *Voice Design - 1.7B VoiceDesign* model downloads itself on first use. |
 
@@ -207,7 +207,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `qwen_image_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors) | every Qwen preset |
 | Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B (image upscale), SeedVR2 7B Video Upscale |
 | Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 (image and video) |
-| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | 4x Model (upscale), Upscale Texture, Photo to Texture, the 4K resolution option, Z-Image Turbo *Refine + upscale* (batch 34) |
+| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | the image upscaler, Photo to Texture, the 4K resolution option, Z-Image Turbo *Refine + upscale* (batch 34) |
 
 ### Optional: Concept and texture workflows
 
@@ -216,7 +216,6 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors` (6.7 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors) | Concept Looks; on 16 GB+ cards also Make Seamless, Photo to Texture |
 | Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors` (2 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors) | A lighter choice in Concept Looks |
 | Optional | `FLUX.1-dev-ControlNet-Union-Pro-2.0.safetensors` | `controlnet` | [link](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0/resolve/main/diffusion_pytorch_model.safetensors) (saves as `diffusion_pytorch_model.safetensors`: **rename it**; the script does this for you) | Concept Looks with FLUX.1 Dev |
-| Optional | `Qwen-Image-InstantX-ControlNet-Union.safetensors` | `controlnet` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors) | Concept Looks with Qwen-Image. |
 | Optional | `depth_anything_3_base.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors) | Concept Looks (Depth, FLUX.1 Dev, Qwen-Image) |
 | Optional | `moge_2_vitl_normal_fp16.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | Depth + Normal, Pixal3D |
 | Optional | `chord_v1.safetensors` | `checkpoints` | [page](https://huggingface.co/Ubisoft/ubisoft-laforge-chord) (sign in and accept the terms, then download in the browser; the script can't) | PBR Maps (CHORD). Research-only license. Needs ComfyUI-Chord. |
@@ -267,18 +266,18 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `byt5_small_glyphxl_fp16.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors) | HunyuanVideo 1.5 (with `qwen_2.5_vl_7b_fp8_scaled.safetensors` above) |
 | Optional | `hunyuanvideo15_vae_fp16.safetensors` (2.5 GB) | `vae` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors) | HunyuanVideo 1.5 |
 | Optional | `sigclip_vision_patch14_384.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/sigclip_vision_384/resolve/main/sigclip_vision_patch14_384.safetensors) | HunyuanVideo 1.5 Image to Video |
-| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | 4x Model and Upscale Texture (one of the model choices) |
+| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | the image upscaler (one of the model choices) |
 
 ### Optional: Audio
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `audiovae.pth`, `config.json`, `model.safetensors`, `special_tokens_map.json`, `tokenization_voxcpm2.py`, `tokenizer.json`, `tokenizer_config.json`, `README.md` | `tts\VoxCPM\VoxCPM2` | [repo](https://huggingface.co/openbmb/VoxCPM2/tree/main) | VoxCPM2 text to speech and Voice from Prompt (batch 33; Apache 2.0). The ComfyUI-VoxCPM pack can also fetch it on first use. |
+| Optional | `audiovae.pth`, `config.json`, `model.safetensors`, `special_tokens_map.json`, `tokenization_voxcpm2.py`, `tokenizer.json`, `tokenizer_config.json`, `README.md` | `tts\VoxCPM\VoxCPM2` | [repo](https://huggingface.co/openbmb/VoxCPM2/tree/main) | VoxCPM2 text to speech (batch 33; Apache 2.0). The ComfyUI-VoxCPM pack can also fetch it on first use. |
 | Optional | `acestep_v1.5_xl_sft_bf16.safetensors` (10 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors) | ACE-Step 1.5 XL (batch 29: the full-quality XL model) |
 | Optional | `qwen_0.6b_ace15.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_0.6b_ace15.safetensors) | ACE-Step 1.5 |
 | Optional | `qwen_4b_ace15.safetensors` (8.4 GB) | `text_encoders` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/text_encoders/qwen_4b_ace15.safetensors) | ACE-Step 1.5 XL |
 | Optional | `ace_1.5_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/split_files/vae/ace_1.5_vae.safetensors) | ACE-Step 1.5 |
-| Optional | `stable_audio_3_small_sfx.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors) | Stable Audio 3 SFX, Sound FX from Prompt |
+| Optional | `stable_audio_3_small_sfx.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors) | Stable Audio 3 SFX |
 | Optional | `stable_audio_3_small_music.safetensors` (2.3 GB) | `checkpoints` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_music.safetensors) | Stable Audio 3 Music (Small) (batch 35) |
 | Optional | `stable_audio_3_medium.safetensors` (9.2 GB) | `checkpoints` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_medium.safetensors) | Stable Audio 3 Music (Medium), Smooth Edit Seams, Music Variation (batch 35) |
 | Optional | `t5gemma_b_b_ul2.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors) | every Stable Audio 3 preset (SFX, Music, Smooth Edit Seams, Music Variation) |
@@ -286,7 +285,7 @@ PBR Maps (not CHORD) needs no model.
 
 **Optional LoRAs (batch 35, not needed by any preset):** `ltx-2-19b-lora-camera-control-dolly-in.safetensors` in `loras` ([link](https://huggingface.co/Lightricks/LTX-2-19b-LoRA-Camera-Control-Dolly-In/resolve/main/ltx-2-19b-lora-camera-control-dolly-in.safetensors), LTX-2 Community License) for a dolly-in on the LTX-2.5 presets; Lenovo UltraReal for Z-Image ([Civitai](https://civitai.com/models/1662740), the Z-Image Turbo version) saved as `zimage_lenovo_ultrareal.safetensors` so the Z-Image LoRA picker lists it. Turbo Flow DPO for Z-Image ([link](https://huggingface.co/F16/z-image-turbo-flow-dpo/resolve/main/zit_fdpo_v1.safetensors), Apache 2.0), saved as `zimage_flow_dpo_lighting.safetensors`: a lighting and contrast boost at about 0.7.
 
-The music edit workflows (batch 35) run on nodes in the app's own ComfyUI add-on (`ComfyUI-AIWorkflowMenu/audio_tools.py`), so restart ComfyUI once after installing or updating the add-on. *Fix Pops and Clicks* and *Change Key and Tempo* need no model. *Split into Stems* uses torchaudio's Hybrid Demucs: its weights (a few hundred MB) download once into torch's cache the first time it runs.
+The music edit workflows (batch 35) run on nodes in the app's own ComfyUI add-on (`ComfyUI-AIWorkflowMenu/audio_tools.py`), so restart ComfyUI once after installing or updating the add-on. Batch 38 changed or added nodes there (*Finish Audio*, *Match to Input*, *Unique Length*, *Pattern Tile*, *Split Stems*), used by Stable Audio 3 SFX, ACE-Step 1.5 XL, VoxCPM2, the voice swaps, the LTX-2.5 presets and the texture workflows: until ComfyUI is restarted they stop with a missing or old node. *Fix Pops and Clicks* and *Change Key and Tempo* need no model. *Split into Stems* uses torchaudio's Hybrid Demucs: its weights (a few hundred MB) download once into torch's cache the first time it runs.
 
 ## 5. Get the app and start it
 
