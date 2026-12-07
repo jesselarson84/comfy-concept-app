@@ -263,18 +263,20 @@ const files = {};
   wf['6']._meta.title = 'Photo texture #image';
   wf['7']._meta.title = 'Instruction #prompt';
   wf['12'].inputs.filename_prefix = 'concept-app/texture_delight';
+  // 2026-12-07: the result comes back at the input's exact size (the preset's own resize
+  // keeps only the shape), so it drops straight in for the original texture.
+  delete wf['18']; delete wf['19'];
+  wf['21'].inputs.width = L('17', 0); wf['21'].inputs.height = L('17', 1);
+  wf['21']._meta.title = 'Result at the input size';
   // PBR LoRA (Mike0021 qwen-image-edit-2511-pbr-lora v2, trained on Blender renders with exact
   // albedo): after the Lightning switch, on by default. Same-seed test on brick, leather and
   // rusty metal photos: the prompt alone flattened the surface into plain colour (or redrew
   // the bricks as a cartoon); with the LoRA the grain, cracks and rust stay and only the light
   // goes. The file is the original with its keys renamed for ComfyUI (models.json "rekey").
-  wf['21'] = { inputs: { lora_name: 'qwen-image-edit-2511-pbr-v2.safetensors', strength_model: 1, model: L('20') }, class_type: 'LoraLoaderModelOnly', _meta: { title: 'PBR LoRA (albedo)' } };
-  wf['22'] = { inputs: { switch: true, on_false: L('20'), on_true: L('21') }, class_type: 'ComfySwitchNode', _meta: { title: 'PBR LoRA on / off' } };
+  wf['22'] = { inputs: { lora_name: 'qwen-image-edit-2511-pbr-v2.safetensors', strength_model: 1, model: L('20') }, class_type: 'LoraLoaderModelOnly', _meta: { title: 'PBR LoRA (albedo)' } };
+  // 2026-12-07: always on (the Off option wiped the picture to a flat colour)
   wf['3'].inputs.model = L('22');
-  const params = {
-    pbr: { node: '22', input: 'switch', type: 'enum', options: [false, true], default: true, label: 'PBR LoRA', control: 'seg', labels: { false: 'Off', true: 'On' }, span2: true, info: 'A LoRA trained to turn photos into albedo maps (the surface colour with no light on it). On (the default): shadows, highlights and reflections go and the surface detail (grain, cracks, rust, stitching) stays. Off: the plain model, which tends to flatten the surface into smooth colour. Made for Lightning 4-step.' },
-    ...structuredClone(q.preset.params),
-  };
+  const params = structuredClone(q.preset.params);
   files['wf-remove-lighting'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Remove Lighting', menuPath: 'Textures/Remove Lighting', menuOrder: 2,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: delighting. Graph from the Qwen Image Edit 2511 preset, plus the PBR LoRA (huggingface.co/Mike0021/qwen-image-edit-2511-pbr-lora, v2, Apache 2.0).', output: 'image',
@@ -595,6 +597,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   wf['6']._meta.title = 'Photo #image';
   wf['7']._meta.title = 'Edit (your notes + the texture instruction)';
   delete wf['12']; // its own Save: the edit goes on into the tiling + sizing below
+  for (const k of ['17', '18', '19', '21']) delete wf[k]; // and its resize back to the input's shape
   const ids = Object.keys(wf).map(Number).filter(Number.isFinite);
   let next = Math.max(...ids) + 1;
   const n = (class_type, inputs, title) => { const id = String(next++); wf[id] = { inputs, class_type, _meta: { title } }; return id; };
@@ -720,6 +723,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const q = read('qwen-edit-2511.json'), hy = read('hunyuan3d-21.json');
   const wf = structuredClone(q.workflow);
   delete wf['12']; // the cleaned picture is not saved: the model is the result
+  for (const k of ['17', '18', '19', '21']) delete wf[k];
   wf['6']._meta.title = 'Object photo #image';
   wf['7']._meta.title = 'Clean-up notes #prompt';
   wf['30'] = { inputs: { switch: true, on_false: ['6', 0], on_true: ['11', 0] }, class_type: 'ComfySwitchNode', _meta: { title: 'Clean up the photo (on/off)' } };

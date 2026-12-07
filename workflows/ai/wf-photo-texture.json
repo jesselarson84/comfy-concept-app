@@ -528,11 +528,14 @@
     "image": [
      "6",
      0
-    ]
+    ],
+    "upscale_method": "lanczos",
+    "megapixels": 1,
+    "resolution_steps": 16
    },
-   "class_type": "FluxKontextImageScale",
+   "class_type": "ImageScaleToTotalPixels",
    "_meta": {
-    "title": "Scale input"
+    "title": "Scale to about 1 MP (shape kept)"
    }
   },
   "15": {
