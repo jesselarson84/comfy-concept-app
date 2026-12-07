@@ -583,11 +583,13 @@ class ConceptStemSplit:
     def INPUT_TYPES(cls):
         return {"required": {"audio": ("AUDIO",)}}
 
-    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO")
-    RETURN_NAMES = ("drums", "bass", "other", "vocals")
+    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO", "AUDIO")
+    RETURN_NAMES = ("drums", "bass", "other", "vocals", "instrumental")
     FUNCTION = "run"
     CATEGORY = "concept/audio"
-    DESCRIPTION = "Splits music into drums, bass, other and vocals (torchaudio Hybrid Demucs, MUSDB-HQ+ weights)."
+    DESCRIPTION = ("Splits music into drums, bass, other and vocals (torchaudio Hybrid Demucs, MUSDB-HQ+ weights). "
+                   "Instrumental is the track minus the vocals, so the two add back to the original. "
+                   "All five are turned down together if any would clip.")
 
     def run(self, audio):
         import torchaudio
@@ -608,6 +610,34 @@ class ConceptStemSplit:
         ref = x.mean(0)
         mean, std = ref.mean(), ref.std() + 1e-8
         x = (x - mean) / std
+        # batch 33: two passes, the second shifted by half a second, averaged (Demucs' "shifts"):
+        # less of the singer is left in the other stems
+        sh = int(msr * 0.5)
+        a = self._separate(model, x, msr, dev)
+        b = self._separate(model, torch.nn.functional.pad(x, (sh, 0)), msr, dev)[..., sh:]
+        out = (a + b) / 2 * std + mean / 4
+        model.to("cpu")
+        mm.soft_empty_cache()
+        names = list(getattr(_DEMUCS["model"], "sources", None) or ["drums", "bass", "other", "vocals"])
+        stems = {name: out[i] for i, name in enumerate(names)}
+        mix = w[0][:2] if w[0].shape[0] >= 2 else w[0].repeat(2, 1)
+        res = []
+        for name in ("drums", "bass", "other", "vocals"):
+            s = stems[name]
+            if sr != msr:
+                s = torchaudio.functional.resample(s, msr, sr)
+            s = s[..., :mix.shape[-1]]
+            if s.shape[-1] < mix.shape[-1]:
+                s = torch.nn.functional.pad(s, (0, mix.shape[-1] - s.shape[-1]))
+            res.append(s)
+        res.append(mix.float() - res[3])
+        # one gain for all, so they still add up; a stem's peaks can pass 0 dB even when the mix does not
+        peak = max(float(t.abs().max()) for t in res)
+        g = min(1.0, 0.98 / peak) if peak > 0 else 1.0
+        return tuple(_out((t * g).unsqueeze(0), sr) for t in res)
+
+    @staticmethod
+    def _separate(model, x, msr, dev):
         seg, overlap = int(msr * 10), int(msr * 1)
         n = x.shape[-1]
         out = torch.zeros((4, 2, n))
@@ -633,18 +663,7 @@ class ConceptStemSplit:
                 if end == n:
                     break
                 start = end - overlap
-        out = out / weight.clamp(min=1e-8) * std + mean
-        model.to("cpu")
-        mm.soft_empty_cache()
-        names = list(getattr(_DEMUCS["model"], "sources", None) or ["drums", "bass", "other", "vocals"])
-        stems = {name: out[i] for i, name in enumerate(names)}
-        res = []
-        for name in ("drums", "bass", "other", "vocals"):
-            s = stems[name]
-            if sr != msr:
-                s = torchaudio.functional.resample(s, msr, sr)
-            res.append(_out(s.unsqueeze(0), sr))
-        return tuple(res)
+        return out / weight.clamp(min=1e-8)
 
 
 NODE_CLASS_MAPPINGS = {

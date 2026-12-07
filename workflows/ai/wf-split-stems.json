@@ -5,7 +5,7 @@
   "label": "Split into Stems",
   "menuPath": "Sound/Split into Stems",
   "menuOrder": 13,
-  "source": "Batch 35: torchaudio Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, ConceptStemSplit in our add-on; weights download once into torch's cache), 10 s chunks with crossfades. The instrumental is drums + bass + other added back. (MelBand RoFormer from TTS Audio Suite was tried for the vocals but needs ffmpeg, which is not on this PC.)",
+  "source": "Batch 35: torchaudio Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, ConceptStemSplit in our add-on; weights download once into torch's cache), 10 s chunks with crossfades. Batch 33: two passes half a second apart are averaged (less singer left in the other stems); the instrumental is the track minus the vocals, so the two add back to the original; all five share one gain so none clips. (MelBand RoFormer from TTS Audio Suite was tried for the vocals but needs ffmpeg, which is not on this PC.)",
   "output": "audio",
   "description": "Splits a finished track into five files: vocals, instrumental (everything but the vocals), drums, bass and other (keys, guitars, pads). Use them to fix or remix one part.",
   "inputs": [
@@ -65,8 +65,8 @@
    "inputs": {
     "filename_prefix": "concept-app/stems/instrumental",
     "audio": [
-     "10",
-     0
+     "3",
+     4
     ]
    },
    "class_type": "SaveAudio",
@@ -111,40 +111,6 @@
    "class_type": "SaveAudio",
    "_meta": {
     "title": "Save other"
-   }
-  },
-  "9": {
-   "inputs": {
-    "audio1": [
-     "3",
-     0
-    ],
-    "audio2": [
-     "3",
-     1
-    ],
-    "merge_method": "add"
-   },
-   "class_type": "AudioMerge",
-   "_meta": {
-    "title": "Drums + bass"
-   }
-  },
-  "10": {
-   "inputs": {
-    "audio1": [
-     "9",
-     0
-    ],
-    "audio2": [
-     "3",
-     2
-    ],
-    "merge_method": "add"
-   },
-   "class_type": "AudioMerge",
-   "_meta": {
-    "title": "Instrumental"
    }
   }
  }
