@@ -630,18 +630,23 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   const lat = n('EmptyLatentAudio', { seconds: 6, batch_size: 1 }, 'Length');
   const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'lcm', scheduler: 'simple', denoise: 1, model: L(ck, 0), positive: L(pos), negative: L(neg), latent_image: L(lat) }, 'KSampler');
   const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(ck, 2) }, 'VAE Decode Audio');
-  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/sfx', format: 'mp3', 'format.quality': 'V0', audio: L(dec) }, 'Save Audio');
+  // batch 33: the decoder's own level left loud takes over full scale (clipped), and the sound
+  // stopped dead at the end of the length: peak at -1 dB, a short fade in and a fade out
+  const fin = n('ConceptAudioFinish', { audio: L(dec), level: 'peak', peak_db: -1, fade_in_ms: 5, fade_out_ms: 250, sample_rate: 0 }, 'Finish: level and fades');
+  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/sfx', format: 'mp3', 'format.quality': 'V0', audio: L(fin) }, 'Save Audio');
   files['sa3-small-sfx'] = { preset: {
     kind: 'model', group: 'Audio', label: 'Stable Audio 3 SFX', menuPath: 'Audio/Sound Effects/Stable Audio 3', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Stability AI Stable Audio 3 Small SFX (Comfy-Org/stable-audio-3 repackage), graph as ComfyUI\'s Stable Audio 3 template; settings from the upstream small-sfx example (8 steps, cfg 1). Stability AI Community License.', output: 'audio',
     description: 'Sound effects and short ambiences from a description (Stable Audio 3 Small SFX): impacts, whooshes, doors, machines, room tone. Up to 2 minutes. Weaker on music and very specific sounds.',
     params: {
-      seconds: { node: lat, input: 'seconds', type: 'number', min: 1, max: 120, step: 0.5, default: 6, label: 'Length', control: 'slider', format: 's', info: 'Length of the sound in seconds (up to 2 minutes). Short one-shots: 1-5 s; ambiences: 20 s or more.' },
+      seconds: { node: lat, input: 'seconds', type: 'number', min: 1, max: 120, step: 0.5, default: 6, label: 'Length', control: 'slider', format: 's', info: 'Length of the sound in seconds (up to 2 minutes). Short one-shots: 1-5 s; ambiences: 20 s or more. The last quarter second fades out.' },
+      // batch 33: moved here from Sound FX from Prompt (retired)
+      takes: { node: lat, input: 'batch_size', type: 'enum', options: [1, 2, 4, 8], default: 1, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run, to pick the best from.' },
       steps: { node: ks, input: 'steps', type: 'int', min: 4, max: 16, default: 8, label: 'Steps', control: 'stepper', info: 'Refinement passes. The model is made for about 8.' },
     },
-    maxBatch: 8, vram: { estMB: 6000, basis: '0.6B model (2.3 GB fp32) + T5Gemma encoder (1.2 GB)' },
+    maxBatch: 1, vram: { estMB: 6000, basis: '0.6B model (2.3 GB fp32) + T5Gemma encoder (1.2 GB)' },
     files: [{ folder: 'checkpoints', file: 'stable_audio_3_small_sfx.safetensors' }, { folder: 'text_encoders', file: 't5gemma_b_b_ul2.safetensors' }],
-    info: { prompt: 'Describe the sound and where it happens: "heavy metal door slam in a concrete hallway", "distant thunder rumble, light rain", "sci-fi UI beep, short". Raise Batch for variations to pick from.' },
+    info: { prompt: 'Describe the sound and where it happens: "heavy metal door slam in a concrete hallway", "distant thunder rumble, light rain", "sci-fi UI beep, short". Raise Takes for versions to pick from.' },
   }, workflow: g };
 }
 

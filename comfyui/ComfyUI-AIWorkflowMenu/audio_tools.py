@@ -436,6 +436,68 @@ class ConceptAudioPitchTempo:
         return (_out(torch.from_numpy(np.stack([o[..., :n] for o in outs])), sr),)
 
 
+def finish(w, sr, level="peak", peak_db=-1.0, fade_in_ms=0.0, fade_out_ms=0.0, sample_rate=0):
+    """w [C, N] float. Level, fades and sample rate for a finished clip.
+
+    level: "peak" brings the loudest sample to peak_db (up or down: no clipping, nothing left
+    too quiet), "loudness" aims at about -16 LUFS (spoken word and sound for video) and then
+    caps the peak at peak_db, "keep" leaves the level alone. Fades are smooth (raised cosine)."""
+    y = np.asarray(w, dtype=np.float64)
+    if sample_rate and int(sample_rate) != int(sr):
+        y = _resample(y, sr, int(sample_rate)).astype(np.float64)
+        sr = int(sample_rate)
+    n = y.shape[-1]
+    for ms, end in ((fade_in_ms, False), (fade_out_ms, True)):
+        k = min(n, int(sr * ms / 1000.0))
+        if k > 1:
+            ramp = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, k))
+            if end:
+                y[..., n - k:] *= ramp[::-1]
+            else:
+                y[..., :k] *= ramp
+    cap = 10 ** (peak_db / 20.0)
+    peak = float(np.abs(y).max()) if y.size else 0.0
+    if peak > 1e-6 and level != "keep":
+        gain = cap / peak
+        if level == "loudness":
+            try:
+                import pyloudnorm
+                lufs = pyloudnorm.Meter(sr).integrated_loudness(y.T if y.shape[0] > 1 else y[0])
+            except Exception:
+                lufs = 20 * math.log10(float(np.sqrt(np.mean(y ** 2))) + 1e-12) - 3.0
+            if np.isfinite(lufs):
+                gain = min(gain, 10 ** ((-16.0 - lufs) / 20.0))
+        y = y * gain
+    return y.astype(np.float32), sr
+
+
+class ConceptAudioFinish:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO",),
+            "level": (["peak", "loudness", "keep"], {"default": "peak", "tooltip": "peak: loudest point at the peak level. loudness: about -16 LUFS, peak capped. keep: level unchanged."}),
+            "peak_db": ("FLOAT", {"default": -1.0, "min": -12.0, "max": 0.0, "step": 0.5}),
+            "fade_in_ms": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10000.0, "step": 1.0}),
+            "fade_out_ms": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10000.0, "step": 1.0}),
+            "sample_rate": ("INT", {"default": 0, "min": 0, "max": 192000, "tooltip": "0 keeps the clip's own rate."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Finishes a clip: sets the level without clipping, fades in and out, and optionally resamples."
+
+    def run(self, audio, level, peak_db, fade_in_ms, fade_out_ms, sample_rate):
+        w, sr = _wave(audio)
+        outs, rate = [], sr
+        for b in range(w.shape[0]):
+            y, rate = finish(w[b].numpy(), sr, level, peak_db, fade_in_ms, fade_out_ms, sample_rate)
+            outs.append(torch.from_numpy(y))
+        n = min(o.shape[-1] for o in outs)
+        return (_out(torch.stack([o[..., :n] for o in outs]), rate),)
+
+
 _DEMUCS = {}
 
 
@@ -514,6 +576,7 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioPasteSeams": ConceptAudioPasteSeams,
     "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
     "ConceptStemSplit": ConceptStemSplit,
+    "ConceptAudioFinish": ConceptAudioFinish,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioDeclick": "Fix Pops and Clicks",
@@ -521,4 +584,5 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioPasteSeams": "Paste Seams Back",
     "ConceptAudioPitchTempo": "Change Key / Tempo",
     "ConceptStemSplit": "Split Stems (HDemucs)",
+    "ConceptAudioFinish": "Finish Audio (level, fades)",
 }
