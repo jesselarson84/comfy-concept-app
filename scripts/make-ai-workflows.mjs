@@ -802,7 +802,9 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     ...P.fx.guide.set[v].map((t) => mv('fx', t)), { node: ids.fx(P.fx.guide.node), input: 'value', value: v },
   ];
   const GUIDES = ['edges', 'depth', 'pass', 'pose'];
-  const FLUX_POSE = {}, FLUX_POSE_RELEASE = {}; // TODO item 95
+  // 2026-12-07: FLUX.1 Dev Pose at 0.7 / release 0.8 lost a crossed back leg in 4 of 4 tries;
+  // 0.9 / 0.9 kept it on both test seeds (the skeleton itself had both legs).
+  const FLUX_POSE = { 'flux/pose': { default: 0.9 } }, FLUX_POSE_RELEASE = { 'flux/pose': { default: 0.9 } };
   const zOnly = { param: 'model', is: 'zimage' };
   const params = {
     model: {

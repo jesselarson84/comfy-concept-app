@@ -239,6 +239,9 @@
       },
       "flux": {
        "default": 0.7
+      },
+      "flux/pose": {
+       "default": 0.9
       }
      }
     },
@@ -277,6 +280,9 @@
       },
       "flux": {
        "default": 0.8
+      },
+      "flux/pose": {
+       "default": 0.9
       }
      }
     },
