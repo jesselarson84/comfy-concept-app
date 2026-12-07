@@ -4,7 +4,7 @@
   "label": "VoxCPM2 Text to Speech",
   "menuPath": "Audio/Text to Speech/VoxCPM2",
   "menuOrder": 1,
-  "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format",
+  "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format. Batch 33: tested on the PC: short standard descriptions gave the steadiest adult voices (an empty one gave a random voice, sometimes childlike or whispered; temperature 0.7 was worse), so the default is \"warm female voice\"; the level (which ran from -19 to -50 dB) is set to about -16 LUFS by Finish Audio.",
   "output": "audio",
   "description": "Speaks the text you type. Give a voice sample to copy that voice, or describe the voice in Voice description. Fine for client work (Apache 2.0). Only copy voices you have permission to use.",
   "params": {
@@ -12,11 +12,11 @@
     "node": "1",
     "input": "voice_design",
     "type": "text",
-    "default": "",
+    "default": "warm female voice",
     "label": "Voice description",
     "control": "text",
     "span2": true,
-    "info": "Optional: describe the voice in a few words (\"warm, calm male narrator\", \"bright young woman, fast and excited\"). Used when there is no voice sample; with a sample, the sample decides the voice."
+    "info": "A few words work best, the way the model was trained: \"warm female voice\", \"deep male voice\", \"professional announcer\", \"warm female voice with a slight British accent\". Long descriptions are followed only roughly and can sound breathy. Clear it for a different random voice each run. With a voice sample, this only steers the style."
    },
    "cfg": {
     "node": "1",
@@ -109,7 +109,7 @@
   "2": {
    "inputs": {
     "audio": [
-     "1",
+     "5",
      0
     ],
     "filename_prefix": "concept-app/voxcpm2"
@@ -139,6 +139,23 @@
    "class_type": "LoadAudio",
    "_meta": {
     "title": "Voice sample (optional)"
+   }
+  },
+  "5": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ],
+    "level": "loudness",
+    "peak_db": -1,
+    "fade_in_ms": 0,
+    "fade_out_ms": 0,
+    "sample_rate": 0
+   },
+   "class_type": "ConceptAudioFinish",
+   "_meta": {
+    "title": "Level (about -16 LUFS)"
    }
   }
  }
