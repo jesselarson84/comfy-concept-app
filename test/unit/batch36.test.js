@@ -127,3 +127,49 @@ test('audio previews: a saved result drops temp audio/video previews; an entry l
     assert.deepEqual(r.refused, []);
   } finally { await st.close(); }
 });
+
+test('delete folders and projects: outputs inside go too; your own files keep a project folder on Drive', async () => {
+  const os = await import('node:os');
+  const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-pdel-'));
+  fs.mkdirSync(path.join(outputDir, 'concept-app'));
+  for (const n of ['a.png', 'b.png', 'c.png', 'd.png']) fs.writeFileSync(path.join(outputDir, 'concept-app', n), pngBytes());
+  const st = await startStack({ projects: true, outputDir, appOptions: { filer: { fetchImpl: async () => new Response(pngBytes()) } } });
+  const post = (p, b) => fetch(st.base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+  const im = (n) => ({ filename: n, subfolder: 'concept-app', type: 'output' });
+  try {
+    const cache = (await post('/api/projects/new', { name: 'Cache', parent: '' })).body;
+    fs.mkdirSync(path.join(st.projectsDir, 'Mods'));
+    const tq = (await post('/api/projects/new', { name: 'Tequila', parent: 'Mods' })).body;
+    fs.writeFileSync(path.join(st.projectsDir, 'Mods', 'Tequila', 'brief.txt'), 'mine');
+    await post('/api/projects/folder', { project: cache.id, path: 'Rockets/Night' });
+    const a = await st.app.history.add({ prompt: 'a', images: [im('a.png')], project: cache.id, folder: 'Rockets' });
+    const b = await st.app.history.add({ prompt: 'b', images: [im('b.png')], project: cache.id, folder: 'Rockets/Night' });
+    const c = await st.app.history.add({ prompt: 'c', images: [im('c.png')], project: cache.id });
+    const d = await st.app.history.add({ prompt: 'd', images: [im('d.png')], project: tq.id });
+
+    // a folder in a project: dry run counts, then it goes with its sub folder and outputs
+    assert.deepEqual((await post('/api/projects/delete', { project: cache.id, folder: 'Rockets', dry: true })).body.entries, 2);
+    let r = (await post('/api/projects/delete', { project: cache.id, folder: 'Rockets' })).body;
+    assert.deepEqual(r.deleted.sort(), [a.id, b.id].sort());
+    assert.equal(r.removed, true);
+    assert.ok(!fs.existsSync(path.join(st.projectsDir, 'Cache', '__comfy outputs', 'Rockets')));
+    assert.ok(!fs.existsSync(path.join(outputDir, 'concept-app', 'a.png')) && st.app.history.get(c.id), 'only that folder\'s outputs');
+
+    // a project: its outputs and its folder (nothing else in it)
+    r = (await post('/api/projects/delete', { project: cache.id })).body;
+    assert.deepEqual(r.deleted, [c.id]);
+    assert.equal(r.kept, false);
+    assert.ok(!fs.existsSync(path.join(st.projectsDir, 'Cache')));
+    assert.equal((await (await fetch(st.base + '/api/projects')).json()).projects.some((p) => p.id === cache.id), false);
+
+    // a grouping folder: its projects and outputs go; a project folder with your own file stays
+    assert.deepEqual((await post('/api/projects/delete', { group: 'Mods', dry: true })).body.ids, [tq.id]);
+    r = (await post('/api/projects/delete', { group: 'Mods' })).body;
+    assert.deepEqual(r.deleted, [d.id]);
+    assert.equal(r.kept, true);
+    assert.ok(fs.existsSync(path.join(st.projectsDir, 'Mods', 'Tequila', 'brief.txt')));
+    assert.ok(!fs.existsSync(path.join(st.projectsDir, 'Mods', 'Tequila', '__comfy outputs')) && !fs.existsSync(path.join(st.projectsDir, 'Mods', 'Tequila', '.comfy-project')));
+    assert.equal((await post('/api/projects/delete', { group: '../x' })).status, 400);
+    assert.equal((await post('/api/projects/delete', { project: 'p_nope' })).status, 404);
+  } finally { await st.close(); }
+});

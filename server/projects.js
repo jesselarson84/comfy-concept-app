@@ -48,6 +48,15 @@ export function cleanFolder(s) {
   return parts.join('/');
 }
 /** "Yachts/Night" -> ["Yachts", "Yachts/Night"]. */
+/** Removes dir if nothing is in it (deep: empty sub folders don't count). True when it is gone. */
+async function rmdirIfEmpty(dir, { deep = false } = {}) {
+  let ents; try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch (e) { return e.code === 'ENOENT'; }
+  for (const e of ents) {
+    if (e.name === 'desktop.ini') continue;
+    if (!(deep && e.isDirectory() && !e.isSymbolicLink() && (await rmdirIfEmpty(path.join(dir, e.name), { deep })))) return false;
+  }
+  try { await fs.promises.rm(dir, { recursive: true, force: true }); return true; } catch { return false; }
+}
 const withParents = (f) => splitRel(f).map((_, i, a) => a.slice(0, i + 1).join('/'));
 
 export class ProjectStore {
@@ -259,6 +268,68 @@ export class ProjectStore {
       for (const f of found) await this.noteFolder(id, f);
     }
     return p.folders || [];
+  }
+
+  /**
+   * Batch 36: what a delete takes. {project} = the project; {project, folder} = a folder in it
+   * (and its sub folders); {group} = a grouping folder in ACTIVE and every project in it.
+   * Returns { kind, ids: project ids, folder, label }.
+   */
+  scope({ project, folder, group } = {}) {
+    if (group != null && group !== '') {
+      const parts = splitRel(group);
+      if (!parts.length || parts.some((x) => !goodName(x) || hiddenDir(x))) throw err(400, 'Bad folder');
+      const low = parts.join('/').toLowerCase();
+      const ids = this.data.projects.filter((x) => x.rel.toLowerCase().startsWith(low + '/')).map((x) => x.id);
+      this.abs(group);
+      return { kind: 'group', ids, group: parts.join('/'), label: parts.at(-1) };
+    }
+    const p = this.get(project);
+    if (!p) throw err(404, 'No such project');
+    if (folder) {
+      const f = cleanFolder(folder);
+      if (!f) throw err(400, 'Bad folder');
+      return { kind: 'folder', ids: [p.id], folder: f, label: `${p.name} › ${splitRel(f).join(' › ')}` };
+    }
+    return { kind: 'project', ids: [p.id], label: p.name };
+  }
+
+  /** Batch 36: a folder inside a project goes, with everything in it (Drive for Desktop: to the Drive trash). */
+  async removeFolder(id, folder) {
+    const p = this.get(id), f = cleanFolder(folder);
+    if (!p || !f) throw err(400, 'Bad folder');
+    const dir = this.folderDir(id, f);
+    if (dir) await fs.promises.rm(dir, { recursive: true, force: true });
+    const low = f.toLowerCase();
+    p.folders = (p.folders || []).filter((x) => x.toLowerCase() !== low && !x.toLowerCase().startsWith(low + '/'));
+    await this.#save();
+  }
+
+  /**
+   * Batch 36: a project stops being one: its "__comfy outputs" and marker go, and its folder
+   * too when nothing else is left in it (a project folder can hold your own files: those stay).
+   * Returns { kept: true } when the folder stayed because of other files.
+   */
+  async removeProject(id) {
+    const p = this.get(id);
+    if (!p) throw err(404, 'No such project');
+    let kept = false;
+    let dir = null; try { dir = this.abs(p.rel); } catch {}
+    if (dir && this.#readMarker(dir)?.id === p.id) {
+      await fs.promises.rm(path.join(dir, OUTPUTS_DIR), { recursive: true, force: true });
+      await fs.promises.rm(path.join(dir, MARKER), { force: true });
+      kept = !(await rmdirIfEmpty(dir));
+    }
+    this.data.projects = this.data.projects.filter((x) => x.id !== id);
+    await this.#save();
+    return { kept };
+  }
+
+  /** Batch 36: a grouping folder goes when it is empty after its projects went (else it stays, with your files). */
+  async removeGroup(group) {
+    const dir = this.abs(group);
+    if (dir === this.root) throw err(400, 'Bad folder');
+    return { kept: !(await rmdirIfEmpty(dir, { deep: true })) };
   }
 
   /** "Apps › Cache" / "Unsorted" (for the viewer's Details). */

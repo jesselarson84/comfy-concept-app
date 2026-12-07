@@ -15,7 +15,7 @@
 // button in the search box with removable chips for active filters; Favorites is a
 // filter (no ★ Favorites button); the stats' today / this month toggle.
 import { h, toast } from './dom.js';
-import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder } from '../api.js';
+import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope } from '../api.js';
 import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords } from '../lib/history-filter.js';
 import { clipSheet } from './qwen.js';
 import { viewUrl } from '../comfy-client.js';
@@ -536,7 +536,7 @@ export class HistoryView {
       const n = b.projects.reduce((a, p) => a + p.entries.length, 0);
       const hd = h('div.hgroup', { dataset: { group: b.head } }, h('i.i.i-folder'), h('span.hg-name', {}, b.head), h('span.hg-n', {}, `${b.projects.length} ${b.projects.length === 1 ? 'project' : 'projects'} · ${n}`));
       const rel = b.group.join('/');
-      this.#rowMenu(hd, () => this.startNaming({ kind: 'group', group: rel, label: b.head }));
+      this.#rowMenu(hd, () => this.startNaming({ kind: 'group', group: rel, label: b.head }), () => this.deleteScope({ group: rel }));
       const naming = this.naming?.kind === 'group' && this.naming.group === rel ? [this.#nameRow()] : [];
       // Batch 19: each folder is one card holding its projects (option B).
       return [h('div.hgroup-card', { dataset: { group: b.head } }, hd, ...naming, ...secs)];
@@ -590,15 +590,37 @@ export class HistoryView {
       h('button.icon-btn.hname-no', { type: 'button', 'aria-label': 'Cancel', title: 'Cancel', dataset: { act: 'name-cancel' }, onpointerdown: keep, onclick: cancel }, '✕'));
   }
 
-  /** A row's menu (New folder): right-click with a mouse, long-press on touch. */
-  #rowMenu(el, onNew) {
+  /**
+   * Batch 36: delete a project, a folder in one, or a grouping folder, with every output in it
+   * (from the PC; Drive copies to the Drive trash), after a confirm that says how many.
+   */
+  async deleteScope(scope) {
+    let info;
+    try { info = await deleteProjectScope(scope, true); } catch (e) { toast(e.message, 6000); return; }
+    const n = info.entries, what = info.kind === 'project' ? 'project' : 'folder';
+    const inside = info.kind === 'group' && info.ids.length ? ` and its ${info.ids.length} ${info.ids.length === 1 ? 'project' : 'projects'}` : '';
+    const outs = n ? ` ${n} ${n === 1 ? 'output' : 'outputs'} in it ${n === 1 ? 'is' : 'are'} deleted from the PC too (Drive copies go to the Drive trash).` : ' It is empty.';
+    const own = info.kind === 'folder' ? '' : ' Your own files in it stay on Drive.';
+    if (!(await confirmDialog(`Delete the ${what} "${info.label}"${inside}?${outs}${own}`, 'Delete'))) return;
+    const filesOf = new Map([...this.entries.values()].map((e) => [e.id, e.files || []]));
+    try {
+      const r = await deleteProjectScope(scope);
+      for (const id of r.deleted) for (const f of filesOf.get(id) || []) deleteThumb(thumbKey(f));
+      if (!r.removed) toast(`Deleted ${r.deleted.length}; ${r.refused.length} not deleted (${r.refused[0].reason}), so the ${what} stays`, 8000);
+      else toast(`Deleted "${info.label}"${r.kept ? ' (its folder stays on Drive: it has other files)' : ''}`, r.kept ? 6000 : 3000);
+    } catch (e) { toast(e.message, 8000); }
+    await this.load();
+  }
+
+  /** A row's menu (New folder, batch 36: Delete): right-click with a mouse, long-press on touch. */
+  #rowMenu(el, onNew, onDelete) {
     // the menu opens where the row was right-clicked / pressed
     const open = (x, y) => {
       if (this.selecting || this.rowMenu.isOpen) return;
       navigator.vibrate?.(15);
       const right = Math.min(innerWidth - 8, Math.max(x + 200, 268));
       const at = { getBoundingClientRect: () => ({ top: y, bottom: y, left: x, right }), setAttribute: () => {} };
-      this.rowMenu.open(at, [{ items: [{ act: 'new-folder', icon: 'i-folder-plus', label: 'New folder', fn: onNew }] }]);
+      this.rowMenu.open(at, [{ items: [{ act: 'new-folder', icon: 'i-folder-plus', label: 'New folder', fn: onNew }, ...(onDelete ? [{ act: 'delete-folder', icon: 'i-trash-2', label: 'Delete', danger: true, fn: onDelete }] : [])] }]);
     };
     let timer = null, start = null, fired = false;
     el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!fired) open(e.clientX, e.clientY); });
@@ -690,7 +712,7 @@ export class HistoryView {
         open && tiles.length ? h('div.thumbs.grid', {}, tiles) : null,
         open && empty && !naming ? h('p.muted.hf-empty', {}, 'Empty. Move pictures here, or pick this folder for new outputs.') : null,
         ...(open ? children : []));
-      if (drop?.project) this.#rowMenu(sec.querySelector('h3'), () => this.startNaming({ kind: 'folder', pid: drop.project, path: drop.folder || '', key, label, depth: depth + 1 }));
+      if (drop?.project) this.#rowMenu(sec.querySelector('h3'), () => this.startNaming({ kind: 'folder', pid: drop.project, path: drop.folder || '', key, label, depth: depth + 1 }), () => this.deleteScope(drop.folder ? { project: drop.project, folder: drop.folder } : { project: drop.project }));
       return sec;
     }
   }

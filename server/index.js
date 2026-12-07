@@ -300,41 +300,7 @@ export function createApp(cfg, opts = {}) {
       if (!ids.length) return json(res, 400, { error: 'Nothing to delete' });
       const outputDir = await outputDirOf();
       if (!outputDir) return json(res, 409, { error: 'ComfyUI output folder is unknown, nothing was deleted. Set "comfyOutputDir" in config.local.json (see README).' });
-      const deleted = [], refused = [], trimmed = new Map();
-      // One locked or refused file never stops the rest of the selection, and
-      // History always ends up matching the disk: an entry whose files are all
-      // gone is removed; an entry with some files left keeps only those (finally,
-      // so this also happens if something unexpected throws half way).
-      try {
-        for (const id of ids) {
-          const e = history.get(id);
-          if (!e) { refused.push({ id, reason: 'Not found' }); continue; }
-          const left = { images: [], files: [] }, gone = [];
-          for (const key of ['images', 'files']) {
-            for (const f of e[key] || []) {
-              // A ComfyUI preview (type temp, e.g. PreviewAudio) is not a saved result: there is
-              // nothing of ours to delete (ComfyUI empties its temp folder on start), so it just
-              // leaves History. Before this, such an entry could never be deleted.
-              if ((f?.type || 'output') === 'temp') continue;
-              let r;
-              try { r = await deleteAppFile(f, { outputDir, outputSubfolder: cfg.outputSubfolder, unlink: opts.unlink, wait: opts.wait, anywhere: e.origin === 'desktop' }); } catch (err) { r = { ok: false, reason: err.message }; }
-              if (r.ok) { gone.push(f); continue; }
-              left[key].push(f);
-              refused.push({ id, file: `${f.subfolder ? f.subfolder + '/' : ''}${f.filename}`, reason: r.reason });
-            }
-          }
-          // Batch 11: its filed copies on Drive go too (Drive for Desktop puts them in the Drive trash).
-          if (gone.length) await filer.trash(e, gone);
-          if (!left.images.length && !left.files.length) deleted.push(id);
-          else if (left.images.length + left.files.length < (e.images?.length || 0) + (e.files?.length || 0)) trimmed.set(id, left);
-        }
-      } finally {
-        pcSync.forget(deleted.map((id) => history.get(id)?.promptId)); // never re-recorded from ComfyUI's history
-        await history.remove(deleted);
-        await tagger.dropPreviews(deleted);
-        for (const [id, left] of trimmed) await history.update(id, left);
-        await folders.forget(deleted);
-      }
+      const { deleted, refused } = await deleteEntries(ids, outputDir);
       if (refused.length) log(`delete: ${refused.length} not deleted (${refused.slice(0, 3).map((x) => `${x.file || x.id}: ${x.reason}`).join('; ')})`);
       return json(res, 200, { deleted, refused });
     }
@@ -445,6 +411,30 @@ export function createApp(cfg, opts = {}) {
         // Batch 32: folders inside a project
         if (p === '/api/projects/folders' && req.method === 'GET') return json(res, 200, { folders: await projects.folders(url.searchParams.get('project') || '') });
         if (p === '/api/projects/folder' && req.method === 'POST') return json(res, 201, await projects.addFolder(body.project, body.path));
+        // Batch 36: delete a project, a folder in one, or a grouping folder, with every output in it.
+        // dry: true only counts. Files that can't be deleted (in use) stop the folder from going.
+        if (p === '/api/projects/delete' && req.method === 'POST') {
+          const sc = projects.scope(body);
+          const ids = history.data.entries.filter((e) => sc.ids.includes(e.project) && (sc.kind !== 'folder' || e.folder === sc.folder || String(e.folder || '').startsWith(sc.folder + '/'))).map((e) => e.id);
+          if (body.dry) return json(res, 200, { ...sc, entries: ids.length });
+          let r = { deleted: [], refused: [] };
+          if (ids.length) {
+            const outputDir = await outputDirOf();
+            if (!outputDir) return json(res, 409, { error: 'ComfyUI output folder is unknown, nothing was deleted. Set "comfyOutputDir" in config.local.json (see README).' });
+            r = await deleteEntries(ids, outputDir);
+          }
+          if (r.refused.length) {
+            log(`delete ${sc.kind}: ${r.refused.length} not deleted (${r.refused.slice(0, 3).map((x) => `${x.file || x.id}: ${x.reason}`).join('; ')})`);
+            return json(res, 200, { ...sc, deleted: r.deleted, refused: r.refused, removed: false });
+          }
+          let kept = false;
+          if (sc.kind === 'folder') await projects.removeFolder(sc.ids[0], sc.folder);
+          else {
+            for (const id of sc.ids) kept = (await projects.removeProject(id)).kept || kept;
+            if (sc.kind === 'group') kept = (await projects.removeGroup(sc.group)).kept;
+          }
+          return json(res, 200, { ...sc, deleted: r.deleted, refused: [], removed: true, kept });
+        }
         if (p === '/api/projects/move' && req.method === 'POST') {
           const target = body.project || null;
           if (target && !projects.get(target)) return json(res, 404, { error: 'No such project' });
@@ -572,6 +562,47 @@ export function createApp(cfg, opts = {}) {
   // True when the request comes from the proxied ComfyUI frontend (/comfy/...).
   function fromComfyPage(req) {
     try { return new URL(req.headers.referer).pathname.startsWith('/comfy/'); } catch { return false; }
+  }
+
+  // Deletes History entries and their files (used by Files' Delete and, batch 36, by
+  // deleting a project or folder). An entry leaves History only when all its files are gone.
+  async function deleteEntries(ids, outputDir) {
+    const deleted = [], refused = [], trimmed = new Map();
+    // One locked or refused file never stops the rest of the selection, and
+    // History always ends up matching the disk: an entry whose files are all
+    // gone is removed; an entry with some files left keeps only those (finally,
+    // so this also happens if something unexpected throws half way).
+    try {
+      for (const id of ids) {
+        const e = history.get(id);
+        if (!e) { refused.push({ id, reason: 'Not found' }); continue; }
+        const left = { images: [], files: [] }, gone = [];
+        for (const key of ['images', 'files']) {
+          for (const f of e[key] || []) {
+            // A ComfyUI preview (type temp, e.g. PreviewAudio) is not a saved result: there is
+            // nothing of ours to delete (ComfyUI empties its temp folder on start), so it just
+            // leaves History. Before this, such an entry could never be deleted.
+            if ((f?.type || 'output') === 'temp') continue;
+            let r;
+            try { r = await deleteAppFile(f, { outputDir, outputSubfolder: cfg.outputSubfolder, unlink: opts.unlink, wait: opts.wait, anywhere: e.origin === 'desktop' }); } catch (err) { r = { ok: false, reason: err.message }; }
+            if (r.ok) { gone.push(f); continue; }
+            left[key].push(f);
+            refused.push({ id, file: `${f.subfolder ? f.subfolder + '/' : ''}${f.filename}`, reason: r.reason });
+          }
+        }
+        // Batch 11: its filed copies on Drive go too (Drive for Desktop puts them in the Drive trash).
+        if (gone.length) await filer.trash(e, gone);
+        if (!left.images.length && !left.files.length) deleted.push(id);
+        else if (left.images.length + left.files.length < (e.images?.length || 0) + (e.files?.length || 0)) trimmed.set(id, left);
+      }
+    } finally {
+      pcSync.forget(deleted.map((id) => history.get(id)?.promptId)); // never re-recorded from ComfyUI's history
+      await history.remove(deleted);
+      await tagger.dropPreviews(deleted);
+      for (const [id, left] of trimmed) await history.update(id, left);
+      await folders.forget(deleted);
+    }
+    return { deleted, refused };
   }
 
   const server = http.createServer(async (req, res) => {

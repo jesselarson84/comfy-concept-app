@@ -54,6 +54,8 @@ export const moveToProject = (ids, project, folder = '') => req('POST', '/api/pr
 // batch 32: folders inside a project
 export const getProjectFolders = (project) => req('GET', `/api/projects/folders?${new URLSearchParams({ project })}`);
 export const newProjectFolder = (project, path) => req('POST', '/api/projects/folder', { project, path });
+// Batch 36: delete a project ({project}), a folder in it ({project, folder}) or a grouping folder ({group}), outputs included; dry counts.
+export const deleteProjectScope = (scope, dry = false) => req('POST', '/api/projects/delete', { ...scope, dry });
 // Batch 12: desktop ComfyUI in the app, and batches the PC runs later.
 export const getPcNow = () => req('GET', '/api/pc/now');
 export const getPcJob = (promptId) => req('GET', `/api/pc/job/${encodeURIComponent(promptId)}`);
