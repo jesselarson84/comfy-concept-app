@@ -250,35 +250,57 @@ def _istft(S, n_fft, hop, length):
     return out[n_fft // 2:n_fft // 2 + length]
 
 
-def time_stretch(x, rate, n_fft=4096, hop=1024):
-    """rate > 1 = faster/shorter. x: 1-D. Phase-locked vocoder."""
+def time_stretch(x, rate, n_fft=2048, hop=512):
+    """rate > 1 = faster/shorter. x: 1-D, or [C, N] for channels stretched together.
+
+    Phase-locked vocoder. Batch 33: the channels share one phase track (from their sum), and each
+    keeps its own phase offset from it, so a stereo picture stays where it was (stretched one by
+    one, left and right drifted apart and the image smeared). At a sudden rise in level (a drum
+    hit) the phases restart from the input, so attacks stay sharp instead of smeared; with the
+    shorter window (46 ms at 44.1 kHz instead of 93 ms) this keeps drums from sounding muffled."""
+    mono = x.ndim == 1
+    X = x[None] if mono else x
     if abs(rate - 1) < 1e-6:
         return x.copy()
-    S = _stft(x, n_fft, hop)
-    steps = np.arange(0, len(S) - 1, rate)
-    omega = 2 * np.pi * hop * np.arange(S.shape[1]) / n_fft
-    phase = np.angle(S[0])
-    out = np.empty((len(steps), S.shape[1]), dtype=complex)
+    Ss = [_stft(c, n_fft, hop) for c in X]
+    M = sum(Ss)
+    steps = np.arange(0, len(M) - 1, rate)
+    bins = M.shape[1]
+    omega = 2 * np.pi * hop * np.arange(bins) / n_fft
+    hi = slice(bins // 16, None)            # above about 1.4 kHz: where an attack shows first
+    energy = (np.abs(M[:, hi]) ** 2).sum(1)
+    phase = np.angle(M[0])
+    outs = [np.empty((len(steps), bins), dtype=complex) for _ in Ss]
+    idx = np.arange(bins)
+    last = -1
     for i, t in enumerate(steps):
         k = int(t)
         frac = t - k
-        a, b = S[k], S[k + 1]
-        mag = (1 - frac) * np.abs(a) + frac * np.abs(b)
-        # peaks: each bin follows the phase of the nearest spectral peak
+        a, b = M[k], M[k + 1]
+        if k != last and energy[k + 1] > 2.0 * energy[k] + 1e-12:
+            phase = np.angle(a)              # attack: start again from the input's own phases
+        last = k
         m = np.abs(b)
         peak = np.r_[False, (m[1:-1] > m[:-2]) & (m[1:-1] >= m[2:]), False]
         pk = np.flatnonzero(peak)
         if len(pk):
-            near = pk[np.clip(np.searchsorted(pk, np.arange(len(m))), 0, len(pk) - 1)]
-            left = pk[np.clip(np.searchsorted(pk, np.arange(len(m))) - 1, 0, len(pk) - 1)]
-            near = np.where(np.abs(left - np.arange(len(m))) < np.abs(near - np.arange(len(m))), left, near)
+            pos = np.searchsorted(pk, idx)
+            near = pk[np.clip(pos, 0, len(pk) - 1)]
+            left = pk[np.clip(pos - 1, 0, len(pk) - 1)]
+            near = np.where(np.abs(left - idx) < np.abs(near - idx), left, near)
         else:
-            near = np.arange(len(m))
-        out[i] = mag * np.exp(1j * (phase[near] + (np.angle(b) - np.angle(b[near]))))
+            near = idx
+        common = phase[near] + (np.angle(b) - np.angle(b[near]))
+        for S, out in zip(Ss, outs):
+            sa, sb = S[k], S[k + 1]
+            mag = (1 - frac) * np.abs(sa) + frac * np.abs(sb)
+            out[i] = mag * np.exp(1j * (common + np.angle(sb) - np.angle(b)))
         dphi = np.angle(b) - np.angle(a) - omega
         dphi -= 2 * np.pi * np.round(dphi / (2 * np.pi))
         phase = phase + omega + dphi
-    return _istft(out, n_fft, hop, int(round(len(x) / rate)))
+    n = int(round(X.shape[-1] / rate))
+    y = np.stack([_istft(o, n_fft, hop, n) for o in outs])
+    return y[0] if mono else y
 
 
 def _resample(w, sr_in, sr_out):
@@ -291,9 +313,7 @@ def pitch_tempo(w, sr, semitones=0.0, tempo=100.0):
     ratio = 2 ** (semitones / 12.0)  # pitch factor
     speed = tempo / 100.0
     stretch = speed / ratio  # stretch first, then resample by ratio
-    chans = [time_stretch(w[c].astype(np.float64), stretch) for c in range(w.shape[0])]
-    n = min(len(c) for c in chans)
-    y = np.stack([c[:n] for c in chans]).astype(np.float32)
+    y = time_stretch(w.astype(np.float64), stretch).astype(np.float32)   # all channels together
     if abs(ratio - 1) > 1e-6:
         # play the stretched audio ratio x faster: resample by den/num (a small fraction
         # close to 1/ratio; under 0.1 cent off, and the resampling kernel stays small)
