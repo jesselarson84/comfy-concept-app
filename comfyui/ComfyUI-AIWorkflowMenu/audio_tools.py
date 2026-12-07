@@ -225,7 +225,15 @@ def paste_windows(orig, new, sr, windows, fade_s):
             ramp = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, f))
             g[:f] = ramp
             g[-f:] = ramp[::-1]
-        y[:, s:e] = orig[:, s:e] * (1 - g) + new[:, s:e] * g
+        # batch 33: the redraw of a short window came out up to 12 dB quieter than the music
+        # around it; bring it to the original's level. A redraw more than 18 dB too quiet is
+        # near silence (the model failed there), so that window keeps the original.
+        ro = float(np.sqrt(np.mean(orig[:, s:e] ** 2))) + 1e-9
+        rn = float(np.sqrt(np.mean(new[:, s:e] ** 2))) + 1e-9
+        gain = ro / rn
+        if gain > 8.0:
+            continue
+        y[:, s:e] = orig[:, s:e] * (1 - g) + new[:, s:e] * gain * g
     return y
 
 
