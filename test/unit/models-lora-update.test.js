@@ -11,18 +11,15 @@ import { presetFile } from './helpers.js';
 const load = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 const run = (p, params = {}) => applyPresetParams(p.manifest, p.workflow, clampPresetValues(p.manifest, { params }).params);
 
-test('Remove Lighting: the PBR LoRA sits after the Lightning switch, on by default, with its albedo instruction', () => {
+test('Remove Lighting: the PBR LoRA sits after the Lightning switch, always on (batch 38), with its albedo instruction', () => {
   const p = load('wf-remove-lighting');
   assert.ok(p.ok, p.error);
-  assert.equal(p.manifest.params.pbr.default, true);
+  assert.equal(p.manifest.params.pbr, undefined, 'batch 38: no off option (it wiped the picture flat)');
   assert.match(p.manifest.promptDefault, /albedo map/);
-  let g = run(p);
-  assert.equal(g['21'].inputs.lora_name, 'qwen-image-edit-2511-pbr-v2.safetensors');
-  assert.deepEqual(g['21'].inputs.model, ['20', 0]);
+  const g = run(p);
+  assert.equal(g['22'].inputs.lora_name, 'qwen-image-edit-2511-pbr-v2.safetensors');
+  assert.deepEqual(g['22'].inputs.model, ['20', 0]);
   assert.deepEqual(g['3'].inputs.model, ['22', 0]);
-  assert.equal(g['22'].inputs.switch, true);
-  g = run(p, { pbr: false });
-  assert.equal(g['22'].inputs.switch, false);
   assert.equal(p.manifest.params.lightning.default, '4', 'Lightning 4 / 8-step like the Qwen Edit preset');
 });
 

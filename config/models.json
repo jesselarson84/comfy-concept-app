@@ -9,7 +9,6 @@
     "wf-concept-looks",
     "wf-grunge-map",
     "wf-make-seamless",
-    "wf-photo-texture",
     "z-image-turbo"
    ],
    "required": true,
@@ -23,7 +22,6 @@
     "wf-concept-looks",
     "wf-grunge-map",
     "wf-make-seamless",
-    "wf-photo-texture",
     "z-image-turbo"
    ],
    "required": true,
@@ -39,7 +37,6 @@
     "wf-concept-looks",
     "wf-grunge-map",
     "wf-make-seamless",
-    "wf-photo-texture",
     "z-image-turbo"
    ],
    "required": true,
@@ -138,8 +135,7 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf",
    "presets": [
-    "qwen-2512-t2i",
-    "wf-concept-looks"
+    "qwen-2512-t2i"
    ],
    "required": false,
    "group": "Image"
@@ -149,8 +145,7 @@
    "folder": "loras",
    "url": "https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors",
    "presets": [
-    "qwen-2512-t2i",
-    "wf-concept-looks"
+    "qwen-2512-t2i"
    ],
    "required": false,
    "group": "Image"
@@ -195,7 +190,6 @@
     "qwen-2512-t2i",
     "qwen-edit-2511",
     "wf-camera-angles",
-    "wf-concept-looks",
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting",
@@ -212,7 +206,6 @@
     "qwen-2512-t2i",
     "qwen-edit-2511",
     "wf-camera-angles",
-    "wf-concept-looks",
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting",
@@ -250,7 +243,6 @@
    "presets": [
     "upscale-4x-model",
     "wf-photo-texture",
-    "wf-texture-upscale",
     "z-image-turbo"
    ],
    "required": false,
@@ -262,8 +254,7 @@
    "folder": "upscale_models",
    "url": "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors",
    "presets": [
-    "upscale-4x-model",
-    "wf-texture-upscale"
+    "upscale-4x-model"
    ],
    "required": false,
    "group": "Image",
@@ -274,9 +265,7 @@
    "folder": "model_patches",
    "url": "https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors",
    "presets": [
-    "wf-concept-looks",
-    "wf-make-seamless",
-    "wf-photo-texture"
+    "wf-concept-looks"
    ],
    "required": false,
    "group": "Concept and textures"
@@ -303,16 +292,6 @@
    "note": "Downloads as diffusion_pytorch_model.safetensors: save it under this file name."
   },
   {
-   "file": "Qwen-Image-InstantX-ControlNet-Union.safetensors",
-   "folder": "controlnet",
-   "url": "https://huggingface.co/Comfy-Org/Qwen-Image-InstantX-ControlNets/resolve/main/split_files/controlnet/Qwen-Image-InstantX-ControlNet-Union.safetensors",
-   "presets": [
-    "wf-concept-looks"
-   ],
-   "required": false,
-   "group": "Concept and textures"
-  },
-  {
    "file": "depth_anything_3_base.safetensors",
    "folder": "geometry_estimation",
    "url": "https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors",
@@ -328,6 +307,7 @@
    "url": "https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
    "presets": [
     "pixal3d-trellis2",
+    "wf-concept-looks",
     "wf-depth-normal"
    ],
    "required": false,
@@ -700,8 +680,7 @@
    "folder": "checkpoints",
    "url": "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_small_sfx.safetensors",
    "presets": [
-    "sa3-small-sfx",
-    "wf-sfx-set"
+    "sa3-small-sfx"
    ],
    "required": false,
    "group": "Audio"
@@ -715,7 +694,6 @@
     "sa3-small-music",
     "sa3-small-sfx",
     "wf-music-variation",
-    "wf-sfx-set",
     "wf-smooth-seams"
    ],
    "required": false,
@@ -877,8 +855,7 @@
    "folder": "tts/VoxCPM/VoxCPM2",
    "url": "https://huggingface.co/openbmb/VoxCPM2/resolve/main/model.safetensors",
    "presets": [
-    "tts-voxcpm2",
-    "wf-voice-line-swap"
+    "tts-voxcpm2"
    ],
    "required": false,
    "group": "Audio",
@@ -893,6 +870,9 @@
    "presets": [
     "qwen-edit-2511",
     "wf-camera-angles",
+    "wf-photo-texture",
+    "wf-photo-to-3d",
+    "wf-remove-lighting",
     "wf-render-to-photo"
    ],
    "group": "Image"

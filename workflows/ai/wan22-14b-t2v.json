@@ -6,7 +6,7 @@
   "menuOrder": 1,
   "source": "ComfyUI template video_wan2_2_14B_t2v (Comfy-Org Wan 2.2 repackaged, fp8 scaled), rebuilt in API format; one Lightning switch for both models",
   "output": "video",
-  "description": "Wan 2.2 14B text to video (fp8, high + low noise models). Lightning on: 4 steps, about a minute or two per clip.",
+  "description": "A silent clip from a prompt. 832 x 480, 5 s by default.",
   "size": {
    "base": [
     832,

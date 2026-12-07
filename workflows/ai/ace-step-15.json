@@ -4,29 +4,23 @@
   "label": "ACE-Step 1.5 XL Text to Music",
   "menuPath": "Audio/Music/ACE-Step 1.5 XL",
   "menuOrder": 1,
-  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B)",
+  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B) Batch 38: Length grows to fit the lyrics; peak at -1 dB and a 1.5 s fade out at the end (no clipped drums, no click).",
   "output": "audio",
-  "description": "Song from style tags + lyrics (ACE-Step 1.5 XL SFT, 50 steps): the full-quality XL model instead of the fast turbo one.",
+  "description": "A song from style tags and lyrics. Type the words in Lyrics; leave [instrumental] there for no vocals.",
   "params": {
    "lyrics": {
-    "node": "94",
-    "input": "lyrics",
+    "node": "108",
+    "input": "value",
     "type": "text",
     "default": "[instrumental]",
     "label": "Lyrics",
     "open": true,
     "control": "text",
-    "info": "The words to sing. Put [instrumental] for no vocals. Section markers such as [verse] and [chorus] on their own lines help structure the song."
+    "info": "The words to sing, with [verse] and [chorus] on their own lines. Put [instrumental] for no vocals. Long lyrics make the song longer than Length (about 8 letters a second plus 20 s), so the last chorus is not cut off."
    },
    "seconds": {
-    "node": "98",
-    "input": "seconds",
-    "also": [
-     {
-      "node": "94",
-      "input": "duration"
-     }
-    ],
+    "node": "111",
+    "input": "value",
     "type": "int",
     "min": 10,
     "max": 240,
@@ -35,7 +29,7 @@
     "control": "slider",
     "step": 5,
     "format": "s",
-    "info": "Length of the song in seconds. Longer takes longer to make."
+    "info": "Length of the song in seconds. If the lyrics need more time, the song is made longer (up to 4 minutes). The last 1.5 s fade out."
    },
    "bpm": {
     "node": "94",
@@ -255,10 +249,16 @@
   "94": {
    "inputs": {
     "tags": "K-Pop: A slick, maximalist K-pop track that genre-hops with precision and style. The production shifts seamlessly between sections—a hard-hitting trap-influenced verse with rapid-fire rapping, a softer R&B pre-chorus with breathy vocals and lush harmonies, then an explosive, synth-driven pop chorus with an ear worm hook.",
-    "lyrics": "[Intro - Synth Rise & Vocal Chop]\nyeah—\nuh\nturn it up\n\n[Verse 1 - Trap Rap]\nClick-clack, camera flash, we don’t miss  \nRun the board, every move calculated  \nBig bass hit when I step in the frame  \nToo fast, they can’t even say my name  \n\nRadar locked, yeah I’m on that lane  \nDrip so sharp, cut through champagne  \nTalk cheap, but my sound heavyweight  \nCountdown tickin’, watch me detonate  \n\n[Verse 2 - Trap Rap]\n808 talk, let it shake the floor  \nAll eyes on me when I hit that door  \nToo bold, too cold, no rehearsal  \nBuilt this crown from universal  \n\nChain reaction when I breathe that fire  \nOne line, whole room go higher  \nNo pause, no fear, full ignition  \nThis that global transmission  \n\n[Pre-Chorus - R&B]\nPull me closer, slow it down  \nHeartbeat under the sound  \nWhen you whisper my name like that  \nI forget where the edges are  \n\nLights go low, voices melt  \nEvery note just how I felt  \nHold your breath, let it bloom  \nSomething ’bout to break real soon  \n\n[Chorus - Pop Explosion]\nBoom, boom, feel it in your chest  \nWhen the beat drop, we the best  \nHands up high, don’t overthink  \nSay my name, make the whole world blink  \n\nFlash, flash, colors collide  \nWe don’t wait, we ignite  \nRound and round, stuck in your brain  \nThis that hook you won’t escape  \n\n[Post-Chorus - Chant]\nHey!  \nTurn it l\n",
+    "lyrics": [
+     "108",
+     0
+    ],
     "seed": 31,
     "bpm": 190,
-    "duration": 120,
+    "duration": [
+     "112",
+     0
+    ],
     "timesignature": "4",
     "language": "en",
     "keyscale": "E minor",
@@ -282,7 +282,10 @@
   },
   "98": {
    "inputs": {
-    "seconds": 120,
+    "seconds": [
+     "112",
+     0
+    ],
     "batch_size": 1
    },
    "class_type": "EmptyAceStep1.5LatentAudio",
@@ -335,7 +338,7 @@
     "format": "mp3",
     "format.quality": "V0",
     "audio": [
-     "18",
+     "113",
      0
     ]
    },
@@ -343,6 +346,84 @@
    "_meta": {
     "title": "Save Audio (Advanced)",
     "cnr_id": "comfy-core"
+   }
+  },
+  "108": {
+   "inputs": {
+    "value": "[Intro - Synth Rise & Vocal Chop]\nyeah—\nuh\nturn it up\n\n[Verse 1 - Trap Rap]\nClick-clack, camera flash, we don’t miss  \nRun the board, every move calculated  \nBig bass hit when I step in the frame  \nToo fast, they can’t even say my name  \n\nRadar locked, yeah I’m on that lane  \nDrip so sharp, cut through champagne  \nTalk cheap, but my sound heavyweight  \nCountdown tickin’, watch me detonate  \n\n[Verse 2 - Trap Rap]\n808 talk, let it shake the floor  \nAll eyes on me when I hit that door  \nToo bold, too cold, no rehearsal  \nBuilt this crown from universal  \n\nChain reaction when I breathe that fire  \nOne line, whole room go higher  \nNo pause, no fear, full ignition  \nThis that global transmission  \n\n[Pre-Chorus - R&B]\nPull me closer, slow it down  \nHeartbeat under the sound  \nWhen you whisper my name like that  \nI forget where the edges are  \n\nLights go low, voices melt  \nEvery note just how I felt  \nHold your breath, let it bloom  \nSomething ’bout to break real soon  \n\n[Chorus - Pop Explosion]\nBoom, boom, feel it in your chest  \nWhen the beat drop, we the best  \nHands up high, don’t overthink  \nSay my name, make the whole world blink  \n\nFlash, flash, colors collide  \nWe don’t wait, we ignite  \nRound and round, stuck in your brain  \nThis that hook you won’t escape  \n\n[Post-Chorus - Chant]\nHey!  \nTurn it l\n"
+   },
+   "class_type": "PrimitiveStringMultiline",
+   "_meta": {
+    "title": "Lyrics"
+   }
+  },
+  "109": {
+   "inputs": {
+    "string": [
+     "108",
+     0
+    ],
+    "regex_pattern": "\\[[^\\]]*\\]|\\s+",
+    "replace": ""
+   },
+   "class_type": "RegexReplace",
+   "_meta": {
+    "title": "Lyrics: sung letters only"
+   }
+  },
+  "110": {
+   "inputs": {
+    "string": [
+     "109",
+     0
+    ]
+   },
+   "class_type": "StringLength",
+   "_meta": {
+    "title": "Lyrics: how many letters"
+   }
+  },
+  "111": {
+   "inputs": {
+    "value": 60
+   },
+   "class_type": "PrimitiveInt",
+   "_meta": {
+    "title": "Length you set (s)"
+   }
+  },
+  "112": {
+   "inputs": {
+    "expression": "min(240, max(a, (b / 8 + 20) * (b > 20)))",
+    "values.a": [
+     "111",
+     0
+    ],
+    "values.b": [
+     "110",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Length: longer if the lyrics need it"
+   }
+  },
+  "113": {
+   "inputs": {
+    "audio": [
+     "18",
+     0
+    ],
+    "level": "peak",
+    "peak_db": -1,
+    "fade_in_ms": 0,
+    "fade_out_ms": 1500,
+    "sample_rate": 0
+   },
+   "class_type": "ConceptAudioFinish",
+   "_meta": {
+    "title": "Finish: level and fade out"
    }
   }
  }

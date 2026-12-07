@@ -53,23 +53,6 @@
    "title": "Empty negative"
   }
  },
- "6": {
-  "inputs": {
-   "width": [
-    "13",
-    0
-   ],
-   "height": [
-    "13",
-    1
-   ],
-   "batch_size": 1
-  },
-  "class_type": "EmptyFlux2LatentImage",
-  "_meta": {
-   "title": "Empty Latent (picture size)"
-  }
- },
  "7": {
   "inputs": {
    "model": [
@@ -85,7 +68,7 @@
     0
    ],
    "latent_image": [
-    "6",
+    "12",
     0
    ],
    "seed": 3,
@@ -93,7 +76,7 @@
    "cfg": 1,
    "sampler_name": "euler",
    "scheduler": "simple",
-   "denoise": 1
+   "denoise": 0.9
   },
   "class_type": "KSampler",
   "_meta": {
@@ -167,18 +150,6 @@
   "class_type": "VAEEncode",
   "_meta": {
    "title": "Encode picture"
-  }
- },
- "13": {
-  "inputs": {
-   "image": [
-    "11",
-    0
-   ]
-  },
-  "class_type": "GetImageSize",
-  "_meta": {
-   "title": "Picture size"
   }
  },
  "20": {

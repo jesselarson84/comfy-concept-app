@@ -201,13 +201,129 @@
   "inputs": {
    "filename_prefix": "concept-app/flux1_outpaint",
    "images": [
-    "21",
+    "36",
     0
    ]
   },
   "class_type": "SaveImage",
   "_meta": {
    "title": "Save Image"
+  }
+ },
+ "30": {
+  "class_type": "GrowMask",
+  "inputs": {
+   "mask": [
+    "3",
+    1
+   ],
+   "expand": 96,
+   "tapered_corners": true
+  }
+ },
+ "31": {
+  "class_type": "GrowMask",
+  "inputs": {
+   "mask": [
+    "3",
+    1
+   ],
+   "expand": -96,
+   "tapered_corners": true
+  }
+ },
+ "32": {
+  "class_type": "MaskComposite",
+  "inputs": {
+   "destination": [
+    "30",
+    0
+   ],
+   "source": [
+    "31",
+    0
+   ],
+   "x": 0,
+   "y": 0,
+   "operation": "subtract"
+  }
+ },
+ "33": {
+  "class_type": "INPAINT_ExpandMask",
+  "inputs": {
+   "mask": [
+    "32",
+    0
+   ],
+   "grow": 0,
+   "blur": 96,
+   "blur_type": "gaussian"
+  }
+ },
+ "34": {
+  "class_type": "InpaintModelConditioning",
+  "inputs": {
+   "positive": [
+    "16",
+    0
+   ],
+   "negative": [
+    "17",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "pixels": [
+    "21",
+    0
+   ],
+   "mask": [
+    "33",
+    0
+   ],
+   "noise_mask": true
+  }
+ },
+ "35": {
+  "class_type": "KSampler",
+  "inputs": {
+   "seed": 0,
+   "steps": 24,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 0.8,
+   "model": [
+    "19",
+    0
+   ],
+   "positive": [
+    "34",
+    0
+   ],
+   "negative": [
+    "34",
+    1
+   ],
+   "latent_image": [
+    "34",
+    2
+   ]
+  }
+ },
+ "36": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "35",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ]
   }
  }
 }

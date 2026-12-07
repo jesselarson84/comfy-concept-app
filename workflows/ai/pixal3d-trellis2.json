@@ -5,7 +5,7 @@
   "menuPath": "3D/Pixal3D Image to Model",
   "source": "ComfyUI-AIWorkflowMenu 3d/pixal3d_trellis2_image_to_model.json (converted to API format with the ComfyUI 1.59.10 frontend); preview-only branches removed",
   "output": "3d",
-  "description": "Textured, remeshed and baked GLB from one object picture (Pixal3D int8 + TRELLIS.2 bf16 full quality, int8 on small GPUs, + TRELLIS.2 VAEs). Slow.",
+  "description": "A textured 3D model (GLB) from one picture of an object. Slow. Pick Pixal3D (default) or TRELLIS.2 to build the shape; try the other if a result looks wrong.",
   "params": {
    "model": {
     "node": "316",
@@ -16,6 +16,22 @@
      true
     ],
     "default": false,
+    "set": {
+     "false": [
+      {
+       "node": "322",
+       "input": "filename_prefix",
+       "value": "concept-app/pixal3d"
+      }
+     ],
+     "true": [
+      {
+       "node": "322",
+       "input": "filename_prefix",
+       "value": "concept-app/trellis2"
+      }
+     ]
+    },
     "label": "Model",
     "control": "seg",
     "labels": {

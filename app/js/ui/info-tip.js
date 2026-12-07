@@ -32,9 +32,17 @@ function place(btn) {
   const w = Math.min(pop.classList.contains('card') ? 380 : 320, vw - 16);
   pop.style.width = `${w}px`;
   pop.style.left = `${Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2))}px`;
-  const below = r.bottom + 6, hgt = pop.offsetHeight || 120;
-  const top = below + hgt > vh - 8 && r.top - hgt - 6 > 8 ? r.top - hgt - 6 : below;
-  pop.style.top = `${Math.max(8, Math.min(top, vh - hgt - 8))}px`; // batch 32: a tall card stays on screen
+  // Never cover the (i) button: open on the side with more room and cap the
+  // height to that room (the card scrolls inside).
+  pop.style.maxHeight = '';
+  const roomBelow = vh - r.bottom - 6 - 8, roomAbove = r.top - 6 - 8;
+  const natural = pop.offsetHeight || 120;
+  const goBelow = natural <= roomBelow || roomBelow >= roomAbove;
+  const room = Math.max(80, goBelow ? roomBelow : roomAbove);
+  const cssMax = parseFloat(getComputedStyle(pop).maxHeight) || Infinity;
+  if (natural > room || cssMax > room) pop.style.maxHeight = `${Math.floor(Math.min(room, cssMax))}px`;
+  const hgt = Math.min(natural, room);
+  pop.style.top = `${goBelow ? r.bottom + 6 : Math.max(8, r.top - 6 - hgt)}px`;
 }
 
 export function closeInfo() {

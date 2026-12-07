@@ -4,7 +4,7 @@
   "label": "FLUX.1 Fill Outpaint",
   "menuPath": "Image/Outpainting/FLUX.1 Fill",
   "menuOrder": 1,
-  "source": "Batch 14: FLUX.1 Fill dev Q5_K_S GGUF with ImagePadForOutpaint and Differential Diffusion.",
+  "source": "Batch 14: FLUX.1 Fill dev Q5_K_S GGUF with ImagePadForOutpaint and Differential Diffusion. Batch 27: a second pass re-paints a soft band across each join so no seam shows.",
   "output": "image",
   "description": "Extends a picture past its edges: make a square shot wider, add sky above, more floor below. The new area is painted to match what is already there. Non-commercial license.",
   "params": {
@@ -328,13 +328,129 @@
    "inputs": {
     "filename_prefix": "concept-app/flux1_outpaint",
     "images": [
-     "21",
+     "36",
      0
     ]
    },
    "class_type": "SaveImage",
    "_meta": {
     "title": "Save Image"
+   }
+  },
+  "30": {
+   "class_type": "GrowMask",
+   "inputs": {
+    "mask": [
+     "3",
+     1
+    ],
+    "expand": 96,
+    "tapered_corners": true
+   }
+  },
+  "31": {
+   "class_type": "GrowMask",
+   "inputs": {
+    "mask": [
+     "3",
+     1
+    ],
+    "expand": -96,
+    "tapered_corners": true
+   }
+  },
+  "32": {
+   "class_type": "MaskComposite",
+   "inputs": {
+    "destination": [
+     "30",
+     0
+    ],
+    "source": [
+     "31",
+     0
+    ],
+    "x": 0,
+    "y": 0,
+    "operation": "subtract"
+   }
+  },
+  "33": {
+   "class_type": "INPAINT_ExpandMask",
+   "inputs": {
+    "mask": [
+     "32",
+     0
+    ],
+    "grow": 0,
+    "blur": 96,
+    "blur_type": "gaussian"
+   }
+  },
+  "34": {
+   "class_type": "InpaintModelConditioning",
+   "inputs": {
+    "positive": [
+     "16",
+     0
+    ],
+    "negative": [
+     "17",
+     0
+    ],
+    "vae": [
+     "12",
+     0
+    ],
+    "pixels": [
+     "21",
+     0
+    ],
+    "mask": [
+     "33",
+     0
+    ],
+    "noise_mask": true
+   }
+  },
+  "35": {
+   "class_type": "KSampler",
+   "inputs": {
+    "seed": 0,
+    "steps": 24,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 0.8,
+    "model": [
+     "19",
+     0
+    ],
+    "positive": [
+     "34",
+     0
+    ],
+    "negative": [
+     "34",
+     1
+    ],
+    "latent_image": [
+     "34",
+     2
+    ]
+   }
+  },
+  "36": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "35",
+     0
+    ],
+    "vae": [
+     "12",
+     0
+    ]
    }
   }
  }

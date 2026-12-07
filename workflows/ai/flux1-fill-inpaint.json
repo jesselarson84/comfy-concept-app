@@ -6,7 +6,7 @@
   "menuOrder": 2,
   "source": "Batch 14: FLUX.1 Fill dev Q5_K_S GGUF inside Inpaint Crop & Stitch, with Differential Diffusion and Color Match (same crop and stitch as Klein 4B Inpaint).",
   "output": "image",
-  "description": "Repaint only the area you paint, with FLUX.1 Fill: the model made for filling masked areas. Slower than Klein 4B Inpaint (24 steps) but blends new content into the scene more naturally. Non-commercial license.",
+  "description": "Repaints only the area you paint and blends it into the scene. Non-commercial licence.",
   "mask": {
    "node": "2",
    "input": "image",

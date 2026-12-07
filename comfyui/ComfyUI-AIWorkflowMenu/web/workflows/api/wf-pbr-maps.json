@@ -117,37 +117,67 @@
  },
  "10": {
   "inputs": {
-   "image": [
-    "9",
-    0
-   ]
+   "value": 0
   },
-  "class_type": "ImageInvert",
+  "class_type": "PrimitiveInt",
   "_meta": {
-   "title": "Height: dark is high"
+   "title": "Raised parts (0 auto, 1 lighter, 2 darker)"
   }
  },
  "11": {
   "inputs": {
-   "switch": false,
-   "on_false": [
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  float m2 = 0.0, m3 = 0.0;\n  for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {\n    float d = texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 64.0).r - 0.5;\n    m2 += d * d; m3 += d * d * d;\n  }\n  m2 /= 4096.0; m3 /= 4096.0;\n  float skew = m3 / max(pow(m2, 1.5), 1e-6);\n  fragColor0 = vec4(vec3(skew > 0.0 ? 1.0 : 0.0), 1.0);\n}\n",
+   "size_mode": "custom",
+   "size_mode.width": 1,
+   "size_mode.height": 1,
+   "images.image0": [
     "9",
-    0
-   ],
-   "on_true": [
-    "10",
     0
    ]
   },
-  "class_type": "ComfySwitchNode",
+  "class_type": "GLSLShader",
   "_meta": {
-   "title": "Height from (light / dark is high)"
+   "title": "Height: are the gaps light?"
   }
  },
  "12": {
   "inputs": {
-   "images": [
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform sampler2D u_image1;\nuniform int u_int0;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  vec3 c = texture(u_image0, v_texCoord).rgb;\n  bool flip = u_int0 == 2 || (u_int0 == 0 && texture(u_image1, vec2(0.5)).r > 0.5);\n  fragColor0 = vec4(flip ? 1.0 - c : c, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
+    "9",
+    0
+   ],
+   "images.image1": [
     "11",
+    0
+   ],
+   "ints.u_int0": [
+    "10",
+    0
+   ]
+  },
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "Height: raised parts up"
+  }
+ },
+ "13": {
+  "inputs": {
+   "image": [
+    "12",
+    0
+   ]
+  },
+  "class_type": "SplitImageWithAlpha",
+  "_meta": {
+   "title": "Height: RGB"
+  }
+ },
+ "14": {
+  "inputs": {
+   "images": [
+    "13",
     0
    ],
    "factor": 2
@@ -157,10 +187,10 @@
    "title": "Height: depth"
   }
  },
- "13": {
+ "15": {
   "inputs": {
    "image": [
-    "12",
+    "14",
     0
    ],
    "blur_radius": 1,
@@ -171,7 +201,7 @@
    "title": "Height"
   }
  },
- "14": {
+ "16": {
   "inputs": {
    "expression": "(-2) % a",
    "values.a": [
@@ -184,7 +214,7 @@
    "title": "Normal x-2: x shift"
   }
  },
- "15": {
+ "17": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -197,7 +227,7 @@
    "title": "Normal x-2: y shift"
   }
  },
- "16": {
+ "18": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -205,7 +235,7 @@
     1
    ],
    "values.b": [
-    "14",
+    "16",
     1
    ]
   },
@@ -214,7 +244,7 @@
    "title": "Normal x-2: rest x"
   }
  },
- "17": {
+ "19": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -222,7 +252,7 @@
     1
    ],
    "values.b": [
-    "15",
+    "17",
     1
    ]
   },
@@ -231,18 +261,18 @@
    "title": "Normal x-2: rest y"
   }
  },
- "18": {
+ "20": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "14",
+    "16",
     1
    ],
    "height": [
-    "15",
+    "17",
     1
    ],
    "x": 0,
@@ -253,22 +283,22 @@
    "title": "Normal x-2: A"
   }
  },
- "19": {
+ "21": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "16",
+    "18",
     1
    ],
    "height": [
-    "15",
+    "17",
     1
    ],
    "x": [
-    "14",
+    "16",
     1
    ],
    "y": 0
@@ -278,23 +308,23 @@
    "title": "Normal x-2: B"
   }
  },
- "20": {
+ "22": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "14",
+    "16",
     1
    ],
    "height": [
-    "17",
+    "19",
     1
    ],
    "x": 0,
    "y": [
-    "15",
+    "17",
     1
    ]
   },
@@ -303,26 +333,26 @@
    "title": "Normal x-2: C"
   }
  },
- "21": {
+ "23": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "16",
+    "18",
     1
    ],
    "height": [
-    "17",
+    "19",
     1
    ],
    "x": [
-    "14",
+    "16",
     1
    ],
    "y": [
-    "15",
+    "17",
     1
    ]
   },
@@ -331,7 +361,27 @@
    "title": "Normal x-2: D"
   }
  },
- "22": {
+ "24": {
+  "inputs": {
+   "image1": [
+    "23",
+    0
+   ],
+   "direction": "right",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "22",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Normal x-2: top"
+  }
+ },
+ "25": {
   "inputs": {
    "image1": [
     "21",
@@ -348,33 +398,13 @@
   },
   "class_type": "ImageStitch",
   "_meta": {
-   "title": "Normal x-2: top"
-  }
- },
- "23": {
-  "inputs": {
-   "image1": [
-    "19",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "18",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
    "title": "Normal x-2: bottom"
   }
  },
- "24": {
+ "26": {
   "inputs": {
    "image1": [
-    "22",
+    "24",
     0
    ],
    "direction": "down",
@@ -382,7 +412,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "23",
+    "25",
     0
    ]
   },
@@ -391,7 +421,7 @@
    "title": "Normal x-2: shifted"
   }
  },
- "25": {
+ "27": {
   "inputs": {
    "expression": "(2) % a",
    "values.a": [
@@ -404,7 +434,7 @@
    "title": "Normal x+2: x shift"
   }
  },
- "26": {
+ "28": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -417,7 +447,7 @@
    "title": "Normal x+2: y shift"
   }
  },
- "27": {
+ "29": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -425,7 +455,7 @@
     1
    ],
    "values.b": [
-    "25",
+    "27",
     1
    ]
   },
@@ -434,7 +464,7 @@
    "title": "Normal x+2: rest x"
   }
  },
- "28": {
+ "30": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -442,7 +472,7 @@
     1
    ],
    "values.b": [
-    "26",
+    "28",
     1
    ]
   },
@@ -451,18 +481,18 @@
    "title": "Normal x+2: rest y"
   }
  },
- "29": {
+ "31": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "25",
+    "27",
     1
    ],
    "height": [
-    "26",
+    "28",
     1
    ],
    "x": 0,
@@ -473,22 +503,22 @@
    "title": "Normal x+2: A"
   }
  },
- "30": {
+ "32": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "27",
+    "29",
     1
    ],
    "height": [
-    "26",
+    "28",
     1
    ],
    "x": [
-    "25",
+    "27",
     1
    ],
    "y": 0
@@ -498,23 +528,23 @@
    "title": "Normal x+2: B"
   }
  },
- "31": {
+ "33": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "25",
+    "27",
     1
    ],
    "height": [
-    "28",
+    "30",
     1
    ],
    "x": 0,
    "y": [
-    "26",
+    "28",
     1
    ]
   },
@@ -523,26 +553,26 @@
    "title": "Normal x+2: C"
   }
  },
- "32": {
+ "34": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "27",
+    "29",
     1
    ],
    "height": [
-    "28",
+    "30",
     1
    ],
    "x": [
-    "25",
+    "27",
     1
    ],
    "y": [
-    "26",
+    "28",
     1
    ]
   },
@@ -551,7 +581,27 @@
    "title": "Normal x+2: D"
   }
  },
- "33": {
+ "35": {
+  "inputs": {
+   "image1": [
+    "34",
+    0
+   ],
+   "direction": "right",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "33",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Normal x+2: top"
+  }
+ },
+ "36": {
   "inputs": {
    "image1": [
     "32",
@@ -568,33 +618,13 @@
   },
   "class_type": "ImageStitch",
   "_meta": {
-   "title": "Normal x+2: top"
-  }
- },
- "34": {
-  "inputs": {
-   "image1": [
-    "30",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "29",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
    "title": "Normal x+2: bottom"
   }
  },
- "35": {
+ "37": {
   "inputs": {
    "image1": [
-    "33",
+    "35",
     0
    ],
    "direction": "down",
@@ -602,7 +632,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "34",
+    "36",
     0
    ]
   },
@@ -611,10 +641,10 @@
    "title": "Normal x+2: shifted"
   }
  },
- "36": {
+ "38": {
   "inputs": {
    "image": [
-    "35",
+    "37",
     0
    ]
   },
@@ -623,14 +653,14 @@
    "title": "Normal: slope x: invert"
   }
  },
- "37": {
+ "39": {
   "inputs": {
    "image1": [
-    "24",
+    "26",
     0
    ],
    "image2": [
-    "36",
+    "38",
     0
    ],
    "blend_factor": 0.5,
@@ -641,7 +671,7 @@
    "title": "Normal: slope x"
   }
  },
- "38": {
+ "40": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -654,7 +684,7 @@
    "title": "Normal y-2: x shift"
   }
  },
- "39": {
+ "41": {
   "inputs": {
    "expression": "(-2) % a",
    "values.a": [
@@ -667,7 +697,7 @@
    "title": "Normal y-2: y shift"
   }
  },
- "40": {
+ "42": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -675,7 +705,7 @@
     1
    ],
    "values.b": [
-    "38",
+    "40",
     1
    ]
   },
@@ -684,7 +714,7 @@
    "title": "Normal y-2: rest x"
   }
  },
- "41": {
+ "43": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -692,7 +722,7 @@
     1
    ],
    "values.b": [
-    "39",
+    "41",
     1
    ]
   },
@@ -701,18 +731,18 @@
    "title": "Normal y-2: rest y"
   }
  },
- "42": {
+ "44": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "38",
+    "40",
     1
    ],
    "height": [
-    "39",
+    "41",
     1
    ],
    "x": 0,
@@ -723,22 +753,22 @@
    "title": "Normal y-2: A"
   }
  },
- "43": {
+ "45": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "40",
+    "42",
     1
    ],
    "height": [
-    "39",
+    "41",
     1
    ],
    "x": [
-    "38",
+    "40",
     1
    ],
    "y": 0
@@ -748,23 +778,23 @@
    "title": "Normal y-2: B"
   }
  },
- "44": {
+ "46": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "38",
+    "40",
     1
    ],
    "height": [
-    "41",
+    "43",
     1
    ],
    "x": 0,
    "y": [
-    "39",
+    "41",
     1
    ]
   },
@@ -773,26 +803,26 @@
    "title": "Normal y-2: C"
   }
  },
- "45": {
+ "47": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "40",
+    "42",
     1
    ],
    "height": [
-    "41",
+    "43",
     1
    ],
    "x": [
-    "38",
+    "40",
     1
    ],
    "y": [
-    "39",
+    "41",
     1
    ]
   },
@@ -801,7 +831,27 @@
    "title": "Normal y-2: D"
   }
  },
- "46": {
+ "48": {
+  "inputs": {
+   "image1": [
+    "47",
+    0
+   ],
+   "direction": "right",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "46",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Normal y-2: top"
+  }
+ },
+ "49": {
   "inputs": {
    "image1": [
     "45",
@@ -818,33 +868,13 @@
   },
   "class_type": "ImageStitch",
   "_meta": {
-   "title": "Normal y-2: top"
-  }
- },
- "47": {
-  "inputs": {
-   "image1": [
-    "43",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "42",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
    "title": "Normal y-2: bottom"
   }
  },
- "48": {
+ "50": {
   "inputs": {
    "image1": [
-    "46",
+    "48",
     0
    ],
    "direction": "down",
@@ -852,7 +882,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "47",
+    "49",
     0
    ]
   },
@@ -861,7 +891,7 @@
    "title": "Normal y-2: shifted"
   }
  },
- "49": {
+ "51": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -874,7 +904,7 @@
    "title": "Normal y+2: x shift"
   }
  },
- "50": {
+ "52": {
   "inputs": {
    "expression": "(2) % a",
    "values.a": [
@@ -887,7 +917,7 @@
    "title": "Normal y+2: y shift"
   }
  },
- "51": {
+ "53": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -895,7 +925,7 @@
     1
    ],
    "values.b": [
-    "49",
+    "51",
     1
    ]
   },
@@ -904,7 +934,7 @@
    "title": "Normal y+2: rest x"
   }
  },
- "52": {
+ "54": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -912,7 +942,7 @@
     1
    ],
    "values.b": [
-    "50",
+    "52",
     1
    ]
   },
@@ -921,18 +951,18 @@
    "title": "Normal y+2: rest y"
   }
  },
- "53": {
+ "55": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "49",
+    "51",
     1
    ],
    "height": [
-    "50",
+    "52",
     1
    ],
    "x": 0,
@@ -943,22 +973,22 @@
    "title": "Normal y+2: A"
   }
  },
- "54": {
+ "56": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "51",
+    "53",
     1
    ],
    "height": [
-    "50",
+    "52",
     1
    ],
    "x": [
-    "49",
+    "51",
     1
    ],
    "y": 0
@@ -968,23 +998,23 @@
    "title": "Normal y+2: B"
   }
  },
- "55": {
+ "57": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "49",
+    "51",
     1
    ],
    "height": [
-    "52",
+    "54",
     1
    ],
    "x": 0,
    "y": [
-    "50",
+    "52",
     1
    ]
   },
@@ -993,26 +1023,26 @@
    "title": "Normal y+2: C"
   }
  },
- "56": {
+ "58": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "width": [
-    "51",
+    "53",
     1
    ],
    "height": [
-    "52",
+    "54",
     1
    ],
    "x": [
-    "49",
+    "51",
     1
    ],
    "y": [
-    "50",
+    "52",
     1
    ]
   },
@@ -1021,7 +1051,27 @@
    "title": "Normal y+2: D"
   }
  },
- "57": {
+ "59": {
+  "inputs": {
+   "image1": [
+    "58",
+    0
+   ],
+   "direction": "right",
+   "match_image_size": false,
+   "spacing_width": 0,
+   "spacing_color": "black",
+   "image2": [
+    "57",
+    0
+   ]
+  },
+  "class_type": "ImageStitch",
+  "_meta": {
+   "title": "Normal y+2: top"
+  }
+ },
+ "60": {
   "inputs": {
    "image1": [
     "56",
@@ -1038,33 +1088,13 @@
   },
   "class_type": "ImageStitch",
   "_meta": {
-   "title": "Normal y+2: top"
-  }
- },
- "58": {
-  "inputs": {
-   "image1": [
-    "54",
-    0
-   ],
-   "direction": "right",
-   "match_image_size": false,
-   "spacing_width": 0,
-   "spacing_color": "black",
-   "image2": [
-    "53",
-    0
-   ]
-  },
-  "class_type": "ImageStitch",
-  "_meta": {
    "title": "Normal y+2: bottom"
   }
  },
- "59": {
+ "61": {
   "inputs": {
    "image1": [
-    "57",
+    "59",
     0
    ],
    "direction": "down",
@@ -1072,7 +1102,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "58",
+    "60",
     0
    ]
   },
@@ -1081,10 +1111,10 @@
    "title": "Normal y+2: shifted"
   }
  },
- "60": {
+ "62": {
   "inputs": {
    "image": [
-    "59",
+    "61",
     0
    ]
   },
@@ -1093,14 +1123,14 @@
    "title": "Normal: slope y: invert"
   }
  },
- "61": {
+ "63": {
   "inputs": {
    "image1": [
-    "48",
+    "50",
     0
    ],
    "image2": [
-    "60",
+    "62",
     0
    ],
    "blend_factor": 0.5,
@@ -1111,10 +1141,10 @@
    "title": "Normal: slope y"
   }
  },
- "62": {
+ "64": {
   "inputs": {
    "images": [
-    "37",
+    "39",
     0
    ],
    "factor": 2
@@ -1122,32 +1152,6 @@
   "class_type": "AdjustContrast",
   "_meta": {
    "title": "Normal x: x2"
-  }
- },
- "63": {
-  "inputs": {
-   "images": [
-    "62",
-    0
-   ],
-   "factor": 2
-  },
-  "class_type": "AdjustContrast",
-  "_meta": {
-   "title": "Normal x: strength"
-  }
- },
- "64": {
-  "inputs": {
-   "images": [
-    "61",
-    0
-   ],
-   "factor": 2
-  },
-  "class_type": "AdjustContrast",
-  "_meta": {
-   "title": "Normal y: x2"
   }
  },
  "65": {
@@ -1160,13 +1164,39 @@
   },
   "class_type": "AdjustContrast",
   "_meta": {
-   "title": "Normal y: strength"
+   "title": "Normal x: strength"
   }
  },
  "66": {
   "inputs": {
+   "images": [
+    "63",
+    0
+   ],
+   "factor": 2
+  },
+  "class_type": "AdjustContrast",
+  "_meta": {
+   "title": "Normal y: x2"
+  }
+ },
+ "67": {
+  "inputs": {
+   "images": [
+    "66",
+    0
+   ],
+   "factor": 2
+  },
+  "class_type": "AdjustContrast",
+  "_meta": {
+   "title": "Normal y: strength"
+  }
+ },
+ "68": {
+  "inputs": {
    "image": [
-    "65",
+    "67",
     0
    ]
   },
@@ -1175,15 +1205,15 @@
    "title": "Normal y: OpenGL flip"
   }
  },
- "67": {
+ "69": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "66",
+    "68",
     0
    ],
    "on_true": [
-    "65",
+    "67",
     0
    ]
   },
@@ -1192,172 +1222,40 @@
    "title": "Normal convention (DirectX / OpenGL)"
   }
  },
- "68": {
-  "inputs": {
-   "width": [
-    "4",
-    1
-   ],
-   "height": [
-    "5",
-    1
-   ],
-   "batch_size": 1,
-   "color": 16777215
-  },
-  "class_type": "EmptyImage",
-  "_meta": {
-   "title": "Normal: blue = up"
-  }
- },
- "69": {
-  "inputs": {
-   "width": [
-    "4",
-    1
-   ],
-   "height": [
-    "5",
-    1
-   ],
-   "batch_size": 1,
-   "color": 16711680
-  },
-  "class_type": "EmptyImage",
-  "_meta": {
-   "title": "Normal map: red: colour"
-  }
- },
  "70": {
   "inputs": {
-   "image1": [
-    "63",
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform sampler2D u_image1;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  vec3 nrm = normalize(vec3(texture(u_image0, v_texCoord).r * 2.0 - 1.0, texture(u_image1, v_texCoord).r * 2.0 - 1.0, 1.0));\n  fragColor0 = vec4(nrm * 0.5 + 0.5, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
+    "65",
     0
    ],
-   "image2": [
+   "images.image1": [
     "69",
     0
-   ],
-   "blend_factor": 1,
-   "blend_mode": "multiply"
+   ]
   },
-  "class_type": "ImageBlend",
+  "class_type": "GLSLShader",
   "_meta": {
-   "title": "Normal map: red"
+   "title": "Normal map (normalised)"
   }
  },
  "71": {
   "inputs": {
-   "width": [
-    "4",
-    1
-   ],
-   "height": [
-    "5",
-    1
-   ],
-   "batch_size": 1,
-   "color": 65280
+   "image": [
+    "70",
+    0
+   ]
   },
-  "class_type": "EmptyImage",
+  "class_type": "SplitImageWithAlpha",
   "_meta": {
-   "title": "Normal map: green: colour"
+   "title": "Normal map"
   }
  },
  "72": {
   "inputs": {
-   "image1": [
-    "67",
-    0
-   ],
-   "image2": [
-    "71",
-    0
-   ],
-   "blend_factor": 1,
-   "blend_mode": "multiply"
-  },
-  "class_type": "ImageBlend",
-  "_meta": {
-   "title": "Normal map: green"
-  }
- },
- "73": {
-  "inputs": {
-   "image1": [
-    "70",
-    0
-   ],
-   "image2": [
-    "72",
-    0
-   ],
-   "blend_factor": 1,
-   "blend_mode": "screen"
-  },
-  "class_type": "ImageBlend",
-  "_meta": {
-   "title": "Normal map: R+G"
-  }
- },
- "74": {
-  "inputs": {
-   "width": [
-    "4",
-    1
-   ],
-   "height": [
-    "5",
-    1
-   ],
-   "batch_size": 1,
-   "color": 255
-  },
-  "class_type": "EmptyImage",
-  "_meta": {
-   "title": "Normal map: blue: colour"
-  }
- },
- "75": {
-  "inputs": {
-   "image1": [
-    "68",
-    0
-   ],
-   "image2": [
-    "74",
-    0
-   ],
-   "blend_factor": 1,
-   "blend_mode": "multiply"
-  },
-  "class_type": "ImageBlend",
-  "_meta": {
-   "title": "Normal map: blue"
-  }
- },
- "76": {
-  "inputs": {
-   "image1": [
-    "73",
-    0
-   ],
-   "image2": [
-    "75",
-    0
-   ],
-   "blend_factor": 1,
-   "blend_mode": "screen"
-  },
-  "class_type": "ImageBlend",
-  "_meta": {
-   "title": "Normal map: R+G+B"
-  }
- },
- "77": {
-  "inputs": {
    "image": [
-    "11",
+    "13",
     0
    ]
   },
@@ -1366,10 +1264,10 @@
    "title": "Roughness: dark = rough"
   }
  },
- "78": {
+ "73": {
   "inputs": {
    "images": [
-    "77",
+    "72",
     0
    ],
    "factor": 1.4
@@ -1379,10 +1277,10 @@
    "title": "Roughness: spread"
   }
  },
- "79": {
+ "74": {
   "inputs": {
    "images": [
-    "78",
+    "73",
     0
    ],
    "factor": 1
@@ -1392,10 +1290,10 @@
    "title": "Roughness level"
   }
  },
- "80": {
+ "75": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ],
    "blur_radius": 8,
@@ -1406,10 +1304,10 @@
    "title": "AO: local average"
   }
  },
- "81": {
+ "76": {
   "inputs": {
    "image": [
-    "80",
+    "75",
     0
    ]
   },
@@ -1418,14 +1316,14 @@
    "title": "AO: cavity: invert"
   }
  },
- "82": {
+ "77": {
   "inputs": {
    "image1": [
-    "13",
+    "15",
     0
    ],
    "image2": [
-    "81",
+    "76",
     0
    ],
    "blend_factor": 0.5,
@@ -1436,10 +1334,10 @@
    "title": "AO: cavity"
   }
  },
- "83": {
+ "78": {
   "inputs": {
    "images": [
-    "82",
+    "77",
     0
    ],
    "factor": 2
@@ -1449,10 +1347,10 @@
    "title": "AO: deepen"
   }
  },
- "84": {
+ "79": {
   "inputs": {
    "images": [
-    "83",
+    "78",
     0
    ],
    "factor": 2
@@ -1462,7 +1360,7 @@
    "title": "AO: flat = white"
   }
  },
- "85": {
+ "80": {
   "inputs": {
    "width": [
     "4",
@@ -1480,14 +1378,14 @@
    "title": "AO: white"
   }
  },
- "86": {
+ "81": {
   "inputs": {
    "image1": [
-    "85",
+    "80",
     0
    ],
    "image2": [
-    "84",
+    "79",
     0
    ],
    "blend_factor": 0.8,
@@ -1498,7 +1396,7 @@
    "title": "AO: strength"
   }
  },
- "87": {
+ "82": {
   "inputs": {
    "width": [
     "4",
@@ -1516,14 +1414,14 @@
    "title": "RMA (roughness, metallic, AO): red: colour"
   }
  },
- "88": {
+ "83": {
   "inputs": {
    "image1": [
-    "79",
+    "74",
     0
    ],
    "image2": [
-    "87",
+    "82",
     0
    ],
    "blend_factor": 1,
@@ -1534,7 +1432,7 @@
    "title": "RMA (roughness, metallic, AO): red"
   }
  },
- "89": {
+ "84": {
   "inputs": {
    "width": [
     "4",
@@ -1552,14 +1450,14 @@
    "title": "RMA (roughness, metallic, AO): blue: colour"
   }
  },
- "90": {
+ "85": {
   "inputs": {
    "image1": [
-    "86",
+    "81",
     0
    ],
    "image2": [
-    "89",
+    "84",
     0
    ],
    "blend_factor": 1,
@@ -1570,14 +1468,14 @@
    "title": "RMA (roughness, metallic, AO): blue"
   }
  },
- "91": {
+ "86": {
   "inputs": {
    "image1": [
-    "88",
+    "83",
     0
    ],
    "image2": [
-    "90",
+    "85",
     0
    ],
    "blend_factor": 1,
@@ -1588,7 +1486,7 @@
    "title": "RMA (roughness, metallic, AO): R+B"
   }
  },
- "92": {
+ "87": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_basecolor",
    "images": [
@@ -1601,11 +1499,11 @@
    "title": "Save base colour"
   }
  },
- "93": {
+ "88": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_normal",
    "images": [
-    "76",
+    "71",
     0
    ]
   },
@@ -1614,11 +1512,11 @@
    "title": "Save normal"
   }
  },
- "94": {
+ "89": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_height",
    "images": [
-    "13",
+    "15",
     0
    ]
   },
@@ -1627,11 +1525,11 @@
    "title": "Save height"
   }
  },
- "95": {
+ "90": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_roughness",
    "images": [
-    "79",
+    "74",
     0
    ]
   },
@@ -1640,11 +1538,11 @@
    "title": "Save roughness"
   }
  },
- "96": {
+ "91": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_ao",
    "images": [
-    "86",
+    "81",
     0
    ]
   },
@@ -1653,11 +1551,11 @@
    "title": "Save AO"
   }
  },
- "97": {
+ "92": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_rma",
    "images": [
-    "91",
+    "86",
     0
    ]
   },

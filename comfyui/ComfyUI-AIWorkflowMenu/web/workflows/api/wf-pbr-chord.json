@@ -111,12 +111,12 @@
   "inputs": {
    "switch": true,
    "on_false": [
-    "8",
-    1
-   ],
-   "on_true": [
     "9",
     0
+   ],
+   "on_true": [
+    "8",
+    1
    ]
   },
   "class_type": "ComfySwitchNode",

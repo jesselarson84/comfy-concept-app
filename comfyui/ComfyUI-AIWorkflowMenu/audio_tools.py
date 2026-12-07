@@ -225,7 +225,15 @@ def paste_windows(orig, new, sr, windows, fade_s):
             ramp = 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, f))
             g[:f] = ramp
             g[-f:] = ramp[::-1]
-        y[:, s:e] = orig[:, s:e] * (1 - g) + new[:, s:e] * g
+        # batch 38: the redraw of a short window came out up to 12 dB quieter than the music
+        # around it; bring it to the original's level. A redraw more than 18 dB too quiet is
+        # near silence (the model failed there), so that window keeps the original.
+        ro = float(np.sqrt(np.mean(orig[:, s:e] ** 2))) + 1e-9
+        rn = float(np.sqrt(np.mean(new[:, s:e] ** 2))) + 1e-9
+        gain = ro / rn
+        if gain > 8.0:
+            continue
+        y[:, s:e] = orig[:, s:e] * (1 - g) + new[:, s:e] * gain * g
     return y
 
 
@@ -250,35 +258,57 @@ def _istft(S, n_fft, hop, length):
     return out[n_fft // 2:n_fft // 2 + length]
 
 
-def time_stretch(x, rate, n_fft=4096, hop=1024):
-    """rate > 1 = faster/shorter. x: 1-D. Phase-locked vocoder."""
+def time_stretch(x, rate, n_fft=2048, hop=512):
+    """rate > 1 = faster/shorter. x: 1-D, or [C, N] for channels stretched together.
+
+    Phase-locked vocoder. Batch 38: the channels share one phase track (from their sum), and each
+    keeps its own phase offset from it, so a stereo picture stays where it was (stretched one by
+    one, left and right drifted apart and the image smeared). At a sudden rise in level (a drum
+    hit) the phases restart from the input, so attacks stay sharp instead of smeared; with the
+    shorter window (46 ms at 44.1 kHz instead of 93 ms) this keeps drums from sounding muffled."""
+    mono = x.ndim == 1
+    X = x[None] if mono else x
     if abs(rate - 1) < 1e-6:
         return x.copy()
-    S = _stft(x, n_fft, hop)
-    steps = np.arange(0, len(S) - 1, rate)
-    omega = 2 * np.pi * hop * np.arange(S.shape[1]) / n_fft
-    phase = np.angle(S[0])
-    out = np.empty((len(steps), S.shape[1]), dtype=complex)
+    Ss = [_stft(c, n_fft, hop) for c in X]
+    M = sum(Ss)
+    steps = np.arange(0, len(M) - 1, rate)
+    bins = M.shape[1]
+    omega = 2 * np.pi * hop * np.arange(bins) / n_fft
+    hi = slice(bins // 16, None)            # above about 1.4 kHz: where an attack shows first
+    energy = (np.abs(M[:, hi]) ** 2).sum(1)
+    phase = np.angle(M[0])
+    outs = [np.empty((len(steps), bins), dtype=complex) for _ in Ss]
+    idx = np.arange(bins)
+    last = -1
     for i, t in enumerate(steps):
         k = int(t)
         frac = t - k
-        a, b = S[k], S[k + 1]
-        mag = (1 - frac) * np.abs(a) + frac * np.abs(b)
-        # peaks: each bin follows the phase of the nearest spectral peak
+        a, b = M[k], M[k + 1]
+        if k != last and energy[k + 1] > 2.0 * energy[k] + 1e-12:
+            phase = np.angle(a)              # attack: start again from the input's own phases
+        last = k
         m = np.abs(b)
         peak = np.r_[False, (m[1:-1] > m[:-2]) & (m[1:-1] >= m[2:]), False]
         pk = np.flatnonzero(peak)
         if len(pk):
-            near = pk[np.clip(np.searchsorted(pk, np.arange(len(m))), 0, len(pk) - 1)]
-            left = pk[np.clip(np.searchsorted(pk, np.arange(len(m))) - 1, 0, len(pk) - 1)]
-            near = np.where(np.abs(left - np.arange(len(m))) < np.abs(near - np.arange(len(m))), left, near)
+            pos = np.searchsorted(pk, idx)
+            near = pk[np.clip(pos, 0, len(pk) - 1)]
+            left = pk[np.clip(pos - 1, 0, len(pk) - 1)]
+            near = np.where(np.abs(left - idx) < np.abs(near - idx), left, near)
         else:
-            near = np.arange(len(m))
-        out[i] = mag * np.exp(1j * (phase[near] + (np.angle(b) - np.angle(b[near]))))
+            near = idx
+        common = phase[near] + (np.angle(b) - np.angle(b[near]))
+        for S, out in zip(Ss, outs):
+            sa, sb = S[k], S[k + 1]
+            mag = (1 - frac) * np.abs(sa) + frac * np.abs(sb)
+            out[i] = mag * np.exp(1j * (common + np.angle(sb) - np.angle(b)))
         dphi = np.angle(b) - np.angle(a) - omega
         dphi -= 2 * np.pi * np.round(dphi / (2 * np.pi))
         phase = phase + omega + dphi
-    return _istft(out, n_fft, hop, int(round(len(x) / rate)))
+    n = int(round(X.shape[-1] / rate))
+    y = np.stack([_istft(o, n_fft, hop, n) for o in outs])
+    return y[0] if mono else y
 
 
 def _resample(w, sr_in, sr_out):
@@ -291,9 +321,7 @@ def pitch_tempo(w, sr, semitones=0.0, tempo=100.0):
     ratio = 2 ** (semitones / 12.0)  # pitch factor
     speed = tempo / 100.0
     stretch = speed / ratio  # stretch first, then resample by ratio
-    chans = [time_stretch(w[c].astype(np.float64), stretch) for c in range(w.shape[0])]
-    n = min(len(c) for c in chans)
-    y = np.stack([c[:n] for c in chans]).astype(np.float32)
+    y = time_stretch(w.astype(np.float64), stretch).astype(np.float32)   # all channels together
     if abs(ratio - 1) > 1e-6:
         # play the stretched audio ratio x faster: resample by den/num (a small fraction
         # close to 1/ratio; under 0.1 cent off, and the resampling kernel stays small)
@@ -416,6 +444,166 @@ class ConceptAudioPitchTempo:
         return (_out(torch.from_numpy(np.stack([o[..., :n] for o in outs])), sr),)
 
 
+def finish(w, sr, level="peak", peak_db=-1.0, fade_in_ms=0.0, fade_out_ms=0.0, sample_rate=0):
+    """w [C, N] float. Level, fades and sample rate for a finished clip.
+
+    level: "peak" brings the loudest sample to peak_db (up or down: no clipping, nothing left
+    too quiet), "loudness" aims at about -16 LUFS (spoken word and sound for video) and then
+    caps the peak at peak_db, "keep" leaves the level alone. Fades are smooth (raised cosine)."""
+    y = np.asarray(w, dtype=np.float64)
+    if sample_rate and int(sample_rate) != int(sr):
+        y = _resample(y, sr, int(sample_rate)).astype(np.float64)
+        sr = int(sample_rate)
+    n = y.shape[-1]
+    for ms, end in ((fade_in_ms, False), (fade_out_ms, True)):
+        k = min(n, int(sr * ms / 1000.0))
+        if k > 1:
+            ramp = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, k))
+            if end:
+                y[..., n - k:] *= ramp[::-1]
+            else:
+                y[..., :k] *= ramp
+    cap = 10 ** (peak_db / 20.0)
+    peak = float(np.abs(y).max()) if y.size else 0.0
+    if peak > 1e-6 and level != "keep":
+        gain = cap / peak
+        if level == "loudness":
+            try:
+                import pyloudnorm
+                lufs = pyloudnorm.Meter(sr).integrated_loudness(y.T if y.shape[0] > 1 else y[0])
+            except Exception:
+                lufs = 20 * math.log10(float(np.sqrt(np.mean(y ** 2))) + 1e-12) - 3.0
+            if np.isfinite(lufs):
+                gain = min(gain, 10 ** ((-16.0 - lufs) / 20.0))
+        y = y * gain
+    return y.astype(np.float32), sr
+
+
+class ConceptAudioFinish:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO",),
+            "level": (["peak", "loudness", "keep"], {"default": "peak", "tooltip": "peak: loudest point at the peak level. loudness: about -16 LUFS, peak capped. keep: level unchanged."}),
+            "peak_db": ("FLOAT", {"default": -1.0, "min": -12.0, "max": 0.0, "step": 0.5}),
+            "fade_in_ms": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10000.0, "step": 1.0}),
+            "fade_out_ms": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 10000.0, "step": 1.0}),
+            "sample_rate": ("INT", {"default": 0, "min": 0, "max": 192000, "tooltip": "0 keeps the clip's own rate."}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Finishes a clip: sets the level without clipping, fades in and out, and optionally resamples."
+
+    def run(self, audio, level, peak_db, fade_in_ms, fade_out_ms, sample_rate):
+        w, sr = _wave(audio)
+        outs, rate = [], sr
+        for b in range(w.shape[0]):
+            y, rate = finish(w[b].numpy(), sr, level, peak_db, fade_in_ms, fade_out_ms, sample_rate)
+            outs.append(torch.from_numpy(y))
+        n = min(o.shape[-1] for o in outs)
+        return (_out(torch.stack([o[..., :n] for o in outs]), rate),)
+
+
+class ConceptAudioUnique:
+    """Chatterbox voice conversion keeps its results under a key made from the recording's
+    length and the settings only, so a new recording of the same length, or a new target voice,
+    gave back the last result. This adds 1 to 997 samples of silence to the end of the recording
+    (under 21 ms), the count taken from the content of both clips, so the key changes whenever
+    either clip does and stays the same when neither does."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"audio": ("AUDIO",)}, "optional": {"other": ("AUDIO",)}}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Adds a few samples of silence, the number set by the content of both clips, so a node that caches by clip length sees a new clip."
+
+    def run(self, audio, other=None):
+        import hashlib
+        h = hashlib.blake2b(digest_size=8)
+        for a in (audio, other):
+            if a is not None:
+                w, sr = _wave(a)
+                h.update(str(sr).encode())
+                h.update(w.float().contiguous().numpy().tobytes())
+        k = 1 + int.from_bytes(h.digest(), "little") % 997
+        w, sr = _wave(audio)
+        return (_out(torch.nn.functional.pad(w, (0, k)), sr),)
+
+
+def match_to(y, sr_y, ref, sr_ref, max_shift_ms=250.0):
+    """Line a redrawn clip y [C, N] up with the track it came from, ref [C', M]: same sample
+    rate, the same start (cross-correlation of the two envelopes, within max_shift_ms), the
+    same length, and the same loudness (RMS), with the peak no higher than the input's own (never clipped)."""
+    y = np.asarray(y, dtype=np.float64)
+    ref = np.asarray(ref, dtype=np.float64)
+    if int(sr_y) != int(sr_ref):
+        y = _resample(y, sr_y, sr_ref).astype(np.float64)
+    sr = int(sr_ref)
+    m = ref.shape[-1]
+    # start: compare 10 ms envelopes over the first 20 s
+    hop = max(1, sr // 100)
+    def env(a):
+        a = np.abs(a.mean(0))[: sr * 20]
+        k = len(a) // hop
+        return a[: k * hop].reshape(k, hop).mean(1) if k else a
+    ea, eb = env(ref), env(y)
+    ea, eb = ea - ea.mean(), eb - eb.mean()
+    lag = 0
+    if len(ea) > 10 and len(eb) > 10:
+        maxl = int(max_shift_ms / 10)
+        n = min(len(ea), len(eb))
+        best = None
+        for l in range(-maxl, maxl + 1):
+            a = ea[max(0, l): n + min(0, l)]
+            b = eb[max(0, -l): n - max(0, l)]
+            c = float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-12))
+            if best is None or c > best[0]:
+                best = (c, l)
+        # refine to the sample within one envelope step
+        lag = best[1] * hop
+    # positive lag: y starts early by lag samples -> delay it
+    if lag > 0:
+        y = np.concatenate([np.zeros((y.shape[0], lag)), y], 1)
+    elif lag < 0:
+        y = y[:, -lag:]
+    y = y[:, :m] if y.shape[1] >= m else np.pad(y, ((0, 0), (0, m - y.shape[1])))
+    rr = float(np.sqrt(np.mean(ref ** 2))) + 1e-12
+    ry = float(np.sqrt(np.mean(y ** 2))) + 1e-12
+    y = y * (rr / ry)
+    cap = min(0.999, max(float(np.abs(ref).max()), 10 ** (-1 / 20)))   # as loud as the input's own peak, never clipped
+    t = 0.6 * cap   # soft knee: only the few peaks above it are rounded off, so the loudness still matches
+    a = np.abs(y)
+    over = a > t
+    y[over] = np.sign(y[over]) * (t + (cap - t) * np.tanh((a[over] - t) / (cap - t)))
+    return y.astype(np.float32), sr, lag
+
+
+class ConceptAudioMatch:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"audio": ("AUDIO",), "reference": ("AUDIO",)}}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Lines a redrawn clip up with the track it came from: same sample rate, start, length and loudness."
+
+    def run(self, audio, reference):
+        w, sr = _wave(audio)
+        rw, rsr = _wave(reference)
+        outs = []
+        for b in range(w.shape[0]):
+            y, sr_o, lag = match_to(w[b].numpy(), sr, rw[min(b, rw.shape[0] - 1)].numpy(), rsr)
+            print(f"[Concept] Match to input: moved {lag / rsr * 1000:+.0f} ms, {sr} -> {sr_o} Hz")
+            outs.append(torch.from_numpy(y))
+        return (_out(torch.stack(outs), rsr),)
+
+
 _DEMUCS = {}
 
 
@@ -424,11 +612,13 @@ class ConceptStemSplit:
     def INPUT_TYPES(cls):
         return {"required": {"audio": ("AUDIO",)}}
 
-    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO")
-    RETURN_NAMES = ("drums", "bass", "other", "vocals")
+    RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO", "AUDIO")
+    RETURN_NAMES = ("drums", "bass", "other", "vocals", "instrumental")
     FUNCTION = "run"
     CATEGORY = "concept/audio"
-    DESCRIPTION = "Splits music into drums, bass, other and vocals (torchaudio Hybrid Demucs, MUSDB-HQ+ weights)."
+    DESCRIPTION = ("Splits music into drums, bass, other and vocals (torchaudio Hybrid Demucs, MUSDB-HQ+ weights). "
+                   "Instrumental is the track minus the vocals, so the two add back to the original. "
+                   "All five are turned down together if any would clip.")
 
     def run(self, audio):
         import torchaudio
@@ -449,6 +639,34 @@ class ConceptStemSplit:
         ref = x.mean(0)
         mean, std = ref.mean(), ref.std() + 1e-8
         x = (x - mean) / std
+        # batch 38: two passes, the second shifted by half a second, averaged (Demucs' "shifts"):
+        # less of the singer is left in the other stems
+        sh = int(msr * 0.5)
+        a = self._separate(model, x, msr, dev)
+        b = self._separate(model, torch.nn.functional.pad(x, (sh, 0)), msr, dev)[..., sh:]
+        out = (a + b) / 2 * std + mean / 4
+        model.to("cpu")
+        mm.soft_empty_cache()
+        names = list(getattr(_DEMUCS["model"], "sources", None) or ["drums", "bass", "other", "vocals"])
+        stems = {name: out[i] for i, name in enumerate(names)}
+        mix = w[0][:2] if w[0].shape[0] >= 2 else w[0].repeat(2, 1)
+        res = []
+        for name in ("drums", "bass", "other", "vocals"):
+            s = stems[name]
+            if sr != msr:
+                s = torchaudio.functional.resample(s, msr, sr)
+            s = s[..., :mix.shape[-1]]
+            if s.shape[-1] < mix.shape[-1]:
+                s = torch.nn.functional.pad(s, (0, mix.shape[-1] - s.shape[-1]))
+            res.append(s)
+        res.append(mix.float() - res[3])
+        # one gain for all, so they still add up; a stem's peaks can pass 0 dB even when the mix does not
+        peak = max(float(t.abs().max()) for t in res)
+        g = min(1.0, 0.98 / peak) if peak > 0 else 1.0
+        return tuple(_out((t * g).unsqueeze(0), sr) for t in res)
+
+    @staticmethod
+    def _separate(model, x, msr, dev):
         seg, overlap = int(msr * 10), int(msr * 1)
         n = x.shape[-1]
         out = torch.zeros((4, 2, n))
@@ -474,18 +692,7 @@ class ConceptStemSplit:
                 if end == n:
                     break
                 start = end - overlap
-        out = out / weight.clamp(min=1e-8) * std + mean
-        model.to("cpu")
-        mm.soft_empty_cache()
-        names = list(getattr(_DEMUCS["model"], "sources", None) or ["drums", "bass", "other", "vocals"])
-        stems = {name: out[i] for i, name in enumerate(names)}
-        res = []
-        for name in ("drums", "bass", "other", "vocals"):
-            s = stems[name]
-            if sr != msr:
-                s = torchaudio.functional.resample(s, msr, sr)
-            res.append(_out(s.unsqueeze(0), sr))
-        return tuple(res)
+        return out / weight.clamp(min=1e-8)
 
 
 NODE_CLASS_MAPPINGS = {
@@ -494,6 +701,9 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioPasteSeams": ConceptAudioPasteSeams,
     "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
     "ConceptStemSplit": ConceptStemSplit,
+    "ConceptAudioUnique": ConceptAudioUnique,
+    "ConceptAudioFinish": ConceptAudioFinish,
+    "ConceptAudioMatch": ConceptAudioMatch,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioDeclick": "Fix Pops and Clicks",
@@ -501,4 +711,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioPasteSeams": "Paste Seams Back",
     "ConceptAudioPitchTempo": "Change Key / Tempo",
     "ConceptStemSplit": "Split Stems (HDemucs)",
+    "ConceptAudioUnique": "Unique Length (cache fix)",
+    "ConceptAudioFinish": "Finish Audio (level, fades)",
+    "ConceptAudioMatch": "Match to Input (rate, start, length, level)",
 }

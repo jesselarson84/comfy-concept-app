@@ -40,12 +40,6 @@
     },
     {
       "menu": "models",
-      "path": "3D/MoGe Image to Mesh",
-      "file": "3d/moge_image_to_mesh.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
       "path": "Image/Image Edit/FLUX 3 Klein",
       "file": "api/flux3-klein-edit.json",
       "format": "api",
@@ -102,9 +96,9 @@
     },
     {
       "menu": "models",
-      "path": "Image/Upscale/4x Model",
-      "file": "image/upscale_4x_model.json",
-      "format": "ui",
+      "path": "Image/Upscale/Model Upscale",
+      "file": "api/upscale-4x-model.json",
+      "format": "api",
       "preset": "ai:upscale-4x-model"
     },
     {
@@ -200,12 +194,6 @@
     },
     {
       "menu": "models",
-      "path": "Audio/Music/ACE-Step 1.5",
-      "file": "audio/ace_step_15_text_to_music.json",
-      "format": "ui"
-    },
-    {
-      "menu": "models",
       "path": "Audio/Sound Effects/Stable Audio 3",
       "file": "api/sa3-small-sfx.json",
       "format": "api",
@@ -231,13 +219,6 @@
       "file": "api/wf-photo-texture.json",
       "format": "api",
       "preset": "ai:wf-photo-texture"
-    },
-    {
-      "menu": "workflows",
-      "path": "Textures/Upscale Texture",
-      "file": "api/wf-texture-upscale.json",
-      "format": "api",
-      "preset": "ai:wf-texture-upscale"
     },
     {
       "menu": "workflows",
@@ -315,20 +296,6 @@
       "file": "api/wf-photo-to-3d.json",
       "format": "api",
       "preset": "ai:wf-photo-to-3d"
-    },
-    {
-      "menu": "workflows",
-      "path": "Sound/Voice from Prompt",
-      "file": "api/wf-voice-line-swap.json",
-      "format": "api",
-      "preset": "ai:wf-voice-line-swap"
-    },
-    {
-      "menu": "workflows",
-      "path": "Sound/Sound FX from Prompt",
-      "file": "api/wf-sfx-set.json",
-      "format": "api",
-      "preset": "ai:wf-sfx-set"
     },
     {
       "menu": "workflows",

@@ -37,8 +37,8 @@
   "inputs": {
    "filename_prefix": "concept-app/stems/instrumental",
    "audio": [
-    "10",
-    0
+    "3",
+    4
    ]
   },
   "class_type": "SaveAudio",
@@ -83,40 +83,6 @@
   "class_type": "SaveAudio",
   "_meta": {
    "title": "Save other"
-  }
- },
- "9": {
-  "inputs": {
-   "audio1": [
-    "3",
-    0
-   ],
-   "audio2": [
-    "3",
-    1
-   ],
-   "merge_method": "add"
-  },
-  "class_type": "AudioMerge",
-  "_meta": {
-   "title": "Drums + bass"
-  }
- },
- "10": {
-  "inputs": {
-   "audio1": [
-    "9",
-    0
-   ],
-   "audio2": [
-    "3",
-    2
-   ],
-   "merge_method": "add"
-  },
-  "class_type": "AudioMerge",
-  "_meta": {
-   "title": "Instrumental"
   }
  }
 }

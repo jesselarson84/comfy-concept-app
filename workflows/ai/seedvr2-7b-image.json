@@ -6,7 +6,7 @@
   "menuOrder": 1,
   "source": "ComfyUI-AIWorkflowMenu image/seedvr2_7b_image_upscale.json (converted to API format with the ComfyUI 1.59.10 frontend); ImageCompare node removed",
   "output": "image",
-  "description": "Diffusion upscaler (SeedVR2 7B int8). Restores detail; 2x by default (menu default 4x is heavy on 11 GB).",
+  "description": "Makes a picture bigger and restores lost detail. 2x by default, up to 4x (much slower).",
   "params": {
    "scale": {
     "node": "66:57",
@@ -118,24 +118,6 @@
     "ver": "0.27.0"
    }
   },
-  "66:50": {
-   "inputs": {
-    "image": [
-     "1",
-     0
-    ],
-    "alpha": [
-     "1",
-     1
-    ]
-   },
-   "class_type": "JoinImageWithAlpha",
-   "_meta": {
-    "title": "Join Image with Alpha",
-    "cnr_id": "comfy-core",
-    "ver": "0.27.0"
-   }
-  },
   "66:51": {
    "inputs": {
     "vae_name": "seedvr2_ema_vae_fp16.safetensors"
@@ -219,7 +201,7 @@
     "resize_type.multiplier": 4,
     "scale_method": "lanczos",
     "input": [
-     "66:50",
+     "1",
      0
     ]
    },

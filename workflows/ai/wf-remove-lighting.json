@@ -10,24 +10,6 @@
   "description": "Removes baked-in shadows and highlights from a photo texture so it works as albedo under Unreal lighting (Qwen Image Edit 2511 + PBR LoRA). Keeps the surface detail; compare with the original.",
   "promptDefault": "Turn this photo into its albedo map: the base colour of every surface, with all lighting, shadows and reflections removed.",
   "params": {
-   "pbr": {
-    "node": "22",
-    "input": "switch",
-    "type": "enum",
-    "options": [
-     false,
-     true
-    ],
-    "default": true,
-    "label": "PBR LoRA",
-    "control": "seg",
-    "labels": {
-     "false": "Off",
-     "true": "On"
-    },
-    "span2": true,
-    "info": "A LoRA trained to turn photos into albedo maps (the surface colour with no light on it). On (the default): shadows, highlights and reflections go and the surface detail (grain, cracks, rust, stitching) stays. Off: the plain model, which tends to flatten the surface into smooth colour. Made for Lightning 4-step."
-   },
    "lightning": {
     "node": "20",
     "input": "switch",
@@ -372,7 +354,7 @@
    "inputs": {
     "filename_prefix": "concept-app/texture_delight",
     "images": [
-     "11",
+     "21",
      0
     ]
    },
@@ -399,11 +381,14 @@
     "image": [
      "6",
      0
-    ]
+    ],
+    "upscale_method": "lanczos",
+    "megapixels": 1,
+    "resolution_steps": 16
    },
-   "class_type": "FluxKontextImageScale",
+   "class_type": "ImageScaleToTotalPixels",
    "_meta": {
-    "title": "Scale input"
+    "title": "Scale to about 1 MP (shape kept)"
    }
   },
   "15": {
@@ -432,6 +417,18 @@
     "title": "Reference method (negative)"
    }
   },
+  "17": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "GetImageSize",
+   "_meta": {
+    "title": "Input size"
+   }
+  },
   "20": {
    "inputs": {
     "switch": true,
@@ -451,6 +448,28 @@
   },
   "21": {
    "inputs": {
+    "image": [
+     "11",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "width": [
+     "17",
+     0
+    ],
+    "height": [
+     "17",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "ImageScale",
+   "_meta": {
+    "title": "Result at the input size"
+   }
+  },
+  "22": {
+   "inputs": {
     "lora_name": "qwen-image-edit-2511-pbr-v2.safetensors",
     "strength_model": 1,
     "model": [
@@ -461,23 +480,6 @@
    "class_type": "LoraLoaderModelOnly",
    "_meta": {
     "title": "PBR LoRA (albedo)"
-   }
-  },
-  "22": {
-   "inputs": {
-    "switch": true,
-    "on_false": [
-     "20",
-     0
-    ],
-    "on_true": [
-     "21",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "PBR LoRA on / off"
    }
   }
  }

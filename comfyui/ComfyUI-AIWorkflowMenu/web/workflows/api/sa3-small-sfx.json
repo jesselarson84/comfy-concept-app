@@ -103,11 +103,28 @@
  },
  "8": {
   "inputs": {
+   "audio": [
+    "7",
+    0
+   ],
+   "level": "peak",
+   "peak_db": -1,
+   "fade_in_ms": 5,
+   "fade_out_ms": 250,
+   "sample_rate": 0
+  },
+  "class_type": "ConceptAudioFinish",
+  "_meta": {
+   "title": "Finish: level and fades"
+  }
+ },
+ "9": {
+  "inputs": {
    "filename_prefix": "concept-app/sfx",
    "format": "mp3",
    "format.quality": "V0",
    "audio": [
-    "7",
+    "8",
     0
    ]
   },

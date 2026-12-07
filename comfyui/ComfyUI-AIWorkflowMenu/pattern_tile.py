@@ -96,9 +96,14 @@ def _refine(ac, H, W, dx, dy):
 
 
 def find_repeat(g, axis):
-    """Repeat vector along 'x' or 'y' in analysis pixels: (vx, vy, score) or None."""
-    H, W = g.shape
-    ac = autocorr(g)
+    """Repeat vector along 'x' or 'y' in analysis pixels: (vx, vy, score) or None.
+
+    g is one analysis copy or a list of them (one per colour channel). Batch 38: in gray a blue
+    dot and a yellow diamond of the same brightness look alike, so a wallpaper that alternates
+    them was cut at half its real repeat; the channels' autocorrelations are averaged instead."""
+    gs = g if isinstance(g, (list, tuple)) else [g]
+    H, W = gs[0].shape
+    ac = sum(autocorr(x) for x in gs) / len(gs)
     cands = []
     for dx, dy, v in _peaks(ac, H, W):
         if axis == "x":
@@ -116,8 +121,9 @@ def find_repeat(g, axis):
     best = max(c[2] for c in cands)
     if best <= 0:
         return None
-    # the shortest repeat that is nearly as strong as the best (not a multiple of it)
-    dx, dy, v = min((c for c in cands if c[2] >= 0.75 * best), key=lambda c: math.hypot(c[0], c[1]))
+    # the shortest repeat that is nearly as strong as the best (not a multiple of it); with the colour
+    # channels a half repeat (blue dot onto yellow diamond) scores clearly lower, so "nearly" is 90 %
+    dx, dy, v = min((c for c in cands if c[2] >= 0.9 * best), key=lambda c: math.hypot(c[0], c[1]))
     rx, ry = _refine(ac, H, W, dx, dy)
     return rx, ry, v
 
@@ -262,6 +268,9 @@ def pattern_tile(img, direction="both", mode="auto"):
     tx, ty = direction in ("both", "x"), direction in ("both", "y")
     H, W, C = img.shape
     g, (sx, sy) = _prepare(_gray(img).float())
+    if C >= 3:   # colour: one analysis copy per channel (a flat channel adds nothing, so it is left out)
+        chans = [_prepare(img[..., c].float())[0] for c in range(3) if float(img[..., c].std()) > 1e-3]
+        g = chans or g
     need = MIN_SCORE.get(mode, MIN_SCORE["auto"])
     rh = find_repeat(g, "x") if tx else None
     rv = find_repeat(g, "y") if ty else None
@@ -356,28 +365,87 @@ def pattern_tile(img, direction="both", mode="auto"):
     return tile.permute(1, 2, 0), report
 
 
+def _min_cut(err):
+    """Cheapest top-to-bottom path through err [n, b] (one column per row, steps of at most one):
+    the column of the path in each row."""
+    n, b = err.shape
+    cost = err.copy()
+    back = np.zeros((n, b), dtype=np.int64)
+    for i in range(1, n):
+        prev = cost[i - 1]
+        left = np.concatenate(([np.inf], prev[:-1]))
+        right = np.concatenate((prev[1:], [np.inf]))
+        stack = np.stack([left, prev, right])
+        k = stack.argmin(0)
+        cost[i] += stack[k, np.arange(b)]
+        back[i] = np.arange(b) + k - 1
+    path = np.zeros(n, dtype=np.int64)
+    path[-1] = int(cost[-1].argmin())
+    for i in range(n - 1, 0, -1):
+        path[i - 1] = back[i, path[i]]
+    return path
+
+
+def _cut_wrap_x(img, band, feather=6):
+    """[C, H, W] -> [C, H, W - band] that wraps left-right. The columns just past the new right edge
+    are the ones that really come next in the photo; they replace the start of the tile up to a
+    cut that runs where the two agree best (no fade of two different places, so nothing is doubled
+    or ghosted), with a short fade across the cut."""
+    C, H, W = img.shape
+    Wt = W - band
+    own = img[:, :, :band]
+    nxt = img[:, :, Wt:]
+    err = ((own - nxt) ** 2).sum(0)
+    err = F.avg_pool2d(err[None, None], 5, stride=1, padding=2, count_include_pad=False)[0, 0]
+    path = torch.from_numpy(_min_cut(err.double().cpu().numpy())).to(img.device).float()
+    xs = torch.arange(band, device=img.device, dtype=torch.float32)[None, :]
+    w = ((xs - path[:, None]) / feather + 0.5).clamp(0, 1)           # 0 = next, 1 = own
+    w = w * w * (3 - 2 * w)
+    out = img[:, :, :Wt].clone()
+    out[:, :, :band] = nxt * (1 - w)[None] + own * w[None]
+    return out
+
+
+def cut_tile(img, direction="both"):
+    """[H, W, C] tensor -> [H', W', C] tile for a texture with no repeat (concrete, gravel, fabric):
+    cropped a little and joined along the best cuts, then scaled back to the long side."""
+    tx, ty = direction in ("both", "x"), direction in ("both", "y")
+    H, W, C = img.shape
+    t = img.permute(2, 0, 1).float()
+    if tx:
+        t = _cut_wrap_x(t, max(8, round(0.12 * W)))
+    if ty:
+        t = _cut_wrap_x(t.transpose(1, 2), max(8, round(0.12 * H))).transpose(1, 2)
+    return _rescale_tiling(t, max(H, W), tx, ty).permute(1, 2, 0)
+
+
 class ConceptPatternTile:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
             "image": ("IMAGE",),
-            "fallback": ("IMAGE", {"tooltip": "Used when no clear repeat is found (Make Seamless passes its Blend result)."}),
             "direction": (["both", "x", "y"], {"default": "both"}),
-            "mode": (["auto", "pattern"], {"default": "auto", "tooltip": "auto: the pattern tile only for a clear repeat. pattern: also a weaker one."}),
+            "mode": (["auto", "pattern", "cut"], {"default": "auto", "tooltip": "auto: the pattern tile for a clear repeat, else the cut join. pattern: also a weaker repeat. cut: always the cut join (no repeat search)."}),
+        }, "optional": {
+            "fallback": ("IMAGE", {"tooltip": "Older graphs: used when no clear repeat is found. Without it the cut join is used."}),
         }}
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "tile"
     CATEGORY = "concept/seamless"
-    DESCRIPTION = "Tiles a geometric pattern: finds its repeat, straightens it and crops to whole repeats, so the edges line up."
+    DESCRIPTION = "Makes a texture tile: a geometric pattern is straightened and cropped to whole repeats; anything else is cropped a little and joined along the best cut."
 
-    def tile(self, image, fallback, direction, mode):
+    def tile(self, image, direction, mode, fallback=None):
         outs = []
         for i in range(image.shape[0]):
-            t, report = pattern_tile(image[i], direction, mode)
-            print(f"[Pattern tile] {report}")
+            t, report = (None, "cut join") if mode == "cut" else pattern_tile(image[i], direction, mode)
             if t is None:
-                return (fallback,)
+                if fallback is not None:
+                    print(f"[Pattern tile] {report} -> fallback")
+                    return (fallback,)
+                t = cut_tile(image[i], direction)
+                report += " -> cut join"
+            print(f"[Pattern tile] {report}")
             outs.append(t)
         if any(o.shape != outs[0].shape for o in outs):
             outs = [outs[0]]

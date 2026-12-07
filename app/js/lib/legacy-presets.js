@@ -37,13 +37,17 @@ export const LEGACY_PRESETS = Object.freeze({
   'ai:wf-concept-pose': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Pose)', toLabel: 'Concept Looks', retired: true },
   'ai:wf-concept-flux': { to: 'ai:wf-concept-looks', label: 'Concept Looks (FLUX.1 Dev)', toLabel: 'Concept Looks', retired: true },
   'ai:wf-concept-qwen': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Qwen-Image)', toLabel: 'Concept Looks', retired: true },
-  'ai:wf-voice-line-sfx': { to: 'ai:wf-voice-line-swap', label: 'Voice Line with Sound', toLabel: 'Voice from Prompt', retired: true },
+  'ai:wf-voice-line-sfx': { to: 'ai:tts-voxcpm2', label: 'Voice Line with Sound', toLabel: 'VoxCPM2 Text to Speech', retired: true },
   // batch 33: FLUX 3 Klein replaces FLUX.2 Dev and FLUX.1 Kontext (non-commercial model licences);
   // VoxCPM2 replaces VibeVoice (research use only) and Chatterbox TTS (no longer updated)
   'ai:flux2-dev-t2i': { to: 'ai:flux3-klein-t2i', label: 'FLUX.2 Dev Text to Image', toLabel: 'FLUX 3 Klein Text to Image', retired: true },
   'ai:flux1-kontext': { to: 'ai:flux3-klein-edit', label: 'FLUX.1 Kontext', toLabel: 'FLUX 3 Klein Image Edit', retired: true },
   'ai:tts-vibevoice': { to: 'ai:tts-voxcpm2', label: 'VibeVoice TTS', toLabel: 'VoxCPM2 Text to Speech', retired: true },
   'ai:tts-chatterbox': { to: 'ai:tts-voxcpm2', label: 'Chatterbox TTS', toLabel: 'VoxCPM2 Text to Speech', retired: true },
+  // 2026-12-07 (Workflow verification): duplicates taken out
+  'ai:wf-texture-upscale': { to: 'ai:upscale-4x-model', label: 'Upscale Texture', toLabel: 'Model Upscale', retired: true },
+  'ai:wf-voice-line-swap': { to: 'ai:tts-voxcpm2', label: 'Voice from Prompt', toLabel: 'VoxCPM2 Text to Speech', retired: true },
+  'ai:wf-sfx-set': { to: 'ai:sa3-small-sfx', label: 'Sound FX from Prompt', toLabel: 'Stable Audio 3 SFX', retired: true },
 });
 
 export const isLegacyPreset = (id) => typeof id === 'string' && Object.hasOwn(LEGACY_PRESETS, id);

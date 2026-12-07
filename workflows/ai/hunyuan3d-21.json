@@ -5,7 +5,7 @@
   "menuPath": "3D/Hunyuan3D 2.1 Image to Model",
   "source": "ComfyUI-AIWorkflowMenu 3d/hunyuan3d_21_image_to_model.json (converted to API format with the ComfyUI 1.59.10 frontend)",
   "output": "3d",
-  "description": "Untextured mesh (GLB) from one object picture. The background is removed first (BiRefNet), so a photo or render on any backdrop works. Same pipeline as the Chat 3D action.",
+  "description": "Untextured mesh (GLB) from one object picture. The background is removed first, so a photo or render on any backdrop works.",
   "params": {
    "removeBg": {
     "node": "25",

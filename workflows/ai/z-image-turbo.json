@@ -6,7 +6,7 @@
   "menuOrder": 1,
   "source": "ComfyUI-AIWorkflowMenu image/z_image_turbo.json (converted to API format with the ComfyUI 1.59.10 frontend); batch 34: Refine + upscale from Z-Image_wRefine_Upscale.json (1.5x second pass at denoise 0.3, then Ultimate SD Upscale 2x at 0.2 with 4x-UltraSharp; 1024 px tiles: same look as the reference 512 px tiles, 48 s instead of 66 s on the 5080), switched off by default",
   "output": "image",
-  "description": "Z-Image Turbo (bf16, 8 steps). Photographic look, fast at 1 MP. Refine + upscale (off by default) adds a 1.5x second pass and a 2x tiled upscale for a sharper, 3x larger picture.",
+  "description": "Fast, photographic pictures from a prompt. Refine + upscale (off by default) gives a sharper picture 3x the size.",
   "size": {
    "base": [
     1024,

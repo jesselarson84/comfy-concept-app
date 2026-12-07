@@ -6,7 +6,7 @@
   "menuOrder": 3,
   "source": "ComfyUI-AIWorkflowMenu image/qwen_2512_text_to_image.json (converted to API format with the ComfyUI 1.59.10 frontend)",
   "output": "image",
-  "description": "Qwen-Image 2512 (Q4_K_S GGUF) with the Lightning LoRA (4-step, or 8-step for a little more detail). Strong text rendering and layouts.",
+  "description": "Pictures with readable text, signs and planned layouts.",
   "size": {
    "base": [
     1664,

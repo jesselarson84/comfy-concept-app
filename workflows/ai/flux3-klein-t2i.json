@@ -6,7 +6,7 @@
   "menuOrder": 2,
   "source": "Batch 33: the PC smoke test (FLUX 3 Image Klein Q8_0 GGUF, Qwen3-VL 4B encoder, flux3 VAE; KSampler 15 steps er_sde, cfg 1), API format",
   "output": "image",
-  "description": "FLUX 3 Image Klein (Q8 GGUF, 15 steps). Sharp, follows long prompts well, about 20 s per 1024 px picture. FLUX Kommunity License: the model is non-commercial, but you may use its outputs commercially while your yearly revenue is under US$5M.",
+  "description": "Sharp pictures that follow long, specific prompts well. Outputs can be used commercially while your yearly revenue is under US$5M.",
   "size": {
    "base": [
     1024,

@@ -42,15 +42,15 @@ test('Picker inputs that are not cameras carry no capture attribute', () => {
   assert.doesNotMatch(lora, /capture:/);
 });
 
-test('versionCode 8 and shell-v58', () => {
+test('versionCode 8 and shell-v59', () => {
   assert.match(read('android/app/build.gradle'), /versionCode = 8/);
-  assert.match(read('app/sw.js'), /shell-v58/);
+  assert.match(read('app/sw.js'), /shell-v59/);
 });
 
 // ---- Make Seamless: Pattern method, Auto by default (COMFY-78, COMFY-79) ----------------
 import { applyPresetParams } from '../../app/js/lib/presets.js';
 
-test('Make Seamless: Method is Auto / Blend / Pattern / AI redraw, Auto by default', () => {
+test('Make Seamless: Method is Auto / Join / Pattern / AI redraw, Auto by default', () => {
   const p = JSON.parse(read('workflows/ai/wf-make-seamless.json'));
   const m = p.preset.params.method;
   assert.deepEqual([m.options, m.default], [['auto', 'blend', 'pattern', 'redraw'], 'auto']);
@@ -65,27 +65,26 @@ test('Make Seamless: Method is Auto / Blend / Pattern / AI redraw, Auto by defau
     let link = save.inputs.images;
     for (;;) { const n = g[link[0]]; if (n.class_type !== 'ComfySwitchNode') return [n.class_type, n.inputs.mode]; link = g[n.inputs.switch[0]].inputs.value ? n.inputs.on_true : n.inputs.on_false; }
   };
-  assert.deepEqual(out({}), ['ConceptPatternTile', 'auto'], 'Auto: the pattern tile, which falls back to the blend');
+  assert.deepEqual(out({}), ['ConceptPatternTile', 'auto'], 'Auto: the pattern tile, which falls back to the cut join');
   assert.deepEqual(out({ method: 'pattern' }), ['ConceptPatternTile', 'pattern']);
   assert.deepEqual(out({ method: 'redraw' }), ['ConceptVAEDecodeSeamless', undefined]);
-  assert.equal(out({ method: 'blend' })[0], 'ImageStitch', 'Blend: the offset blend passes');
-  // the pattern node falls back to the blend result and works on the evened-out picture
-  const blendOut = Object.values(wf).find((n) => n._meta.title === 'Pattern or blend').inputs.on_false;
-  assert.deepEqual(wf[pat].inputs.fallback, blendOut);
+  assert.deepEqual(out({ method: 'blend' }), ['ConceptPatternTile', 'cut'], 'batch 38: Join is the cut join (the option keeps its id, blend)');
+  // batch 38: no fallback input any more; it works on the evened-out picture
+  assert.equal(wf[pat].inputs.fallback, undefined);
   assert.equal(wf[wf[pat].inputs.image[0]]._meta.title, 'Even out lighting (on / off)');
   // redraw settings only show with AI redraw
   assert.deepEqual(p.preset.params.strength.when, { param: 'method', is: 'redraw' });
   assert.deepEqual(p.preset.params.steps.when, { param: 'method', is: 'redraw' });
-  assert.match(m.info, /carpet into gravel/);
+  assert.match(m.info, /cannot undo perspective/);
 });
 
 test('Pattern Tile node: registered in the pack, same inputs as the object_info fixture', () => {
   const py = read('comfyui/ComfyUI-AIWorkflowMenu/pattern_tile.py');
   assert.match(py, /class ConceptPatternTile/);
-  assert.match(py, /"mode": \(\["auto", "pattern"\]/);
+  assert.match(py, /"mode": \(\["auto", "pattern", "cut"\]/);
   assert.match(read('comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), /from \.pattern_tile import NODE_CLASS_MAPPINGS/);
   const oi = JSON.parse(read('test/fixtures/object-info.json')).ConceptPatternTile;
-  assert.deepEqual(oi.input_order.required, ['image', 'fallback', 'direction', 'mode']);
+  assert.deepEqual([oi.input_order.required, oi.input_order.optional], [['image', 'direction', 'mode'], ['fallback']]);
   assert.ok(JSON.parse(read('comfyui/ComfyUI-AIWorkflowMenu/web/workflows/api/wf-make-seamless.json')), 'menu copy rebuilt');
 });
 

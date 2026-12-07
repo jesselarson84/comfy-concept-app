@@ -17,7 +17,7 @@ const WF = ids.filter((id) => id.startsWith('wf-'));
 test('kinds: every preset is a model or a workflow; workflows live in task sections, models in output sections', () => {
   assert.deepEqual(KINDS, ['model', 'workflow']);
   assert.deepEqual(WORKFLOW_GROUPS, ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
-  assert.equal(WF.length, 21); // batch 32: the five Concept Looks are one; Voice Line with Sound out, Change My Voice in. Batch 35: +7
+  assert.equal(WF.length, 18); // batch 32: the five Concept Looks are one; Voice Line with Sound out, Change My Voice in. Batch 35: +7. Batch 38 (Notion): Texture Upscale merged into the upscaler, Voice from Prompt and Sound FX from Prompt out
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);
@@ -34,17 +34,17 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   const by = Object.fromEntries(WF.map((id) => [id, load(id).manifest]));
   assert.deepEqual(Object.fromEntries(WF.map((id) => [id, by[id].group])), {
     'wf-concept-looks': 'Concept', 'wf-flipbook': 'VFX', 'wf-grunge-map': 'Textures',
-    'wf-make-seamless': 'Textures', 'wf-remove-lighting': 'Textures', 'wf-texture-upscale': 'Textures',
+    'wf-make-seamless': 'Textures', 'wf-remove-lighting': 'Textures',
     'wf-photo-texture': 'Textures', 'wf-pbr-maps': 'Textures', 'wf-pbr-chord': 'Textures', 'wf-depth-normal': 'Textures',
     // batch 8
-    'wf-photo-to-3d': '3D Assets', 'wf-voice-line-swap': 'Sound', 'wf-sfx-set': 'Sound',
+    'wf-photo-to-3d': '3D Assets',
     // batch 32
     'wf-change-my-voice': 'Sound',
     // batch 35: Qwen LoRA workflows and the music edits
     'wf-camera-angles': 'Concept', 'wf-render-to-photo': 'Concept',
     'wf-fix-pops': 'Sound', 'wf-smooth-seams': 'Sound', 'wf-key-tempo': 'Sound', 'wf-split-stems': 'Sound', 'wf-music-variation': 'Sound',
   });
-  const OUT = { 'wf-photo-to-3d': '3d', 'wf-voice-line-swap': 'audio', 'wf-change-my-voice': 'audio', 'wf-sfx-set': 'audio', 'wf-fix-pops': 'audio', 'wf-smooth-seams': 'audio', 'wf-key-tempo': 'audio', 'wf-split-stems': 'audio', 'wf-music-variation': 'audio' };
+  const OUT = { 'wf-photo-to-3d': '3d', 'wf-change-my-voice': 'audio', 'wf-fix-pops': 'audio', 'wf-smooth-seams': 'audio', 'wf-key-tempo': 'audio', 'wf-split-stems': 'audio', 'wf-music-variation': 'audio' };
   for (const id of WF) {
     assert.equal(by[id].output, OUT[id] || 'image', id);
     assert.equal(menuParts(by[id].group, by[id].menuPath, by[id].label).subgroup, null, `${id}: no sub sections`);
@@ -126,8 +126,10 @@ test('ComfyUI menus: AI Models (sub sections like the app) and AI Workflows; UI 
   const stale = buildManifest({ presets, packEntries: [...pack.entries, { menu: 'models', path: 'Image/Text to Image/Old', file: 'image/old.json' }], hasFile: (f) => f !== 'image/old.json' });
   assert.equal(stale.manifest.entries.find((x) => x.path === 'Image/Text to Image/Old'), undefined, 'pack entry whose file was deleted is dropped');
   assert.ok(e('Audio/Text to Speech/VoxCPM2'), 'batch 27: and Audio (batch 33: VoxCPM2)');
-  assert.ok(e('3D/MoGe Image to Mesh'), 'pack-only entry kept in AI Models');
-  assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 21);
+  assert.equal(e('3D/MoGe Image to Mesh'), undefined, 'batch 38 (Notion): MoGe menu entry removed');
+  const kept = buildManifest({ presets, packEntries: [...pack.entries, { menu: 'models', path: '3D/Pack Only', file: '3d/pack_only.json' }], hasFile: () => true });
+  assert.ok(kept.manifest.entries.find((x) => x.path === '3D/Pack Only'), 'pack-only entry kept in AI Models');
+  assert.equal(manifest.entries.filter((x) => x.menu === 'workflows').length, 18);
   // the committed manifest is what the sync script makes from today's presets
   assert.deepEqual(pack, manifest, 'run: node scripts/sync-comfy-menu.mjs');
   for (const [f, wf] of Object.entries(apiFiles)) assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ROOT, 'comfyui/ComfyUI-AIWorkflowMenu/web/workflows', f), 'utf8')), wf, f);

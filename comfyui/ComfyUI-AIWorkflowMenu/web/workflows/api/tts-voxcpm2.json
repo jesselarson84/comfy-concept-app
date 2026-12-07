@@ -25,7 +25,7 @@
  "2": {
   "inputs": {
    "audio": [
-    "1",
+    "5",
     0
    ],
    "filename_prefix": "concept-app/voxcpm2"
@@ -55,6 +55,23 @@
   "class_type": "LoadAudio",
   "_meta": {
    "title": "Voice sample (optional)"
+  }
+ },
+ "5": {
+  "inputs": {
+   "audio": [
+    "1",
+    0
+   ],
+   "level": "loudness",
+   "peak_db": -1,
+   "fade_in_ms": 0,
+   "fade_out_ms": 0,
+   "sample_rate": 0
+  },
+  "class_type": "ConceptAudioFinish",
+  "_meta": {
+   "title": "Level (about -16 LUFS)"
   }
  }
 }

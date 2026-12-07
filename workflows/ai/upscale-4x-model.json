@@ -1,13 +1,100 @@
 {
  "preset": {
+  "kind": "model",
   "group": "Image",
-  "label": "4x Model Upscale",
-  "menuPath": "Image/Upscale/4x Model",
+  "label": "Model Upscale",
+  "menuPath": "Image/Upscale/Model Upscale",
   "menuOrder": 2,
-  "source": "ComfyUI-AIWorkflowMenu image/upscale_4x_model.json (converted to API format with the ComfyUI 1.59.10 frontend)",
+  "source": "2026-12-07: 4x Model Upscale and Upscale Texture in one preset (upscale model, then scale 2x / 4x or fit 1K / 2K / 4K).",
   "output": "image",
-  "description": "Plain 4x upscale with an upscale model (fast, no diffusion).",
+  "description": "A fast, exact enlargement with an upscale model: 2x or 4x, or fitted to 1K / 2K / 4K. Nothing is repainted, so logos and text stay the same.",
   "params": {
+   "size": {
+    "node": "7",
+    "input": "value",
+    "type": "enum",
+    "options": [
+     "2x",
+     "4x",
+     "1024",
+     "2048",
+     "4096"
+    ],
+    "default": "4x",
+    "label": "Output size",
+    "control": "seg",
+    "span2": true,
+    "labels": {
+     "1024": "1K",
+     "2048": "2K",
+     "4096": "4K",
+     "2x": "2x",
+     "4x": "4x"
+    },
+    "set": {
+     "1024": [
+      {
+       "node": "6",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "5",
+       "input": "longer_edge",
+       "value": 1024
+      }
+     ],
+     "2048": [
+      {
+       "node": "6",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "5",
+       "input": "longer_edge",
+       "value": 2048
+      }
+     ],
+     "4096": [
+      {
+       "node": "6",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "5",
+       "input": "longer_edge",
+       "value": 4096
+      }
+     ],
+     "2x": [
+      {
+       "node": "6",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "4",
+       "input": "scale_by",
+       "value": 0.5
+      }
+     ],
+     "4x": [
+      {
+       "node": "6",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "4",
+       "input": "scale_by",
+       "value": 1
+      }
+     ]
+    },
+    "info": "2x or 4x: that many times the size of your picture. 1K / 2K / 4K: the long side is fitted to that size (the shape is kept), for textures."
+   },
    "model": {
     "node": "2",
     "input": "model_name",
@@ -19,9 +106,6 @@
      "4x_foolhardy_Remacri.pth",
      "RealESRGAN_x4plus.safetensors"
     ],
-    "default": "4x-UltraSharp.safetensors",
-    "label": "Model",
-    "control": "select",
     "labels": {
      "4x-UltraSharp.safetensors": "UltraSharp",
      "4x-ClearRealityV1.safetensors": "ClearReality",
@@ -29,33 +113,20 @@
      "4x_foolhardy_Remacri.pth": "Remacri",
      "RealESRGAN_x4plus.safetensors": "RealESRGAN x4plus"
     },
-    "info": "Which upscale model to use. They differ in style: UltraSharp and Remacri keep edges crisp, ClearReality and NMKD-Siax suit photos, RealESRGAN is a good all-rounder."
-   },
-   "scale": {
-    "node": "5",
-    "input": "scale_by",
-    "type": "enum",
-    "options": [
-     0.5,
-     1.0
-    ],
-    "default": 1.0,
-    "label": "Scale",
-    "control": "seg",
-    "labels": {
-     "0.5": "2×",
-     "1": "4×"
-    },
-    "info": "The model always enlarges 4×; 2× then shrinks that result by half."
+    "default": "4x-UltraSharp.safetensors",
+    "label": "Model",
+    "control": "select",
+    "info": "Which upscale model. UltraSharp (the default) is clean and crisp; ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder; Remacri can invent scratch strokes and wipe fine grain."
    }
   },
   "maxBatch": 4,
+  "pruneSwitches": true,
   "vram": {
-   "estMB": 1500,
-   "basis": "67 MB model; tiled upscale, ~1-2 GB activations"
+   "estMB": 1800,
+   "basis": "67 MB upscale model; tiled 4x activations on a 1K input"
   },
   "info": {
-   "image": "The picture to upscale. A plain, fast enlargement (no AI repainting)."
+   "image": "The picture, texture or logo to enlarge. Nothing is repainted, so it stays faithful to the original."
   }
  },
  "workflow": {
@@ -65,7 +136,7 @@
    },
    "class_type": "LoadImage",
    "_meta": {
-    "title": "Image to upscale #image"
+    "title": "Picture to upscale #image"
    }
   },
   "2": {
@@ -90,26 +161,13 @@
    },
    "class_type": "ImageUpscaleWithModel",
    "_meta": {
-    "title": "Upscale Image (using Model)"
+    "title": "Upscale 4x (model)"
    }
   },
   "4": {
    "inputs": {
-    "filename_prefix": "concept-app/upscale4x",
-    "images": [
-     "5",
-     0
-    ]
-   },
-   "class_type": "SaveImage",
-   "_meta": {
-    "title": "Save Image"
-   }
-  },
-  "5": {
-   "inputs": {
     "upscale_method": "lanczos",
-    "scale_by": 1.0,
+    "scale_by": 1,
     "image": [
      "3",
      0
@@ -118,6 +176,58 @@
    "class_type": "ImageScaleBy",
    "_meta": {
     "title": "2x / 4x"
+   }
+  },
+  "5": {
+   "inputs": {
+    "images": [
+     "3",
+     0
+    ],
+    "longer_edge": 2048
+   },
+   "class_type": "ResizeImagesByLongerEdge",
+   "_meta": {
+    "title": "Fit to 1K / 2K / 4K"
+   }
+  },
+  "6": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "4",
+     0
+    ],
+    "on_true": [
+     "5",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Scale or fit"
+   }
+  },
+  "7": {
+   "inputs": {
+    "value": "4x"
+   },
+   "class_type": "PrimitiveString",
+   "_meta": {
+    "title": "Output size (setting)"
+   }
+  },
+  "8": {
+   "inputs": {
+    "filename_prefix": "concept-app/upscale",
+    "images": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save Image"
    }
   }
  }

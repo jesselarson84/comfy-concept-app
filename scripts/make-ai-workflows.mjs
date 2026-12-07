@@ -19,135 +19,107 @@ function graph() {
   return { g, n };
 }
 const L = (id, slot = 0) => [String(id), slot];
+
+// Even out large-scale brightness (Grunge Map): a wrap-around blur over a quarter of the frame finds the big
+// light and dark patches, and their difference from the overall average is taken away. Fine detail stays.
+const FLATTEN_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  vec3 lo = vec3(0.0), mean = vec3(0.0);
+  for (int y = -8; y <= 8; y++) for (int x = -8; x <= 8; x++)
+    lo += texture(u_image0, fract(v_texCoord + vec2(float(x), float(y)) * 0.0156)).rgb;
+  lo /= 289.0;
+  for (int y = 0; y < 12; y++) for (int x = 0; x < 12; x++)
+    mean += texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 12.0).rgb;
+  mean /= 144.0;
+  vec3 c = texture(u_image0, v_texCoord).rgb;
+  fragColor0 = vec4(clamp(c - (lo - mean), 0.0, 1.0), 1.0);
+}
+`;
+
+// PBR Maps: is the minority tone of the height detail light (light mortar, grout) or dark (crevices)?
+// Skewness over a 64 x 64 grid of samples: 1 = light gaps (flip the height), 0 = dark gaps.
+const GAP_TONE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  float m2 = 0.0, m3 = 0.0;
+  for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+    float d = texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 64.0).r - 0.5;
+    m2 += d * d; m3 += d * d * d;
+  }
+  m2 /= 4096.0; m3 /= 4096.0;
+  float skew = m3 / max(pow(m2, 1.5), 1e-6);
+  fragColor0 = vec4(vec3(skew > 0.0 ? 1.0 : 0.0), 1.0);
+}
+`;
+// PBR Maps: height up the right way. u_int0: 0 auto (from the 1 x 1 gap tone), 1 lighter is up, 2 darker is up.
+const RAISED_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+uniform sampler2D u_image1;
+uniform int u_int0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  vec3 c = texture(u_image0, v_texCoord).rgb;
+  bool flip = u_int0 == 2 || (u_int0 == 0 && texture(u_image1, vec2(0.5)).r > 0.5);
+  fragColor0 = vec4(flip ? 1.0 - c : c, 1.0);
+}
+`;
+// PBR Maps: unit-length normal from the x slope (u_image0) and y slope (u_image1), both 0.5 = flat.
+const NORMALIZE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+uniform sampler2D u_image1;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  vec3 nrm = normalize(vec3(texture(u_image0, v_texCoord).r * 2.0 - 1.0, texture(u_image1, v_texCoord).r * 2.0 - 1.0, 1.0));
+  fragColor0 = vec4(nrm * 0.5 + 0.5, 1.0);
+}
+`;
+
+// Core GLSL Shader node; it always returns RGBA, so the alpha channel is split off (outputs stay RGB)
+function glsl(n, shader, image, title) {
+  const sh = n('GLSLShader', { fragment_shader: shader, size_mode: 'from_input', 'images.image0': image }, title);
+  return n('SplitImageWithAlpha', { image: L(sh) }, title + ': RGB');
+}
+
+// Black background clamp (Flipbook): the background colour is the darkest of eight samples near the
+// frame edges (the effect sits in the middle); it is subtracted and the rest stretched back to full range.
+const BLACK_BG_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+in vec2 v_texCoord;
+layout(location = 0) out vec4 fragColor0;
+const vec2 EDGE[8] = vec2[8](vec2(0.03, 0.03), vec2(0.5, 0.03), vec2(0.97, 0.03), vec2(0.97, 0.5),
+                             vec2(0.97, 0.97), vec2(0.5, 0.97), vec2(0.03, 0.97), vec2(0.03, 0.5));
+void main() {
+  vec3 bg = vec3(1.0);
+  for (int i = 0; i < 8; i++) bg = min(bg, texture(u_image0, EDGE[i]).rgb);
+  bg = min(bg + 0.02, vec3(0.4));
+  vec3 c = texture(u_image0, v_texCoord).rgb;
+  fragColor0 = vec4(clamp((c - bg) / (1.0 - bg), 0.0, 1.0), 1.0);
+}
+`;
 const math = (n, expr, vals, title) => n('ComfyMathExpression', { expression: expr, ...Object.fromEntries(Object.entries(vals).map(([k, v]) => [`values.${k}`, v])) }, title || `= ${expr}`);
 const INT = 1; // ComfyMathExpression outputs: FLOAT, INT, BOOL
-
-/**
- * Seamless (batch 27 rewrite). One pass per direction, so each direction can be
- * turned on or off (Tiling: Both / Horizontal only / Vertical only):
- *   horizontal  shift by half a width (the left and right edges meet in a
- *               vertical line in the middle), fix that line, shift back
- *   vertical    the same with half a height, on the horizontal pass's result
- * Two ways to fix a line (o.mode 'repaint' | 'blend' | 'both' = lazy switches
- * that all follow one "use repaint" value):
- *   repaint  Z-Image + Fun ControlNet in inpaint mode repaints a band over the
- *            line (the model sees the picture around it). Best for shapes and
- *            structure (bricks, planks, tiles).
- *   blend    the offset blend: the unshifted picture faded in over the line with
- *            a wide soft band. No model, instant. Best for noise-like textures
- *            (grunge, concrete, dirt), where a repaint smooths the grain.
- * Batch 26 and before fixed both lines as one cross whose arms ran to the edges
- * of the picture: at the arms' ends the picture's own (unmatched) edges were
- * pasted back, and after the shift back they met in the middle as a hard line.
- * Now a blend weight depends on one direction only, so the vertical pass keeps
- * what the horizontal one made tile (the two passes = the 4-copy offset blend).
- * A repainted horizontal band would come out differently at its left and right
- * ends, so it stops short of the sides; that gap (the corners of the picture) is
- * repainted as a small square with the picture shifted both ways, where the four
- * corners sit together in the middle.
- */
-function seamFix(n, img, o) {
-  const mode = o.mode || 'repaint';
-  const size = n('GetImageSize', { image: img }, 'Seam: image size');
-  const w = math(n, 'a', { a: L(size, 0) }, 'Seam: width');
-  const h = math(n, 'a', { a: L(size, 1) }, 'Seam: height');
-  const hw = math(n, 'a // 2', { a: L(w, INT) }, 'Seam: half width');
-  const hh = math(n, 'a // 2', { a: L(h, INT) }, 'Seam: half height');
-  const rx = math(n, 'a - b', { a: L(w, INT), b: L(hw, INT) }, 'Seam: rest of width');
-  const ry = math(n, 'a - b', { a: L(h, INT), b: L(hh, INT) }, 'Seam: rest of height');
-  const st = (a, dir, b, t) => n('ImageStitch', { image1: L(a), direction: dir, match_image_size: false, spacing_width: 0, spacing_color: 'black', image2: L(b) }, t);
-  const crop = (src, cw, ch, x, y, t) => n('ImageCrop', { image: src, width: cw, height: ch, x, y }, t);
-  // wrap-around shift by a along x (y): out = [src from a to the end | src 0 to a]
-  const shiftX = (src, a, ra, t) => st(crop(src, L(ra, INT), L(h, INT), L(a, INT), 0, `${t}: right part`), 'right', crop(src, L(a, INT), L(h, INT), 0, 0, `${t}: left part`), `${t}: shifted`);
-  const shiftY = (src, a, ra, t) => st(crop(src, L(w, INT), L(ra, INT), 0, L(a, INT), `${t}: bottom part`), 'down', crop(src, L(w, INT), L(a, INT), 0, 0, `${t}: top part`), `${t}: shifted`);
-  const mask0 = (t) => n('SolidMask', { value: 0, width: L(w, INT), height: L(h, INT) }, `${t}: empty mask`);
-  const put = (dest, mw, mh, x, y, t) => n('MaskComposite', { destination: L(dest), source: L(n('SolidMask', { value: 1, width: mw, height: mh }, `${t} (solid)`)), x, y, operation: 'or' }, t);
-  const centred = (c, size, t) => math(n, 'a - b // 2', { a: L(c, INT), b: L(size, INT) }, t);
-  const feather = (m, t) => {
-    const small = n('ImageScale', { image: L(n('MaskToImage', { mask: L(m) }, `${t}: mask to image`)), upscale_method: 'bilinear', width: 64, height: 64, crop: 'disabled' }, `${t}: shrink mask`);
-    const big = n('ImageScale', { image: L(n('ImageBlur', { image: L(small), blur_radius: 8, sigma: 4 }, `${t}: feather`)), upscale_method: 'bilinear', width: L(w, INT), height: L(h, INT), crop: 'disabled' }, `${t}: mask full size`);
-    return n('ImageToMask', { image: L(big), channel: 'red' }, `${t}: soft band`);
-  };
-  const samplers = [], inpaints = [];
-  let patch = null;
-  const useRepaint = mode === 'both' ? n('PrimitiveBoolean', { value: true }, 'Seam method: AI repaint (true) / blend (false)') : null;
-  const blendBw = math(n, 'max(64, min(a, b) // 3)', { a: L(w, INT), b: L(h, INT) }, 'Blend: band width');
-  const bw = mode !== 'blend' ? math(n, `max(32, min(a, b) // ${o.bandDiv || 12} // 16 * 16)`, { a: L(w, INT), b: L(h, INT) }, 'Repaint: band width') : null;
-  // the horizontal band (vertical tiling) stays narrow: wide, Z-Image filled it with stray colour and grime (tested)
-  const bwY = mode !== 'blend' ? math(n, 'max(32, min(a, b) // 12 // 16 * 16)', { a: L(w, INT), b: L(h, INT) }, 'Repaint: horizontal band height') : null;
-  const pick = (blended, repainted, t) => mode === 'both' ? n('ComfySwitchNode', { switch: L(useRepaint), on_false: L(blended), on_true: L(repainted) }, t) : (repainted || blended);
-
-  /** fix the line in the shifted picture S (vertical line at x = rx, or horizontal at y = ry) */
-  function fixLine(S, unshifted, axis, tag) {
-    let rep = null, bl = null;
-    if (mode !== 'blend') {
-      let m;
-      if (axis === 'x') m = put(mask0(tag), L(bw, INT), L(h, INT), L(centred(rx, bw, `${tag}: band x`), INT), 0, `${tag}: vertical band`);
-      else {
-        // one band width short of each side: the corners get their own square below
-        const len = math(n, 'a - 2 * b', { a: L(w, INT), b: L(bw, INT) }, `${tag}: band length`);
-        m = put(mask0(tag), L(len, INT), L(bwY, INT), L(bw, INT), L(centred(ry, bwY, `${tag}: band y`), INT), `${tag}: horizontal band`);
-      }
-      rep = repaint(S, m, tag);
-    }
-    if (mode !== 'repaint') {
-      const t = `${tag} (blend)`;
-      const m = axis === 'x'
-        ? put(mask0(t), L(blendBw, INT), L(h, INT), L(centred(rx, blendBw, `${t}: band x`), INT), 0, `${t}: vertical band`)
-        : put(mask0(t), L(w, INT), L(blendBw, INT), 0, L(centred(ry, blendBw, `${t}: band y`), INT), `${t}: horizontal band`);
-      bl = n('ImageCompositeMasked', { destination: L(S), source: unshifted, x: 0, y: 0, resize_source: false, mask: L(feather(m, t)) }, `${t}: unshifted over the line`);
-    }
-    return pick(bl, rep, `${tag}: repaint or blend`);
-  }
-
-  function repaint(S, m, tag) {
-    const soft = n('ImageToMask', { image: L(n('ImageBlur', { image: L(n('MaskToImage', { mask: L(m) }, `${tag}: mask to image`)), blur_radius: 31, sigma: 10 }, `${tag}: soften edge`)), channel: 'red' }, `${tag}: soft mask`);
-    const enc = n('VAEEncode', { pixels: L(S), vae: o.vae }, `${tag}: encode`);
-    const masked = n('SetLatentNoiseMask', { samples: L(enc), mask: L(m) }, `${tag}: repaint only the band`);
-    patch = patch || n('ModelPatchLoader', { name: o.patch }, 'Seam: load ControlNet (inpaint)');
-    // the inpaint guide gets the band blanked to mid grey (what the inpaint mode is trained on)
-    const grey = n('MaskToImage', { mask: L(n('SolidMask', { value: 0.5, width: L(w, INT), height: L(h, INT) }, `${tag}: mid grey`)) }, `${tag}: grey image`);
-    const blanked = n('ImageCompositeMasked', { destination: L(S), source: L(grey), x: 0, y: 0, resize_source: false, mask: L(m) }, `${tag}: band blanked`);
-    const inp = n('ZImageFunControlnet', { model: o.model, model_patch: L(patch), vae: o.vae, strength: 1, inpaint_image: L(blanked), mask: L(m), start_percent: 0, end_percent: 1 }, `${tag}: ControlNet inpaint`);
-    const ks = n('KSampler', { seed: 0, steps: o.steps, cfg: o.cfg ?? 1, sampler_name: o.sampler || 'res_multistep', scheduler: o.scheduler || 'simple', denoise: o.denoise, model: L(inp), positive: o.positive, negative: o.negative, latent_image: L(masked) }, `${tag}: sampler`);
-    samplers.push(ks); inpaints.push(inp);
-    const dec = n('VAEDecode', { samples: L(ks), vae: o.vae }, `${tag}: decode`);
-    return n('ImageCompositeMasked', { destination: L(S), source: L(dec), x: 0, y: 0, resize_source: false, mask: L(soft) }, `${tag}: blend repaint in`);
-  }
-
-  const doX = n('PrimitiveBoolean', { value: true }, 'Tile horizontally');
-  const doY = n('PrimitiveBoolean', { value: true }, 'Tile vertically');
-  // horizontal pass: the left and right edges meet in the middle
-  const sx = shiftX(img, hw, rx, 'Horizontal: shift half');
-  const fx = fixLine(sx, img, 'x', 'Horizontal seam');
-  const backX = shiftX(L(fx), rx, hw, 'Horizontal: shift back');
-  const r1 = n('ComfySwitchNode', { switch: L(doX), on_false: img, on_true: L(backX) }, 'Horizontal tiling (on / off)');
-  // vertical pass: the top and bottom edges meet in the middle
-  const sy = shiftY(L(r1), hh, ry, 'Vertical: shift half');
-  const fy = fixLine(sy, L(r1), 'y', 'Vertical seam');
-  let doneY = shiftY(L(fy), ry, hh, 'Vertical: shift back');
-  if (mode !== 'blend') {
-    // the corners: shifted both ways they sit together in the middle; a square is repainted there
-    const cx = shiftY(L(shiftX(L(doneY), hw, rx, 'Corners: shift x')), hh, ry, 'Corners: shift y');
-    const side = math(n, '3 * a', { a: L(bw, INT) }, 'Corners: square size');
-    const sq = put(mask0('Corners'), L(side, INT), L(side, INT), L(centred(rx, side, 'Corners: x'), INT), L(centred(ry, side, 'Corners: y'), INT), 'Corners: square');
-    const rc = pick(cx, repaint(cx, sq, 'Corners'), 'Corners: repaint (only with AI repaint)');
-    doneY = shiftX(L(shiftY(L(rc), ry, hh, 'Corners: shift y back')), rx, hw, 'Corners: shift x back');
-  }
-  const r2 = n('ComfySwitchNode', { switch: L(doY), on_false: L(r1), on_true: L(doneY) }, 'Vertical tiling (on / off)');
-  return { out: r2, samplers, sampler: samplers[0] || null, patch, inp: inpaints[0] || null, inpaints, method: useRepaint, doX, doY };
-}
 
 /**
  * Batch 27: the Tiling setting (Both / Horizontal only / Vertical only, and Off where
  * the preset has one). The value itself goes into an unconnected text node; each
  * choice sets the seam step's two on/off values (and the preset's own tile switch).
  */
-function tilingParam(n, { blend = null, dirs = [], off = null } = {}) {
+function tilingParam(n, { dirs = [], off = null } = {}) {
   const choice = n('PrimitiveString', { value: 'both' }, 'Tiling choice');
   const set = (dir, x, y, tile) => [
     ...dirs.map((d) => ({ node: d, input: 'direction', value: dir })),
-    ...(blend ? [{ node: blend.doX, input: 'value', value: x }, { node: blend.doY, input: 'value', value: y }] : []),
     ...(off ? [{ node: off, input: 'switch', value: tile }] : []),
   ];
   const options = [...(off ? ['off'] : []), 'both', 'x', 'y'];
@@ -179,7 +151,6 @@ function seamlessRedraw(n, img, o) {
 // Batch 32: Blend is the default seam fix. Tested on a grey patchwork carpet photo: the AI redraw
 // turned it into coloured gravel at every strength (0.7 to 0.2), with or without a description;
 // Blend kept the carpet and tiled.
-const SEAM_INFO = 'Blend (default): fades the picture over itself at the joins: instant, no AI, keeps every pixel elsewhere. Works on any surface, and is the one to use for fine grain (carpet, fabric, gravel, concrete), which the AI redraw repaints into something else. AI redraw: Z-Image redraws the whole texture so it tiles, with no soft band at the joins; use it for surfaces with clear structure (tiles, bricks, planks).';
 const SEAMLESS_WORDS = 'seamless tiling texture, detailed photographic surface with natural variation, the same material and pattern everywhere, soft even light, no borders, no objects, no text';
 const strengthParam = (ks, extra = {}) => ({ node: ks, input: 'denoise', type: 'number', min: 0.4, max: 0.85, step: 0.05, default: 0.7, label: 'Redraw strength', control: 'slider', info: 'How much of the texture is redrawn so it tiles. 0.7 (tested on a tile photo) tiles cleanly and keeps the look of the original; lower stays closer to the original (the edges may tile less cleanly); higher redraws more freely.', ...extra });
 
@@ -222,24 +193,37 @@ const FULL = 'Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors';
 const UPSCALERS = { options: ['4x-UltraSharp.safetensors', '4x-ClearRealityV1.safetensors', '4x_NMKD-Siax_200k.pth', '4x_foolhardy_Remacri.pth', 'RealESRGAN_x4plus.safetensors'], labels: { '4x-UltraSharp.safetensors': 'UltraSharp', '4x-ClearRealityV1.safetensors': 'ClearReality', '4x_NMKD-Siax_200k.pth': 'NMKD-Siax', '4x_foolhardy_Remacri.pth': 'Remacri', 'RealESRGAN_x4plus.safetensors': 'RealESRGAN x4plus' } };
 const files = {};
 
-// ---- Textures / Upscale Texture --------------------------------------------
+// ---- Image / Model Upscale (2026-12-07: 4x Model Upscale and Upscale Texture merged) ----
+// One upscale with one Output size: 2x / 4x of the input, or 1K / 2K / 4K on the long
+// side. The model always enlarges 4x; 2x halves that, 1K-4K fit the long side. The
+// size setting flips one switch (scale or fit); "pruneSwitches" drops the unused branch.
 {
   const { g, n } = graph();
-  const img = n('LoadImage', { image: 'example.png' }, 'Texture #image');
+  const img = n('LoadImage', { image: 'example.png' }, 'Picture to upscale #image');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
   const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(img) }, 'Upscale 4x (model)');
-  const fit = n('ResizeImagesByLongerEdge', { images: L(up), longer_edge: 2048 }, 'Fit to texture size');
-  n('SaveImage', { filename_prefix: 'concept-app/texture_upscale', images: L(fit) }, 'Save Image');
-  files['wf-texture-upscale'] = { preset: {
-    kind: 'workflow', group: 'Textures', label: 'Upscale Texture', menuPath: 'Textures/Upscale Texture', menuOrder: 1,
-    source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: upscale (authored)', output: 'image',
-    description: 'Enlarge a texture, logo or photo with an upscale model, then fit it to 1K / 2K / 4K on the long side. No AI repainting, so logos and text stay exact.',
+  const by = n('ImageScaleBy', { upscale_method: 'lanczos', scale_by: 1, image: L(up) }, '2x / 4x');
+  const fit = n('ResizeImagesByLongerEdge', { images: L(up), longer_edge: 2048 }, 'Fit to 1K / 2K / 4K');
+  const pick = n('ComfySwitchNode', { switch: false, on_false: L(by), on_true: L(fit) }, 'Scale or fit');
+  const sizeSet = n('PrimitiveString', { value: '4x' }, 'Output size (setting)');
+  n('SaveImage', { filename_prefix: 'concept-app/upscale', images: L(pick) }, 'Save Image');
+  const scale = (v) => [{ node: pick, input: 'switch', value: false }, { node: by, input: 'scale_by', value: v }];
+  const fitTo = (v) => [{ node: pick, input: 'switch', value: true }, { node: fit, input: 'longer_edge', value: v }];
+  files['upscale-4x-model'] = { preset: {
+    kind: 'model', group: 'Image', label: 'Model Upscale', menuPath: 'Image/Upscale/Model Upscale', menuOrder: 2,
+    source: '2026-12-07: 4x Model Upscale and Upscale Texture in one preset (upscale model, then scale 2x / 4x or fit 1K / 2K / 4K).', output: 'image',
+    description: 'A fast, exact enlargement with an upscale model: 2x or 4x, or fitted to 1K / 2K / 4K. Nothing is repainted, so logos and text stay the same.',
     params: {
-      model: { node: um, input: 'model_name', type: 'enum', ...UPSCALERS, default: '4x-UltraSharp.safetensors', label: 'Model', control: 'select', info: 'Which upscale model. UltraSharp and Remacri keep edges crisp (logos, flat graphics); ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder.' },
-      size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of the result. The model enlarges 4x, then the picture is fitted to this size (the shape is kept).' },
+      size: {
+        node: sizeSet, input: 'value', type: 'enum', options: ['2x', '4x', '1024', '2048', '4096'], default: '4x', label: 'Output size', control: 'seg', span2: true,
+        labels: { '2x': '2x', '4x': '4x', 1024: '1K', 2048: '2K', 4096: '4K' },
+        set: { '2x': scale(0.5), '4x': scale(1), 1024: fitTo(1024), 2048: fitTo(2048), 4096: fitTo(4096) },
+        info: '2x or 4x: that many times the size of your picture. 1K / 2K / 4K: the long side is fitted to that size (the shape is kept), for textures.',
+      },
+      model: { node: um, input: 'model_name', type: 'enum', ...UPSCALERS, default: '4x-UltraSharp.safetensors', label: 'Model', control: 'select', info: 'Which upscale model. UltraSharp (the default) is clean and crisp; ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder; Remacri can invent scratch strokes and wipe fine grain.' },
     },
-    maxBatch: 4, vram: { estMB: 1800, basis: '67 MB upscale model; 4x activations on a 1K input' },
-    info: { image: 'The texture, logo or photo to enlarge. Nothing is repainted, so it stays faithful to the original.' },
+    maxBatch: 4, pruneSwitches: true, vram: { estMB: 1800, basis: '67 MB upscale model; tiled 4x activations on a 1K input' },
+    info: { image: 'The picture, texture or logo to enlarge. Nothing is repainted, so it stays faithful to the original.' },
   }, workflow: g };
 }
 
@@ -250,18 +234,20 @@ const files = {};
   wf['6']._meta.title = 'Photo texture #image';
   wf['7']._meta.title = 'Instruction #prompt';
   wf['12'].inputs.filename_prefix = 'concept-app/texture_delight';
+  // 2026-12-07: the result comes back at the input's exact size (the preset's own resize
+  // keeps only the shape), so it drops straight in for the original texture.
+  delete wf['18']; delete wf['19'];
+  wf['21'].inputs.width = L('17', 0); wf['21'].inputs.height = L('17', 1);
+  wf['21']._meta.title = 'Result at the input size';
   // PBR LoRA (Mike0021 qwen-image-edit-2511-pbr-lora v2, trained on Blender renders with exact
   // albedo): after the Lightning switch, on by default. Same-seed test on brick, leather and
   // rusty metal photos: the prompt alone flattened the surface into plain colour (or redrew
   // the bricks as a cartoon); with the LoRA the grain, cracks and rust stay and only the light
   // goes. The file is the original with its keys renamed for ComfyUI (models.json "rekey").
-  wf['21'] = { inputs: { lora_name: 'qwen-image-edit-2511-pbr-v2.safetensors', strength_model: 1, model: L('20') }, class_type: 'LoraLoaderModelOnly', _meta: { title: 'PBR LoRA (albedo)' } };
-  wf['22'] = { inputs: { switch: true, on_false: L('20'), on_true: L('21') }, class_type: 'ComfySwitchNode', _meta: { title: 'PBR LoRA on / off' } };
+  wf['22'] = { inputs: { lora_name: 'qwen-image-edit-2511-pbr-v2.safetensors', strength_model: 1, model: L('20') }, class_type: 'LoraLoaderModelOnly', _meta: { title: 'PBR LoRA (albedo)' } };
+  // 2026-12-07: always on (the Off option wiped the picture to a flat colour)
   wf['3'].inputs.model = L('22');
-  const params = {
-    pbr: { node: '22', input: 'switch', type: 'enum', options: [false, true], default: true, label: 'PBR LoRA', control: 'seg', labels: { false: 'Off', true: 'On' }, span2: true, info: 'A LoRA trained to turn photos into albedo maps (the surface colour with no light on it). On (the default): shadows, highlights and reflections go and the surface detail (grain, cracks, rust, stitching) stays. Off: the plain model, which tends to flatten the surface into smooth colour. Made for Lightning 4-step.' },
-    ...structuredClone(q.preset.params),
-  };
+  const params = structuredClone(q.preset.params);
   files['wf-remove-lighting'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Remove Lighting', menuPath: 'Textures/Remove Lighting', menuOrder: 2,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: delighting. Graph from the Qwen Image Edit 2511 preset, plus the PBR LoRA (huggingface.co/Mike0021/qwen-image-edit-2511-pbr-lora, v2, Apache 2.0).', output: 'image',
@@ -284,32 +270,30 @@ const files = {};
   const snap = n('ImageScale', { image: L(fit), upscale_method: 'lanczos', width: L(w16, INT), height: L(h16, INT), crop: 'center' }, 'Snap to multiple of 16');
   const even = evenLight(n, L(snap));
   const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
-  const bl = seamFix(n, L(even), { mode: 'blend' });
-  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / the rest (false)'); // batch 32: Blend by default
+  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / the rest (false)');
   // Batch 37: Pattern (ComfyUI-AIWorkflowMenu/pattern_tile.py): find the repeat, straighten, crop to
-  // whole repeats. Auto (default) uses it only when the picture has a clear repeat, else the blend.
-  const pat = n('ConceptPatternTile', { image: L(even), fallback: L(bl.out), direction: 'both', mode: 'auto' }, 'Pattern: whole repeats (or the blend when there is no clear repeat)');
-  const usePat = n('PrimitiveBoolean', { value: true }, 'Method: pattern / auto (true) / blend (false)');
-  const pickP = n('ComfySwitchNode', { switch: L(usePat), on_false: L(bl.out), on_true: L(pat) }, 'Pattern or blend');
-  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(pickP), on_true: L(red.out) }, 'AI redraw or pattern / blend');
+  // whole repeats. Batch 38: with no clear repeat it now crops a little and joins along the best cut
+  // (the old Blend faded the picture over a half-shifted copy of itself, so features showed twice).
+  const pat = n('ConceptPatternTile', { image: L(even), direction: 'both', mode: 'auto' }, 'Pattern: whole repeats (or a cut join when there is no clear repeat)');
+  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(pat), on_true: L(red.out) }, 'AI redraw or pattern / cut join');
   const methodChoice = n('PrimitiveString', { value: 'auto' }, 'Method choice');
   const s = { out: pickM };
   n('SaveImage', { filename_prefix: 'concept-app/texture_seamless', images: L(s.out) }, 'Save Image');
-  const mset = (pattern, mode, ai) => [{ node: usePat, input: 'value', value: pattern }, { node: pat, input: 'mode', value: mode }, { node: useAI, input: 'value', value: ai }];
+  const mset = (mode, ai) => [{ node: pat, input: 'mode', value: mode }, { node: useAI, input: 'value', value: ai }];
   files['wf-make-seamless'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Make Seamless', menuPath: 'Textures/Make Seamless', menuOrder: 3,
     source: 'Comfy UI Ideas doc, Texture Cleanup and Prep: seamless tiling. Batch 28: whole-picture redraw through a wrap-around model (ComfyUI-AIWorkflowMenu seamless.py), or the offset blend', output: 'image',
-    description: 'Makes a texture tile, left-right, top-bottom or both. Auto (default): a geometric pattern (carpet, tiles, wallpaper) is straightened and cropped to whole repeats so it lines up; anything else gets the Blend. Blend: the classic offset blend, no AI, true to the original on any surface. AI redraw: Z-Image redraws the whole texture with a model that cannot see edges; only for structured surfaces (tiles, bricks, planks), as it repaints fine grain.',
+    description: 'Makes a texture tile left-right, top-bottom or both. Auto picks the method for you. Shoot the surface straight on: perspective cannot be undone.',
     promptDefault: 'the same material as the picture',
     promptFormat: { template: `{text}, ${SEAMLESS_WORDS}` },
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048], default: 1024, label: 'Working size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, info: 'Size of the long side while the seam is repainted, and of the result. 2K keeps more detail but takes about four times as long.' },
-      tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec, pat] }),
+      tiling: tilingParam(n, { dirs: [red.sm, red.dec, pat] }),
       method: {
         node: methodChoice, input: 'value', type: 'enum', options: ['auto', 'blend', 'pattern', 'redraw'], default: 'auto', label: 'Method', control: 'seg',
-        labels: { auto: 'Auto', blend: 'Blend', pattern: 'Pattern', redraw: 'AI redraw' }, span2: true,
-        set: { auto: mset(true, 'auto', false), blend: mset(false, 'auto', false), pattern: mset(true, 'pattern', false), redraw: mset(false, 'auto', true) },
-        info: 'Auto (default): looks for a repeating pattern first (no AI, instant). If there is a clear one (carpet, tiles, wallpaper, fabric prints) it uses Pattern, otherwise Blend. Pattern: measures how far the pattern goes before it repeats, straightens the photo so the pattern runs square, and crops to whole repeats, so the edges line up by construction; the result is a little smaller than the picture and is scaled back up. It fixes rotation and skew, not strong perspective. Blend: fades the picture over itself at the joins; for fine grain with no pattern (concrete, gravel, plain fabric). AI redraw: Z-Image redraws the whole texture; only for surfaces with clear structure (tiles, bricks, planks), as it turns fine grain such as carpet into gravel.',
+        labels: { auto: 'Auto', blend: 'Join', pattern: 'Pattern', redraw: 'AI redraw' }, span2: true,
+        set: { auto: mset('auto', false), blend: mset('cut', false), pattern: mset('pattern', false), redraw: mset('auto', true) },
+        info: 'Auto (default, no AI, instant): Pattern if the picture has a clear repeat (tiles, wallpaper, carpet, fabric prints), otherwise Join. Pattern: finds the repeat, straightens rotation and lean, and crops to whole repeats so the edges line up. It cannot undo perspective: shoot the surface straight on. Join: crops a little and joins the edges along the line where they match best, so nothing shows twice; for concrete, gravel, plain fabric. AI redraw: Z-Image redraws the whole texture; only for clear structure (tiles, bricks, planks).',
       },
       strength: strengthParam(red.ks, { when: { param: 'method', is: 'redraw' } }),
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) first, so the colour is the same across the whole texture. Small detail is kept.' },
@@ -330,13 +314,15 @@ const files = {};
   const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'res_multistep', scheduler: 'simple', denoise: 1, model: L(sm), positive: L(z.pos), negative: L(z.neg), latent_image: L(lat) }, 'KSampler');
   const dec = n('ConceptVAEDecodeSeamless', { samples: L(ks), vae: L(z.vae), direction: 'both', wrap: 8 }, 'VAE Decode (Seamless)');
   const yuv = n('ImageRGBToYUV', { image: L(dec) }, 'Grayscale (luma)');
-  const con = n('AdjustContrast', { images: L(yuv, 0), factor: 1.4 }, 'Push contrast');
+  // batch 38: big light and dark patches are what make the repeat show when it tiles; flatten them (wrapping, so it still tiles)
+  const flat = glsl(n, FLATTEN_SHADER, L(yuv, 0), 'Even out big light and dark patches');
+  const con = n('AdjustContrast', { images: L(flat), factor: 1.4 }, 'Push contrast');
   n('SaveImage', { filename_prefix: 'concept-app/grunge_map', images: L(con) }, 'Save Image');
   files['wf-grunge-map'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Grunge Map', menuPath: 'Textures/Grunge Map', menuOrder: 4,
     source: 'Comfy UI Ideas doc, VFX Sprites and Grunge Maps: grunge, scratch and stain maps (authored)', output: 'image',
-    description: 'Seamless grayscale mask (grunge, scratches, stains, noise) to drive roughness or dirt blends in Unreal. Z-Image Turbo draws it tiling from the start (a model that cannot see edges), then grayscale and a contrast push.',
-    promptFormat: { template: '{text}, dense high-contrast grunge pattern filling the entire frame edge to edge, black and white, seamless tileable texture, top-down flat scan, even lighting, no objects' },
+    description: 'Seamless grayscale mask (grunge, scratches, stains, noise) to drive roughness or dirt blends in Unreal. Z-Image Turbo draws it tiling from the start, spread evenly so no one shape stands out when it repeats, then grayscale and a contrast push.',
+    promptFormat: { template: '{text}, dense high-contrast grunge pattern filling the entire frame edge to edge, evenly spread small and medium details of the same density everywhere, no single large shape or focal point, black and white, seamless tileable texture, top-down flat scan, even lighting, no objects' },
     size: { base: [1024, 1024], min: 512, max: 2048, multiple: 16 },
     params: {
       tiling: tilingParam(n, { dirs: [sm, dec] }),
@@ -360,13 +346,16 @@ const files = {};
   add('70', 'VideoFrameSample', { video: ['57', 0], num_frames: 16, strategy: 'uniform', seed: 0 }, 'Pick evenly spaced frames');
   add('71', 'GetVideoComponents', { video: ['70', 0] }, 'Frames');
   add('72', 'ComfyMathExpression', { expression: 'int(round(a ** 0.5))', 'values.a': 16 }, 'Columns = square root of frames');
-  add('73', 'ImageGrid', { images: ['71', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
+  // batch 38: the clip's 'black' is often dark navy; take the background from the frame edges and pull it to pure black
+  add('75', 'GLSLShader', { fragment_shader: BLACK_BG_SHADER, size_mode: 'from_input', 'images.image0': ['71', 0] }, 'Background to pure black');
+  add('76', 'SplitImageWithAlpha', { image: ['75', 0] }, 'Drop the alpha channel');
+  add('73', 'ImageGrid', { images: ['76', 0], columns: ['72', 1], cell_width: 256, cell_height: 256, padding: 0 }, 'Tile into a sheet');
   add('74', 'SaveImage', { filename_prefix: 'concept-app/flipbook', images: ['73', 0] }, 'Save Image');
   const p = w.preset.params;
   files['wf-flipbook'] = { preset: {
     kind: 'workflow', group: 'VFX', label: 'VFX Flipbook Sheet', menuPath: 'VFX/VFX Flipbook Sheet', menuOrder: 1, // batch 32: was Flipbook Sheet
     source: 'Comfy UI Ideas doc, VFX Sprites and Grunge Maps: flipbook sprite sheets, route 1 (Wan video, frames tiled). Graph from the Wan 2.2 5B preset.', output: 'image',
-    description: 'Smoke, fire, dust or sparks as a flipbook texture sheet for Unreal particle materials: a short Wan 2.2 clip on black, evenly spaced frames tiled into a grid. Use it additive, or remove the black.',
+    description: 'Smoke, fire, dust or sparks as a flipbook sheet for Unreal particles. Black background and a still camera are added for you. A start frame is optional. Use it additive, or remove the black.',
     promptFormat: { template: 'Close-up VFX element: {text}. Large, filling most of the frame, it grows and changes shape over time, full life cycle from start to end. Isolated on a pure black background, centered, static locked-off camera, no camera movement.' },
     size: { base: [704, 704], min: 480, max: 1024, multiple: 32 },
     params: {
@@ -482,8 +471,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // height = the picture's own detail: brightness minus its wide average (drops lighting gradients)
   const wide = n('ImageBlur', { image: L(lum, 0), blur_radius: 31, sigma: 10 }, 'Height: wide average');
   const hp0 = signedDiff(n, L(lum, 0), L(wide), 'Height: detail');
-  // light = high fits most textures (dark crevices); light mortar / grout needs the other way
-  const hp = n('ComfySwitchNode', { switch: false, on_false: L(hp0), on_true: L(n('ImageInvert', { image: L(hp0) }, 'Height: dark is high')) }, 'Height from (light / dark is high)');
+  // batch 38: which way is up. Gaps (mortar, grout, cracks) are thin, so they are the minority tone: a few light
+  // outliers mean light gaps (sink them), a few dark ones mean dark crevices. Auto reads that from the picture.
+  const raised = n('PrimitiveInt', { value: 0 }, 'Raised parts (0 auto, 1 lighter, 2 darker)');
+  const skew = n('GLSLShader', { fragment_shader: GAP_TONE_SHADER, size_mode: 'custom', 'size_mode.width': 1, 'size_mode.height': 1, 'images.image0': L(hp0) }, 'Height: are the gaps light?');
+  const hpS = n('GLSLShader', { fragment_shader: RAISED_SHADER, size_mode: 'from_input', 'images.image0': L(hp0), 'images.image1': L(skew), 'ints.u_int0': L(raised) }, 'Height: raised parts up');
+  const hp = n('SplitImageWithAlpha', { image: L(hpS) }, 'Height: RGB');
   const heightC = contrast(n, L(hp), 2, 'Height: depth');
   const height = n('ImageBlur', { image: L(heightC), blur_radius: 1, sigma: 0.6 }, 'Height');
   // normal: slopes of the height (wrap-around, so a tiling texture stays tiling)
@@ -494,7 +487,9 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   // DirectX (Unreal): green = 0.5 + (h(y-1) - h(y+1)) / 2, which is what dy is; OpenGL flips it
   const gyFlip = n('ImageInvert', { image: L(gy) }, 'Normal y: OpenGL flip');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(gyFlip), on_true: L(gy) }, 'Normal convention (DirectX / OpenGL)');
-  const normal = packRGB(n, s, L(gx), L(green), L(solid(n, s, 0xFFFFFF, 'Normal: blue = up')), 'Normal map');
+  // batch 38: a real (unit-length) normal from the two slopes
+  const normalS = n('GLSLShader', { fragment_shader: NORMALIZE_SHADER, size_mode: 'from_input', 'images.image0': L(gx), 'images.image1': L(green) }, 'Normal map (normalised)');
+  const normal = n('SplitImageWithAlpha', { image: L(normalS) }, 'Normal map');
   const rough = n('AdjustBrightness', { images: L(contrast(n, L(n('ImageInvert', { image: L(hp) }, 'Roughness: dark = rough')), 1.4, 'Roughness: spread')), factor: 1 }, 'Roughness level');
   const ao = cavityAO(n, L(height), s);
   // batch 32: RMA instead of ORM (R = roughness, G = metallic, B = AO); no metal from a photo, so G is black
@@ -506,12 +501,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   files['wf-pbr-maps'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'PBR Maps', menuPath: 'Textures/PBR Maps', menuOrder: 5,
     source: 'Comfy UI Ideas doc, PBR textures: single-image material extraction. Classic image-based method (like Materialize / CrazyBump), core nodes only.', output: 'image',
-    description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Normal and height are solid; roughness and AO are a starting point to refine.',
+    description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Gaps such as mortar and grout are found and sunk. Normal and height follow the detail in the picture; roughness and AO are a starting point to refine.',
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Map size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of every map (the base colour is resized to match).' },
       normal: { node: strength[0].node, input: 'factor', also: [strength[1]], type: 'number', min: 1, max: 2, step: 0.1, default: 2, label: 'Normal strength', control: 'slider', info: 'How deep the surface detail looks in the normal map. Lower for subtle surfaces (painted plaster), higher for strong relief (brick, bark).' },
       depth: { node: heightC, input: 'factor', type: 'number', min: 1, max: 2, step: 0.1, default: 2, label: 'Height contrast', control: 'slider', info: 'How far apart the high and low points of the height map are. Also drives the normal map and AO.' },
-      invert: { node: hp, input: 'switch', type: 'enum', options: [false, true], default: false, label: 'Raised parts are', control: 'seg', labels: { false: 'Lighter', true: 'Darker' }, info: 'Which parts of the picture stick out. Most surfaces: lighter (dark crevices and cracks sit lower). Light mortar or grout between darker bricks or tiles: darker.' },
+      raised: { node: raised, input: 'value', type: 'enum', options: [0, 1, 2], default: 0, label: 'Raised parts are', control: 'seg', labels: { 0: 'Auto', 1: 'Lighter', 2: 'Darker' }, info: 'Which parts of the picture stick out. Auto finds the gaps (mortar, grout, cracks: the thin lines) and sinks them. Pick Lighter or Darker if Auto gets it wrong.' },
       roughness: { node: rough, input: 'factor', type: 'number', min: 0.4, max: 1.6, step: 0.05, default: 1, label: 'Roughness', control: 'slider', info: 'Overall roughness: lower is shinier, higher is duller. The pattern comes from the picture (darker crevices rougher).' },
       green: { node: green, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Normal for', control: 'seg', labels: { false: 'OpenGL', true: 'Unreal (DirectX)' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
     },
@@ -528,10 +523,10 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const est = n('ChordMaterialEstimation', { chord_model: L(model), image: L(img) }, 'CHORD: material estimation');
   const height = n('ChordNormalToHeight', { normal: L(est, 1) }, 'CHORD: normal to height');
   const s = sizeOf(n, L(img));
-  // CHORD's normal follows its training data (OpenGL); Unreal wants the green channel flipped
+  // CHORD's normal comes out DirectX (a lit top edge reads dark green; checked on a brick wall), so OpenGL gets the green channel flipped
   const ch = n('SplitImageChannels', { image: L(est, 1) }, 'Normal: channels');
   const gFlip = n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped');
-  const green = n('ComfySwitchNode', { switch: true, on_false: L(ch, 1), on_true: L(gFlip) }, 'Normal convention (DirectX / OpenGL)');
+  const green = n('ComfySwitchNode', { switch: true, on_false: L(gFlip), on_true: L(ch, 1) }, 'Normal convention (DirectX / OpenGL)');
   const normal = packRGB(n, s, L(ch, 0), L(green), L(ch, 2), 'Normal map');
   // CHORD's roughness, metalness and height come out mask-shaped ([b,h,w]); Image Blur and
   // Image Blend need [b,h,w,c], so they go through the app add-on's Grey Map to Image first
@@ -558,14 +553,15 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
 {
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Photo or concept art #image');
-  const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 'moge_2_vitl_normal_fp16.safetensors' }, 'Load MoGe')), image: L(img), resolution_level: 9, fov_x_degrees: 0, batch_size: 1, force_projection: true, apply_mask: false, refine_steps: 0 }, 'MoGe: estimate geometry');
+    // batch 38: sky / invalid areas masked out (they came out blotchy and haloed the edges against them)
+const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 'moge_2_vitl_normal_fp16.safetensors' }, 'Load MoGe')), image: L(img), resolution_level: 9, fov_x_degrees: 0, batch_size: 1, force_projection: true, apply_mask: true, refine_steps: 0 }, 'MoGe: estimate geometry');
   const depth = n('MoGeRender', { moge_geometry: L(geo), output: 'depth' }, 'Depth (white near)');
   const normal = n('MoGeRender', { moge_geometry: L(geo), output: 'normal_directx' }, 'Normal');
   save(n, L(depth), 'depth_map', 'Save depth'); save(n, L(normal), 'normal_map', 'Save normal');
   files['wf-depth-normal'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Depth + Normal', menuPath: 'Textures/Depth + Normal', menuOrder: 7,
     source: 'Comfy UI Ideas doc, depth and normal estimation from images. MoGe-2 (installed, ComfyUI core nodes).', output: 'image',
-    description: 'Depth and surface normals of a whole scene from one photo or piece of concept art (MoGe-2): sculpting reference, parallax cards, quick relief. For the fine detail of a flat texture use PBR Maps instead.',
+    description: 'Depth and surface normals of a whole scene from one photo or piece of concept art (MoGe-2). The sky is left out, so it is black in the depth map and edges against it stay sharp.',
     params: {
       detail: { node: geo, input: 'resolution_level', also: [], type: 'int', min: 0, max: 9, default: 9, label: 'Detail', control: 'stepper', info: 'How much detail MoGe resolves: 9 is the most (and slowest), 0 the fastest.' },
       convention: { node: normal, input: 'output', type: 'enum', options: ['normal_directx', 'normal_opengl'], default: 'normal_directx', label: 'Normal for', control: 'seg', labels: { normal_directx: 'Unreal (DirectX)', normal_opengl: 'OpenGL' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
@@ -580,37 +576,30 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const q = read('qwen-edit-2511.json');
   const wf = structuredClone(q.workflow);
   wf['6']._meta.title = 'Photo #image';
-  wf['7']._meta.title = 'Edit (your notes + the texture instruction)';
   delete wf['12']; // its own Save: the edit goes on into the tiling + sizing below
+  for (const k of ['17', '18', '19', '21']) delete wf[k]; // and its resize back to the input's shape
+  // batch 38: a texture is square, so the edit works on a square centre crop of the photo (1 MP)
+  wf['14'] = { inputs: { image: ['6', 0], upscale_method: 'lanczos', width: 1024, height: 1024, crop: 'center' }, class_type: 'ImageScale', _meta: { title: 'Square centre crop, 1 MP' } };
   const ids = Object.keys(wf).map(Number).filter(Number.isFinite);
   let next = Math.max(...ids) + 1;
   const n = (class_type, inputs, title) => { const id = String(next++); wf[id] = { inputs, class_type, _meta: { title } }; return id; };
   const edited = '11';
-  // snap to a multiple of 16 for the seam repaint (Z-Image)
-  const s0 = sizeOf(n, L(edited), 'Edited size');
-  const snap = n('ImageScale', { image: L(edited), upscale_method: 'lanczos', width: L(math(n, 'a // 16 * 16', { a: L(s0.w, INT) }, 'Width, multiple of 16'), INT), height: L(math(n, 'a // 16 * 16', { a: L(s0.h, INT) }, 'Height, multiple of 16'), INT), crop: 'center' }, 'Snap to multiple of 16');
-  // Batch 27: the notes (with the texture instruction the app adds) feed both the edit and the
-  // seam repaint. A generic seam prompt let Z-Image fill the join between misaligned tile rows
-  // with a pipe or a trim strip; told what the surface is, it carries the tiles on instead.
-  const notes = n('PrimitiveString', { value: wf['7'].inputs.prompt }, 'Your notes #prompt');
-  wf['7'].inputs.prompt = L(notes);
-  const z = zimage(n, 'Seamless prompt', SEAMLESS_WORDS);
-  wf[z.pos].inputs.text = L(n('StringConcatenate', { string_a: L(notes), string_b: wf[z.pos].inputs.text, delimiter: '. ' }, 'Seamless prompt: your notes + seamless words'));
-  const even = evenLight(n, L(snap));
-  const red = seamlessRedraw(n, L(even), { model: L(z.ms), positive: L(z.pos), negative: L(z.neg), vae: L(z.vae) });
-  const bl = seamFix(n, L(even), { mode: 'blend' });
-  const useAI = n('PrimitiveBoolean', { value: false }, 'Method: AI redraw (true) / blend (false)'); // batch 32: Blend by default
-  const pickM = n('ComfySwitchNode', { switch: L(useAI), on_false: L(bl.out), on_true: L(red.out) }, 'AI redraw or blend');
-  const tile = n('ComfySwitchNode', { switch: true, on_false: L(snap), on_true: L(pickM) }, 'Make it tile (on / off)');
+  wf['7']._meta.title = 'Edit (your notes + the texture instruction) #prompt';
+  // Batch 38: tiled the way Make Seamless does it (pattern_tile.py): a clear repeat (bricks, tiles,
+  // planks) is straightened and cropped to whole repeats; anything else is joined along the best
+  // cut. The fade (Blend) doubled the mortar and bent the rows; the AI redraw smeared: both gone.
+  const even = evenLight(n, L(edited));
+  const pat = n('ConceptPatternTile', { image: L(even), direction: 'both', mode: 'auto' }, 'Tile: whole repeats (or a cut join when there is no clear repeat)');
+  const tile = n('ComfySwitchNode', { switch: true, on_false: L(edited), on_true: L(pat) }, 'Make it tile (on / off)');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
   const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(tile) }, 'Upscale 4x (model)');
-  const fit = n('ResizeImagesByLongerEdge', { images: L(up), longer_edge: 2048 }, 'Texture size');
+  const fit = n('ImageScale', { image: L(up), upscale_method: 'lanczos', width: 2048, height: 2048, crop: 'disabled' }, 'Texture size (square)');
   n('SaveImage', { filename_prefix: 'concept-app/photo_texture', images: L(fit) }, 'Save Image');
   const p = q.preset.params;
   files['wf-photo-texture'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Photo to Texture', menuPath: 'Textures/Photo to Texture', menuOrder: 0,
-    source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal), then the Make Seamless redraw / blend and a model upscale.', output: 'image',
-    description: 'A phone photo of a surface in, a flat tiling texture out: the surface you name is cropped out, straightened and evened out (Qwen Image Edit 2511), then made seamless and sized to 1K / 2K / 4K. Say what to keep and what to lose, e.g. "flatten the dented panel underneath, keep the chipped paint and every chip".',
+    source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal) on a square crop, then the Make Seamless pattern / cut join and a model upscale.', output: 'image',
+    description: 'A phone photo of a surface in, a flat tiling texture out. Say which surface, what to keep and what to lose, e.g. "flatten the dented panel, keep every paint chip".',
     promptDefault: 'Use the main surface in the photo and keep all of its own detail, colours and pattern',
     assistant: 'This preset turns a photo of a surface into a flat tiling texture with an image-EDIT model. The prompt box does NOT describe a picture: it holds short edit notes saying what to keep and what to remove or change about the surface, as one or two imperative sentences. Example: "Flatten the dented metal panel underneath so the surface is perfectly flat and straight; keep the chipped paint and every chip exactly as it is." Separate the surface the user wants (paint, rust, wood grain, chips, stains) from the shape or object it sits on (dents, curves, bolts, edges, perspective). Name the surface to keep (e.g. "the grey wall tiles"): the app crops to it, straightens it and removes shadows, highlights and reflections, so do not repeat that. No style words, no camera words.',
     // Batch 27: the photo does not have to be straight-on or only the surface (about 80% of it is
@@ -621,14 +610,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
     // "filling the whole image edge to edge" keep it in.
     promptFormat: { template: '{text}. Show only that surface as a flat texture swatch: a straight-on, orthographic close-up of it alone, filling the whole image edge to edge, with nothing else visible (crop out anything that is not that surface). Pattern lines such as grout, joints, planks or bricks run perfectly horizontal and vertical, with no perspective. Same size, colours, pattern and detail as in the photo. Even, diffuse lighting: no shadows, highlights or reflections.' },
     params: {
-      tiling: tilingParam(n, { blend: bl, dirs: [red.sm, red.dec], off: tile }),
+      tiling: tilingParam(n, { dirs: [pat], off: tile }),
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, when: { param: 'tiling', notIn: ['off'] }, info: 'Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept.' },
-      method: { node: useAI, input: 'value', type: 'enum', options: [false, true], default: false, label: 'Seam fix', control: 'seg', labels: { false: 'Blend', true: 'AI redraw' }, when: { param: 'tiling', notIn: ['off'] }, info: SEAM_INFO },
-      strength: strengthParam(red.ks, { when: { param: 'tiling', notIn: ['off'] } }),
-      size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of the finished texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
+      size: { node: fit, input: 'width', also: [{ node: fit, input: 'height' }], type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the finished square texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
       lightning: p.lightning, steps: p.steps,
     },
-    maxBatch: 2, vram: { estMB: 22000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit, then Z-Image Turbo for the seamless redraw (one at a time)' }, files: q.preset.files, gguf: q.preset.gguf,
+    maxBatch: 2, vram: { estMB: 22000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit' }, files: q.preset.files, gguf: q.preset.gguf,
     info: { image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
   }, workflow: wf };
 }
@@ -643,18 +630,23 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const lat = n('EmptyLatentAudio', { seconds: 6, batch_size: 1 }, 'Length');
   const ks = n('KSampler', { seed: 0, steps: 8, cfg: 1, sampler_name: 'lcm', scheduler: 'simple', denoise: 1, model: L(ck, 0), positive: L(pos), negative: L(neg), latent_image: L(lat) }, 'KSampler');
   const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(ck, 2) }, 'VAE Decode Audio');
-  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/sfx', format: 'mp3', 'format.quality': 'V0', audio: L(dec) }, 'Save Audio');
+  // batch 38: the decoder's own level left loud takes over full scale (clipped), and the sound
+  // stopped dead at the end of the length: peak at -1 dB, a short fade in and a fade out
+  const fin = n('ConceptAudioFinish', { audio: L(dec), level: 'peak', peak_db: -1, fade_in_ms: 5, fade_out_ms: 250, sample_rate: 0 }, 'Finish: level and fades');
+  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/sfx', format: 'mp3', 'format.quality': 'V0', audio: L(fin) }, 'Save Audio');
   files['sa3-small-sfx'] = { preset: {
     kind: 'model', group: 'Audio', label: 'Stable Audio 3 SFX', menuPath: 'Audio/Sound Effects/Stable Audio 3', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Stability AI Stable Audio 3 Small SFX (Comfy-Org/stable-audio-3 repackage), graph as ComfyUI\'s Stable Audio 3 template; settings from the upstream small-sfx example (8 steps, cfg 1). Stability AI Community License.', output: 'audio',
     description: 'Sound effects and short ambiences from a description (Stable Audio 3 Small SFX): impacts, whooshes, doors, machines, room tone. Up to 2 minutes. Weaker on music and very specific sounds.',
     params: {
-      seconds: { node: lat, input: 'seconds', type: 'number', min: 1, max: 120, step: 0.5, default: 6, label: 'Length', control: 'slider', format: 's', info: 'Length of the sound in seconds (up to 2 minutes). Short one-shots: 1-5 s; ambiences: 20 s or more.' },
+      seconds: { node: lat, input: 'seconds', type: 'number', min: 1, max: 120, step: 0.5, default: 6, label: 'Length', control: 'slider', format: 's', info: 'Length of the sound in seconds (up to 2 minutes). Short one-shots: 1-5 s; ambiences: 20 s or more. The last quarter second fades out.' },
+      // batch 38: moved here from Sound FX from Prompt (retired)
+      takes: { node: lat, input: 'batch_size', type: 'enum', options: [1, 2, 4, 8], default: 1, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run, to pick the best from.' },
       steps: { node: ks, input: 'steps', type: 'int', min: 4, max: 16, default: 8, label: 'Steps', control: 'stepper', info: 'Refinement passes. The model is made for about 8.' },
     },
-    maxBatch: 8, vram: { estMB: 6000, basis: '0.6B model (2.3 GB fp32) + T5Gemma encoder (1.2 GB)' },
+    maxBatch: 1, vram: { estMB: 6000, basis: '0.6B model (2.3 GB fp32) + T5Gemma encoder (1.2 GB)' },
     files: [{ folder: 'checkpoints', file: 'stable_audio_3_small_sfx.safetensors' }, { folder: 'text_encoders', file: 't5gemma_b_b_ul2.safetensors' }],
-    info: { prompt: 'Describe the sound and where it happens: "heavy metal door slam in a concrete hallway", "distant thunder rumble, light rain", "sci-fi UI beep, short". Raise Batch for variations to pick from.' },
+    info: { prompt: 'Describe the sound and where it happens: "heavy metal door slam in a concrete hallway", "distant thunder rumble, light rain", "sci-fi UI beep, short". Raise Takes for versions to pick from.' },
   }, workflow: g };
 }
 
@@ -663,8 +655,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const { g, n } = graph();
   const src = n('LoadAudio', { audio: 'recording.wav' }, 'Your recording');
   const target = n('LoadAudio', { audio: 'voice_sample.wav' }, 'Target voice');
-  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(src), target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Chatterbox voice conversion');
-  n('SaveAudio', { filename_prefix: 'concept-app/voice_swap', audio: L(vc) }, 'Save Audio');
+  // batch 38: Chatterbox keeps results by recording length only, so a new target voice or a new
+  // recording of the same length gave the last result back; Unique Length changes that key
+  const uniq = n('ConceptAudioUnique', { audio: L(src), other: L(target) }, 'New clip for the cache');
+  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(uniq), target_voice_audio: L(target), n_timesteps: 10, temperature: 1, flow_cfg_scale: 1.0, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Chatterbox voice conversion');
+  const fin = n('ConceptAudioFinish', { audio: L(vc), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 0, sample_rate: 48000 }, 'Level, 48 kHz');
+  n('SaveAudio', { filename_prefix: 'concept-app/voice_swap', audio: L(fin) }, 'Save Audio');
   files['chatterbox-voice-swap'] = { preset: {
     kind: 'model', group: 'Audio', label: 'Chatterbox Voice Swap', menuPath: 'Audio/Voice Swap/Chatterbox Voice Swap', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Comfy UI Ideas doc, Audio: dialogue, option B (voice conversion). ChatterboxVC from ComfyUI-ChatterboxTTS (installed), zero-shot.', output: 'audio',
@@ -674,12 +670,12 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
       { kind: 'audio', node: target, input: 'audio', label: 'Target voice' },
     ],
     params: {
-      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 0.7, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the target voice. Higher sounds more like the target but can lose naturalness; 0.7 is the default.' },
+      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 1.0, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the target voice. Higher sounds more like the target but can lose naturalness.' },
       passes: { node: vc, input: 'refinement_passes', type: 'int', min: 1, max: 5, default: 1, label: 'Passes', control: 'stepper', info: 'Runs the conversion again on its own result to move further toward the target voice. More than 3 or so starts to distort.' },
       steps: { node: vc, input: 'n_timesteps', type: 'int', min: 4, max: 30, default: 10, label: 'Steps', control: 'stepper', info: 'Refinement passes inside each conversion. 10 is the default; more is slower and only slightly cleaner.' },
     },
     maxBatch: 1, vram: { estMB: 3500, basis: 'Chatterbox S3Gen + voice encoder (as the Chatterbox TTS preset)' },
-    info: { audio: 'Your recording: the line performed the way you want it (record it with the Record button, dry, in a quiet room). Target voice: 5-15 s of clean speech in the voice to end up with.' },
+    info: { audio: 'Your recording: the line performed the way you want it (record it with the Record button, dry, in a quiet room). Target voice: 10-20 s of clean speech in the voice to end up with, no music or room echo; a longer sample gets closer to the voice.' },
   }, workflow: g };
 }
 
@@ -707,6 +703,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const q = read('qwen-edit-2511.json'), hy = read('hunyuan3d-21.json');
   const wf = structuredClone(q.workflow);
   delete wf['12']; // the cleaned picture is not saved: the model is the result
+  for (const k of ['17', '18', '19', '21']) delete wf[k];
   wf['6']._meta.title = 'Object photo #image';
   wf['7']._meta.title = 'Clean-up notes #prompt';
   wf['30'] = { inputs: { switch: true, on_false: ['6', 0], on_true: ['11', 0] }, class_type: 'ComfySwitchNode', _meta: { title: 'Clean up the photo (on/off)' } };
@@ -730,54 +727,18 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   if (!files['wf-photo-to-3d'].preset.params.lightning) delete files['wf-photo-to-3d'].preset.params.lightning;
 }
 
-// ---- Sound / Voice from Prompt (batch 8; batch 33: VoxCPM2) ---------------------------
-// VoxCPM2 speaks the line in a voice cloned from the target sample (one model, no separate
-// voice conversion step). Chatterbox TTS + Chatterbox VC did this before batch 33.
-{
-  const t = read('tts-voxcpm2.json');
-  const g = structuredClone(t.workflow);
-  g['4']._meta.title = 'Target voice';
-  g['2'].inputs.filename_prefix = 'concept-app/voice_line_swap';
-  g['1']._meta.title = 'Line to speak #prompt';
-  files['wf-voice-line-swap'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Voice from Prompt', menuPath: 'Sound/Voice from Prompt', menuOrder: 1, // batch 32: was Voice Line in Any Voice
-    source: 'Batch 33: VoxCPM2 text to speech with voice cloning from the target sample (was Chatterbox TTS + voice conversion).', output: 'audio',
-    description: 'Type a line; VoxCPM2 speaks it in the voice of your target sample (48 kHz). Only use voices you have permission to use.',
-    inputs: [{ kind: 'audio', node: '4', input: 'audio', label: 'Target voice' }],
-    params: { cfg: t.preset.params.cfg, steps: t.preset.params.steps },
-    maxBatch: 4, vram: t.preset.vram, files: t.preset.files,
-    info: { prompt: 'The line to speak. Punctuation shapes the delivery: "Wait... what?" vs "Wait. What?".', audio: 'Target voice: 5-15 s of clean speech in the voice to end up with. Record it with the Record button or pick a file.' },
-  }, workflow: g };
-}
+// 2026-12-07: Voice from Prompt (wf-voice-line-swap) removed: it gave the same output as
+// VoxCPM2 Text to Speech with a voice sample.
 
 // Batch 32: "Voice Line with Sound" (wf-voice-line-sfx, a line mixed over a sound bed) is gone:
 // Jesse wants voice and sound effects kept separate.
 
-// ---- Sound / Sound Effect Set (batch 8) -----------------------------------------------
-// One description, several takes in one run (the latent batch), to pick from.
-{
-  const sfx = read('sa3-small-sfx.json');
-  const wf = structuredClone(sfx.workflow);
-  const lat = Object.keys(wf).find((k) => wf[k].class_type === 'EmptyLatentAudio');
-  const save = Object.keys(wf).find((k) => wf[k].class_type === 'SaveAudioAdvanced');
-  wf[save].inputs.filename_prefix = 'concept-app/sfx_set';
-  const p = sfx.preset.params;
-  files['wf-sfx-set'] = { preset: {
-    kind: 'workflow', group: 'Sound', label: 'Sound FX from Prompt', menuPath: 'Sound/Sound FX from Prompt', menuOrder: 2, // batch 32: was Sound Effect Set
-    source: 'Batch 8 (1123 Change List): the Stable Audio 3 Small SFX preset with a latent batch.', output: 'audio',
-    description: 'One description, several different takes of the sound in one run (Stable Audio 3 Small SFX), to pick the best from.',
-    params: {
-      takes: { node: lat, input: 'batch_size', type: 'enum', options: [1, 2, 4, 8], default: 4, label: 'Takes', control: 'seg', info: 'How many different versions of the sound to make in one run (1 = just one).' }, // batch 32: 1 added
-      seconds: p.seconds, steps: p.steps,
-    },
-    maxBatch: 1, vram: sfx.preset.vram, files: sfx.preset.files,
-    info: { prompt: 'Describe the sound and where it happens: "wooden door creak, slow", "laser zap, short", "footsteps on gravel".' },
-  }, workflow: wf };
-}
+// 2026-12-07: Sound FX from Prompt (wf-sfx-set) removed; its Takes setting is on Stable Audio 3 SFX.
 
 // ---- Concept / Concept Looks (batch 32: five presets in one) -------------------------
 // One entry with two settings: Guide (Edges / Depth / Depth pass / Pose) and Model
-// (Z-Image Turbo / Qwen-Image / FLUX.1 Dev). The five old graphs are grafted in whole
+// (Z-Image Turbo / FLUX.1 Dev; Qwen-Image was taken out 2026-12-07: it ignored every
+// guide). The old graphs are grafted in whole
 // (Z-Image edges, depth and pose, FLUX.1 Dev, Qwen-Image) around one picture and one
 // prompt, and switches pick the branch. The manifest's "pruneSwitches" makes the app
 // resolve those switches before queueing and drop every branch that is not used, so
@@ -793,7 +754,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const modelSet = n('PrimitiveString', { value: 'zimage' }, 'Model (setting)');
   const src = {
     ze: concept.edges, zd: concept.depth, zp: read('wf-concept-pose.json'),
-    fx: read('wf-concept-flux.json'), qw: read('wf-concept-qwen.json'),
+    fx: read('wf-concept-flux.json'),
   };
   const out = {}, ids = {}, P = {};
   for (const [pre, f] of Object.entries(src)) {
@@ -811,8 +772,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const zDepth = n('ComfySwitchNode', { switch: false, on_false: out.ze, on_true: out.zd }, 'Z-Image: edges or depth');
   const zPose = n('ComfySwitchNode', { switch: false, on_false: [zDepth, 0], on_true: out.zp }, 'Z-Image: or pose');
   const isFlux = n('ComfySwitchNode', { switch: false, on_false: [zPose, 0], on_true: out.fx }, 'Model: or FLUX.1 Dev');
-  const isQwen = n('ComfySwitchNode', { switch: false, on_false: [isFlux, 0], on_true: out.qw }, 'Model: or Qwen-Image');
-  n('SaveImage', { filename_prefix: 'concept-app/concept_looks', images: [isQwen, 0] }, 'Save Image');
+  n('SaveImage', { filename_prefix: 'concept-app/concept_looks', images: [isFlux, 0] }, 'Save Image');
   const mv = (pre, t) => ({ ...t, node: ids[pre](t.node) });
   const zdSource = ids.zd(P.zd.source.node);
   const guideFor = (v) => [
@@ -820,20 +780,21 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     { node: zPose, input: 'switch', value: v === 'pose' },
     { node: zdSource, input: 'switch', value: v === 'depth' },
     ...P.fx.guide.set[v].map((t) => mv('fx', t)), { node: ids.fx(P.fx.guide.node), input: 'value', value: v },
-    ...P.qw.guide.set[v].map((t) => mv('qw', t)), { node: ids.qw(P.qw.guide.node), input: 'value', value: v },
   ];
   const GUIDES = ['edges', 'depth', 'pass', 'pose'];
+  // 2026-12-07: FLUX.1 Dev Pose at 0.7 / release 0.8 lost a crossed back leg in 4 of 4 tries;
+  // 0.9 / 0.9 kept it on both test seeds (the skeleton itself had both legs).
+  const FLUX_POSE = { 'flux/pose': { default: 0.9 } }, FLUX_POSE_RELEASE = { 'flux/pose': { default: 0.9 } };
   const zOnly = { param: 'model', is: 'zimage' };
   const params = {
     model: {
-      node: modelSet, input: 'value', type: 'enum', options: ['zimage', 'qwen', 'flux'], default: 'zimage', label: 'Model', control: 'seg', span2: true,
-      labels: { zimage: 'Z-Image Turbo', qwen: 'Qwen-Image', flux: 'FLUX.1 Dev' },
+      node: modelSet, input: 'value', type: 'enum', options: ['zimage', 'flux'], default: 'zimage', label: 'Model', control: 'seg', span2: true,
+      labels: { zimage: 'Z-Image Turbo', flux: 'FLUX.1 Dev' },
       set: {
-        zimage: [{ node: isFlux, input: 'switch', value: false }, { node: isQwen, input: 'switch', value: false }],
-        qwen: [{ node: isFlux, input: 'switch', value: false }, { node: isQwen, input: 'switch', value: true }],
-        flux: [{ node: isFlux, input: 'switch', value: true }, { node: isQwen, input: 'switch', value: false }],
+        zimage: [{ node: isFlux, input: 'switch', value: false }],
+        flux: [{ node: isFlux, input: 'switch', value: true }],
       },
-      info: 'Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. Qwen-Image: strong at following the prompt and at text, 4 steps with its Lightning LoRA. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work.',
+      info: 'Z-Image Turbo (default): fast, 8 steps, made for quick rounds of looks. FLUX.1 Dev: slower (24 steps) with more fine detail and better hands; its license is non-commercial, so not for client or broadcast work.',
     },
     guide: {
       node: guideSet, input: 'value', type: 'enum', options: GUIDES, default: 'edges', label: 'Guide by', control: 'seg', span2: true,
@@ -842,19 +803,20 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       info: 'What the picture keeps from your render or photo. Edges: outlines and panel lines (canny). Depth: the shapes and distances, worked out from a normal render. Depth pass: the picture already is a depth pass (white near) from Cinema 4D or Redshift. Pose: a person\'s pose, so a figure keeps its stance in a new look.',
     },
     strength: {
-      node: ids.ze(P.ze.strength.node), input: 'strength', also: [mv('zd', { node: P.zd.strength.node, input: 'strength' }), mv('zp', { node: P.zp.strength.node, input: 'strength' }), mv('fx', { node: P.fx.strength.node, input: 'strength' }), mv('qw', { node: P.qw.strength.node, input: 'strength' })],
+      node: ids.ze(P.ze.strength.node), input: 'strength', also: [mv('zd', { node: P.zd.strength.node, input: 'strength' }), mv('zp', { node: P.zp.strength.node, input: 'strength' }), mv('fx', { node: P.fx.strength.node, input: 'strength' })],
       type: 'number', min: 0.3, max: 1.2, step: 0.05, default: 0.75, label: 'Follow layout', control: 'slider',
-      modes: { param: 'model', values: { zimage: { default: 0.75 }, flux: { default: P.fx.strength.default }, qwen: { default: P.qw.strength.default } } },
-      info: 'How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. 0.65-0.9 is the usual range; pose works well up to 1.0.',
+      // 2026-12-07 check: Z-Image at 0.75 lost the layout with Depth and kept only half a pose; 1.0 held both
+      modes: { param: 'model', and: 'guide', values: { zimage: { default: 0.75 }, 'zimage/depth': { default: 1 }, 'zimage/pose': { default: 1 }, flux: { default: P.fx.strength.default }, ...FLUX_POSE } },
+      info: 'How strictly the picture follows the guide. Too high copies the render too literally (flat grey surfaces); too low and the layout drifts. Each model and guide starts at the value that held the layout in testing.',
     },
     release: {
-      node: ids.ze(P.ze.release.node), input: 'end_percent', also: [mv('zd', { node: P.zd.release.node, input: 'end_percent' }), mv('zp', { node: P.zp.release.node, input: 'end_percent' }), mv('fx', { node: P.fx.release.node, input: 'end_percent' }), mv('qw', { node: P.qw.release.node, input: 'end_percent' })],
+      node: ids.ze(P.ze.release.node), input: 'end_percent', also: [mv('zd', { node: P.zd.release.node, input: 'end_percent' }), mv('zp', { node: P.zp.release.node, input: 'end_percent' }), mv('fx', { node: P.fx.release.node, input: 'end_percent' })],
       type: 'number', min: 0.4, max: 1, step: 0.05, default: 1, label: 'Release at', control: 'slider',
-      modes: { param: 'model', values: { zimage: { default: 1 }, flux: { default: P.fx.release.default }, qwen: { default: P.qw.release.default } } },
+      modes: { param: 'model', and: 'guide', values: { zimage: { default: 1 }, flux: { default: P.fx.release.default }, ...FLUX_POSE_RELEASE } },
       info: 'When the guide lets go, as a share of the steps. 1 = guided to the end. Lower (0.6-0.8) lets the last steps add free detail on top of the fixed layout.',
     },
     detail: {
-      node: ids.ze(P.ze.detail.node), input: 'low_threshold', also: [mv('fx', { node: P.fx.detail.node, input: 'low_threshold' }), mv('qw', { node: P.qw.detail.node, input: 'low_threshold' })],
+      node: ids.ze(P.ze.detail.node), input: 'low_threshold', also: [mv('fx', { node: P.fx.detail.node, input: 'low_threshold' })],
       type: 'number', min: 0.05, max: 0.6, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', when: { param: 'guide', is: 'edges' },
       info: 'Edges only: which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.',
     },
@@ -864,17 +826,17 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       node: ids.ze(P.ze.steps.node), input: 'steps', also: [mv('zd', { node: P.zd.steps.node, input: 'steps' }), mv('zp', { node: P.zp.steps.node, input: 'steps' }), mv('fx', { node: P.fx.steps.node, input: 'steps' })],
       type: 'int', min: 6, max: 40, default: 8, label: 'Steps', control: 'stepper', when: { param: 'model', in: ['zimage', 'flux'] },
       modes: { param: 'model', values: { zimage: { min: 6, max: 12, default: 8 }, flux: { min: 12, max: 40, default: 24 } } },
-      info: 'Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30. (Qwen-Image runs 4 with its Lightning LoRA.)',
+      info: 'Refinement passes. Z-Image Turbo and its ControlNet are made for 8; FLUX.1 Dev is usually run at 20-30.',
     },
     guidance: { ...mv('fx', P.fx.guidance), when: { param: 'model', is: 'flux' } },
   };
   // the old branch-level "Pose from" default stays: a photo (DWPose finds the pose)
   files['wf-concept-looks'] = { preset: {
     kind: 'workflow', group: 'Concept', label: 'Concept Looks', menuPath: 'Concept/Concept Looks', menuOrder: 1,
-    source: 'Batch 32: the five Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0; Qwen-Image 2512 + InstantX ControlNet Union (Depth Anything 3, DWPose).', output: 'image',
-    description: 'Keeps the camera and layout of a Cinema 4D greybox, a Redshift frame, a depth pass or a photo of a person, and changes the look from the prompt. Pick what it follows (edges, depth, a depth pass or a pose) and which model draws it (Z-Image Turbo fast, Qwen-Image, or FLUX.1 Dev non-commercial).',
+    source: 'Batch 32: the Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0 (Depth Anything 3, DWPose). Qwen-Image taken out 2026-12-07 (it ignored the guide).', output: 'image',
+    description: 'Keeps the camera and layout of a greybox, render, depth pass or photo of a person and changes the look from your prompt.',
     params, maxBatch: 8, pruneSwitches: true, branches: { param: 'model' },
-    vram: { estMB: 20500, basis: 'the biggest of the three: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM' },
+    vram: { estMB: 20500, basis: 'the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM' },
     gguf: src.fx.preset.gguf ? { ...src.fx.preset.gguf, node: ids.fx(src.fx.preset.gguf.node) } : undefined,
     info: { image: 'A frame from Cinema 4D (greybox or rough Redshift lighting), a depth pass (white near, black far), or a photo of a person for Pose. Its shape (fitted to about 1 MP) is the shape of the result.', prompt: 'The look: materials, lighting and mood, e.g. "broadcast studio set, brushed steel, warm LED strips, glossy black floor, haze". Ten variations of one camera angle: raise Batch.' },
   }, workflow: g };
@@ -891,15 +853,17 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const desc = n('PrimitiveString', { value: '' }, 'Voice to sound like #prompt');
   const eng = n('Qwen3TTSEngineNode', { model_variant: 'Voice Design - 1.7B VoiceDesign', device: 'auto', voice_preset: 'None (Zero-shot / Custom)', language: 'English', instruct: '', top_k: 50, top_p: 1, temperature: 0.9, repetition_penalty: 1.05, max_new_tokens: 2048, runtime_mode: '⚠️ Shared Runtime' }, 'Qwen3-TTS engine (VoiceDesign)');
   const design = n('UnifiedVoiceDesignerNode', { TTS_engine: L(eng), reference_text: 'The quick brown fox jumps over the lazy dog. I have been waiting here all day, and honestly, I am not sure anyone is coming. Still, it is a lovely evening.', seed: 0, voice_instruction: L(desc) }, 'Design the voice (sample)');
-  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(rec), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 0.7, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
-  n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(vc) }, 'Save Audio');
+  const uniq = n('ConceptAudioUnique', { audio: L(rec), other: L(design, 1) }, 'New clip for the cache'); // batch 38: as Voice Swap
+  const vc = n('ChatterboxVC', { model_pack_name: 'chatterbox', source_audio: L(uniq), target_voice_audio: L(design, 1), n_timesteps: 10, temperature: 1, flow_cfg_scale: 1.0, use_watermark: false, device: 'default', dtype: 'auto', attention_mode: 'sdpa', refinement_passes: 1, max_chunk_duration: 30, chunk_method: 'smart' }, 'Swap to the designed voice');
+  const fin = n('ConceptAudioFinish', { audio: L(vc), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 0, sample_rate: 48000 }, 'Level, 48 kHz');
+  n('SaveAudio', { filename_prefix: 'concept-app/change_my_voice', audio: L(fin) }, 'Save Audio');
   files['wf-change-my-voice'] = { preset: {
     kind: 'workflow', group: 'Sound', label: 'Change My Voice', menuPath: 'Sound/Change My Voice', menuOrder: 3,
     source: 'Batch 32: Qwen3-TTS 1.7B VoiceDesign (TTS Audio Suite Voice Designer) makes a sample of the described voice, then Chatterbox voice conversion (as Chatterbox Voice Swap).', output: 'audio',
     description: 'Record yourself saying a line, then describe the voice you want ("gravelly old pirate", "bright young woman, British"). Your timing, pacing and inflection stay exactly as you performed them; only the voice changes.',
     inputs: [{ kind: 'audio', node: rec, input: 'audio', label: 'Your recording' }],
     params: {
-      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 0.7, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the described voice. Higher sounds more like it but can lose naturalness; 0.7 is the default.' },
+      likeness: { node: vc, input: 'flow_cfg_scale', type: 'number', min: 0.3, max: 1.5, step: 0.05, default: 1.0, label: 'Voice likeness', control: 'slider', info: 'How closely it copies the described voice. Higher sounds more like it but can lose naturalness.' },
       passes: { node: vc, input: 'refinement_passes', type: 'int', min: 1, max: 5, default: 1, label: 'Passes', control: 'stepper', info: 'Runs the conversion again on its own result to move further toward the voice. More than 3 or so starts to distort.' },
       language: { node: eng, input: 'language', type: 'enum', options: ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Japanese', 'Korean', 'Chinese', 'Russian'], default: 'English', label: 'Voice language', control: 'select', info: 'The language the designed voice speaks in its sample. Pick the language of your recording, so the accent fits.' },
     },

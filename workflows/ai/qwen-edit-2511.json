@@ -6,7 +6,7 @@
   "menuOrder": 3,
   "source": "ComfyUI Qwen-Image-Edit 2511 template (docs.comfy.org/tutorials/image/qwen/qwen-image-edit-2511), API format; Q5_K_M GGUF UNet + 2511 Lightning 4-step LoRA",
   "output": "image",
-  "description": "Edit a picture with an instruction (Qwen-Image-Edit 2511, Q5_K_M GGUF, Lightning LoRA at cfg 1). Lightning is 4-step by default, or 8-step for a little more detail. Output follows the picture's shape.",
+  "description": "Edit a picture with a plain instruction. The result keeps the shape of your picture.",
   "params": {
    "lightning": {
     "node": "20",
@@ -353,7 +353,7 @@
    "inputs": {
     "filename_prefix": "concept-app/qwen_edit2511",
     "images": [
-     "11",
+     "21",
      0
     ]
    },
@@ -380,11 +380,14 @@
     "image": [
      "6",
      0
-    ]
+    ],
+    "upscale_method": "lanczos",
+    "megapixels": 1,
+    "resolution_steps": 16
    },
-   "class_type": "FluxKontextImageScale",
+   "class_type": "ImageScaleToTotalPixels",
    "_meta": {
-    "title": "Scale input"
+    "title": "Scale to about 1 MP (shape kept)"
    }
   },
   "15": {
@@ -413,6 +416,51 @@
     "title": "Reference method (negative)"
    }
   },
+  "17": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "GetImageSize",
+   "_meta": {
+    "title": "Input size"
+   }
+  },
+  "18": {
+   "inputs": {
+    "image": [
+     "14",
+     0
+    ]
+   },
+   "class_type": "GetImageSize",
+   "_meta": {
+    "title": "Working size"
+   }
+  },
+  "19": {
+   "inputs": {
+    "expression": "round(c * b / a)",
+    "values.a": [
+     "17",
+     0
+    ],
+    "values.b": [
+     "17",
+     1
+    ],
+    "values.c": [
+     "18",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Height at the input's shape"
+   }
+  },
   "20": {
    "inputs": {
     "switch": true,
@@ -428,6 +476,28 @@
    "class_type": "ComfySwitchNode",
    "_meta": {
     "title": "Lightning on/off"
+   }
+  },
+  "21": {
+   "inputs": {
+    "image": [
+     "11",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "width": [
+     "18",
+     0
+    ],
+    "height": [
+     "19",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "ImageScale",
+   "_meta": {
+    "title": "Result at the input's shape"
    }
   }
  }
