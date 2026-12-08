@@ -10,6 +10,8 @@ Batch 28: two Python nodes for textures that tile (seamless.py): "Seamless Model
 and Grunge Map. They need a ComfyUI restart after installing or changing.
 Batch 35: five music edit nodes (audio_tools.py), same restart rule.
 Batch 37: "Pattern Tile (whole repeats)" (pattern_tile.py) for Make Seamless, same restart rule.
+Batch 39: "Perspective Correct (4 corners)" and "Deskew (level lines)" (straighten.py) for Photo to Texture, and
+"Treble Shelf" (audio_tools.py) for LTX sound; same restart rule.
 
 Batch 12 (Comfy UI app): progress for every job. ComfyUI sends live progress
 ("step 12 of 30", "now running node 7") only to the browser window that queued the
@@ -36,6 +38,14 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS.update(_PAT_NAMES)
 except Exception as e:
     print("[ComfyUI-AIWorkflowMenu] pattern tile node not loaded:", e)
+# Batch 39: Perspective Correct + Deskew (straighten.py): Photo to Texture
+try:
+    from .straighten import NODE_CLASS_MAPPINGS as _STR_NODES, NODE_DISPLAY_NAME_MAPPINGS as _STR_NAMES
+    NODE_CLASS_MAPPINGS.update(_STR_NODES)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_STR_NAMES)
+except Exception as e:
+    print("[ComfyUI-AIWorkflowMenu] straighten nodes not loaded:", e)
+
 # PBR Maps (CHORD): CHORD's grey maps come out mask-shaped; this makes them normal images
 try:
     from .texture_maps import NODE_CLASS_MAPPINGS as _TEX_NODES, NODE_DISPLAY_NAME_MAPPINGS as _TEX_NAMES

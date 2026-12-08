@@ -42,9 +42,9 @@ test('Picker inputs that are not cameras carry no capture attribute', () => {
   assert.doesNotMatch(lora, /capture:/);
 });
 
-test('versionCode 8 and shell-v59', () => {
+test('versionCode 8 and shell-v60', () => {
   assert.match(read('android/app/build.gradle'), /versionCode = 8/);
-  assert.match(read('app/sw.js'), /shell-v59/);
+  assert.match(read('app/sw.js'), /shell-v60/);
 });
 
 // ---- Make Seamless: Pattern method, Auto by default (COMFY-78, COMFY-79) ----------------

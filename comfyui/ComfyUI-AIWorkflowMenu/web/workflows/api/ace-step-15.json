@@ -2,8 +2,8 @@
  "3": {
   "inputs": {
    "seed": 31,
-   "steps": 50,
-   "cfg": 7,
+   "steps": 60,
+   "cfg": 3,
    "sampler_name": "euler",
    "scheduler": "simple",
    "denoise": 1,

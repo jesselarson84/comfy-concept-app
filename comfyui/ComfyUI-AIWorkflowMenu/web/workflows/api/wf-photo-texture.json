@@ -186,7 +186,7 @@
  "14": {
   "inputs": {
    "image": [
-    "6",
+    "21",
     0
    ],
    "upscale_method": "lanczos",
@@ -245,7 +245,33 @@
  "21": {
   "inputs": {
    "image": [
+    "6",
+    0
+   ],
+   "corners": ""
+  },
+  "class_type": "ConceptPerspective",
+  "_meta": {
+   "title": "Straighten: the 4 marked corners to a rectangle"
+  }
+ },
+ "22": {
+  "inputs": {
+   "image": [
     "11",
+    0
+   ],
+   "max_degrees": 12
+  },
+  "class_type": "ConceptDeskew",
+  "_meta": {
+   "title": "Level the lines (deskew)"
+  }
+ },
+ "23": {
+  "inputs": {
+   "image": [
+    "22",
     0
    ]
   },
@@ -254,11 +280,11 @@
    "title": "Even out lighting: size"
   }
  },
- "22": {
+ "24": {
   "inputs": {
    "expression": "a",
    "values.a": [
-    "21",
+    "23",
     0
    ]
   },
@@ -267,11 +293,11 @@
    "title": "Even out lighting: width"
   }
  },
- "23": {
+ "25": {
   "inputs": {
    "expression": "a",
    "values.a": [
-    "21",
+    "23",
     1
    ]
   },
@@ -280,10 +306,10 @@
    "title": "Even out lighting: height"
   }
  },
- "24": {
+ "26": {
   "inputs": {
    "image": [
-    "11",
+    "22",
     0
    ],
    "upscale_method": "area",
@@ -296,19 +322,19 @@
    "title": "Even out lighting: shrink to 6 x 6 (the large-scale light)"
   }
  },
- "25": {
+ "27": {
   "inputs": {
    "image": [
-    "24",
+    "26",
     0
    ],
    "upscale_method": "bilinear",
    "width": [
-    "22",
+    "24",
     1
    ],
    "height": [
-    "23",
+    "25",
     1
    ],
    "crop": "disabled"
@@ -318,10 +344,10 @@
    "title": "Even out lighting: stretch back"
   }
  },
- "26": {
+ "28": {
   "inputs": {
    "image": [
-    "25",
+    "27",
     0
    ]
   },
@@ -330,14 +356,14 @@
    "title": "Even out lighting: invert"
   }
  },
- "27": {
+ "29": {
   "inputs": {
    "image1": [
-    "11",
+    "22",
     0
    ],
    "image2": [
-    "26",
+    "28",
     0
    ],
    "blend_factor": 0.5,
@@ -348,10 +374,10 @@
    "title": "Even out lighting: (picture + 1 - light) / 2"
   }
  },
- "28": {
+ "30": {
   "inputs": {
    "images": [
-    "27",
+    "29",
     0
    ],
    "mean": 0.25,
@@ -362,14 +388,14 @@
    "title": "Even out lighting: picture - light + 0.5"
   }
  },
- "29": {
+ "31": {
   "inputs": {
    "image_target": [
-    "28",
+    "30",
     0
    ],
    "image_ref": [
-    "11",
+    "22",
     0
    ],
    "method": "reinhard_lab",
@@ -381,15 +407,15 @@
    "title": "Even out lighting: original colours back"
   }
  },
- "30": {
+ "32": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "11",
+    "22",
     0
    ],
    "on_true": [
-    "29",
+    "31",
     0
    ]
   },
@@ -398,10 +424,10 @@
    "title": "Even out lighting (on / off)"
   }
  },
- "31": {
+ "33": {
   "inputs": {
    "image": [
-    "30",
+    "32",
     0
    ],
    "direction": "both",
@@ -412,15 +438,15 @@
    "title": "Tile: whole repeats (or a cut join when there is no clear repeat)"
   }
  },
- "32": {
+ "34": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "11",
+    "22",
     0
    ],
    "on_true": [
-    "31",
+    "33",
     0
    ]
   },
@@ -429,7 +455,7 @@
    "title": "Make it tile (on / off)"
   }
  },
- "33": {
+ "35": {
   "inputs": {
    "model_name": "4x-UltraSharp.safetensors"
   },
@@ -438,14 +464,14 @@
    "title": "Load Upscale Model"
   }
  },
- "34": {
+ "36": {
   "inputs": {
    "upscale_model": [
-    "33",
+    "35",
     0
    ],
    "image": [
-    "32",
+    "34",
     0
    ]
   },
@@ -454,10 +480,10 @@
    "title": "Upscale 4x (model)"
   }
  },
- "35": {
+ "37": {
   "inputs": {
    "image": [
-    "34",
+    "36",
     0
    ],
    "upscale_method": "lanczos",
@@ -470,11 +496,11 @@
    "title": "Texture size (square)"
   }
  },
- "36": {
+ "38": {
   "inputs": {
    "filename_prefix": "concept-app/photo_texture",
    "images": [
-    "35",
+    "37",
     0
    ]
   },
@@ -483,7 +509,7 @@
    "title": "Save Image"
   }
  },
- "37": {
+ "39": {
   "inputs": {
    "value": "both"
   },

@@ -506,6 +506,50 @@ class ConceptAudioFinish:
         return (_out(torch.stack([o[..., :n] for o in outs]), rate),)
 
 
+def treble_shelf(w, sr, gain_db=8.0, freq=10000.0, slope=0.7):
+    """w [C, N] float. High shelf the way ffmpeg's treble=g:f:t=s:w does it (RBJ cookbook
+    shelf with slope S, beta sqrt(2A)), so the result matches the clips Jesse picked by ear (batch 39).
+    Peaks are turned down only if the lift would clip."""
+    from scipy.signal import lfilter
+    y = np.asarray(w, dtype=np.float64)
+    if abs(gain_db) < 1e-6 or freq >= sr / 2:
+        return y.astype(np.float32)
+    A = 10 ** (gain_db / 40.0)
+    w0 = 2 * math.pi * freq / sr
+    cw, sw = math.cos(w0), math.sin(w0)
+    alpha = sw / 2 * math.sqrt((A + 1 / A) * (1 / slope - 1) + 2)
+    sa = math.sqrt(2 * A) * alpha  # ffmpeg's treble uses beta = sqrt(2A), not the cookbook's 2 sqrt(A)
+    b = [A * ((A + 1) + (A - 1) * cw + sa), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - sa)]
+    a = [(A + 1) - (A - 1) * cw + sa, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - sa]
+    y = lfilter(np.array(b) / a[0], np.array(a) / a[0], y, axis=-1)
+    peak = float(np.abs(y).max()) if y.size else 0.0
+    if peak > 0.989:
+        y *= 0.989 / peak
+    return y.astype(np.float32)
+
+
+class ConceptAudioTreble:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "audio": ("AUDIO",),
+            "gain_db": ("FLOAT", {"default": 8.0, "min": -12.0, "max": 12.0, "step": 0.5}),
+            "freq": ("FLOAT", {"default": 10000.0, "min": 1000.0, "max": 20000.0, "step": 100.0}),
+            "slope": ("FLOAT", {"default": 0.7, "min": 0.1, "max": 1.0, "step": 0.05}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = ("Treble shelf (like ffmpeg treble, slope width). Default +8 dB from 10 kHz: brings back the top end "
+                   "LTX-2.5 rolls off above 9 kHz. Turns the clip down only if the lift would clip.")
+
+    def run(self, audio, gain_db, freq, slope):
+        w, sr = _wave(audio)
+        outs = [torch.from_numpy(treble_shelf(w[b].numpy(), sr, gain_db, freq, slope)) for b in range(w.shape[0])]
+        return (_out(torch.stack(outs), sr),)
+
+
 class ConceptAudioUnique:
     """Chatterbox voice conversion keeps its results under a key made from the recording's
     length and the settings only, so a new recording of the same length, or a new target voice,
@@ -610,7 +654,9 @@ _DEMUCS = {}
 class ConceptStemSplit:
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"audio": ("AUDIO",)}}
+        return {"required": {"audio": ("AUDIO",)},
+                "optional": {"vocals": ("AUDIO", {"tooltip": "Vocals from a better vocal model (MelBand RoFormer); replaces Demucs' vocals."}),
+                             "instrumental": ("AUDIO", {"tooltip": "Instrumental from the same vocal model; replaces the track minus Demucs' vocals."})}}
 
     RETURN_TYPES = ("AUDIO", "AUDIO", "AUDIO", "AUDIO", "AUDIO")
     RETURN_NAMES = ("drums", "bass", "other", "vocals", "instrumental")
@@ -618,9 +664,27 @@ class ConceptStemSplit:
     CATEGORY = "concept/audio"
     DESCRIPTION = ("Splits music into drums, bass, other and vocals (torchaudio Hybrid Demucs, MUSDB-HQ+ weights). "
                    "Instrumental is the track minus the vocals, so the two add back to the original. "
+                   "If vocals and instrumental come in from a vocal model (MelBand RoFormer), those are used instead, "
+                   "brought back to the track's sample rate and length. "
                    "All five are turned down together if any would clip.")
 
-    def run(self, audio):
+    @staticmethod
+    def _fit(audio, sr, n):
+        """An AUDIO input as [2, n] at sr (resampled, trimmed or padded)."""
+        import torchaudio
+        w, s = _wave(audio)
+        x = w[0]
+        if x.shape[0] == 1:
+            x = x.repeat(2, 1)
+        x = x[:2]
+        if s != sr:
+            x = torchaudio.functional.resample(x, s, sr)
+        x = x[..., :n]
+        if x.shape[-1] < n:
+            x = torch.nn.functional.pad(x, (0, n - x.shape[-1]))
+        return x.float()
+
+    def run(self, audio, vocals=None, instrumental=None):
         import torchaudio
         import comfy.model_management as mm
         bundle = torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS
@@ -660,6 +724,12 @@ class ConceptStemSplit:
                 s = torch.nn.functional.pad(s, (0, mix.shape[-1] - s.shape[-1]))
             res.append(s)
         res.append(mix.float() - res[3])
+        # batch 39: MelBand RoFormer leaves about 20 dB less singer in the instrumental than Demucs
+        if vocals is not None and instrumental is not None:
+            n = mix.shape[-1]
+            res[3] = self._fit(vocals, sr, n)
+            res[4] = self._fit(instrumental, sr, n)
+            print("[Concept] Split Stems: vocals and instrumental from the vocal model, drums/bass/other from Demucs")
         # one gain for all, so they still add up; a stem's peaks can pass 0 dB even when the mix does not
         peak = max(float(t.abs().max()) for t in res)
         g = min(1.0, 0.98 / peak) if peak > 0 else 1.0
@@ -704,6 +774,7 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioUnique": ConceptAudioUnique,
     "ConceptAudioFinish": ConceptAudioFinish,
     "ConceptAudioMatch": ConceptAudioMatch,
+    "ConceptAudioTreble": ConceptAudioTreble,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioDeclick": "Fix Pops and Clicks",
@@ -714,4 +785,5 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioUnique": "Unique Length (cache fix)",
     "ConceptAudioFinish": "Finish Audio (level, fades)",
     "ConceptAudioMatch": "Match to Input (rate, start, length, level)",
+    "ConceptAudioTreble": "Treble Shelf (brighten)",
 }

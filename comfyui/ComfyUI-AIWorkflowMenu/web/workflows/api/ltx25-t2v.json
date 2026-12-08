@@ -359,7 +359,7 @@
     0
    ],
    "audio": [
-    "41",
+    "96",
     0
    ],
    "fps": 24
@@ -382,6 +382,21 @@
   "class_type": "SaveVideo",
   "_meta": {
    "title": "Save Video"
+  }
+ },
+ "96": {
+  "inputs": {
+   "audio": [
+    "41",
+    0
+   ],
+   "gain_db": 8,
+   "freq": 10000,
+   "slope": 0.7
+  },
+  "class_type": "ConceptAudioTreble",
+  "_meta": {
+   "title": "Brighten the sound (treble shelf +8 dB from 10 kHz)"
   }
  }
 }

@@ -4,7 +4,7 @@
   "label": "LTX-2.5 Text to Video",
   "menuPath": "Video/Text to Video/LTX-2.5",
   "menuOrder": 0,
-  "source": "Batch 34: the ComfyUI template video_ltx2_5_t2v, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale)",
+  "source": "Batch 34: the ComfyUI template video_ltx2_5_t2v, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale) Batch 39: the sound gets a treble shelf (+8 dB from 10 kHz, ConceptAudioTreble, same as ffmpeg treble=g=8:f=10000:t=s:w=0.7): LTX-2.5 rolls off speech above 9 kHz and Jesse picked the shelf by ear over an exciter and a Stable Audio redraw.",
   "output": "video",
   "description": "Text to video with synced sound (LTX-2.5 22B distilled, int8). 1280 x 704 (720p), 5 s by default: made at half size, then upscaled 2x. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
   "size": {
@@ -458,7 +458,7 @@
      0
     ],
     "audio": [
-     "41",
+     "96",
      0
     ],
     "fps": 24
@@ -481,6 +481,21 @@
    "class_type": "SaveVideo",
    "_meta": {
     "title": "Save Video"
+   }
+  },
+  "96": {
+   "inputs": {
+    "audio": [
+     "41",
+     0
+    ],
+    "gain_db": 8,
+    "freq": 10000,
+    "slope": 0.7
+   },
+   "class_type": "ConceptAudioTreble",
+   "_meta": {
+    "title": "Brighten the sound (treble shelf +8 dB from 10 kHz)"
    }
   }
  }

@@ -4,7 +4,7 @@
   "label": "LTX-2.5 Extend Video",
   "menuPath": "Video/Extend/LTX-2.5",
   "menuOrder": 0,
-  "source": "Batch 34: a continuation built from the LTX-2.5 keyframe nodes: the last 17 frames of the clip guide frame 0 (LTXVAddGuide), the new part is added after the clip with its sound, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale)",
+  "source": "Batch 34: a continuation built from the LTX-2.5 keyframe nodes: the last 17 frames of the clip guide frame 0 (LTXVAddGuide), the new part is added after the clip with its sound, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale) Batch 39: the new part's sound gets a treble shelf (+8 dB from 10 kHz, ConceptAudioTreble) like every LTX clip, so it matches the clip it extends; the input clip's own sound is left as it is.",
   "output": "video",
   "description": "Make a clip longer: continues your video from its last frames, with synced sound (LTX-2.5 22B distilled, int8). The result is your clip plus the new part. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
   "size": {
@@ -728,7 +728,7 @@
   "85": {
    "inputs": {
     "audio": [
-     "41",
+     "96",
      0
     ],
     "start_index": [
@@ -770,6 +770,21 @@
    "class_type": "ComfyMathExpression",
    "_meta": {
     "title": "Clip frame rate"
+   }
+  },
+  "96": {
+   "inputs": {
+    "audio": [
+     "41",
+     0
+    ],
+    "gain_db": 8,
+    "freq": 10000,
+    "slope": 0.7
+   },
+   "class_type": "ConceptAudioTreble",
+   "_meta": {
+    "title": "Brighten the sound (treble shelf +8 dB from 10 kHz)"
    }
   }
  }

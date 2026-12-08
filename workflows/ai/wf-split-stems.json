@@ -5,7 +5,7 @@
   "label": "Split into Stems",
   "menuPath": "Sound/Split into Stems",
   "menuOrder": 13,
-  "source": "Batch 35: torchaudio Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, ConceptStemSplit in our add-on; weights download once into torch's cache), 10 s chunks with crossfades. Batch 38: two passes half a second apart are averaged (less singer left in the other stems); the instrumental is the track minus the vocals, so the two add back to the original; all five share one gain so none clips. (MelBand RoFormer from TTS Audio Suite was tried for the vocals but needs ffmpeg, which is not on this PC.)",
+  "source": "Batch 35: torchaudio Hybrid Demucs (HDEMUCS_HIGH_MUSDB_PLUS, ConceptStemSplit in our add-on; weights download once into torch's cache), 10 s chunks with crossfades. Batch 38: two passes half a second apart are averaged; all five share one gain so none clips. Batch 39: vocals and instrumental come from MelBand RoFormer fp16 (TTS Audio Suite Noise or Vocal Removal; about 20 dB less singer left in the instrumental than Demucs), brought back to the track's sample rate; Demucs still makes drums, bass and other.",
   "output": "audio",
   "description": "Splits a finished track into five files: vocals, instrumental (everything but the vocals), drums, bass and other (keys, guitars, pads). Use them to fix or remix one part.",
   "inputs": [
@@ -19,8 +19,8 @@
   "params": {},
   "maxBatch": 1,
   "vram": {
-   "estMB": 3000,
-   "basis": "Hybrid Demucs (0.3 GB weights), 10 s chunks"
+   "estMB": 3500,
+   "basis": "Hybrid Demucs (0.3 GB weights), 10 s chunks, then MelBand RoFormer fp16 (0.46 GB, under 2 GB while running)"
   },
   "info": {
    "audio": "The finished track to work on (WAV, FLAC or MP3; WAV or FLAC keeps the most quality). Import it with the + button."
@@ -36,11 +36,35 @@
     "title": "Track"
    }
   },
+  "2": {
+   "inputs": {
+    "audio": [
+     "1",
+     0
+    ],
+    "model": "MELBAND/MelBandRoformer_fp16.safetensors",
+    "use_cache": false,
+    "aggressiveness": 10,
+    "format": "flac"
+   },
+   "class_type": "VocalRemovalNode",
+   "_meta": {
+    "title": "Vocals and instrumental (MelBand RoFormer)"
+   }
+  },
   "3": {
    "inputs": {
     "audio": [
      "1",
      0
+    ],
+    "vocals": [
+     "2",
+     0
+    ],
+    "instrumental": [
+     "2",
+     1
     ]
    },
    "class_type": "ConceptStemSplit",

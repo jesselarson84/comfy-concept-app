@@ -327,6 +327,16 @@ input[type=range], .switch input { accent-color: var(--c-node-fg); }
 
 /* ---- Inpaint mask editor (ui/mask-editor.js) ---- */
 .mask-slot .ref-preview { background: #000; }
+/* batch 39: Photo to Texture corners (ui/corner-editor.js) */
+.corner-slot .ref-preview { background: #000; }
+.corner-slot .ce-empty { font-size: 13px; color: var(--c-node-fg); text-align: center; padding: 0 8px; }
+.corner-editor .ce-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ce-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ce-img { position: absolute; pointer-events: none; }
+.ce-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ce-poly { fill: #fd990322; stroke: #fd9903; stroke-width: 2; }
+.ce-dot { fill: #fd9903cc; stroke: #fff; stroke-width: 2.5; }
+.ce-hint { margin: 0; padding: 10px 12px; color: var(--c-node-fg); background: var(--c-bg); border-top: 1px solid var(--c-border); font-size: 14px; }
 .mask-editor .me-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .me-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; cursor: none; }
 .me-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }

@@ -5,7 +5,7 @@
   "label": "Photo to Texture",
   "menuPath": "Textures/Photo to Texture",
   "menuOrder": 0,
-  "source": "Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal) on a square crop, then the Make Seamless pattern / cut join and a model upscale.",
+  "source": "Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal) on a square crop, then the Make Seamless pattern / cut join and a model upscale. Batch 39: optional four marked corners straighten the photo before the edit, and a deskew levels the lines after it (straighten.py).",
   "output": "image",
   "description": "A phone photo of a surface in, a flat tiling texture out. Say which surface, what to keep and what to lose, e.g. \"flatten the dented panel, keep every paint chip\".",
   "promptDefault": "Use the main surface in the photo and keep all of its own detail, colours and pattern",
@@ -15,7 +15,7 @@
   },
   "params": {
    "tiling": {
-    "node": "37",
+    "node": "39",
     "input": "value",
     "type": "enum",
     "options": [
@@ -37,48 +37,48 @@
     "set": {
      "off": [
       {
-       "node": "31",
+       "node": "33",
        "input": "direction",
        "value": "both"
       },
       {
-       "node": "32",
+       "node": "34",
        "input": "switch",
        "value": false
       }
      ],
      "both": [
       {
-       "node": "31",
+       "node": "33",
        "input": "direction",
        "value": "both"
       },
       {
-       "node": "32",
+       "node": "34",
        "input": "switch",
        "value": true
       }
      ],
      "x": [
       {
-       "node": "31",
+       "node": "33",
        "input": "direction",
        "value": "x"
       },
       {
-       "node": "32",
+       "node": "34",
        "input": "switch",
        "value": true
       }
      ],
      "y": [
       {
-       "node": "31",
+       "node": "33",
        "input": "direction",
        "value": "y"
       },
       {
-       "node": "32",
+       "node": "34",
        "input": "switch",
        "value": true
       }
@@ -87,7 +87,7 @@
     "info": "Which way the result repeats without a visible seam. Both: left-right and top-bottom (a normal tiling texture). Horizontal: left-right only, e.g. a trim or border strip. Vertical: top-bottom only. Off: the cleaned-up picture as it is."
    },
    "even": {
-    "node": "30",
+    "node": "32",
     "input": "switch",
     "type": "enum",
     "options": [
@@ -110,11 +110,11 @@
     "info": "Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept."
    },
    "size": {
-    "node": "35",
+    "node": "37",
     "input": "width",
     "also": [
      {
-      "node": "35",
+      "node": "37",
       "input": "height"
      }
     ],
@@ -224,6 +224,11 @@
     "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
    }
   },
+  "corners": {
+   "node": "21",
+   "input": "corners",
+   "image": "6"
+  },
   "maxBatch": 2,
   "vram": {
    "estMB": 22000,
@@ -236,6 +241,7 @@
    "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   },
   "info": {
+   "corners": "Optional, for photos taken at an angle: drag the four dots onto the corners of the surface (any rectangle on it, such as a group of whole bricks). The photo is straightened to look straight-on before the texture is made, so the rows come out level instead of tilted or fanning. Skip it for straight-on photos: the lines are levelled after the edit anyway.",
    "image": "A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.",
    "prompt": "Name the surface and say what to keep and what to lose, in plain words: \"the grey wall tiles\", \"flatten the dented panel underneath, keep the chipped paint and every chip\", \"remove the screws\", \"make the planks run horizontally\". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it."
   }
@@ -428,7 +434,7 @@
   "14": {
    "inputs": {
     "image": [
-     "6",
+     "21",
      0
     ],
     "upscale_method": "lanczos",
@@ -487,7 +493,33 @@
   "21": {
    "inputs": {
     "image": [
+     "6",
+     0
+    ],
+    "corners": ""
+   },
+   "class_type": "ConceptPerspective",
+   "_meta": {
+    "title": "Straighten: the 4 marked corners to a rectangle"
+   }
+  },
+  "22": {
+   "inputs": {
+    "image": [
      "11",
+     0
+    ],
+    "max_degrees": 12
+   },
+   "class_type": "ConceptDeskew",
+   "_meta": {
+    "title": "Level the lines (deskew)"
+   }
+  },
+  "23": {
+   "inputs": {
+    "image": [
+     "22",
      0
     ]
    },
@@ -496,11 +528,11 @@
     "title": "Even out lighting: size"
    }
   },
-  "22": {
+  "24": {
    "inputs": {
     "expression": "a",
     "values.a": [
-     "21",
+     "23",
      0
     ]
    },
@@ -509,11 +541,11 @@
     "title": "Even out lighting: width"
    }
   },
-  "23": {
+  "25": {
    "inputs": {
     "expression": "a",
     "values.a": [
-     "21",
+     "23",
      1
     ]
    },
@@ -522,10 +554,10 @@
     "title": "Even out lighting: height"
    }
   },
-  "24": {
+  "26": {
    "inputs": {
     "image": [
-     "11",
+     "22",
      0
     ],
     "upscale_method": "area",
@@ -538,19 +570,19 @@
     "title": "Even out lighting: shrink to 6 x 6 (the large-scale light)"
    }
   },
-  "25": {
+  "27": {
    "inputs": {
     "image": [
-     "24",
+     "26",
      0
     ],
     "upscale_method": "bilinear",
     "width": [
-     "22",
+     "24",
      1
     ],
     "height": [
-     "23",
+     "25",
      1
     ],
     "crop": "disabled"
@@ -560,10 +592,10 @@
     "title": "Even out lighting: stretch back"
    }
   },
-  "26": {
+  "28": {
    "inputs": {
     "image": [
-     "25",
+     "27",
      0
     ]
    },
@@ -572,14 +604,14 @@
     "title": "Even out lighting: invert"
    }
   },
-  "27": {
+  "29": {
    "inputs": {
     "image1": [
-     "11",
+     "22",
      0
     ],
     "image2": [
-     "26",
+     "28",
      0
     ],
     "blend_factor": 0.5,
@@ -590,10 +622,10 @@
     "title": "Even out lighting: (picture + 1 - light) / 2"
    }
   },
-  "28": {
+  "30": {
    "inputs": {
     "images": [
-     "27",
+     "29",
      0
     ],
     "mean": 0.25,
@@ -604,14 +636,14 @@
     "title": "Even out lighting: picture - light + 0.5"
    }
   },
-  "29": {
+  "31": {
    "inputs": {
     "image_target": [
-     "28",
+     "30",
      0
     ],
     "image_ref": [
-     "11",
+     "22",
      0
     ],
     "method": "reinhard_lab",
@@ -623,15 +655,15 @@
     "title": "Even out lighting: original colours back"
    }
   },
-  "30": {
+  "32": {
    "inputs": {
     "switch": true,
     "on_false": [
-     "11",
+     "22",
      0
     ],
     "on_true": [
-     "29",
+     "31",
      0
     ]
    },
@@ -640,10 +672,10 @@
     "title": "Even out lighting (on / off)"
    }
   },
-  "31": {
+  "33": {
    "inputs": {
     "image": [
-     "30",
+     "32",
      0
     ],
     "direction": "both",
@@ -654,15 +686,15 @@
     "title": "Tile: whole repeats (or a cut join when there is no clear repeat)"
    }
   },
-  "32": {
+  "34": {
    "inputs": {
     "switch": true,
     "on_false": [
-     "11",
+     "22",
      0
     ],
     "on_true": [
-     "31",
+     "33",
      0
     ]
    },
@@ -671,7 +703,7 @@
     "title": "Make it tile (on / off)"
    }
   },
-  "33": {
+  "35": {
    "inputs": {
     "model_name": "4x-UltraSharp.safetensors"
    },
@@ -680,14 +712,14 @@
     "title": "Load Upscale Model"
    }
   },
-  "34": {
+  "36": {
    "inputs": {
     "upscale_model": [
-     "33",
+     "35",
      0
     ],
     "image": [
-     "32",
+     "34",
      0
     ]
    },
@@ -696,10 +728,10 @@
     "title": "Upscale 4x (model)"
    }
   },
-  "35": {
+  "37": {
    "inputs": {
     "image": [
-     "34",
+     "36",
      0
     ],
     "upscale_method": "lanczos",
@@ -712,11 +744,11 @@
     "title": "Texture size (square)"
    }
   },
-  "36": {
+  "38": {
    "inputs": {
     "filename_prefix": "concept-app/photo_texture",
     "images": [
-     "35",
+     "37",
      0
     ]
    },
@@ -725,7 +757,7 @@
     "title": "Save Image"
    }
   },
-  "37": {
+  "39": {
    "inputs": {
     "value": "both"
    },

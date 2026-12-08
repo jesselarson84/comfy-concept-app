@@ -863,6 +863,17 @@
    "note": "Download the whole openbmb/VoxCPM2 repo into this folder (model, audiovae.pth, config and tokenizer files); the ComfyUI-VoxCPM node pack can also fetch it on first use."
   },
   {
+   "file": "MELBAND/MelBandRoformer_fp16.safetensors",
+   "folder": "tts",
+   "url": "https://huggingface.co/Kijai/MelBandRoFormer_comfy/resolve/main/MelBandRoformer_fp16.safetensors",
+   "presets": [
+    "wf-split-stems"
+   ],
+   "required": false,
+   "group": "Audio",
+   "note": "Batch 39: vocals and instrumental for Split into Stems (TTS Audio Suite Noise or Vocal Removal node, which can also fetch it on first use)."
+  },
+  {
    "required": false,
    "file": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors",
    "folder": "loras",
