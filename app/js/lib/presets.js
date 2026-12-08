@@ -124,6 +124,13 @@ export function validatePreset(id, file) {
     if (!mn || mn.class_type !== 'LoadImage' || !('image' in mn.inputs)) return fail('mask.node must be a LoadImage in the workflow');
     if (!src || src.class_type !== 'LoadImage') return fail('mask.image must be the LoadImage of the picture');
   }
+  // Batch 39: four corners marked on the picture in corners.image (ui/corner-editor.js), written
+  // as "x,y;x,y;x,y;x,y" (0..1) into corners.node.corners.input; optional (empty = no change).
+  if (m.corners) {
+    const cn = wf[m.corners.node], src = wf[m.corners.image];
+    if (!cn || typeof m.corners.input !== 'string' || !(m.corners.input in cn.inputs)) return fail('corners.node.input must be in the workflow');
+    if (!src || src.class_type !== 'LoadImage') return fail('corners.image must be the LoadImage of the picture');
+  }
   // Info texts for the (i) icons (lib/setting-info.js): { controlKey: text }.
   if (m.info !== undefined && (!m.info || typeof m.info !== 'object' || Object.values(m.info).some((t) => typeof t !== 'string'))) return fail('info must be { key: text }');
   for (const inp of m.inputs || []) {
@@ -141,6 +148,7 @@ export function validatePreset(id, file) {
       maxBatch: Number.isFinite(m.maxBatch) ? m.maxBatch : 20, vram: { estMB: 0, ...(m.vram || {}) }, files: m.files || [],
       optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [], with: (o.with || []).map(String) })),
       mask: m.mask ? { node: String(m.mask.node), input: 'image', image: String(m.mask.image) } : null,
+      corners: m.corners ? { node: String(m.corners.node), input: m.corners.input, image: String(m.corners.image) } : null,
       info: { ...(m.info || {}) },
       // batch 32: one preset, several model graphs behind fixed switches (Concept Looks)
       pruneSwitches: m.pruneSwitches === true, branches: m.branches && m.params?.[m.branches.param]?.type === 'enum' ? { param: m.branches.param } : null,

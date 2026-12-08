@@ -26,6 +26,7 @@ export const GLOSSARY = {
   denoise: 'How much of the starting picture is repainted. 1.0 = start from pure noise (ignore the picture); lower keeps more of the original.',
   image: 'The picture this preset works from. Pick one from the phone, take a photo, paste, or use one of your earlier results ("From Comfy UI").',
   mask: 'Paint over the part of the picture that should change, or use Select and tap an object to mask it in one go. Only the masked area is repainted; everything else stays exactly as it was.',
+  corners: 'Optional: drag the four dots onto the corners of a rectangle on the surface. The picture is straightened to look straight-on before it is used.',
   video: 'The video clip to work on. Short clips are much faster.',
   audio: 'A short recording of a voice (a few seconds of clean speech, no music) for the model to copy.',
   expose: 'A value from the workflow that was marked to show here (#expose). It is written straight into that node when you Run.',
@@ -83,6 +84,7 @@ export function exposedControls(wf) {
   for (const s of c.images || []) add('image', (s.title || 'Image').replace(/#\w+/g, '').trim(), { node: s.node });
   for (const f of m?.inputs || []) add(f.kind, f.label || f.kind);
   if (m?.mask) add('mask', 'Mask');
+  if (m?.corners) add('corners', 'Corners');
   if (c.steps?.length && !m?.params?.steps) add('steps', 'Steps');
   for (const [key, p] of Object.entries(m?.params || {})) add(key, p.label || key, { param: p });
   for (const x of c.expose || []) add('expose', x.label, { input: x.input, label: x.label });

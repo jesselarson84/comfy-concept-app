@@ -26,6 +26,7 @@ import { resolvePresetId, remapReference, isLegacyPreset } from './lib/legacy-pr
 import { choosePreset, isUsable, isAiWorkflow } from './lib/preset-choice.js';
 import { FileInputs } from './ui/file-inputs.js';
 import { MaskSlot } from './ui/mask-editor.js';
+import { CornerSlot } from './ui/corner-editor.js';
 import { fileKind } from './lib/outputs.js';
 import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
@@ -86,7 +87,10 @@ const refs = new ReferenceSlots($('#refs'), comfy);
 const fileInputs = new FileInputs($('#file-inputs'), comfy);
 // Inpaint presets (manifest.mask): the painted mask for the picture in mask.image.
 const maskSlot = new MaskSlot($('#mask-slot'), comfy);
-const paintMask = () => { const m = current?.ok ? current.ai?.mask || null : null; maskSlot.render(m, m ? refs.values[m.image] : null); };
+// Batch 39: Photo to Texture (manifest.corners): four corners marked on the picture.
+const cornerSlot = new CornerSlot($('#corner-slot'));
+const paintCorners = () => { const k = current?.ok ? current.ai?.corners || null : null; cornerSlot.render(k, k ? refs.values[k.image] : null, current?.ai?.info?.corners); };
+const paintMask = () => { const m = current?.ok ? current.ai?.mask || null : null; maskSlot.render(m, m ? refs.values[m.image] : null); paintCorners(); };
 refs.onChange = paintMask;
 { const set = refs.set.bind(refs); refs.set = (node, ref) => { set(node, ref); paintMask(); }; }
 let workflows = [];
@@ -218,6 +222,7 @@ const viewer = new Viewer({
       for (const [node, ref] of Object.entries(refMap)) refs.set(node, ref);
     }
     if (typeof it.meta?.mask === 'string' && current?.ai?.mask) { maskSlot.value = it.meta.mask; paintMask(); }
+    if (typeof it.meta?.corners === 'string' && current?.ai?.corners) { cornerSlot.value = it.meta.corners; paintCorners(); }
     panel.reuse(it.meta || {});
     if (Array.isArray(it.meta?.loras)) loraRow.picks = it.meta.loras; // batch 29
     toast(`Prompt + seed ${it.meta?.seed ?? ''} loaded`);
@@ -497,6 +502,7 @@ function carryInputs(prev, next) {
   }
   // A painted mask belongs to the old picture and the old preset.
   maskSlot.value = null; maskSlot.preview = null;
+  cornerSlot.value = null; cornerSlot.preview = null;
 }
 
 function selectPreset(id, { remember = true } = {}) {
@@ -571,7 +577,7 @@ function startEdit(row) {
   if (isLocked()) return busy();
   if (editing) endEdit(true);
   const j = row.jobs[0], meta = j.meta || {};
-  editing = { ids: row.ids, index: row.index, label: row.label, prev: { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value } };
+  editing = { ids: row.ids, index: row.index, label: row.label, prev: { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value } };
   const wid = resolvePresetId(meta.workflow, workflows);
   if (wid && wid !== current?.id && workflows.some((w) => w.id === wid)) selectPreset(wid, { remember: false });
   if (meta.reference && typeof meta.reference === 'object') {
@@ -580,6 +586,7 @@ function startEdit(row) {
     for (const [node, ref] of Object.entries(refMap)) refs.set(node, ref);
   }
   if (typeof meta.mask === 'string' && current?.ai?.mask) { maskSlot.value = meta.mask; paintMask(); }
+  if (typeof meta.corners === 'string' && current?.ai?.corners) { cornerSlot.value = meta.corners; cornerSlot.preview = null; paintCorners(); }
   panel.reuse(meta);
   if (Array.isArray(meta.loras)) loraRow.picks = meta.loras; // batch 29
   panel.setSeed(j.randomSeed ? undefined : meta.seed);
@@ -605,7 +612,7 @@ function endEdit(restore) {
     if (e.prev.preset && e.prev.preset !== current?.id && workflows.some((w) => w.id === e.prev.preset)) selectPreset(e.prev.preset, { remember: false });
     panel.restore(e.prev.panel);
     for (const [node, ref] of Object.entries(e.prev.refs)) if (ref) refs.set(node, ref);
-    maskSlot.value = e.prev.mask ?? null; paintMask();
+    maskSlot.value = e.prev.mask ?? null; cornerSlot.value = e.prev.corners ?? null; paintMask();
   }
   paintEdit();
 }
@@ -674,7 +681,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
     const values = { ...v, prompt: promptOf(i), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
-      workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow);
+      workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow); cornerSlot.apply(workflow);
       if (ai.lora && loraRow.picks.length) workflow = injectLoras(workflow, ai.lora, loraRow.picks); // batch 29
       dropEmptyOptional(ai, workflow, new Set([...Object.keys(refs.values).filter((n) => refs.values[n]), ...fileInputs.filled()]));
     }
@@ -686,6 +693,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
         width: size.width * upscale, height: size.height * upscale, renderWidth: upscale > 1 ? size.width : undefined, renderHeight: upscale > 1 ? size.height : undefined, steps: v.steps, strength: v.strength, params: ai ? params : undefined, output: ai?.output,
         reference: c.images.length ? Object.fromEntries(c.images.map((s) => [s.node, refs.values[s.node]])) : undefined,
         mask: maskSlot.value || undefined,
+        corners: cornerSlot.value || undefined, // batch 39
         // Batch 11: made from a History picture -> the server files it in that picture's project.
         source: Object.values(refs.values).map((r) => refSources.get(r)).find(Boolean),
         project: getCurrentProject() || undefined, // batch 12: this device's pick (No project by default)
@@ -1506,5 +1514,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { loraManager, savePreset, maskSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { loraManager, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

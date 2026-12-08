@@ -4,7 +4,7 @@
   "label": "ACE-Step 1.5 XL Text to Music",
   "menuPath": "Audio/Music/ACE-Step 1.5 XL",
   "menuOrder": 1,
-  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B) Batch 38: Length grows to fit the lyrics; peak at -1 dB and a 1.5 s fade out at the end (no clipped drums, no click).",
+  "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B) Batch 38: Length grows to fit the lyrics; peak at -1 dB and a 1.5 s fade out at the end (no clipped drums, no click). Batch 39: KSampler CFG 3 (was 7) and 60 steps (was 50): crisp, clear vocals instead of tinny ones (picked by ear over a mix EQ and a vocal-only EQ).",
   "output": "audio",
   "description": "A song from style tags and lyrics. Type the words in Lyrics; leave [instrumental] there for no vocals.",
   "params": {
@@ -147,10 +147,10 @@
     "type": "int",
     "min": 20,
     "max": 80,
-    "default": 50,
+    "default": 60,
     "label": "Steps",
     "control": "stepper",
-    "info": "Refinement passes. The XL SFT model is made for about 50; fewer is faster but rougher."
+    "info": "Refinement passes. 60 with the low CFG gives the clearest vocals; fewer is faster but rougher."
    }
   },
   "maxBatch": 2,
@@ -159,7 +159,7 @@
    "basis": "batch 29: 10 GB XL SFT bf16 + Qwen 0.6B + 4B text encoders (8.4 GB, swapped) + VAE",
    "measuredMB": 15000,
    "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 29): peak while running; ComfyUI also fills free VRAM with its cache",
-   "measuredTime": "40 s for 30 s of music (50 steps)"
+   "measuredTime": "40 s for 30 s of music at 50 steps; 60 steps is about a fifth longer"
   },
   "info": {
    "prompt": "Describe the music: genre, instruments, mood, vocals and tempo, as a sentence or comma-separated tags (\"lo-fi hip hop, mellow piano, female vocals\")."
@@ -169,8 +169,8 @@
   "3": {
    "inputs": {
     "seed": 31,
-    "steps": 50,
-    "cfg": 7,
+    "steps": 60,
+    "cfg": 3,
     "sampler_name": "euler",
     "scheduler": "simple",
     "denoise": 1,

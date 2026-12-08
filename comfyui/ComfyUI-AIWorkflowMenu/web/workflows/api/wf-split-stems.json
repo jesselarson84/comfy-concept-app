@@ -8,11 +8,35 @@
    "title": "Track"
   }
  },
+ "2": {
+  "inputs": {
+   "audio": [
+    "1",
+    0
+   ],
+   "model": "MELBAND/MelBandRoformer_fp16.safetensors",
+   "use_cache": false,
+   "aggressiveness": 10,
+   "format": "flac"
+  },
+  "class_type": "VocalRemovalNode",
+  "_meta": {
+   "title": "Vocals and instrumental (MelBand RoFormer)"
+  }
+ },
  "3": {
   "inputs": {
    "audio": [
     "1",
     0
+   ],
+   "vocals": [
+    "2",
+    0
+   ],
+   "instrumental": [
+    "2",
+    1
    ]
   },
   "class_type": "ConceptStemSplit",

@@ -583,7 +583,12 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   const ids = Object.keys(wf).map(Number).filter(Number.isFinite);
   let next = Math.max(...ids) + 1;
   const n = (class_type, inputs, title) => { const id = String(next++); wf[id] = { inputs, class_type, _meta: { title } }; return id; };
-  const edited = '11';
+  // Batch 39: the edit model often keeps an angled shot's perspective (rows tilted up to 9 degrees
+  // and fanning). Four corners marked in the app straighten the photo first (no corners: it passes
+  // through), and a deskew after the edit levels the lines that are left (straighten.py).
+  const persp = n('ConceptPerspective', { image: L('6'), corners: '' }, 'Straighten: the 4 marked corners to a rectangle');
+  wf['14'].inputs.image = L(persp);
+  const edited = n('ConceptDeskew', { image: L('11'), max_degrees: 12 }, 'Level the lines (deskew)');
   wf['7']._meta.title = 'Edit (your notes + the texture instruction) #prompt';
   // Batch 38: tiled the way Make Seamless does it (pattern_tile.py): a clear repeat (bricks, tiles,
   // planks) is straightened and cropped to whole repeats; anything else is joined along the best
@@ -598,7 +603,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   const p = q.preset.params;
   files['wf-photo-texture'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'Photo to Texture', menuPath: 'Textures/Photo to Texture', menuOrder: 0,
-    source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal) on a square crop, then the Make Seamless pattern / cut join and a model upscale.', output: 'image',
+    source: 'Comfy UI Ideas doc, Camera to texture workflow. Qwen Image Edit 2511 (your notes + lighting removal) on a square crop, then the Make Seamless pattern / cut join and a model upscale. Batch 39: optional four marked corners straighten the photo before the edit, and a deskew levels the lines after it (straighten.py).', output: 'image',
     description: 'A phone photo of a surface in, a flat tiling texture out. Say which surface, what to keep and what to lose, e.g. "flatten the dented panel, keep every paint chip".',
     promptDefault: 'Use the main surface in the photo and keep all of its own detail, colours and pattern',
     assistant: 'This preset turns a photo of a surface into a flat tiling texture with an image-EDIT model. The prompt box does NOT describe a picture: it holds short edit notes saying what to keep and what to remove or change about the surface, as one or two imperative sentences. Example: "Flatten the dented metal panel underneath so the surface is perfectly flat and straight; keep the chipped paint and every chip exactly as it is." Separate the surface the user wants (paint, rust, wood grain, chips, stains) from the shape or object it sits on (dents, curves, bolts, edges, perspective). Name the surface to keep (e.g. "the grey wall tiles"): the app crops to it, straightens it and removes shadows, highlights and reflections, so do not repeat that. No style words, no camera words.',
@@ -615,8 +620,9 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
       size: { node: fit, input: 'width', also: [{ node: fit, input: 'height' }], type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the finished square texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
       lightning: p.lightning, steps: p.steps,
     },
+    corners: { node: persp, input: 'corners', image: '6' },
     maxBatch: 2, vram: { estMB: 22000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit' }, files: q.preset.files, gguf: q.preset.gguf,
-    info: { image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
+    info: { corners: 'Optional, for photos taken at an angle: drag the four dots onto the corners of the surface (any rectangle on it, such as a group of whole bricks). The photo is straightened to look straight-on before the texture is made, so the rows come out level instead of tilted or fanning. Skip it for straight-on photos: the lines are levelled after the edit anyway.', image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
   }, workflow: wf };
 }
 
