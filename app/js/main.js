@@ -936,21 +936,45 @@ async function loadQwen() { try { qwenStatus = await api.getQwen(); } catch { qw
 // The prompt maker (the prompt's ⋮): Qwen, when Ollama has it. Batch 31: no Claude here.
 const claudeSheet = new ClaudeSheet({ defaultModel: () => 'qwen', engines: () => (qwenOn() ? ['qwen'] : []), icon: () => qwenIcon() });
 const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'opus' });
-// The floating Ask Claude button: bottom right on every screen while Use Claude is on.
-const claudeFab = h('button.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(24));
-document.body.append(claudeFab);
-// Batch 18: on a phone the Ask button sits just above the raised bottom panel
-// (the Run bar, plus "This session" once it has pictures), so it never covers a
-// thumbnail. --dock-h = the panel's height from the bottom of the screen.
-function paintDock() {
-  const res = $('#results'), bar = $('.actionbar');
-  const top = Math.min(...[res, bar].filter((el) => el.offsetParent !== null).map((el) => el.getBoundingClientRect().top));
-  if (Number.isFinite(top)) document.documentElement.style.setProperty('--dock-h', `${Math.max(0, Math.round(window.innerHeight - top))}px`);
+// The Ask Claude button, while Use Claude is on. It no longer floats over the
+// screen: it sits in the top bar of whatever is in front (the app's top bar,
+// the picture viewer's, a player's or editor's, Settings'), so it never covers
+// a picture, text or a control. claudeHost() picks that bar; a watcher moves
+// the one button there whenever a screen opens or closes.
+const claudeFab = h('button.btn.icon.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(20));
+$('#btn-settings').before(claudeFab);
+const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+/** Where the button goes now: { bar, before } (insert before that child), or null = nowhere (hidden). */
+function claudeHost() {
+  if (document.querySelector('.cl-chat-sheet, .prompt-editor:not([hidden])')) return null; // its own chat; the full-screen prompt
+  const st = document.querySelector('.settings-sheet .st-head');
+  if (st) return { bar: st, before: st.lastElementChild };
+  // the front-most full-screen layer: the picture viewer or an overlay (players, editors, pickers)
+  const layers = [...document.querySelectorAll('.viewer, .overlay')].filter(visible);
+  const z = (el) => Number(getComputedStyle(el).zIndex) || 0;
+  const front = layers.reduce((a, b) => (a && z(a) > z(b) ? a : b), null);
+  if (front) {
+    const bar = front.querySelector('.viewer-top, .ov-top');
+    if (!bar) return null;
+    const spacer = bar.querySelector(':scope > .spacer');
+    return { bar, before: spacer ? spacer.nextElementSibling : null };
+  }
+  return { bar: $('.topbar'), before: $('#btn-settings') };
 }
-if ('ResizeObserver' in window) { const ro = new ResizeObserver(paintDock); ro.observe($('#results')); ro.observe($('.actionbar')); }
-window.addEventListener('resize', paintDock);
-paintDock();
-function paintClaude() { claudeFab.hidden = !claudeOn(); }
+function placeClaude() {
+  const host = claudeOn() ? claudeHost() : null;
+  claudeFab.hidden = !host;
+  if (!host) return;
+  const before = host.before === claudeFab ? claudeFab.nextElementSibling : host.before;
+  if (claudeFab.parentNode !== host.bar || claudeFab.nextElementSibling !== before) host.bar.insertBefore(claudeFab, before);
+}
+let claudeQueued = false;
+new MutationObserver(() => {
+  if (claudeQueued) return;
+  claudeQueued = true;
+  requestAnimationFrame(() => { claudeQueued = false; placeClaude(); });
+}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+function paintClaude() { placeClaude(); }
 async function loadClaude() { try { claudeStatus = await api.getClaude(); } catch { claudeStatus = null; } paintClaude(); }
 
 /** The form as Claude sees it (get_form). */

@@ -1098,12 +1098,13 @@ body.node-view-on #btn-import-media { display: none; }
 .cl-send:disabled { cursor: default; }
 .cl-mic .i, .cl-send .i { width: 18px; height: 18px; }
 .cl-talk.busy .cl-input { opacity: .6; }
-/* the floating Ask Claude button: bottom right on every screen, above the Run bar on the form */
-.claude-fab { position: fixed; z-index: 60; right: calc(14px + var(--sar, 0px)); bottom: calc(84px + var(--sab, 0px)); width: 52px; height: 52px; border-radius: 26px; border: 1px solid #d97757; background: #2a2b2e; display: flex; align-items: center; justify-content: center; padding: 0; box-shadow: 0 8px 24px #000c; cursor: pointer; }
+/* the Ask Claude button: in the top bar of whatever is in front (main.js placeClaude), never over content */
+.claude-fab { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
 .claude-fab[hidden] { display: none; }
-.claude-fab:hover { background: #333438; }
-body.history-on .claude-fab, body.node-view-on .claude-fab { bottom: calc(16px + var(--sab, 0px)); }
-body.viewer-open .claude-fab { bottom: calc(120px + var(--sab, 0px)); }
+.claude-fab svg { display: block; }
+.viewer-top .claude-fab { width: 44px; min-width: 44px; height: 44px; min-height: 44px; border: 0; border-radius: 50%; background: transparent; }
+.ov-top .claude-fab { width: 40px; min-width: 40px; min-height: 40px; height: 40px; background: var(--c-card); border-color: transparent; }
+.st-head .claude-fab { margin-left: auto; margin-right: 8px; }
 .undo-toast { position: fixed; z-index: 100; left: 50%; bottom: calc(96px + var(--sab, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: var(--c-card); border: 1px solid var(--c-border); border-radius: 999px; padding: 6px 6px 6px 18px; white-space: nowrap; font-size: 14px; box-shadow: var(--c-shadow); }
 .undo-toast button { min-height: 34px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--c-selected); color: var(--c-fg); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
 /* Expand: the prompt full screen */
@@ -1112,14 +1113,11 @@ body.viewer-open .claude-fab { bottom: calc(120px + var(--sab, 0px)); }
 .prompt-editor .pe-text { flex: 1; min-height: 0; margin: 12px; width: auto; resize: none; font-size: 16px; line-height: 1.5; padding: 14px; }
 /* the Run button while a run is going: "1 of 4", always one line */
 #run-label { white-space: nowrap; }
-/* not over the full-screen prompt editor, where it would cover the text */
-body:has(.prompt-editor:not([hidden])) .claude-fab { display: none; }
 
 /* Batch 18: the bottom area is one raised panel (no divider lines). The Run bar
    plus "This session" sit on a slightly lighter surface with rounded top corners
    and a soft shadow. "This session" is hidden while it is empty, so the corners
-   move to the Run bar. The Ask Claude button sits above the panel: main.js keeps
-   --dock-h (the panel's height) up to date. */
+   move to the Run bar. */
 :root { --c-dock: #1f2023; }
 .results, .actionbar { border-top: 0; }
 @media (max-width: 819px) {
@@ -1128,12 +1126,10 @@ body:has(.prompt-editor:not([hidden])) .claude-fab { display: none; }
   .actionbar { background: var(--c-dock); position: relative; z-index: 1; }
   .results.empty + .actionbar { border-radius: 16px 16px 0 0; box-shadow: 0 -6px 20px -4px #000a; }
   .actionbar .batch-grp { background: var(--c-card); }
-  .claude-fab { bottom: calc(var(--dock-h, 84px) + 12px); }
 }
 @media (min-width: 820px) {
   .actionbar { background: var(--c-dock); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 20px -4px #000a; position: relative; z-index: 1; }
-  /* the Ask button floats over the right-hand grid: room below the last row */
-  .results { padding-bottom: calc(84px + var(--sab)); }
+  .results { padding-bottom: var(--sab); }
 }
 
 /* ==== batch 19: Files - filter button, active filter chips, stats toggle, collapsible projects ==== */
@@ -1428,10 +1424,6 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .train-banner .tb-text { display: grid; gap: 1px; flex: 1; min-width: 0; }
 .train-banner small { color: #d9bf91; }
 .train-banner .btn { flex: none; }
-/* the Claude button stays on top of Settings (it can explain them) but not of its own chat */
-body:has(.settings-sheet) .claude-fab { z-index: 76; }
-body:has(.cl-chat-sheet) .claude-fab { display: none; }
-body.lora-on .claude-fab { bottom: calc(16px + var(--sab, 0px)); }
 /* Batch 31: the one Claude chat: which screen it sees, and the pictures it sends */
 .cl-screen { margin-left: 4px; font-size: 11.5px; font-weight: 600; color: #f0c9b6; background: #3a2a22; border: 1px solid #6b4433; border-radius: 999px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
 .cl-attach-strip { display: flex; gap: 6px; align-items: center; overflow-x: auto; padding: 2px 0 4px; }
@@ -1469,7 +1461,6 @@ body.lora-on .claude-fab { bottom: calc(16px + var(--sab, 0px)); }
   html.in-comfy .results .thumbs { display: flex; overflow-x: auto; }
   html.in-comfy .results .thumb { width: 76px; height: 76px; aspect-ratio: auto; }
   html.in-comfy .results:not(.empty) + .actionbar { border-radius: 0; box-shadow: none; }
-  html.in-comfy .claude-fab { bottom: calc(var(--dock-h, 84px) + 12px); }
 }
 /* Batch 34: the filter chips row now sits below the stats card, above "N results / Clear" */
 .history > .hfilters { padding: 6px 12px 0; }

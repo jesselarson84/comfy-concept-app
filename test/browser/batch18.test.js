@@ -1,7 +1,7 @@
 // Batch 18 browser tests (phone size, plus one tablet check): the GPU chip icon
 // beside the preset picker; the bottom area is one raised panel with no divider
 // lines; "This session" is hidden while empty and shows once there are pictures;
-// the floating Ask Claude button always sits above the panel.
+// the Ask Claude button sits in the top bar (2026-12-15: never over content).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +23,7 @@ before(async () => {
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
   await page.goto(s.base + '/');
   await page.waitForFunction(() => (window.conceptApp?.workflows?.length || 0) > 10 && window.conceptApp.current);
-  // the Ask button shows only while Use Claude is on; show it for the layout checks
-  await page.evaluate(() => { window.conceptApp.claude.fab.hidden = false; });
+  // 2026-12-15: the Ask button moved into the top bar (claude-button.test.js checks it)
 });
 after(async () => { await browser?.close(); await s?.close(); });
 
@@ -49,12 +48,10 @@ test('empty: no "This session" row, the Run bar is the raised panel, no divider 
   assert.notEqual(bar.sh, 'none', 'soft shadow');
   const bodyBg = await app(() => getComputedStyle(document.body).backgroundColor);
   assert.notEqual(bar.bg, bodyBg, 'a lighter surface than the page');
-  const fab = await box('.claude-fab'), run = await box('.actionbar');
-  assert.ok(fab.y + fab.height <= run.y - 4, 'Ask sits above the panel');
   await shot('empty');
 });
 
-test('with pictures: "This session" shows inside the panel; Ask never covers a thumbnail', async () => {
+test('with pictures: "This session" shows inside the panel', async () => {
   await page.fill('#prompt', 'a scout mech');
   await page.fill('#batch', '6'); await page.locator('#batch').dispatchEvent('change');
   await page.click('#btn-generate');
@@ -69,31 +66,18 @@ test('with pictures: "This session" shows inside the panel; Ask never covers a t
   assert.equal(st.rr, '16px', 'the rounded corners move up to This session');
   assert.equal(st.ar, '0px');
   assert.equal(st.rbg, st.abg, 'one panel, one colour');
-  // scroll the strip to the end: the last thumbnail is not under the Ask button
-  await app(() => { const t = document.querySelector('#thumbs'); t.scrollLeft = t.scrollWidth; });
-  await new Promise((r) => setTimeout(r, 200));
-  const fab = await box('.claude-fab'), res = await box('#results');
-  assert.ok(fab.y + fab.height <= res.y - 4, `Ask (${fab.y + fab.height}) above the panel (${res.y})`);
-  for (const t of await page.locator('#thumbs .thumb').all()) {
-    const b = await t.boundingBox();
-    const overlap = !(b.x + b.width <= fab.x || fab.x + fab.width <= b.x || b.y + b.height <= fab.y || fab.y + fab.height <= b.y);
-    assert.equal(overlap, false, 'Ask covers no thumbnail');
-  }
   await shot('with-pictures');
-  // clear finished: the row hides again and Ask drops back down
+  // clear finished: the row hides again
   await page.click('#btn-clear');
   await page.waitForFunction(() => document.querySelector('#results').classList.contains('empty'));
   assert.equal(await page.isVisible('#results'), false);
-  await page.waitForFunction(() => { const f = document.querySelector('.claude-fab').getBoundingClientRect(), a = document.querySelector('.actionbar').getBoundingClientRect(); return f.bottom <= a.top && a.top - f.bottom < 30; });
 });
 
-test('tablet: the Run bar is raised too; Ask stays bottom right', async () => {
+test('tablet: the Run bar is raised too', async () => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await new Promise((r) => setTimeout(r, 200));
   const a = await app(() => { const cs = getComputedStyle(document.querySelector('.actionbar')); return { bt: cs.borderTopWidth, r: cs.borderTopLeftRadius }; });
   assert.equal(a.bt, '0px'); assert.equal(a.r, '16px');
-  const fab = await box('.claude-fab');
-  assert.ok(fab.x + fab.width > 900 && fab.y + fab.height > 600, 'bottom right');
   await shot('tablet');
   await page.setViewportSize({ width: 390, height: 844 });
 });
