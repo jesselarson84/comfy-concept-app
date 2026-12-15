@@ -146,9 +146,8 @@ test('batch 31: the prompt ⋮ has no Claude (Write / Talk prompt are Qwen only,
 
 test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers, remembers the chat, voice, the model switch', async () => {
   const fab = await page.locator('.claude-fab').boundingBox();
-  const run = await page.locator('.actionbar').boundingBox();
-  assert.ok(fab.y + fab.height <= run.y, 'above the Run bar on the form');
-  assert.ok(fab.x + fab.width > 380, 'bottom right');
+  assert.equal(await app(() => document.querySelector('.claude-fab').parentElement.className), 'topbar', 'in the top bar on the form');
+  assert.ok(fab.x + fab.width > 330 && fab.y < 60, 'top right');
   const before_ = await app(() => JSON.stringify(window.conceptApp.panel.state));
   await app(() => sessionStorage.removeItem('claudeChat.v1'));
   await resetClaude();
