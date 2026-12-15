@@ -41,7 +41,7 @@ export class AudioPlayer {
     this.scrub = h('input.ap-scrub', { type: 'range', min: 0, max: 0, step: 0.01, value: 0, 'aria-label': 'Position' });
     this.time = h('span.ap-time', {}, '0:00 / 0:00');
     this.caption = h('div.ap-caption');
-    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks));
+    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.ov.root.append(this.top,
       h('div.ap-body', {},
         h('div.ap-icon', {}, h('i.i.i-volume-2')),
@@ -68,7 +68,7 @@ export class AudioPlayer {
 
   open(file, meta = {}) {
     this.#stop();
-    this.file = file;
+    this.file = file; this.meta = meta;
     this.top.setTitle(file.filename);
     this.caption.textContent = meta.prompt || '';
     this.peaks = null; this.decodedDuration = 0; this.waveState = 'loading';

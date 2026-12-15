@@ -689,7 +689,7 @@ export class HistoryView {
           if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
-          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null }));
+          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id }));
           return b;
         }),
       ];

@@ -38,15 +38,20 @@ export function moreButton(onclick) {
   return h('button.icon-btn.more-btn', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'menu', dataset: { act: 'more' }, onclick }, h('i.i.i-more-vertical'));
 }
 
-/** ⋮ for the 3D / video / audio / file viewers: Save… (Drive or this phone) and Share.
- *  getFile() -> the open result; hooks: { onSave(file), onShare(file) }. */
-export function fileMoreButton(getFile, hooks = {}) {
+/** ⋮ for the 3D / video / audio / file viewers: Save… (Drive or this phone), Share and
+ *  Delete (results saved in Files only, like the picture viewer's).
+ *  getFile() -> the open result; hooks: { onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
+ *  getMeta() -> what it was opened with (meta.historyId: its Files entry); close() after a delete. */
+export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, close = () => {} } = {}) {
   const menu = new ActionMenu();
   const btn = moreButton(() => {
     const f = getFile(); if (!f) return;
+    const meta = getMeta() || {};
     menu.open(btn, [{ title: 'Keep & send', items: [
       { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', hidden: !hooks.onSave, fn: () => hooks.onSave(f) },
       { act: 'share', icon: 'i-share-2', label: 'Share', hidden: !hooks.onShare, fn: () => hooks.onShare(f) },
+    ] }, { items: [
+      { act: 'delete', icon: 'i-trash-2', label: 'Delete', danger: true, hidden: !(meta.historyId && hooks.onDelete), fn: async () => { if (await hooks.onDelete(f, meta)) close(); } },
     ] }]);
   });
   btn.menu = menu;

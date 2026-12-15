@@ -10,7 +10,7 @@ export class FileSheet {
   constructor(hooks = {}) {
     this.hooks = hooks;
     this.ov = new Overlay('file-sheet', 'Result');
-    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks));
+    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.caption = h('div.ap-caption');
     this.ov.root.append(this.top, h('div.ap-body', {}, h('div.ap-icon', {}, h('i.i.i-folder')), this.caption));
   }
@@ -19,7 +19,7 @@ export class FileSheet {
   close() { this.ov.close(); }
 
   open(file, meta = {}) {
-    this.file = file;
+    this.file = file; this.meta = meta;
     this.top.setTitle(file.filename);
     this.caption.textContent = meta.prompt || '';
     this.ov.show();

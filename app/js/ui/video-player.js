@@ -25,7 +25,7 @@ export class VideoPlayer {
     this.loopBtn = h('button.btn.vp-loop', { type: 'button', 'aria-label': 'Loop', title: 'Loop', onclick: () => this.setLoop(!this.loop) }, h('i.i.i-repeat'));
     this.scrub = h('input.ap-scrub', { type: 'range', min: 0, max: 0, step: 0.01, value: 0, 'aria-label': 'Position' });
     this.time = h('span.ap-time', {}, '0:00 / 0:00');
-    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks));
+    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     // Batch 36: Qwen's caption and tags under the player (purple = motion and camera).
     this.info = h('div.vp-info', { hidden: true });
     this.ov.root.append(this.top,
@@ -48,7 +48,7 @@ export class VideoPlayer {
 
   open(file, meta = {}) {
     this.#stop();
-    this.file = file;
+    this.file = file; this.meta = meta;
     this.#paintInfo(meta?.tags);
     this.top.setTitle(file.filename);
     this.state = 'loading';
