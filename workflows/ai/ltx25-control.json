@@ -165,7 +165,11 @@
   "vram": {
    "estMB": 15500,
    "basis": "weights: 21.5 GB int8 model + 15.4 GB int8 Gemma 4 encoder, most of it held in system RAM (96 GB) and streamed to the GPU; VAEs + upscaler",
-   "measuredTime": "41 s (Pose) to 56 s (Depth, first run) for 121 frames at 1280x768 with sound (PC test)"
+   "measuredTime": "41 s (Pose) to 56 s (Depth, first run) for 121 frames at 1280x768 with sound (PC test)",
+   "ramMB": 38000,
+   "measuredMB": 15000,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "121 s for 241 frames (10 s) at 1536x896 with sound"
   },
   "info": {
    "prompt": "Describe what the new clip shows and what you hear: who or what moves, where, the lighting. The movement comes from your video, so you do not have to describe it. The sound is basic, like a phone recording (the model makes little above 9 kHz); it is set to an even level.",

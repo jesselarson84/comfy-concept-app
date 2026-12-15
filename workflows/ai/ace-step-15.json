@@ -157,9 +157,11 @@
   "vram": {
    "estMB": 14500,
    "basis": "batch 29: 10 GB XL SFT bf16 + Qwen 0.6B + 4B text encoders (8.4 GB, swapped) + VAE",
-   "measuredMB": 15000,
-   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 29): peak while running; ComfyUI also fills free VRAM with its cache",
-   "measuredTime": "40 s for 30 s of music at 50 steps; 60 steps is about a fifth longer"
+   "measuredMB": 15530,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredTime": "40 s for 30 s of music at 50 steps; 60 steps is about a fifth longer",
+   "ramMB": 36000,
+   "measuredMax": "206 s for 240 s of music"
   },
   "info": {
    "prompt": "Describe the music: genre, instruments, mood, vocals and tempo, as a sentence or comma-separated tags (\"lo-fi hip hop, mellow piano, female vocals\")."

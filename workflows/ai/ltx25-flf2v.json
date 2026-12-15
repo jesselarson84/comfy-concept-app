@@ -83,7 +83,11 @@
   "vram": {
    "estMB": 15500,
    "basis": "weights: 21.5 GB int8 model + 15.4 GB int8 Gemma 4 encoder, most of it held in system RAM (96 GB) and streamed to the GPU; VAEs + upscaler",
-   "measuredTime": "30 s for 121 frames at 1280x704 with sound (batch 34 PC test)"
+   "measuredTime": "30 s for 121 frames at 1280x704 with sound (batch 34 PC test)",
+   "ramMB": 38000,
+   "measuredMB": 15300,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "97 s for 241 frames (10 s) at 1536x832 with sound"
   },
   "heavy": true,
   "info": {

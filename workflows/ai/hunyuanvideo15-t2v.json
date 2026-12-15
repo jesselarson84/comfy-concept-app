@@ -130,8 +130,10 @@
    "estMB": 13000,
    "basis": "weights: 8.3 GB fp8 480p model + Qwen 2.5 VL 7B fp8 (swapped); the SR stages load an 8.3 GB SR model each; tiled decode",
    "measuredMB": 15200,
-   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 26): peak while running; ComfyUI also fills free VRAM with its cache",
-   "measuredTime": "4.3 min for 121 frames at 848x480; 8 min with 720p upscale; 9.5 min for 49 frames with 1080p"
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredTime": "4.3 min for 121 frames at 848x480; 8 min with 720p upscale; 9.5 min for 49 frames with 1080p",
+   "ramMB": 34000,
+   "measuredMax": "121 frames at 960x544: about 7 min at 480p, about 17 min with 720p, 80 to 90 min with 1080p (t2v 4783 s, i2v 5154 s)"
   },
   "info": {
    "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style. HunyuanVideo can also write short text you put in quotes.",

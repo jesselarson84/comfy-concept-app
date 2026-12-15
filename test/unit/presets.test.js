@@ -116,6 +116,18 @@ test('vramFit: ok / tight / RAM offload / unavailable; only unavailable carries 
   assert.equal(vramFit({ estMB: 21500, gpuTotalMB: 11264, ramFreeMB: 12000 }).status, 'unavailable');
 });
 
+test('vramFit with total RAM: low free RAM never blocks (the server frees ComfyUI first); only the PC total does', () => {
+  // LTX-2.5 on the 5080: 15.5 GB GPU estimate + ~36 GB in RAM, 96 GB PC with only 9 GB free right now
+  const ltx = vramFit({ estMB: 15500, ramMB: 36000, gpuTotalMB: 16303, ramFreeMB: 9000, ramTotalMB: 95927 });
+  assert.equal(ltx.status, 'offload'); assert.equal(ltx.ramShort, true); assert.equal(ltx.label, '');
+  assert.equal(vramFit({ estMB: 15500, ramMB: 36000, gpuTotalMB: 16303, ramFreeMB: 70000, ramTotalMB: 95927 }).ramShort, undefined);
+  // the same preset on a 32 GB PC cannot hold the weights at all
+  const small = vramFit({ estMB: 15500, ramMB: 36000, gpuTotalMB: 16303, ramFreeMB: 20000, ramTotalMB: 32768 });
+  assert.equal(small.status, 'unavailable'); assert.match(small.reason, /36\.0? ?GB of system RAM|35\.2 GB of system RAM/);
+  // a GPU-only preset is still ok / tight by its estimate
+  assert.equal(vramFit({ estMB: 3000, gpuTotalMB: 16303, ramFreeMB: 2000, ramTotalMB: 95927 }).status, 'ok');
+});
+
 test('TTS presets: Chatterbox uses the real node inputs; VibeVoice wraps plain text as "[1] ..."', () => {
   const cb = load('tts-chatterbox');
   const node = Object.values(cb.workflow).find((n) => n.class_type === 'ChatterboxTTS');

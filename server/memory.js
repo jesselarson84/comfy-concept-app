@@ -9,6 +9,7 @@
 //   beforeQueue(wf)     unload Ollama or keep it, per profile and free VRAM
 import fs from 'node:fs';
 import path from 'node:path';
+import { readRamHolders } from './hardware.js';
 import { normalizeMemoryConfig, selectProfile, workflowNeedMB, decideBeforeQueue, decideFreeBeforeQueue, offloadBadge } from '../app/js/lib/memory-profiles.js';
 
 export function loadMemoryConfig(file) {
@@ -21,7 +22,7 @@ export function loadMemoryConfig(file) {
   return normalizeMemoryConfig(raw);
 }
 
-export function createMemory({ cfg, hardware, ollama, getComfyUrl }) {
+export function createMemory({ cfg, hardware, ollama, getComfyUrl, ramHolders = readRamHolders, ramSettleMs = 1500 }) {
   const file = cfg.memoryProfilesFile;
   let cached = { mtime: -1, value: null };
   const config = () => {
@@ -74,7 +75,32 @@ export function createMemory({ cfg, hardware, ollama, getComfyUrl }) {
 
   async function profileId() { try { return (await active()).sel.profile.id; } catch { return undefined; } }
 
-  async function beforeQueue(workflowId = 'default', { estMB, heavy = false } = {}) {
+  /**
+   * Dec 2026: presets that keep weights in system RAM (vram.ramMB, e.g. LTX-2.5
+   * ~34 GB). Short on free RAM -> ask ComfyUI to drop its cached models and look
+   * again; still short -> ramShort with the programs holding the most RAM, so the
+   * job is not sent to fail half way.
+   */
+  async function ramCheck(ramMB) {
+    if (!ramMB) return null;
+    const reserve = 4096; // Windows + the app itself
+    let hw = await hardware.detect({ fresh: true });
+    const free0 = hw.ram?.freeMB;
+    if (typeof free0 !== 'number' || free0 - reserve >= ramMB) return { needMB: ramMB, freeMB: free0, ok: true };
+    const freed = await comfyFree({ unload_models: true, free_memory: true });
+    await new Promise((r) => setTimeout(r, ramSettleMs));
+    hw = await hardware.detect({ fresh: true });
+    const free1 = hw.ram?.freeMB ?? free0;
+    if (free1 - reserve >= ramMB) return { needMB: ramMB, freeMB: free1, ok: true, comfyFreed: freed.ok };
+    const holders = await ramHolders();
+    const gb = (mb) => Math.round(mb / 1024);
+    const who = holders.length ? ` Most RAM is held by ${holders.map((h) => `${h.name} (${gb(h.mb)} GB)`).join(', ')}.` : '';
+    return { needMB: ramMB, freeMB: free1, ok: false, holders, comfyFreed: freed.ok, message: `Not enough free RAM: this needs about ${gb(ramMB + reserve)} GB free and ${gb(free1)} GB is free.${who} Close it or wait, then run again.` };
+  }
+
+  async function beforeQueue(workflowId = 'default', { estMB, ramMB, heavy = false } = {}) {
+    const ram = await ramCheck(ramMB);
+    if (ram && !ram.ok) return { workflow: workflowId, ramShort: ram };
     const { c, hw, sel } = await active({ fresh: true });
     const loaded = await ps();
     const needMB = workflowNeedMB(c, workflowId, estMB);
@@ -86,6 +112,7 @@ export function createMemory({ cfg, hardware, ollama, getComfyUrl }) {
     out.comfyFree = f;
     if (f.freeComfy) out.comfyFree.result = await comfyFree(sel.profile.comfyFree);
     lastWorkflow = workflowId;
+    if (ram) out.ram = ram;
     return out;
   }
 

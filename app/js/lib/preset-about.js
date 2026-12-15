@@ -26,9 +26,9 @@ export const ABOUT = {
   'ltx25-extend': { steps: ['Reads your clip and takes its last 17 frames', 'Makes the next part with sound, starting from those frames (LTX-2.5 int8)', 'Upscales it 2x', 'Brightens the new sound and joins your clip and the new part into one video'], when: 'Make a clip longer. Run it again on the result to keep going.', time: '40 to 60 s for 5 s more at 720p' },
   'wan22-14b-t2v': { steps: ['Reads your prompt', 'Makes the clip in two passes, 4 steps in fast mode (Wan 2.2 14B)'], when: 'Silent text to video. LTX-2.5 Text to Video adds sound at 720p; HunyuanVideo 1.5 can upscale to 720p or 1080p.', time: 'about 1 min per clip' },
   'wan22-14b-i2v': { steps: ['Reads your picture and prompt', 'Animates it in two passes, 4 steps in fast mode (Wan 2.2 14B)'], when: 'Animate a still without sound. LTX-2.5 Image to Video adds sound at 720p; HunyuanVideo 1.5 Image to Video can upscale to 720p or 1080p.', time: 'about 1 min per clip' },
-  'hunyuanvideo15-t2v': { steps: ['Reads your prompt', 'Makes the clip at 480p (HunyuanVideo 1.5)', 'Optionally upscales it to 720p or 1080p'], when: 'Text to video with a built-in upscale. Wan 2.2 14B is usually quicker at 480p.', time: '2 to 5 min' },
-  'hunyuanvideo15-i2v': { steps: ['Reads your picture and prompt', 'Animates it at 480p (HunyuanVideo 1.5)', 'Optionally upscales it to 720p or 1080p'], when: 'Image to video with a built-in upscale. Wan 2.2 14B Image to Video is usually quicker.', time: '2 to 5 min' },
-  'seedvr2-7b-video': { steps: ['Reads your clip', 'Upscales every frame and restores detail (SeedVR2 7B)'], when: 'Upscale a short clip. It is heavy: keep clips short or use Trim.', time: 'about 25 s for 2 s of clip at 2x; longer clips take minutes' },
+  'hunyuanvideo15-t2v': { steps: ['Reads your prompt', 'Makes the clip at 480p (HunyuanVideo 1.5)', 'Optionally upscales it to 720p or 1080p'], when: 'Text to video with a built-in upscale. Wan 2.2 14B is usually quicker at 480p.', time: 'about 7 min for 5 s at 480p; 720p adds about 10 min; 1080p 80 to 90 min', caution: { level: 'red', text: 'Over 10 minutes per render. A 5 s clip at 480p takes about 7 minutes; the 720p upscale adds about 10 minutes; 1080p takes 80 to 90 minutes for a 5 s clip (measured on the RTX 5080). For 1080p, keep the clip short or upscale a finished 480p clip with SeedVR2 7B Video Upscale.' } },
+  'hunyuanvideo15-i2v': { steps: ['Reads your picture and prompt', 'Animates it at 480p (HunyuanVideo 1.5)', 'Optionally upscales it to 720p or 1080p'], when: 'Image to video with a built-in upscale. Wan 2.2 14B Image to Video is usually quicker.', time: 'about 7 min for 5 s at 480p; 720p adds about 10 min; 1080p 80 to 90 min', caution: { level: 'red', text: 'Over 10 minutes per render. A 5 s clip at 480p takes about 7 minutes; the 720p upscale adds about 10 minutes; 1080p takes 80 to 90 minutes for a 5 s clip (measured on the RTX 5080). For 1080p, keep the clip short or upscale a finished 480p clip with SeedVR2 7B Video Upscale.' } },
+  'seedvr2-7b-video': { steps: ['Reads your clip', 'Upscales every frame and restores detail (SeedVR2 7B)'], when: 'Upscale a short clip. It is heavy: keep clips short or use Trim.', time: 'about 25 s for 2 s of clip at 2x; a 5 s 720p clip at 4x about 8.5 min', caution: { level: 'yellow', text: '5 to 10 minutes per render at the biggest settings: a 5 s 720p clip at 4x (5K out) took about 8.5 minutes on the RTX 5080 with Split in chunks on (the default). 2x on a short clip takes under a minute. Use Trim to upscale only the part you need.' } },
   // ---- Models: 3D ----
   'hunyuan3d-21': { steps: ['Removes the background (BiRefNet)', 'Builds an untextured mesh (Hunyuan3D 2.1)', 'Saves a GLB'], when: 'Quick shape from one object picture. Pixal3D / TRELLIS.2 gives a textured model but is slow. Photo to 3D Model cleans up a phone photo first.', time: '30 to 60 s' },
   'pixal3d-trellis2': { steps: ['Removes the background', 'Builds the shape', 'Remeshes it', 'Bakes the texture', 'Saves a GLB'], when: 'When you need the texture too. Pixal3D builds the shape by default; set Model to TRELLIS.2 if a result looks wrong. Hunyuan3D 2.1 Image to Model is much faster for shape only.', time: 'about 1 min (Pixal3D), about 2 min (TRELLIS.2)' },
@@ -76,6 +76,17 @@ export function presetNeeds(w) {
   if (ai.mask) out.push('The area to change, painted on the picture');
   if (c.prompt?.length) out.push(ai.promptDefault ? 'A prompt (optional: it has a built-in one)' : 'A prompt');
   return [...new Set(out)];
+}
+
+/**
+ * Dec 2026: the caution triangle next to the ⓘ in the picker, by the longest
+ * render measured on the RTX 5080 at the preset's biggest settings
+ * (ABOUT[id].caution = { level, text }): under 5 min no icon, 5 to 10 min
+ * yellow, over 10 min red. null = no icon.
+ */
+export function presetCaution(w) {
+  const id = String(w?.id || '').replace(/^ai:/, '');
+  return ABOUT[id]?.caution || null;
 }
 
 /** The card for one preset: { title, sections: [{ head, text | list }] }. */

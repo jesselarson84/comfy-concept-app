@@ -231,8 +231,11 @@
   },
   "maxBatch": 2,
   "vram": {
-   "estMB": 22000,
-   "basis": "qwen_image_edit_2511_fp8mixed (fp8) for the edit"
+   "estMB": 15000,
+   "basis": "qwen_image_edit_2511_fp8mixed (fp8) for the edit; the old 22 GB figure was a guess from before the 5080 tests",
+   "measuredMB": 15070,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "35 s for a 4096 px tile with Lightning 4"
   },
   "gguf": {
    "node": "1",

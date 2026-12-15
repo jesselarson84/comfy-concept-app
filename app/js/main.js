@@ -552,6 +552,8 @@ function selectPreset(id, { remember = true } = {}) {
 //         workflow needs (workflowVramNeedMB).
 async function beforeComfyQueue(workflowId) {
   const r = await api.prepareComfyQueue(workflowId);
+  // Dec 2026: the PC is short on RAM even after ComfyUI dropped its cache: say who holds it, do not queue a job that would fail.
+  if (r?.ramShort) throw new Error(r.ramShort.message);
   if (r?.result?.stillLoaded?.length) console.warn('Ollama models still loaded:', r.result.stillLoaded);
   if (r) console.info('memory:', r.profile, r.unload ? 'unloaded Ollama model' : 'kept Ollama model', '-', r.reason);
 }
