@@ -77,7 +77,7 @@ test('viewer wiring: ⋮ menu groups, no Discuss, details sheet, one Save (Drive
   assert.match(menu, /export function driveLogo/);
   for (const f of ['model-viewer', 'video-player', 'audio-player', 'file-sheet']) {
     const src = read(`app/js/ui/${f}.js`);
-    assert.match(src, /fileMoreButton\(\(\) => this\.file, this\.hooks\)/, f);
+    assert.match(src, /fileMoreButton\(\(\) => this\.file, this\.hooks, \{ getMeta: \(\) => this\.meta, close: \(\) => this\.close\(\) \}\)/, f);
     assert.doesNotMatch(src, /'Save to Drive'\)|'Download'\)/, f);
   }
   assert.match(read('app/sw.js'), /'\/js\/ui\/action-menu\.js'/);

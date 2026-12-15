@@ -63,7 +63,7 @@ export class ModelViewer {
     this.modeBtns = MODES.map((m) => h('button', { type: 'button', role: 'radio', dataset: { mode: m.id }, onclick: () => this.setMode(m.id) }, m.label));
     this.top = overlayTop('', () => this.close(),
       h('button.icon-btn', { type: 'button', title: 'Reset view', 'aria-label': 'Reset view', dataset: { act: 'reset' }, onclick: () => this.resetView() }, h('i.i.i-rotate-ccw')),
-      fileMoreButton(() => this.file, this.hooks));
+      fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.ov.root.append(this.stage, this.status, this.top,
       h('div.ov-bottom', {},
         h('div.seg.mv-modes', { role: 'radiogroup', 'aria-label': 'Display' }, this.modeBtns),

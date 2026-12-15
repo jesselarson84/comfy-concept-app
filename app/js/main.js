@@ -28,6 +28,7 @@ import { FileInputs } from './ui/file-inputs.js';
 import { MaskSlot } from './ui/mask-editor.js';
 import { CornerSlot } from './ui/corner-editor.js';
 import { fileKind } from './lib/outputs.js';
+import { deleteThumb, thumbKey } from './lib/thumb-cache.js';
 import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
 import { FileSheet } from './ui/file-sheet.js';
@@ -331,7 +332,22 @@ async function trainingBlocksRun() {
 /** Model name for a preset id (old ids map to today's presets). */
 function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(id, workflows)) || workflows.find((x) => x.id === id); if (w) return w.short || w.label; const s = String(id || ''); return s.startsWith('desktop:') ? `PC · ${s.slice(8)}` : s.replace(/^(ai|user|graph):/, ''); }
 // Batch 10: the 3D / video / audio / file viewers' ⋮ menu: Save… (Drive or this phone) and Share.
-const fileHooks = { onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f) };
+// Delete: audio, video, 3D and other results can be deleted from where they open, like pictures
+// (before, only Files' long-press selection could, which was hard to find on a phone).
+const fileHooks = { onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta) };
+async function deleteFileResult(f, meta) {
+  const what = { audio: 'audio', video: 'video', '3d': '3D model' }[fileKind(f)] || 'file';
+  if (!(await confirmDialog(`Delete this ${what} from the PC? Its Drive copy goes to the Drive trash.`, 'Delete'))) return false;
+  let r;
+  try { r = await api.deleteHistory([meta.historyId]); } catch (e) { toast(e.message, 8000); return false; }
+  if (r.refused.length) { toast(`Not deleted: ${r.refused[0].reason}`, 8000); return false; }
+  deleteThumb(thumbKey(f));
+  for (const q of queue.items) if (q.historyId === meta.historyId) q.deleted = true;
+  toast('Deleted');
+  paintThumbs();
+  if (historyView.on) historyView.load();
+  return true;
+}
 const modelViewer = new ModelViewer(fileHooks);
 const audioPlayer = new AudioPlayer(fileHooks);
 const videoPlayer = new VideoPlayer(fileHooks);
@@ -775,7 +791,7 @@ let wasLocked = false;
 function paintThumbs() {
   const live = () => queue.items.filter((x) => !x.deleted); // deleted from the viewer's trash
   renderThumbs($('#thumbs'), live(), (it) => {
-    if (!it.image && it.files?.length) { openFile(it.files[0], it.meta); return; }
+    if (!it.image && it.files?.length) { openFile(it.files[0], { ...it.meta, historyId: it.historyId }); return; }
     if (!it.image) { if (it.error) toast(it.error, 8000); return; }
     const done = live().filter((x) => x.image);
     viewer.open(live, done.indexOf(it));
