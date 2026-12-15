@@ -194,7 +194,11 @@
   "maxBatch": 1,
   "vram": {
    "estMB": 16000,
-   "basis": "Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)"
+   "basis": "Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)",
+   "ramMB": 18000,
+   "measuredMB": 14900,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "70 s at detail 384, 520k faces"
   },
   "gguf": {
    "node": "1",

@@ -442,7 +442,11 @@
   },
   "vram": {
    "estMB": 20500,
-   "basis": "the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM"
+   "basis": "the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM",
+   "ramMB": 10000,
+   "measuredMB": 15030,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "23 s with Z-Image or Flux"
   },
   "gguf": {
    "node": "fx_10",

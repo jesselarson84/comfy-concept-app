@@ -85,7 +85,9 @@ test('SeedVR2 7B video: the 3B graph with the 7B int8 model (fp8 gave black vide
   assert.equal(b.workflow['66:52'].inputs.unet_name, 'seedvr2_7b_int8_convrot.safetensors');
   assert.deepEqual(Object.keys(b.preset.params), Object.keys(a.preset.params));
   const strip = (w) => JSON.stringify(Object.fromEntries(Object.entries(w).map(([k, n]) => [k, { ...n, inputs: { ...n.inputs, unet_name: 0, filename_prefix: 0 } }])));
-  assert.equal(strip(b.workflow), strip(a.workflow), 'same graph otherwise');
+  const unsplit = (w) => ({ ...w, '66:105': { ...w['66:105'], inputs: { ...w['66:105'].inputs, value: false } } }); // Dec 2026: the 7B splits into chunks by default (4x 720p: 8.5 min vs 34)
+  assert.equal(b.workflow['66:105'].inputs.value, true);
+  assert.equal(strip(unsplit(b.workflow)), strip(a.workflow), 'same graph otherwise');
 });
 
 test('HunyuanVideo 1.5: Upscale Off / 720p / 1080p sets the two switches; 1080p goes through 720p', () => {

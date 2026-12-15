@@ -83,7 +83,11 @@
   "vram": {
    "estMB": 15500,
    "basis": "weights: 21.5 GB int8 model + 15.4 GB int8 Gemma 4 encoder, most of it held in system RAM (96 GB) and streamed to the GPU; VAEs + upscaler",
-   "measuredTime": "24 s warm / 36 s first run for 121 frames (5 s) at 1280x704 with sound (batch 34 PC test); the old Q4 GGUF took 51 s / 72-78 s for the same clip"
+   "measuredTime": "24 s warm / 36 s first run for 121 frames (5 s) at 1280x704 with sound (batch 34 PC test); the old Q4 GGUF took 51 s / 72-78 s for the same clip",
+   "ramMB": 38000,
+   "measuredMB": 15450,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "104 s for 241 frames (10 s) at 1536x832 with sound; ~32-38 GB of system RAM in use while it runs"
   },
   "info": {
    "prompt": "Describe the shot and the sound: subject, action, camera movement, lighting, and what you hear (\"its feet clank on the concrete\"). LTX-2.5 makes the sound from the same prompt.",

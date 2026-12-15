@@ -526,6 +526,10 @@ input[type=range].sl::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .info-pop .about p { margin: 0; }
 .info-pop .about ol, .info-pop .about ul { margin: 0; padding-left: 20px; }
 .picker-pop .ent .preset-info { margin: 0 0 0 -6px; width: 32px; height: 32px; flex: none; }
+.picker-pop .ent .preset-caution { margin-left: -10px; color: #f5c542; } /* Dec 2026: long renders after the ⓘ: yellow 5-10 min, red 10+ min */
+.picker-pop .ent .preset-caution.yellow.on, .picker-pop .ent .preset-caution.yellow:active:not(:disabled) { color: #ffd76a; }
+.picker-pop .ent .preset-caution.red { color: #ff5c5c; }
+.picker-pop .ent .preset-caution.red.on, .picker-pop .ent .preset-caution.red:active:not(:disabled) { color: #ff8a8a; }
 .picker-pop .ent .edit { margin-left: auto; } /* batch 33: the ⓘ follows the name; edit stays on the right */
 
 /* ---- batch 4 G: node view (ComfyUI in an iframe under the top bar) ---- */

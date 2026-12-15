@@ -155,7 +155,9 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
       for (const t of j.seeds) if (graph[t.node]?.inputs) graph[t.node].inputs[t.input] = seed;
       j.meta = { ...j.meta, seed };
     }
-    try { await beforeQueue(j.meta?.workflow || 'default'); } catch { /* memory step is best-effort */ }
+    let mem = null;
+    try { mem = await beforeQueue(j.meta?.workflow || 'default'); } catch { /* memory step is best-effort */ }
+    if (mem?.ramShort) return finish(j, 'failed', mem.ramShort.message);
     j.status = 'running'; j.startedAt = now(); save();
     let r;
     try { r = await comfy('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: clientId }) }); } catch (e) {

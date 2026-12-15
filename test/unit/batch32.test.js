@@ -232,3 +232,14 @@ test('small ones: batch 1 by default, Gallery opens the photos, models tab order
   const chord = load('wf-pbr-chord');
   assert.ok(Object.values(chord.workflow).some((n) => n.class_type === 'SaveImage' && /chord_rma$/.test(n.inputs.filename_prefix)));
 });
+
+test('Dec 2026: caution triangle by render time: none under 5 min, yellow 5-10, red 10+ (red: HunyuanVideo 1080p; yellow: SeedVR2 video 4x)', async () => {
+  const { presetCaution } = await import('../../app/js/lib/preset-about.js');
+  for (const id of ['ai:hunyuanvideo15-t2v', 'ai:hunyuanvideo15-i2v']) { const c = presetCaution({ id }); assert.equal(c.level, 'red'); assert.match(c.text, /1080p takes 80 to 90 minutes/); }
+  assert.equal(presetCaution({ id: 'ai:seedvr2-7b-video' }).level, 'yellow');
+  for (const c of Object.values(ABOUT).map((a) => a.caution).filter(Boolean)) assert.ok(['yellow', 'red'].includes(c.level) && c.text.length > 20);
+  for (const id of ['ai:ltx25-t2v', 'ai:z-image-turbo', 'graph:x']) assert.equal(presetCaution({ id }), null);
+  const picker = fs.readFileSync(new URL('../../app/js/ui/workflow-picker.js', import.meta.url), 'utf8');
+  assert.match(picker, /presetCautionButton\(rowName\(w\), presetCaution\(w\)\)/);
+  assert.match(fs.readFileSync(new URL('../../app/icons.css', import.meta.url), 'utf8'), /\.i-alert-triangle\{/);
+});

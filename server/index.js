@@ -148,7 +148,7 @@ export function createApp(cfg, opts = {}) {
     const info = await comfyInfo.get({ fresh });
     const hw = await hardware.detect();
     let profileId; try { profileId = (await memory.status()).profile.id; } catch {}
-    const hwOpts = { gpuTotalMB: hw.gpu?.totalMB, ramFreeMB: hw.ram?.freeMB };
+    const hwOpts = { gpuTotalMB: hw.gpu?.totalMB, ramFreeMB: hw.ram?.freeMB, ramTotalMB: hw.ram?.totalMB };
     const ai = presets.list(info, hwOpts, { profileId });
     const folder = workflows.list().filter((w) => !isLegacyPreset(w.id)).map((w) => ({ ...w, group: 'My presets', folder: true }));
     // Saved from the node view: in the section / sub section the user picked;

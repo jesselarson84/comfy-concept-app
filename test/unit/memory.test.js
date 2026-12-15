@@ -168,3 +168,48 @@ test('no nvidia-smi: falls back to ComfyUI /system_stats; config edits are picke
     assert.deepEqual([m3.profile.id, m3.profile.source], ['tiny', 'auto']);
   } finally { await s.close(); }
 });
+
+// ---- Dec 2026: presets that keep weights in system RAM (vram.ramMB) ----
+import { createMemory } from '../../server/memory.js';
+import { parsePrivateBytes } from '../../server/hardware.js';
+
+test('RAM holders: typeperf private bytes, ComfyUI Python and system entries left out, biggest first', () => {
+  const MB = 1024 * 1024;
+  const csv = [
+    '"(PDH-CSV 4.0)","\\\\PC\\Process(_Total)\\Private Bytes","\\\\PC\\Process(MemCanaryPhys)\\Private Bytes","\\\\PC\\Process(python#1)\\Private Bytes","\\\\PC\\Process(chrome)\\Private Bytes","\\\\PC\\Process(chrome#2)\\Private Bytes","\\\\PC\\Process(notepad)\\Private Bytes"',
+    `"12/14/2026 22:24:53.750","${120000 * MB}","${65963 * MB}","${9138 * MB}","${700 * MB}","${600 * MB}","${20 * MB}"`,
+  ].join('\r\n');
+  assert.deepEqual(parsePrivateBytes(csv), [{ name: 'MemCanaryPhys', mb: 65963 }, { name: 'chrome', mb: 1300 }]);
+  assert.deepEqual(parsePrivateBytes('nothing'), []);
+});
+
+function ramStack(freeSeq) {
+  let i = 0; const calls = [];
+  const hardware = { detect: async () => ({ gpu: { totalMB: 16303, freeMB: 14000 }, ram: { totalMB: 95927, freeMB: freeSeq[Math.min(i++, freeSeq.length - 1)] } }) };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { calls.push([String(url), o?.body]); if (String(url).includes('/api/ps')) return new Response(JSON.stringify({ models: [] })); return new Response('{}'); };
+  const m = createMemory({ cfg: { memoryProfilesFile: FILE, dataDir: os.tmpdir(), ollamaUrl: 'http://ollama.test' }, hardware, ollama: { unloadAll: async () => ({}) }, getComfyUrl: () => 'http://comfy.test', ramHolders: async () => [{ name: 'MemCanaryPhys', mb: 65536 }], ramSettleMs: 0 });
+  return { m, calls, restore: () => { globalThis.fetch = realFetch; } };
+}
+
+test('before a RAM-heavy queue: enough free RAM -> nothing freed; short -> ComfyUI frees its cache; still short -> ramShort names the holder', async () => {
+  let s = ramStack([70000]);
+  try {
+    const r = await s.m.beforeQueue('ai:ltx25-t2v', { estMB: 15500, ramMB: 36000 });
+    assert.equal(r.ramShort, undefined); assert.equal(r.ram.ok, true);
+    assert.equal(s.calls.filter(([u]) => u.endsWith('/free')).length, 0);
+  } finally { s.restore(); }
+  s = ramStack([20000, 60000]);
+  try {
+    const r = await s.m.beforeQueue('ai:ltx25-t2v', { estMB: 15500, ramMB: 36000 });
+    assert.equal(r.ramShort, undefined); assert.equal(r.ram.ok, true);
+    const free = s.calls.find(([u]) => u.endsWith('/free'));
+    assert.deepEqual(JSON.parse(free[1]), { unload_models: true, free_memory: true });
+  } finally { s.restore(); }
+  s = ramStack([14000, 15000]);
+  try {
+    const r = await s.m.beforeQueue('ai:ltx25-t2v', { estMB: 15500, ramMB: 36000 });
+    assert.equal(r.ramShort.ok, false);
+    assert.match(r.ramShort.message, /Not enough free RAM: this needs about 39 GB free and 15 GB is free\. Most RAM is held by MemCanaryPhys \(64 GB\)/);
+  } finally { s.restore(); }
+});

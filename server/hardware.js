@@ -77,6 +77,42 @@ export async function readGpuBusy({ runState = runNvidiaUtilState, runPmon = run
   return Math.min(100, rows.filter((r) => !COMFY_PROCESS.test(r.name)).reduce((a, r) => a + r.sm, 0));
 }
 
+/** Dec 2026: Windows per-process private memory, one sample (typeperf CSV text). */
+export function runPrivateBytes(timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    execFile('typeperf', ['-sc', '1', '\\Process(*)\\Private Bytes'], { timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * MiB }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+  });
+}
+
+/**
+ * typeperf CSV -> the programs holding the most RAM, biggest first:
+ * [{ name, mb }]. ComfyUI's Python, the system's own entries and programs under
+ * 1 GB are left out (memory locked with AWE, e.g. a RAM test, shows here and not
+ * in Task Manager's working set).
+ */
+export function parsePrivateBytes(text, { top = 3, minMB = 1024 } = {}) {
+  const lines = String(text).split(/\r?\n/).filter((l) => l.startsWith('"'));
+  if (lines.length < 2) return [];
+  const cells = (l) => l.slice(1, -1).split('","');
+  const head = cells(lines[0]), vals = cells(lines[1]);
+  const byName = new Map();
+  head.forEach((h, i) => {
+    const m = h.match(/\\Process\((.+)\)\\/);
+    if (!m) return;
+    const name = m[1].replace(/#\d+$/, '');
+    if (/^(_Total|Idle|System|Memory Compression|Secure System|Registry)$/i.test(name) || COMFY_PROCESS.test(name)) return;
+    const mb = Number(vals[i]) / MiB;
+    if (Number.isFinite(mb)) byName.set(name, (byName.get(name) || 0) + mb);
+  });
+  return [...byName].map(([name, mb]) => ({ name, mb: Math.round(mb) })).filter((x) => x.mb >= minMB).sort((a, b) => b.mb - a.mb).slice(0, top);
+}
+
+/** The biggest RAM users now (Windows only; [] elsewhere or on error). */
+export async function readRamHolders({ run = runPrivateBytes, platform = process.platform } = {}) {
+  if (platform !== 'win32') return [];
+  try { return parsePrivateBytes(await run()); } catch { return []; }
+}
+
 /** "NVIDIA GeForce RTX 2080 Ti, 11264, 1328" lines -> [{ name, totalMB, freeMB }] */
 export function parseNvidiaSmi(text) {
   return String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {

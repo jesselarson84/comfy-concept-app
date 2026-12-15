@@ -124,7 +124,11 @@
   "maxBatch": 1,
   "vram": {
    "estMB": 14000,
-   "basis": "weights: 10 GB fp16 5B model + 6.7 GB umt5 fp8 (swapped) + video latents (Comfy docs: fits 8 GB with offload)"
+   "basis": "weights: 10 GB fp16 5B model + 6.7 GB umt5 fp8 (swapped) + video latents (Comfy docs: fits 8 GB with offload)",
+   "ramMB": 20000,
+   "measuredMB": 15050,
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredMax": "285 s for 121 frames at 1024x1024, 64-cell 512 px sheet (4096x4096)"
   },
   "optional": [
    {

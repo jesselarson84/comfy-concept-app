@@ -125,14 +125,14 @@
      false,
      true
     ],
-    "default": false,
+    "default": true,
     "label": "Split in chunks",
     "control": "seg",
     "labels": {
      "false": "Off",
      "true": "On"
     },
-    "info": "Works through the clip in chunks of frames instead of all at once, to save memory on longer clips."
+    "info": "Works through the clip in chunks of frames instead of all at once. On by default: a 5 s 720p clip at 4x took 8.5 min with it and 34 min without (and nearly ran out of RAM). Turn it off only for very short clips."
    },
    "overlap": {
     "node": "66:99",
@@ -157,7 +157,9 @@
    "basis": "weights: 8.2 GB int8 7B DiT + VAE; tiled; grows with frames x output size",
    "measuredMB": 15000,
    "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 26): peak while running; ComfyUI also fills free VRAM with its cache",
-   "measuredTime": "56 s for 81 frames 832x480 -> 1664x960"
+   "measuredTime": "56 s for 81 frames 832x480 -> 1664x960",
+   "ramMB": 48000,
+   "measuredMax": "Chunks on: 512 s for 81 frames 1280x720 -> 5120x2880 (4x), ~46 GB system RAM in use; chunks off took 2066 s and used all 96 GB"
   },
   "info": {
    "video": "The clip to upscale. Keep it short: every frame goes through the model."
@@ -515,7 +517,7 @@
   },
   "66:105": {
    "inputs": {
-    "value": false
+    "value": true
    },
    "class_type": "PrimitiveBoolean",
    "_meta": {

@@ -412,15 +412,26 @@ export function comboOptions(spec) {
  * Only "unavailable" carries a label/reason: no warning labels or badges on
  * presets that run (tight / RAM offload are statuses only).
  */
-export function vramFit({ estMB, gpuTotalMB, ramFreeMB, desktopReserveMB = 1200, ramReserveMB = 8192, profileId } = {}) {
+export function vramFit({ estMB, ramMB, gpuTotalMB, ramFreeMB, ramTotalMB, desktopReserveMB = 1200, ramReserveMB = 8192, profileId } = {}) {
   if (!estMB) return { status: 'ok', label: '' };
   if (!gpuTotalMB) return { status: 'unknown', label: 'GPU not detected' };
   const usable = gpuTotalMB - desktopReserveMB;
   const gb = (mb) => (mb / 1024).toFixed(1);
   const vramGb = Math.round(gpuTotalMB / 1024);
-  if (estMB <= usable * 0.85) return { status: 'ok', label: '' };
-  if (estMB <= usable) return { status: 'tight', label: '' };
+  // ramMB (manifest vram.ramMB, measured): system RAM the weights that do not fit
+  // on the GPU take while the preset runs. Without it, the overflow is the estimate.
+  const ramNeed = ramMB || Math.max(0, estMB - usable);
+  if (!ramMB && estMB <= usable * 0.85) return { status: 'ok', label: '' };
+  if (!ramMB && estMB <= usable) return { status: 'tight', label: '' };
   const spare = Math.max(0, (ramFreeMB ?? 0) - ramReserveMB);
+  // Dec 2026: free RAM changes from minute to minute (ComfyUI's model cache, other
+  // apps) and the server frees ComfyUI's cache before a run that is short
+  // (server/memory.js), so with the PC's total RAM known only that decides.
+  if (ramTotalMB) {
+    if (ramNeed > ramTotalMB - ramReserveMB) return { status: 'unavailable', label: 'not enough memory', reason: `needs ~${gb(ramNeed)} GB of system RAM next to the ${vramGb} GB GPU; this PC has ${Math.round(ramTotalMB / 1024)} GB` };
+    const status = estMB <= usable * 0.85 ? 'ok' : estMB <= usable ? 'tight' : 'offload';
+    return { status, label: '', ...(ramNeed > spare ? { ramShort: true } : {}) };
+  }
   if (estMB <= usable + spare) return { status: 'offload', label: '' };
   return { status: 'unavailable', label: 'not enough memory', reason: `needs ~${gb(estMB)} GB; GPU ${vramGb} GB + free RAM is not enough` };
 }
@@ -434,7 +445,7 @@ export function presetAvailability(p, info, hw = {}, opts = {}) {
     return { status: 'unavailable', label: dl ? 'needs download' : 'missing node', reason: inst.reasons.join('; '), missing: inst };
   }
   const est = p.manifest.vram?.measuredMB || p.manifest.vram?.estMB || 0;
-  const fit = vramFit({ estMB: est, gpuTotalMB: hw.gpuTotalMB, ramFreeMB: hw.ramFreeMB, desktopReserveMB: opts.desktopReserveMB, ramReserveMB: opts.ramReserveMB, profileId: opts.profileId });
+  const fit = vramFit({ estMB: est, ramMB: p.manifest.vram?.ramMB, gpuTotalMB: hw.gpuTotalMB, ramFreeMB: hw.ramFreeMB, ramTotalMB: hw.ramTotalMB, desktopReserveMB: opts.desktopReserveMB, ramReserveMB: opts.ramReserveMB, profileId: opts.profileId });
   return { ...fit, estMB: est };
 }
 

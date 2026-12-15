@@ -34,7 +34,7 @@ export class PresetStore {
     if (!p) return {};
     const v = ggufPath(p.workflow, p.manifest, { objectInfo, profileId });
     const estMB = v.manifest.vram.measuredMB || v.manifest.vram.estMB;
-    return { estMB, heavy: isHeavy(v.manifest, estMB), loader: v.loader };
+    return { estMB, ramMB: v.manifest.vram.ramMB, heavy: isHeavy(v.manifest, estMB), loader: v.loader };
   }
 
   /** Live info + file checks for all presets (fs checks only for files /models cannot list). */

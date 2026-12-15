@@ -11,8 +11,8 @@
 import { h, toast } from './dom.js';
 import { SUBGROUPS } from '../lib/presets.js';
 import { dropdown } from './dropdown.js';
-import { presetInfoButton, closeInfo } from './info-tip.js';
-import { presetAbout } from '../lib/preset-about.js';
+import { presetInfoButton, presetCautionButton, closeInfo } from './info-tip.js';
+import { presetAbout, presetCaution } from '../lib/preset-about.js';
 
 /** Batch 32: the ⓘ card (lib/preset-about.js) as elements. */
 function aboutCard(w) {
@@ -174,6 +174,7 @@ export class WorkflowPicker {
       onkeydown: (e) => { if (e.key === 'Enter' && !off) { this.close(); this.onPick(w.id); } },
     }, h('span.nm', {}, rowName(w)), /* batch 19: no ✓, the highlighted row shows the pick; batch 33: no hint text, the ⓘ sits right after the name */
     w.id?.startsWith('ai:') ? presetInfoButton(rowName(w), () => aboutCard(w)) : null, // batch 32
+    w.id?.startsWith('ai:') ? presetCautionButton(rowName(w), presetCaution(w)) : null, // Dec 2026: long renders
     w.graph ? h('button.edit.btn.text', { type: 'button', 'aria-label': `Rename, move or delete ${w.label}`, onclick: () => { this.editing = w.id; this.render(); } }, h('i.i.i-settings')) : null);
     row.classList.toggle('on', this.current === w.id);
     row.classList.toggle('dis', off);

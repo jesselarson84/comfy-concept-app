@@ -77,6 +77,18 @@ export function presetInfoButton(name, build) {
   return b;
 }
 
+/** Dec 2026: the caution triangle next to a preset's ⓘ (long renders): yellow 5-10 min, red 10+ min; same popover. */
+export function presetCautionButton(name, caution) {
+  if (!caution?.text) return null;
+  const { text, level = 'yellow' } = caution;
+  const b = h(`button.info-btn.preset-info.preset-caution.${level === 'red' ? 'red' : 'yellow'}`, {
+    type: 'button', 'aria-label': `Caution: ${name} can take a long time`, 'aria-expanded': 'false', 'aria-controls': 'info-pop', 'aria-haspopup': 'dialog',
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); openInfo(b, `${name}: ${level === 'red' ? 'over 10 min' : '5 to 10 min'} per render`, text); },
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); },
+  }, h('i.i.i-alert-triangle', { 'aria-hidden': 'true' }));
+  return b;
+}
+
 /** The (i) button for a setting; null when there is no text (nothing to show). */
 export function infoButton(label, text) {
   if (!text) return null;

@@ -165,8 +165,10 @@
    "estMB": 15000,
    "basis": "weights: two 14.3 GB fp8 14B models, one on the GPU at a time (the other waits in system RAM) + 6.7 GB umt5 fp8 (swapped) + video latents",
    "measuredMB": 15400,
-   "measuredOn": "RTX 5080 16 GB, ComfyUI --fast (batch 26): peak while running; ComfyUI also fills free VRAM with its cache",
-   "measuredTime": "cold 63 s for 81 frames at 832x480 with Lightning; 142 s for 33 frames with Lightning off"
+   "measuredOn": "RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings",
+   "measuredTime": "cold 63 s for 81 frames at 832x480 with Lightning; 142 s for 33 frames with Lightning off",
+   "ramMB": 34000,
+   "measuredMax": "222 s for 81 frames at 1280x720 with Lightning; ~32 GB of system RAM in use while it runs"
   },
   "info": {
    "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style.",
