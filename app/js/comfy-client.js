@@ -174,8 +174,23 @@ export function viewUrl(img, { thumb = false } = {}) {
   // ComfyUI reuses a deleted file's name (its counter restarts after the highest
   // file left), so filename alone can show a cached copy of an older image.
   if (img.v != null && img.v !== '') q.set('v', String(img.v));
+  // A saved picture's thumbnail: the PC's premade poster (server/posters.js), small and
+  // kept by the phone; the server sends ComfyUI's own preview when it has none.
+  if (thumb && (img.type || 'output') === 'output') return posterUrl(img);
   if (thumb) q.set('preview', 'webp;70');
   return `${BASE}/view?${q}`;
+}
+
+/**
+ * The premade poster of a saved result (picture, video frame, audio waveform), about
+ * 360 px; size 'lg' = a video's 1280 px frame (the video player's poster).
+ * v (the job id) makes the URL unique, so the phone keeps it for good.
+ */
+export function posterUrl(ref, { size = 'sm', v = ref?.v } = {}) {
+  const q = new URLSearchParams({ filename: ref.filename, subfolder: ref.subfolder || '', type: ref.type || 'output' });
+  if (size === 'lg') q.set('size', 'lg');
+  if (v != null && v !== '') q.set('v', String(v));
+  return `/api/poster?${q}`;
 }
 
 // Turns a LoadImage value like "sub/name.png" into a /view URL for the input folder.

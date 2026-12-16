@@ -174,6 +174,20 @@ Kid mode is switched on **per device** (Settings > Kid mode), so the kids' table
 - **Parent controls** (Settings > Kid mode > Parent controls, PIN): every device with its own switch, **New devices start in Kid mode** (turn it on once your own devices are listed, so clearing the app's data on a kid device doesn't get around it), the **Blocked** log (`data/kid-safe-log.jsonl`: what was blocked, on which device, why), **Blocked words**, and Change PIN.
 - How a device is known: a long-lived cookie (`cdev`) the server gives each browser / app the first time it opens the app. The proxy strips it before ComfyUI.
 
+## Fast thumbnails (posters)
+
+Every tile in Files and *This session* is a small **poster the PC makes once**, so Files is fast the first time too, not only after the phone has cached something (`server/posters.js`). As soon as a result is recorded in History, ffmpeg makes:
+
+- a tile poster, WebP, shorter side 360 px: the picture; a video's frame from a quarter of the way in (ffmpeg's `thumbnail` filter picks the most typical of 30 frames there, so fade-ins never give a black tile); an audio **waveform**; a 3D model's still (rendered once on a phone, or the tagger's still of it);
+- for videos, a 1280 px frame: the **video player shows it** until the video plays, instead of the browser's grey play icon;
+- a 24 px blur that comes with the History list and fills the tile at once while its poster loads.
+
+The first start after updating makes posters for everything already in History (about 20 s for 60 files on the 5080 PC); after that only new results. Posters live in `data/posters/` (never in ComfyUI's folders); a file that left ComfyUI's output folder gets its poster from its Drive copy, and posters of results no longer in History are removed. They are served by `GET /api/poster` with the job's id in the URL, so the phone keeps them for good (the service worker's own `posters-v1` cache; never on a Kid mode device, which gets the same picture check as `/view`). Tiles load as they come near the screen.
+
+Measured on a phone-sized screen over a throttled link (20 Mbit/s, 60 ms; `node scripts/measure-thumbs.js`), empty cache, 55 tiles: before, the first screen of pictures took 0.6 s but video and 3D tiles filled one at a time (the phone downloaded each whole video or model: 35 MB, 133 s until the last one); now every tile shows its picture as it scrolls into view, the first screen in 0.45 s, 0.9 MB in all.
+
+Without ffmpeg (or before a poster exists) a picture falls back to ComfyUI's own preview and a video or 3D tile to the old way below.
+
 ## Video thumbnails (batch 36)
 
 Video tiles (Files and *This session*) show a real frame from inside the clip, not the first frame (often black on a fade-in): `videoStill` in `app/js/ui/model-thumbs.js` tries 25 / 50 / 10 / 75 / 90 % of the clip and keeps the first frame that is not dark, else the brightest. Stills go through the same lazy one-at-a-time queue and IndexedDB cache as the 3D stills, so older videos get theirs the first time they are seen. Until then an image-to-video tile shows its source picture, else a play-icon placeholder, never a black tile.
@@ -237,7 +251,7 @@ The full step-by-step explanation is in the comments at the top of `app/js/comfy
 1. The browser opens `wss://.../comfy/ws?clientId=<id>`.
 2. It sends `POST /comfy/prompt {prompt: <API graph with your values injected>, client_id}` and gets back a `prompt_id`.
 3. Websocket messages report progress for that `prompt_id`: `execution_start`, `executing {node}`, `progress {value,max}`, `executed {output.images}`, and `executing {node:null}` (meaning done).
-4. Each image is shown with `GET /comfy/view?filename&subfolder&type=output`. Thumbnails add `&preview=webp;70`.
+4. Each image is shown with `GET /comfy/view?filename&subfolder&type=output`. Thumbnails are the PC's premade posters (`GET /api/poster`, see Fast thumbnails), or `&preview=webp;70` when there is none.
 5. If websocket messages were missed (for example the phone slept), `GET /comfy/history/<prompt_id>` returns the outputs. The server also fills in history entries this way.
 
 | file | what it is |

@@ -5,6 +5,8 @@
 //   /api/config     GET   app settings + whether ComfyUI answers
 //   /api/workflows  GET   presets with detected controls + default (fresh-client preset); POST import (multipart or JSON)
 //   /api/history    GET   sessions -> entries; POST add entry
+//   /api/poster     GET   ?filename&subfolder&type[&size=lg][&v]  a result's premade thumbnail (server/posters.js);
+//                   POST  same query + image bytes: a 3D model's still, rendered on a phone, as its poster
 //   /api/history/:id PATCH favourite / images / status
 //   /api/history/:id/preview POST image bytes: 3D still / video first frame for the tagger (batch 9);
 //                   ?clip=1: a grid of frames from the whole video (batch 36: motion and camera tags)
@@ -88,6 +90,7 @@ import { createPcSync } from './pc-sync.js';
 import { createScheduler } from './scheduler.js';
 import { createSam } from './sam.js';
 import { createClaude } from './claude.js';
+import { createPosters } from './posters.js';
 
 const GROUP_OF = { image: 'Image', '3d': '3D', video: 'Video', audio: 'Audio' };
 const COMFY_SNIPPET = '<link rel="stylesheet" href="/comfy-tweaks.css" data-concept-tweaks><script src="/js/comfy-tweaks.js" data-concept-tweaks></script>';
@@ -151,6 +154,9 @@ export function createApp(cfg, opts = {}) {
   // Batch 12: desktop ComfyUI jobs into History (+ their workflows), and batches run by the PC.
   const sam = createSam({ getComfyUrl: () => cfg.comfyUrl, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.sam || {}) }); // batch 14: Select in the mask editor
   const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
+  // Premade thumbnails: made when a result is recorded, backfilled for everything else.
+  const posters = opts.posters || createPosters({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.postersOptions || {}) });
+  history.onChange = () => posters.kick();
   const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
@@ -290,7 +296,23 @@ export function createApp(cfg, opts = {}) {
       const sessions = history.list({ favoritesOnly: url.searchParams.get('favorites') === '1', only: folder ? new Set(folder.items) : null });
       // preview: the tagger already has a still for this 3D model / video (batch 9)
       for (const s of sessions) s.entries = s.entries.map((e) => (tagger.hasPreview(e.id) ? { ...e, preview: true, ...(tagger.hasClip(e.id) ? { clip: true } : {}) } : e)); // batch 36: clip = a frame grid
+      // lqip: a 24 px blur of its first result, shown while the tile's poster loads (not on kid devices)
+      if (!req.kid) for (const s of sessions) s.entries = s.entries.map((e) => { const lq = posters.lqip(e.images?.[0] || e.files?.[0]); return lq ? { ...e, lqip: lq } : e; });
       return json(res, 200, { sessions });
+    }
+    if (p === '/api/poster' && (req.method === 'GET' || req.method === 'HEAD')) {
+      // Kid devices: the same picture check as /view; a poster they may see is not kept by the phone's app cache.
+      if (req.kid) {
+        const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId);
+        if (!v.ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' }); return res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG); }
+      }
+      return posters.serve(req, res, url, { cacheable: !req.kid });
+    }
+    if (p === '/api/poster' && req.method === 'POST') {
+      // A 3D model's still, rendered once on a phone, becomes its poster for every device (not from a kid device).
+      if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
+      const q = url.searchParams;
+      try { return json(res, 200, { ok: await posters.saveStill({ filename: q.get('filename') || '', subfolder: q.get('subfolder') || '', type: q.get('type') || 'output' }, await readBody(req, 4 * 1024 * 1024)) }); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     if (p === '/api/tagger' && req.method === 'GET') return json(res, 200, tagger.status());
     if (p === '/api/tagger' && req.method === 'POST') {
@@ -715,6 +737,7 @@ export function createApp(cfg, opts = {}) {
       let kid = false;
       if (url.pathname.startsWith('/comfy') || url.pathname.startsWith('/api/')) {
         kid = known ? kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
+        req.kid = !!kid;
         if (kid && await kidGate(req, res, url, devId)) return;
       }
       if (url.pathname === '/comfy' ) { res.writeHead(301, { Location: '/comfy/' }); return res.end(); }
@@ -755,6 +778,7 @@ export function createApp(cfg, opts = {}) {
     clearInterval(pcTimer);
     clearInterval(pruneTimer);
     kidsafe.close();
+    posters.close();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
@@ -763,7 +787,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe };
+  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
@@ -771,11 +795,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cfg = loadConfig();
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;
-  const { server, memory, tagger, filer, scheduler, startPc, startPrune } = createApp(cfg);
+  const { server, memory, tagger, filer, scheduler, startPc, startPrune, posters } = createApp(cfg);
   tagger.start(); // only in the real server (tests drive tagger.tick() themselves)
   filer.start();  // batch 11: files every output on Drive (tests drive filer.tick())
   scheduler.start_(); // batch 12: runs saved batches (tests drive scheduler.tick())
   startPc();          // batch 12: desktop ComfyUI jobs into History (tests drive pcSync.tick())
+  posters.scan({ full: true }).catch(() => {}); // premade thumbnails for everything in History (once, then only new results)
   startPrune();       // results gone from ComfyUI and Drive leave History (tests call pruneVanished())
   server.listen(cfg.port, cfg.host, () => {
     console.log(`Comfy UI app:       http://${cfg.host}:${cfg.port}/`);

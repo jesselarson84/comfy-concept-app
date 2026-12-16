@@ -2,8 +2,8 @@
 // Pending jobs show a progress bar; finished ones show a thumbnail. Elements
 // are reused by item key so progress updates don't flicker.
 import { h } from './dom.js';
-import { viewUrl } from '../comfy-client.js';
-import { fileLabel } from '../lib/outputs.js';
+import { viewUrl, posterUrl } from '../comfy-client.js';
+import { fileLabel, fileKind } from '../lib/outputs.js';
 
 /** modelThumbs (ui/model-thumbs.js): 3D tiles get a rendered preview still. */
 export function renderThumbs(container, items, onOpen, modelThumbs) {
@@ -25,7 +25,13 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
     el.classList.toggle('rank-score', !!it.review);
     const img = el.querySelector('img');
     if (it.image && !img.getAttribute('src')) img.src = viewUrl(it.image, { thumb: true });
-    if (modelThumbs && it.status === 'done' && !it.image && it.files?.length && !el._thumb) modelThumbs.attach(el, img, it.files[0], it.meta?.parent?.image || refImage(it.meta?.reference));
+    // Videos, audio and 3D: the PC's premade frame / waveform / still (server/posters.js); the old way when it has none.
+    const f = it.status === 'done' && !it.image ? it.files?.[0] : null;
+    if (f && !el._poster && (['video', 'audio'].includes(fileKind(f)) || /\.(glb|gltf)$/i.test(f.filename || '')) && (f.type || 'output') === 'output') {
+      el._poster = true;
+      img.addEventListener('error', () => { img.removeAttribute('src'); if (modelThumbs && !el._thumb) modelThumbs.attach(el, img, f, it.meta?.parent?.image || refImage(it.meta?.reference)); }, { once: true });
+      img.src = posterUrl(f, { v: f.v ?? it.meta?.promptId ?? it.key });
+    } else if (modelThumbs && it.status === 'done' && !it.image && it.files?.length && !el._thumb && !el._poster) modelThumbs.attach(el, img, it.files[0], it.meta?.parent?.image || refImage(it.meta?.reference));
     el.querySelector('.thumb-fill').style.width = `${Math.round((it.progress || 0) * 100)}%`;
     el.querySelector('.thumb-label').textContent = {
       submitting: '…', queued: 'queued', running: `${Math.round((it.progress || 0) * 100)}%`,

@@ -42,6 +42,7 @@ export class HistoryStore {
   #save() {
     // Serialise writes so two quick POSTs can't interleave.
     const json = JSON.stringify(this.data, null, 1);
+    try { this.onChange?.(); } catch {} // posters.js: make the new results' thumbnails
     this.writing = this.writing.then(async () => {
       const tmp = this.file + '.tmp';
       await fs.promises.writeFile(tmp, json);

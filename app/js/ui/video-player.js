@@ -3,7 +3,7 @@
 // Streams from ComfyUI's /view with a plain <video> element (inline on
 // Android, no browser controls, so it matches the audio player).
 import { h } from './dom.js';
-import { viewUrl } from '../comfy-client.js';
+import { viewUrl, posterUrl } from '../comfy-client.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton } from './action-menu.js';
 import { fmtTime } from './audio-player.js';
@@ -53,6 +53,8 @@ export class VideoPlayer {
     this.top.setTitle(file.filename);
     this.state = 'loading';
     this.status.textContent = 'Loading…'; this.status.hidden = false;
+    // The video's own frame (the PC's premade 1280 px poster) until it plays, not the browser's grey play icon.
+    if ((file.type || 'output') === 'output') this.video.poster = posterUrl(file, { size: 'lg', v: file.v ?? meta?.historyId }); else this.video.removeAttribute('poster');
     this.video.src = viewUrl(file);
     this.video.load();
     this.ov.show();

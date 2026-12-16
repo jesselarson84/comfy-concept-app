@@ -18,9 +18,9 @@ import { h, toast } from './dom.js';
 import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope } from '../api.js';
 import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords } from '../lib/history-filter.js';
 import { clipSheet } from './qwen.js';
-import { viewUrl } from '../comfy-client.js';
+import { viewUrl, posterUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
-import { fileLabel } from '../lib/outputs.js';
+import { fileLabel, fileKind } from '../lib/outputs.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { loadProjects, projectsCache } from './projects.js';
 import { ActionMenu } from './action-menu.js';
@@ -667,7 +667,7 @@ export class HistoryView {
       const s = { label, entries };
       // Turn history entries into the same item shape the viewer uses.
       const items = s.entries.filter((e) => e.images.length).map((e) => ({
-        key: e.id, historyId: e.id, image: e.images[0], favorite: e.favorite, status: 'done', tags: [...new Set(entryTags(e))], at: e.createdAt,
+        key: e.id, historyId: e.id, image: e.images[0], lqip: e.lqip, favorite: e.favorite, status: 'done', tags: [...new Set(entryTags(e))], at: e.createdAt,
         meta: { prompt: e.prompt, negative: e.negative, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, width: e.width, height: e.height, steps: e.steps, strength: e.strength, reference: e.reference, action: e.action, parent: e.parent, promptId: e.promptId, claudeGraph: e.claudeGraph },
         project: e.project ?? null, folder: e.folder || '', drive: driveInfo(e, projectsCache()), tagsBy: e.tags || null,
       }));
@@ -677,16 +677,30 @@ export class HistoryView {
       const check = () => h('span.sel-check', { 'aria-hidden': 'true' }, h('i.i.i-check'));
       const tiles = !open ? [] : [
         ...items.map((it, i) => {
-          const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId } }, // batch 33: no title tooltip (fought long-press / drag)
-            h('img', { src: viewUrl(it.image, { thumb: true }), loading: 'lazy', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), check());
+          // The PC's premade poster (v = the job, so the phone keeps it), over a blur of it sent with the list.
+          const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId }, style: lqStyle(it.lqip) }, // batch 33: no title tooltip (fought long-press / drag)
+            h('img', { src: posterUrl(it.image, { v: it.image.v ?? it.meta.promptId ?? it.historyId }), loading: 'lazy', decoding: 'async', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), check());
           this.#press(b, it.historyId, () => this.openViewer(() => items, i));
           return b;
         }),
         ...files.map((e) => {
-          const img = h('img', { alt: '', loading: 'lazy' });
-          const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' } }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
+          const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
+          const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' }, style: lqStyle(e.lqip) }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
+          const kind = fileKind(e.files[0]);
+          const old = () => (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video') ? this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e)) : (img.hidden = true));
+          // Videos, audio and 3D: the PC's premade frame / waveform / model still; the old way only when it has none
+          // (a 3D still rendered here then goes to the PC, so no device renders it again).
+          if ((kind === 'video' || kind === 'audio' || (kind === '3d' && /\.(glb|gltf)$/i.test(e.files[0].filename || ''))) && (e.files[0].type || 'output') === 'output') {
+            b.classList.add(kind === 'video' ? 'is-video' : kind === 'audio' ? 'is-audio' : 'is-3d');
+            const url = posterUrl(e.files[0], { v: e.files[0].v ?? e.promptId ?? e.id });
+            if (NO_POSTER.has(url)) old(); // the PC had none a moment ago (file gone from it): not asked again on every redraw
+            else {
+              img.addEventListener('error', () => { NO_POSTER.add(url); img.removeAttribute('src'); old(); }, { once: true });
+              img.src = url;
+            }
+          }
           // Batch 36: videos get a real frame too (model-thumbs.js), never a black tile.
-          if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
+          else if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
           this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id }));
@@ -813,6 +827,11 @@ export function dayLabel(d, now = new Date()) {
   if (d.getFullYear() !== now.getFullYear()) o.year = 'numeric';
   return d.toLocaleDateString('en-US', o);
 }
+
+/** Poster URLs the PC answered 404 for in this visit (their tiles use the old way straight away). */
+const NO_POSTER = new Set();
+/** A tile's blur placeholder (a 24 px data URI from the History list), under its poster. */
+const lqStyle = (lq) => (lq && /^data:image\/jpeg;base64,[\w+/=]+$/.test(lq) ? `background-image:url(${lq});background-size:cover;background-position:center` : undefined);
 
 /** The picture a 3D job started from (the reference in LoadImage), if known. */
 function sourceImage(e) {
