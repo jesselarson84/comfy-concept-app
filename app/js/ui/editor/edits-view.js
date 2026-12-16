@@ -67,6 +67,7 @@ export class EditsView {
     if (!this.on) return;
     const depth = this.editor.isOpen && history.state?.editor ? 2 : 1;
     this.editor.close();
+    this.home.hidden = false; // next time: the list, never a blank page
     this.#paintOn(false);
     if (!fromPop && history.state?.edit) history.go(-depth);
   }

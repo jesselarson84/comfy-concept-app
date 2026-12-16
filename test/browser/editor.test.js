@@ -200,3 +200,20 @@ test('a result sends into the editor', { skip: !hasFfmpeg && 'no ffmpeg', timeou
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('leaving an open edit for Files and coming back shows the edits, not a blank page', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60000 }, async () => {
+  const { ctx, page, errors } = await open({ width: 800, height: 1280 });
+  await page.click('#btn-edit');
+  await page.click('.ed-card-open >> nth=0');
+  await page.waitForSelector('.ed-head');
+  await page.click('#btn-history');
+  await page.waitForSelector('.history');
+  await page.click('#btn-edit');
+  await page.waitForSelector('.ed-card', { timeout: 10000 });
+  await page.click('.ed-card-open >> nth=0'); // and it opens again
+  await page.waitForSelector('.ed-head');
+  await page.goBack();
+  await page.waitForSelector('.ed-card', { timeout: 10000 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

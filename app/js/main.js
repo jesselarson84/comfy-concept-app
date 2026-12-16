@@ -278,11 +278,11 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   onMove: (ids, target) => moveToProject(ids, target),
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
-$('#btn-history').addEventListener('click', () => {
+$('#btn-history').addEventListener('click', async () => {
   if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
   // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
   const replace = nodeView.on || loraManager.on || editsView.on;
-  if (editsView.on) editsView.close(true);
+  if (editsView.on) await leaveEdits();
   if (nodeView.on) nodeView.hide(true);
   if (loraManager.on) loraManager.close(true);
   historyView.open({ replace });
