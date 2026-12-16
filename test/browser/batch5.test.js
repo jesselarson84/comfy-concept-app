@@ -161,7 +161,7 @@ test('History is a top bar toggle: top bar stays, dropdown and Run hide; batch f
   assert.equal(await page.getAttribute('#btn-history', 'aria-pressed'), 'true');
   assert.equal(await page.$eval('.topbar', (t) => t.getBoundingClientRect().top), barBefore, 'top bar did not move');
   for (const sel of ['#preset-btn', '.actionbar', '#panel']) assert.equal(await page.isVisible(sel), false, sel);
-  for (const sel of ['.topbar', '#btn-canvas', '#btn-history']) assert.equal(await page.isVisible(sel), true, sel);
+  for (const sel of ['.topbar', '#btn-menu', '#btn-history']) assert.equal(await page.isVisible(sel), true, sel);
   const hb = await app(() => ({ top: document.querySelector('.topbar').getBoundingClientRect().bottom, h: document.querySelector('.history').getBoundingClientRect().top }));
   assert.ok(hb.h >= hb.top - 1, 'History sits under the top bar');
   await shot('history');

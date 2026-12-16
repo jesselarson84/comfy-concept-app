@@ -25,6 +25,8 @@ import { fileLabel, fileKind } from '../lib/outputs.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { loadProjects, projectsCache } from './projects.js';
 import { ActionMenu } from './action-menu.js';
+import { api as editorApi } from './editor/editor-api.js';
+import { editStrip, refIndex, editLength } from './editor/edits-view.js';
 
 const LONG_PRESS_MS = 450;
 /** No filters on: no search text, no Favorites, empty sets. */
@@ -37,13 +39,15 @@ export class HistoryView {
    * (under the top bar, which stays put); `button` shows the pressed state;
    * onChange(on) lets main hide the node view / picker.
    */
-  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse } = {}) {
+  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit } = {}) {
     this.openViewer = openViewer; this.openFile = openFile; this.modelThumbs = modelThumbs;
     // Swipe through everything in a folder: browse(list, index) opens list[index] (a picture item
     // or { file, meta }) and lets the viewer / players move to its neighbours.
     this.browse = browse;
     // Batch 11: History is grouped by project by default ("By date" = the day groups).
     this.onMove = onMove;
+    this.onOpenEdit = onOpenEdit;
+    this.edits = [];
     // Batch 31: no Claude button here any more: select, then tap the Claude button
     // (bottom right); it reads selection() and the selection stays while the chat is open.
     // Batch 19: always grouped by project (the By project / By date toggle is gone).
@@ -374,6 +378,8 @@ export class HistoryView {
     try { [sessions] = await Promise.all([getHistory(false), loadProjects().catch(() => null)]); } catch (e) { this.list.replaceChildren(h('p.muted', {}, e.message)); return; }
     this.sessions = sessions;
     this.entries = new Map(sessions.flatMap((s) => s.entries.map((e) => [e.id, e])));
+    // edit projects show among their project's tiles (they come when they come)
+    editorApi.list().then((r) => { if (JSON.stringify(r.edits) !== JSON.stringify(this.edits)) { this.edits = r.edits; if (this.on) this.render(); } }).catch(() => {});
     for (const id of [...this.selected]) if (!this.entries.has(id)) this.selected.delete(id);
     this.refreshTagger();
     this.render();
@@ -654,6 +660,13 @@ export class HistoryView {
    * header opens / closes it (closed at first); a closed project builds no tiles.
    * Batch 32: children = its folders' sections; count and allIds include everything below.
    */
+  #editTiles({ project, folder }) {
+    const mine = this.edits.filter((e) => (e.project ?? null) === project && (e.folder || '') === folder);
+    if (!mine.length) return [];
+    const refOf = refIndex([...this.entries.values()]);
+    return mine.map((e) => h('button.thumb.s-done.is-edit', { type: 'button', 'aria-label': `Edit: ${e.name}`, title: e.name, dataset: { edit: e.id }, onclick: () => { if (!this.selecting) this.onOpenEdit?.(e.id); } },
+      editStrip(e, refOf), h('span.edit-badge', {}, 'Edit'), h('span.edit-len', {}, editLength(e.duration))));
+  }
   /** Batch 36: does the search hit a word of this entry's caption? */
   #capHits(e) {
     const q = queryWords(this.filter?.q);
@@ -720,6 +733,8 @@ export class HistoryView {
         const byId = new Map(s.entries.map((e) => [e.id, e]));
         for (let i = tiles.length - 1; i >= 0; i--) { const e = byId.get(tiles[i].dataset.id); if (e && this.#capHits(e)) tiles.splice(i + 1, 0, this.#capCard(e)); }
       }
+      // The project's (or folder's) edit projects come first, marked "Edit" (not while searching or filtering).
+      if (open && drop && !isFiltering(this.filter)) tiles.unshift(...this.#editTiles(drop));
       const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
       const n = count ?? s.entries.length;
       // Batch 34: projects and their folders get New folder (Unsorted cannot hold folders).
@@ -850,7 +865,7 @@ function sourceImage(e) {
 }
 
 /** Bottom sheet. */
-class Sheet {
+export class Sheet {
   open(title, rows) {
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.el = h('div.sheet', { role: 'dialog', 'aria-label': title }, h('div.sheet-title', {}, title), ...rows);

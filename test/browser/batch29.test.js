@@ -70,7 +70,7 @@ test('Train a LoRA: pictures, name, Character / Style, Z-Image; Next needs 15 pi
   await page.click('[data-act="lt-captions"]');
   assert.match(await page.textContent('.lt-err'), /at least 15 pictures/);
   await page.screenshot({ path: path.join(SHOTS, 'b29-train.png') });
-  await page.click('#btn-lora');
+  await page.$eval('#btn-lora', (b) => b.click());
   await page.waitForSelector('.lora-manager', { state: 'hidden' });
 });
 

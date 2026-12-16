@@ -44,13 +44,13 @@ for (const [name, viewport] of [['phone', { width: 360, height: 760 }], ['tablet
     };
     // off (the first run only; the server remembers it): hidden
     if (name === 'phone') assert.equal(await page.isVisible('.claude-fab'), false);
-    // Settings: turn it on; it shows in the Settings header
-    await page.click('#btn-settings');
+    // Settings (a page): turn it on; the button stays in the app's top bar, none beside the ✕
+    await page.$eval('#btn-settings', (b) => b.click());
     await page.waitForSelector('.settings-sheet');
     if (!(await page.isChecked('#st-claude-on'))) await page.check('#st-claude-on');
     if (await page.isVisible('#st-key')) { await page.fill('#st-key', KEY); await page.click('[data-act="save-key"]'); await page.waitForSelector('[data-key="saved"]'); }
-    await page.evaluate(() => document.querySelector('.settings-sheet .st-head').scrollIntoView());
-    await ok('st-head', 'Settings');
+    assert.equal(await page.locator('.settings-sheet .claude-fab').count(), 0);
+    await ok('topbar', 'Settings');
     await page.click('.settings-sheet [data-act="close"]');
     await page.waitForSelector('.settings-sheet', { state: 'detached' });
     await ok('topbar', 'form');
@@ -81,9 +81,9 @@ for (const [name, viewport] of [['phone', { width: 360, height: 760 }], ['tablet
     await page.click('#btn-history'); await page.waitForSelector('.history');
     await ok('topbar', 'Files');
     await page.click('#btn-history');
-    await page.click('#btn-lora');
+    await page.$eval('#btn-lora', (b) => b.click());
     await ok('topbar', 'LoRAs');
-    await page.click('#btn-lora');
+    await page.$eval('#btn-lora', (b) => b.click());
     // players: their own top bar
     await page.evaluate(() => window.conceptApp.openFile({ filename: 'clip_00001_.webm', subfolder: 'concept-app', type: 'output' }, {}));
     await page.waitForSelector('.video-player:not([hidden])');

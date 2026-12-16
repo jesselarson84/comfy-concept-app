@@ -42,32 +42,32 @@ const loads = () => app(() => window.conceptApp.nodeView.frame.contentWindow.loa
 
 test('node view: loads the selected preset; keeps it on re-entry; loads it again after its tab was closed', async () => {
   await app(() => window.conceptApp.selectPreset('ai:z-image-turbo'));
-  await page.click('#btn-canvas'); await nodeOn();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
   await fakeComfy();
   await page.waitForFunction(() => window.conceptApp.nodeView.loadedId === 'ai:z-image-turbo');
   const name = (await loads())[0];
   assert.match(name, /\.json$/);
   // out and back in: nothing reloaded (canvas edits survive)
-  await page.click('#btn-canvas'); await nodeOff();
-  await page.click('#btn-canvas'); await nodeOn();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
   await page.waitForTimeout(600);
   assert.equal((await loads()).length, 1, 'same preset, tab still open: not reloaded');
   // close the preset's tab inside ComfyUI (as the tab's X does), leave, come back
   await app(async () => { const st = window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow; await st.closeWorkflow(st.activeWorkflow); });
-  await page.click('#btn-canvas'); await nodeOff();
-  await page.click('#btn-canvas'); await nodeOn();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
   await page.waitForFunction((n) => window.conceptApp.nodeView.frame.contentWindow.loads.length === n, 2);
   assert.equal(await app(() => window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow.activeWorkflow.path), 'workflows/' + name);
   // closed tab, then a different preset picked outside: that one is loaded
   await app(async () => { const st = window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow; await st.closeWorkflow(st.activeWorkflow); });
-  await page.click('#btn-canvas'); await nodeOff();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
   await app(() => window.conceptApp.selectPreset('ai:klein-4b-t2i'));
-  await page.click('#btn-canvas'); await nodeOn();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
   await page.waitForFunction(() => window.conceptApp.nodeView.loadedId === 'ai:klein-4b-t2i');
   const last = (await loads()).at(-1);
   assert.match(last, /Klein/);
   assert.equal(await app(() => window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow.activeWorkflow.path), 'workflows/' + last);
-  await page.click('#btn-canvas'); await nodeOff();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
 });
 
 test('History: back arrow leaves Favorites / a folder for all of History; Back does too, then closes History', async () => {
@@ -110,7 +110,7 @@ test('History: closing from inside a folder leaves no extra Back entries; reopen
   // from a folder straight to the node view: the node view takes over History's entry
   await page.click('.history-top button:has-text("Favorites")');
   await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Favorites');
-  await page.click('#btn-canvas'); await nodeOn();
+  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
   assert.equal(await app(() => window.conceptApp.historyView.on), false);
   await app(() => history.back()); await nodeOff();
   await page.waitForTimeout(300);

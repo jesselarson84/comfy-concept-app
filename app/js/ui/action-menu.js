@@ -50,6 +50,7 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
     menu.open(btn, [{ title: 'Keep & send', items: [
       { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', hidden: !hooks.onSave, fn: () => hooks.onSave(f) },
       { act: 'share', icon: 'i-share-2', label: 'Share', hidden: !hooks.onShare, fn: () => hooks.onShare(f) },
+      { act: 'editor', icon: 'i-film-edit', label: 'Send to editor', hidden: !(hooks.onEdit && /\.(mp4|webm|mov|mkv|wav|mp3|flac|ogg|m4a)$/i.test(f.filename || '')), fn: () => hooks.onEdit(f, meta) },
     ] }, { items: [
       { act: 'delete', icon: 'i-trash-2', label: 'Delete', danger: true, hidden: !(meta.historyId && hooks.onDelete), fn: async () => { if (await hooks.onDelete(f, meta)) close(); } },
     ] }]);

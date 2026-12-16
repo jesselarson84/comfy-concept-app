@@ -106,10 +106,10 @@ test('batch 8: a photo while the preset takes pictures goes straight into its sl
 });
 
 test('+ hides in the node view; new presets sit in the right sections', async () => {
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => document.body.classList.contains('node-view-on'));
   assert.equal(await page.isVisible('#btn-attach'), false);
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => !document.body.classList.contains('node-view-on'));
   const where = await app(() => Object.fromEntries(['ai:wf-photo-texture', 'ai:wf-pbr-maps', 'ai:wf-pbr-chord', 'ai:wf-depth-normal', 'ai:sa3-small-sfx', 'ai:chatterbox-voice-swap'].map((id) => { const w = window.conceptApp.workflows.find((x) => x.id === id); return [id, `${w.kind}:${w.group}`]; })));
   assert.deepEqual(where, { 'ai:wf-photo-texture': 'workflow:Textures', 'ai:wf-pbr-maps': 'workflow:Textures', 'ai:wf-pbr-chord': 'workflow:Textures', 'ai:wf-depth-normal': 'workflow:Textures', 'ai:sa3-small-sfx': 'model:Audio', 'ai:chatterbox-voice-swap': 'model:Audio' });

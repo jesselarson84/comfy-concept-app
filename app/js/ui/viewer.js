@@ -295,6 +295,7 @@ export class Viewer {
       { title: 'Keep & send', items: [
         { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', fn: run((cur) => (this.hooks.onSave ? this.hooks.onSave(cur) : this.save())) },
         { act: 'share', icon: 'i-share-2', label: 'Share', fn: () => this.share() },
+        { act: 'editor', icon: 'i-film-edit', label: 'Send to editor', hidden: !(it.historyId && it.image && this.hooks.onSendToEditor), fn: run((cur) => this.hooks.onSendToEditor(cur)) },
         // Batch 11: to another project (its Drive file moves too).
         { act: 'move', icon: 'i-folder-input', label: 'Move to project…', sub: 'Its Drive file moves too', hidden: !(it.historyId && this.hooks.onMove), fn: run(async (cur) => { if (await this.hooks.onMove(cur)) { cur.project = undefined; cur.drive = { state: 'moving', path: '' }; if (this.details) this.#fillDetails(); } }) },
       ] },

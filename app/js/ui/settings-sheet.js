@@ -1,5 +1,5 @@
-// settings-sheet.js - batch 16: the app's Settings (gear in the top bar), mockup
-// "Settings". Batch 17: General · Reset to defaults when the app closes (this
+// settings-sheet.js - batch 16: the app's Settings (in the three lines menu), a
+// page like the other sections (it was a pop-up before). Batch 17: General · Reset to defaults when the app closes (this
 // device, off by default). Then Claude:
 //   Use Claude (off by default; off = every Claude button hidden and nothing sent;
 //   turning it on with no key asks for the key first) · this month's spend bar ·
@@ -36,31 +36,49 @@ export const shortDate = (iso) => { const d = new Date(`${iso}T12:00:00`); retur
 
 export class SettingsSheet {
   /** onChange(status) after anything changed (main shows / hides the Claude buttons). */
-  constructor({ button, onChange, onKid }) {
+  constructor({ button, host, onChange, onKid, onShow, leave }) {
     this.onChange = onChange;
     this.onKid = onKid;
+    this.host = host; this.onShow = onShow; this.leave = leave; // leave(): close the other sections
     button.addEventListener('click', () => this.open());
+    window.addEventListener('popstate', () => { if (this.el && !history.state?.settings && !history.state?.overlay) this.close(true); });
   }
 
   async open({ askKey = false } = {}) {
-    this.close();
-    let kid;
-    try { [this.st, kid] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
-    this.kid = kid; this.kidUi = {};
-    this.pendingEnable = askKey && !this.st.hasKey;
-    this.replacing = askKey && !this.st.hasKey;
-    this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
-    this.body = h('div.st-body');
-    this.el = h('div.sheet.settings-sheet', { role: 'dialog', 'aria-label': 'Settings' },
-      h('div.st-head', {}, h('span', {}, 'Settings'), h('button.btn.icon', { type: 'button', 'aria-label': 'Close', dataset: { act: 'close' }, onclick: () => this.close() }, h('i.i.i-x'))),
-      this.body);
-    this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
-    document.body.append(this.scrim, this.el);
-    this.paint();
+    if (this.opening) return;
+    this.opening = true;
+    try {
+      let kid;
+      try { [this.st, kid] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
+      const replace = !this.el && await this.leave?.();
+      this.kid = kid; this.kidUi = {};
+      this.pendingEnable = askKey && !this.st.hasKey;
+      this.replacing = askKey && !this.st.hasKey;
+      if (!this.el) {
+        history[replace ? 'replaceState' : 'pushState']({ settings: true }, '');
+        this.body = h('div.st-body');
+        this.el = h('div.settings-sheet', { role: 'region', 'aria-label': 'Settings' },
+          h('div.st-head', {}, h('span', {}, 'Settings'), h('button.btn.icon', { type: 'button', 'aria-label': 'Close', dataset: { act: 'close' }, onclick: () => this.close() }, h('i.i.i-x'))),
+          this.body);
+        this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+        this.host.append(this.el);
+        this.host.hidden = false;
+        document.body.classList.add('settings-on');
+        this.onShow?.();
+      }
+      this.paint();
+    } finally { this.opening = false; }
   }
 
-  get isOpen() { return !!this.el?.isConnected; }
-  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; this.kidUi = {}; }
+  get isOpen() { return !!this.el; }
+  close(fromPop) {
+    if (!this.el) return;
+    this.el.remove(); this.el = this.body = null; this.kidUi = {};
+    this.host.hidden = true;
+    document.body.classList.remove('settings-on');
+    this.onShow?.();
+    if (fromPop !== true && history.state?.settings) history.back();
+  }
   /** Kid mode changed on this device: main hides / shows what Kid mode closes. */
   onKidChange() { this.onKid?.(!!this.kid?.device?.kid); }
 

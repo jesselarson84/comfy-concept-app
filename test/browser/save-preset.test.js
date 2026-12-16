@@ -35,7 +35,7 @@ const saved = () => app(() => window.conceptApp.workflows.filter((w) => w.graph)
 test('Save preset button shows only in the node view', async () => {
   assert.equal(await page.isVisible('#btn-save-graph'), false);
   await app(() => window.conceptApp.selectPreset('ai:klein-4b-t2i'));
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => document.body.classList.contains('node-view-on'));
   assert.equal(await page.isVisible('#btn-save-graph'), true);
   assert.equal(await page.isVisible('#preset-btn'), false);
@@ -71,7 +71,7 @@ test('saving from a built-in preset makes a new preset in the chosen sub section
 });
 
 test('picker shows it indented under Image › Text to Image', async () => {
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => !document.body.classList.contains('node-view-on'));
   await page.click('#preset-btn');
   const row = await app(() => { const r = [...document.querySelectorAll('#picker .ent')].find((e) => e.textContent.includes('Tall poster')); let p = r.previousElementSibling; while (p && !p.classList.contains('sub')) p = p.previousElementSibling; return { inSub: r.classList.contains('in-sub'), sub: p?.dataset.sub, gear: !!r.querySelector('.edit') }; });
@@ -81,7 +81,7 @@ test('picker shows it indented under Image › Text to Image', async () => {
 });
 
 test('from one of your presets: Update overwrites it, Save as new adds another', async () => {
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => document.body.classList.contains('node-view-on'));
   const id = (await saved())[0].id;
   const wf = structuredClone(klein); wf['75:68'].inputs.value = 640;
@@ -100,7 +100,7 @@ test('from one of your presets: Update overwrites it, Save as new adds another',
   await page.click('.save-preset [data-act="save-new"]');
   await page.waitForSelector('.save-preset', { state: 'detached' });
   await page.waitForFunction(() => window.conceptApp.workflows.filter((w) => w.graph).length === 2);
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
 });
 
 test('picker gear: rename + move to another section, and delete', async () => {
@@ -123,7 +123,7 @@ test('picker gear: rename + move to another section, and delete', async () => {
 });
 
 test('a graph that saves nothing is refused with a reason; the sheet stays open', async () => {
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => document.body.classList.contains('node-view-on'));
   await canvasGraph({ 1: { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512, batch_size: 1 } } });
   await page.click('#btn-save-graph');
@@ -133,7 +133,7 @@ test('a graph that saves nothing is refused with a reason; the sheet stays open'
   await page.waitForFunction(() => /saves nothing/.test(document.getElementById('toast')?.textContent || ''));
   assert.equal(await page.isVisible('.save-preset'), true);
   await page.click('.save-preset [data-act="cancel"]');
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
 });
 
 test('no page errors', () => { assert.deepEqual(errors, []); });

@@ -36,7 +36,7 @@ export const goodName = (s) => typeof s === 'string' && !!s && s === s.trim() &&
 /** Folders the app never lists: hidden, system and the app's own "__" folders. */
 export const hiddenDir = (n) => n.startsWith('.') || n.startsWith('__') || n.startsWith('$') || n === 'desktop.ini' || n === 'System Volume Information';
 const splitRel = (rel) => String(rel ?? '').split('/').filter((p) => p !== '');
-const KIND_NAMES = new Set(Object.values(KIND_DIRS).map((k) => k.toLowerCase()));
+const KIND_NAMES = new Set([...Object.values(KIND_DIRS), 'Edits'].map((k) => k.toLowerCase())); // Edits: the video editor's
 export const MAX_FOLDER_DEPTH = 16;
 /** Batch 32: a folder inside a project ("Yachts/Night"; '' = the project itself), or null when not allowed. */
 export function cleanFolder(s) {
