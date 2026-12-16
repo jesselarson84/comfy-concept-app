@@ -5,6 +5,7 @@
 //            --> JobQueue.submit --> ComfyClient POST /comfy/prompt
 //  websocket events --> JobQueue updates items --> thumbs + viewer re-render
 import { $, h, toast } from './ui/dom.js';
+import { layout } from './lib/edit-model.js';
 import * as api from './api.js';
 import { ComfyClient } from './comfy-client.js';
 import { JobQueue } from './job-queue.js';
@@ -139,7 +140,7 @@ const refSources = new Map(); // ref value ("subfolder/name.png") -> history id
 const nodeView = new NodeView({
   button: $('#btn-canvas'), host: $('#node-view'),
   graph: () => (current?.ok && current.workflow ? { id: current.id, label: current.label, workflow: current.workflow } : null),
-  beforeShow: async () => { if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (editsView.on) await leaveEdits(); },
+  beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (editsView.on) await leaveEdits(); },
   onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
 });
 // Save as preset (node view): the canvas graph into a picker section.
@@ -283,6 +284,7 @@ $('#btn-history').addEventListener('click', async () => {
   // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
   const replace = nodeView.on || loraManager.on || editsView.on;
   if (editsView.on) await leaveEdits();
+  await leaveSettings();
   if (nodeView.on) nodeView.hide(true);
   if (loraManager.on) loraManager.close(true);
   historyView.open({ replace });
@@ -300,6 +302,7 @@ const loraManager = new LoraManager({
 /** Open the LoRA Manager (switching over from Files or the node view takes over their Back entry). */
 async function openLoras(o = {}) {
   let replace = false;
+  await leaveSettings();
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
   if (editsView.on) { await leaveEdits(); replace = true; }
@@ -321,6 +324,7 @@ async function leaveEdits() {
 $('#btn-edit').addEventListener('click', async () => {
   if (editsView.on) { editsView.close(); return; }
   let replace = false;
+  await leaveSettings();
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
   if (loraManager.on) { loraManager.close(true); replace = true; }
@@ -331,7 +335,7 @@ let topMenu = null;
 topMenu = new TopMenu($('#btn-menu'), [
   { id: 'nodes', icon: 'i-nodes', label: 'Nodes', hidden: () => getComputedStyle($('#btn-canvas')).display === 'none', on: () => nodeView.on, open: () => $('#btn-canvas').click(), close: () => $('#btn-canvas').click() },
   { id: 'loras', icon: 'i-lora-stack', label: 'LoRAs', on: () => loraManager.on, open: () => $('#btn-lora').click(), close: () => $('#btn-lora').click() },
-  { id: 'settings', icon: 'i-settings', label: 'Settings', on: () => false, open: () => $('#btn-settings').click() },
+  { id: 'settings', icon: 'i-settings', label: 'Settings', on: () => document.body.classList.contains('settings-on'), open: () => $('#btn-settings').click(), close: () => settingsSheet.close() },
 ]);
 
 // The graphics card is shared: while a LoRA trains, a banner says so and Run explains
@@ -995,7 +999,21 @@ const claudeOn = () => !!claudeStatus?.enabled;
 // A Kid mode device keeps no premade posters (sw.js): ones kept before it became a kid device go.
 const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) globalThis.caches?.delete('posters-v1').catch(() => {}); };
 api.getKidSafe().then((s) => setKidMode(s?.device?.kid)).catch(() => {});
-const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode });
+const settingsSheet = new SettingsSheet({
+  button: $('#btn-settings'), host: $('#settings-host'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
+  onShow: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  // true: a section was open, and Settings takes over its Back entry
+  leave: async () => {
+    let had = false;
+    if (historyView.on) { await leaveHistory(); had = true; }
+    if (editsView.on) { await leaveEdits(); had = true; }
+    if (nodeView.on) { nodeView.hide(true); had = true; }
+    if (loraManager.on) { loraManager.close(true); had = true; }
+    return had;
+  },
+});
+/** Leaving Settings for another section: its Back entry goes first. */
+async function leaveSettings() { if (settingsSheet.isOpen) { settingsSheet.close(); await afterBack(); } }
 const variationsSheet = new VariationsSheet();
 // Batch 36: Qwen 4 (local, in Ollama; it replaced Gemma) - free prompt help and checks next to Claude.
 let qwenStatus = null;
@@ -1006,7 +1024,7 @@ const claudeSheet = new ClaudeSheet({ defaultModel: () => 'qwen', engines: () =>
 const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'opus' });
 // The Ask Claude button, while Use Claude is on. It no longer floats over the
 // screen: it sits in the top bar of whatever is in front (the app's top bar,
-// the picture viewer's, a player's or editor's, Settings'), so it never covers
+// the picture viewer's, a player's or editor's), so it never covers
 // a picture, text or a control. claudeHost() picks that bar; a watcher moves
 // the one button there whenever a screen opens or closes.
 const claudeFab = h('button.btn.icon.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(20));
@@ -1015,8 +1033,6 @@ const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
 /** Where the button goes now: { bar, before } (insert before that child), or null = nowhere (hidden). */
 function claudeHost() {
   if (document.querySelector('.cl-chat-sheet, .prompt-editor:not([hidden])')) return null; // its own chat; the full-screen prompt
-  const st = document.querySelector('.settings-sheet .st-head');
-  if (st) return { bar: st, before: st.lastElementChild };
   // the front-most full-screen layer: the picture viewer or an overlay (players, editors, pickers)
   const layers = [...document.querySelectorAll('.viewer, .overlay')].filter(visible);
   const z = (el) => Number(getComputedStyle(el).zIndex) || 0;
@@ -1128,12 +1144,28 @@ function settingsScreen() {
   const st = claudeStatus || {};
   return { id: 'settings', label: 'Settings', context: `Settings is open. General: "Reset to defaults when the app closes" (this device). Claude card: Use Claude ${st.enabled ? 'on' : 'off'}, model ${st.defaultModel === 'sonnet' ? 'Sonnet 5.5' : 'Opus 5.5'}, pictures per message ${st.maxPictures ?? 12}, this month about $${(st.spentUsd || 0).toFixed(2)} of a $${st.limitUsd ?? 50} limit, API key ${st.hasKey ? 'saved on the PC' : 'not saved'}. Explain settings when asked; you cannot change them.` };
 }
+/** The video editor: the open edit (or the list of edits). */
+function editScreen() {
+  const ed = editsView.editor;
+  if (!ed.isOpen) return { id: 'edit', label: 'Video edits', context: `The list of video edits: ${(editsView.edits || []).map((e) => `"${e.name}"`).join(', ') || 'none yet'}.` };
+  const d = ed.doc, s = (x) => `${x.toFixed(1)}s`;
+  const row = (c, name) => `- ${name}: ${s(c.start)} to ${s(c.start + c.len)}${c.id === ed.timeline.selected ? ' (selected)' : ''}${c.fi || c.fo ? `, fade in ${c.fi}s / out ${c.fo}s` : ''}${c.trans ? `, ${c.trans.type === 'black' ? 'fade to black' : 'crossfade'} into the next` : ''}`;
+  return {
+    id: 'edit', label: 'Video editor',
+    context: [`Edit "${d.name}", ${d.aspect} ${d.res}p, ${s(layout(d).total)}, playhead at ${s(ed.stage.T)}. A higher video track covers a lower one.`,
+      ...d.video.map((c) => row(c, `video ${c.track + 1} "${c.src.name}"`)),
+      ...d.music.map((c) => row(c, `audio ${c.track + 1} "${c.src.name}" volume ${Math.round(c.vol * 100)}%`)),
+      ...d.text.map((c) => row(c, `title "${c.text}"`)),
+      'You can explain and advise; you cannot change the edit.'].join('\n'),
+  };
+}
 function createScreen() { return { id: 'create', label: 'Create', context: '' }; }
 /** The screen showing now (the top one wins). */
 async function currentScreen() {
   if (settingsSheet.isOpen) return settingsScreen();
   if (!viewer.root.hidden) return viewerScreen(viewer.current());
   if (loraManager.on) return loraScreen();
+  if (editsView.on) return editScreen();
   if (historyView.on) return filesScreen();
   if (nodeView.on) return nodeScreen();
   return createScreen();

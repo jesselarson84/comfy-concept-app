@@ -56,6 +56,17 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.click('#btn-menu'); // tapping it again goes back
   await page.waitForFunction(() => !document.body.classList.contains('lora-on'));
 
+  // Settings is a page like the others: the button takes its icon, Back leaves it
+  await page.click('#btn-menu');
+  await page.click('.amenu [data-act="settings"]');
+  await page.waitForSelector('#settings-host .settings-sheet');
+  assert.equal(await page.getAttribute('#btn-menu', 'aria-label'), 'Settings');
+  assert.equal(await page.isVisible('#panel'), false);
+  await shot('settings');
+  await page.goBack();
+  await page.waitForSelector('.settings-sheet', { state: 'detached' });
+  assert.equal(await page.isVisible('#panel'), true);
+
   await page.click('#btn-edit');
   await page.waitForSelector('.ed-home:not([hidden]) [data-act="new-edit"]');
   await page.click('[data-act="new-edit"]');
@@ -64,15 +75,22 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.waitForSelector('.ed-media .ed-item');
   await page.selectOption('.ed-where', 'all');
   await page.waitForFunction(() => document.querySelectorAll('.ed-media .ed-item').length === 2);
-  for (const n of ['street', 'chase']) {
-    await page.click(`.ed-media [aria-label="Add ${n}"]`);
-    await page.waitForFunction((x) => [...document.querySelectorAll('.ed-row.video .ed-clip')].some((c) => c.textContent.includes(x)), n, { timeout: 60000 });
-  }
+  // several at once: tap them, then Import
+  await page.click('.ed-media [aria-label="Select street"]');
+  await page.click('.ed-media [aria-label="Select chase"]');
+  assert.deepEqual(await page.$$eval('.ed-media .ed-item.picked .ed-num', (n) => n.map((x) => x.textContent).sort()), ['1', '2']);
+  await shot('picked');
+  assert.equal(await page.textContent('.ed-media [data-act="import"]'), 'Import 2');
+  await page.click('.ed-media [data-act="import"]');
+  await page.waitForFunction(() => document.querySelectorAll('.ed-row.video .ed-clip').length === 2, null, { timeout: 60000 });
+  const names = await page.$$eval('.ed-row.video .ed-clip-name', (e) => e.map((x) => x.textContent.split(' ')[0]));
+  assert.deepEqual(names, ['street', 'chase'], 'in the order picked');
   await page.click('.ed-tabs [data-kind="audio"]');
-  await page.click('.ed-media [aria-label="Add theme"]');
+  await page.click('.ed-media [aria-label="Select theme"]');
+  await page.click('.ed-media [data-act="import"]');
   await page.waitForSelector('.ed-row.music .ed-clip', { timeout: 60000 });
   await page.waitForFunction(() => !document.querySelector('.ed-clip.busy'), null, { timeout: 60000 });
-  assert.equal(await page.$$eval('.ed-item.in-edit', (e) => e.length), 1);
+  await page.waitForFunction(() => document.querySelectorAll('.ed-item.in-edit').length === 1);
   await shot('editor-landscape');
 
   // play moves the playhead
@@ -107,20 +125,30 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   assert.equal(await clips(page, 'video'), 3);
   await page.click('[data-act="undo"]');
 
-  // select, trim the end, delete the selection bar's buttons exist
+  // select, trim the end
+  const widths = () => page.$$eval('.ed-row.video .ed-clip', (e) => e.map((x) => Math.round(x.getBoundingClientRect().width)));
   await page.click('[data-act="prev"]'); await page.click('[data-act="prev"]');
-  await page.click('.ed-row.video .ed-clip >> nth=0', { position: { x: 20, y: 30 } });
+  await page.click('.ed-row.video:not(.empty) .ed-clip >> nth=0', { position: { x: 20, y: 30 } });
   await page.waitForSelector('.ed-handle.r');
   const h = await page.locator('.ed-handle.r').boundingBox();
-  const before_ = await page.textContent('.ed-sel small');
+  const before_ = await widths();
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
   await page.mouse.move(h.x + h.width / 2 - 70, h.y + h.height / 2, { steps: 5 }); await page.mouse.up();
-  assert.notEqual(await page.textContent('.ed-sel small'), before_);
+  assert.ok((await widths())[0] < before_[0]);
   await shot('editor-selected');
+  await page.click('[data-act="undo"]');
 
   // tap on nothing deselects; then transition and title
   const empty = await page.locator('.ed-tl-view').boundingBox();
   await page.mouse.click(empty.x + 10, empty.y + 10);
+  await page.click('.ed-row.video .ed-join'); // the tap's own click must not shut the sheet
+  await page.waitForTimeout(500);
+  assert.equal(await page.isVisible('.ed-sheet'), true);
+  assert.equal(await page.isDisabled('.ed-sheet input[type="range"]'), true, 'no length for a cut');
+  // Back closes the sheet, not the editor
+  await page.goBack();
+  await page.waitForSelector('.ed-sheet', { state: 'detached' });
+  assert.equal(await page.isVisible('.ed-tl'), true);
   await page.click('.ed-row.video .ed-join');
   await page.click('.ed-sheet .htag[data-v="fade"]');
   await page.waitForSelector('.ed-join.on');
@@ -129,6 +157,46 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.fill('textarea[aria-label="Title text"]', 'Night City');
   await page.click('[data-act="save-text"]');
   await page.waitForSelector('.ed-row.text .ed-clip');
+
+  // frame shape drops down under its button
+  await page.click('[data-act="shape"]');
+  const btnBox = await page.locator('[data-act="shape"]').boundingBox(), drop = await page.locator('.ed-drop').boundingBox();
+  assert.ok(drop.y >= btnBox.y + btnBox.height && drop.y < btnBox.y + btnBox.height + 12, `under the button (${drop.y})`);
+  await shot('shape');
+  await page.click('.sheet-scrim', { position: { x: 5, y: 700 } });
+  await page.waitForSelector('.ed-drop', { state: 'detached' });
+
+  // full screen and back
+  await page.click('[data-act="fullscreen"]');
+  const full = await page.locator('.ed-preview.ed-full').boundingBox();
+  assert.ok(full.width >= 1279 && full.height >= 799);
+  await shot('fullscreen');
+  await page.goBack();
+  await page.waitForFunction(() => !document.querySelector('.ed-full'));
+  assert.equal(await page.isVisible('.ed-tl'), true);
+
+  // move the second clip to the right (a gap) and up to the empty track
+  const boxOf = (n) => page.locator('.ed-row.video .ed-clip', { hasText: n }).boundingBox();
+  const drag = async (n, dx, dy) => {
+    const b = await boxOf(n);
+    const x = b.x + 60, y0 = b.y + b.height / 2; // right of the + at the join
+    await page.mouse.move(x, y0); await page.mouse.down();
+    await page.waitForTimeout(450);
+    await page.mouse.move(x + dx, y0 + dy, { steps: 6 }); await page.mouse.up();
+  };
+  await page.click('.ed-tl-zoom [aria-label="Zoom out"]');
+  const a0 = await boxOf('chase');
+  await drag('chase', 120, 0);
+  const a1 = await boxOf('chase'), street = await boxOf('street');
+  assert.ok(a1.x - (street.x + street.width) > 20, `a gap stays ${JSON.stringify([a0, a1, street])}`);
+  await shot('gap');
+  await drag('chase', -200, -(a0.height / 2 + 16));
+  assert.equal(await page.$$eval('.ed-row.video:not(.empty)', (r) => r.length), 2, 'on the upper track');
+  assert.equal(await page.$$eval('.ed-row.video', (r) => r.length), 3, 'with an empty one above');
+  await shot('two-tracks');
+  await page.click('[data-act="undo"]');
+  await page.click('[data-act="undo"]');
+  assert.equal(await page.$$eval('.ed-row.video:not(.empty)', (r) => r.length), 1);
 
   // saved on the PC
   await page.waitForFunction(() => /^Saved/.test(document.querySelector('.ed-saved').textContent), null, { timeout: 10000 });

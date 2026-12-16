@@ -3,16 +3,19 @@
 // put every clip at the same moment.
 //
 //   { v:1, id, name, project, folder, aspect:'16:9', res:1080,
-//     video: [{ id, kind:'video'|'image', src:{h,name}, in, len, max, vol, fi, fo,
-//               trans: null | {type:'fade'|'black', d} }],   // trans = into the NEXT clip
-//     music: [{ id, src, start, in, len, max, vol, fi, fo }],
+//     video: [{ id, kind:'video'|'image', src:{h,name}, track, start, in, len, max, vol, fi, fo,
+//               trans: null | {type:'fade'|'black', d} }],   // trans = into the next clip on its track
+//     music: [{ id, src, track, start, in, len, max, vol, fi, fo }],
 //     text:  [{ id, start, len, text, pos:'bottom'|'center'|'top' }] }
 //
-// Video clips follow each other with no gaps; a transition overlaps the two.
+// Clips sit anywhere on their track (track 0 is the bottom one), gaps allowed.
+// An upper video track covers the lower ones. Two clips on one track never
+// overlap, except by the length of the transition between them.
 export const MIN_LEN = 0.2;
 export const IMAGE_LEN = 4;
 export const PAD = 0.5; // the preview copy starts with 0.5 s of its first picture (pre-roll room)
 export const TRANS_D = 0.6;
+export const MAX_TRACKS = 4;
 export const ASPECTS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '21:9': [21, 9] };
 export const RESOLUTIONS = [720, 1080];
 
@@ -20,6 +23,7 @@ const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) && v !== null && v !==
 const round = (x) => Math.round(x * 1000) / 1000;
 export const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const str = (v, n) => String(v ?? '').slice(0, n);
+const end = (c) => c.start + c.len;
 
 /** Width x height of the finished video: res is the shorter side (1080p), both even. */
 export function frameSize(doc) {
@@ -31,6 +35,44 @@ export function frameSize(doc) {
 
 const cleanSrc = (s) => ({ h: str(s?.h, 80), name: str(s?.name, 260) });
 const okSrc = (c) => c && c.src && typeof c.src.h === 'string' && typeof c.src.name === 'string' && c.src.h && c.src.name && !/[\\/]/.test(c.src.name);
+const trackNo = (v) => Math.round(num(v, 0, MAX_TRACKS - 1, 0));
+
+/** The clips of one track, in time order. */
+export const onTrack = (list, track) => list.filter((c) => c.track === track).sort((a, b) => a.start - b.start);
+
+const overlapWanted = (a, b) => {
+  if (!a.trans) return 0;
+  const d = Math.min(a.trans.d, a.len / 2, b.len / 2);
+  return d > 0.04 ? d : 0;
+};
+
+/**
+ * Put every track in order: no overlaps (a later clip is pushed along), and a
+ * transition only between two clips that touch. A clip without a start (a new
+ * one, or an edit from before there were gaps) goes after the last one.
+ */
+function arrange(list, video) {
+  for (let t = 0; t < MAX_TRACKS; t++) {
+    const mine = list.filter((c) => c.track === t);
+    let prev = null;
+    for (const c of mine) {
+      if (c.start === null) {
+        const last = Math.max(0, ...mine.filter((x) => x.start !== null).map(end));
+        c.start = round(prev && end(prev) >= last - 0.001 ? end(prev) - (video ? overlapWanted(prev, c) : 0) : last);
+      }
+      prev = c;
+    }
+    mine.sort((a, b) => a.start - b.start);
+    for (let i = 0; i < mine.length; i++) {
+      const a = mine[i], b = mine[i + 1];
+      if (!b) { if (video) a.trans = null; break; }
+      const want = video ? overlapWanted(a, b) : 0;
+      if (b.start < end(a) - want - 0.001) b.start = round(end(a) - want);
+      else if (video && b.start > end(a) - want + 0.02) a.trans = null;
+    }
+  }
+  return list.sort((a, b) => a.track - b.track || a.start - b.start);
+}
 
 /** A document from anywhere (client, disk) with only known fields in their allowed ranges. */
 export function sanitize(d = {}) {
@@ -40,62 +82,114 @@ export function sanitize(d = {}) {
     const inn = kind === 'image' ? 0 : num(c.in, 0, Math.max(0, max - MIN_LEN), 0);
     const len = num(c.len, MIN_LEN, Math.max(MIN_LEN, max - inn), kind === 'image' ? IMAGE_LEN : max - inn);
     const t = c.trans && (c.trans.type === 'fade' || c.trans.type === 'black') ? { type: c.trans.type, d: num(c.trans.d, 0.1, 3, TRANS_D) } : null;
-    return { id: str(c.id, 40) || uid('c'), kind, src: cleanSrc(c.src), in: round(inn), len: round(len), max: round(max), vol: num(c.vol, 0, 2, 1), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 0), trans: t };
+    return { id: str(c.id, 40) || uid('c'), kind, src: cleanSrc(c.src), track: trackNo(c.track), start: num(c.start, 0, 36000, null), in: round(inn), len: round(len), max: round(max), vol: num(c.vol, 0, 2, 1), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 0), trans: t };
   });
   const music = (Array.isArray(d.music) ? d.music : []).filter(okSrc).slice(0, 100).map((c) => {
     const max = num(c.max, MIN_LEN, 36000, 36000);
     const inn = num(c.in, 0, Math.max(0, max - MIN_LEN), 0);
-    return { id: str(c.id, 40) || uid('m'), src: cleanSrc(c.src), start: round(num(c.start, 0, 36000, 0)), in: round(inn), len: round(num(c.len, MIN_LEN, Math.max(MIN_LEN, max - inn), max - inn)), max: round(max), vol: num(c.vol, 0, 2, 0.8), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 1) };
-  }).sort((a, b) => a.start - b.start);
+    return { id: str(c.id, 40) || uid('m'), src: cleanSrc(c.src), track: trackNo(c.track), start: round(num(c.start, 0, 36000, 0)), in: round(inn), len: round(num(c.len, MIN_LEN, Math.max(MIN_LEN, max - inn), max - inn)), max: round(max), vol: num(c.vol, 0, 2, 0.8), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 1) };
+  });
   const text = (Array.isArray(d.text) ? d.text : []).filter((t) => t && String(t.text || '').trim()).slice(0, 100).map((t) => (
     { id: str(t.id, 40) || uid('t'), start: round(num(t.start, 0, 36000, 0)), len: round(num(t.len, 0.5, 600, 3)), text: str(t.text, 200), pos: ['top', 'center', 'bottom'].includes(t.pos) ? t.pos : 'bottom' }
   )).sort((a, b) => a.start - b.start);
-  return { v: 1, id: str(d.id, 40), name: str(d.name, 80).trim() || 'New edit', project: d.project ? str(d.project, 40) : null, folder: str(d.folder, 500), aspect: ASPECTS[d.aspect] ? d.aspect : '16:9', res: RESOLUTIONS.includes(d.res) ? d.res : 1080, video, music, text };
+  return { v: 1, id: str(d.id, 40), name: str(d.name, 80).trim() || 'New edit', project: d.project ? str(d.project, 40) : null, folder: str(d.folder, 500), aspect: ASPECTS[d.aspect] ? d.aspect : '16:9', res: RESOLUTIONS.includes(d.res) ? d.res : 1080, video: arrange(video, true), music: arrange(music, false), text };
 }
 
-/** The transition after clip i as it really plays: never longer than half of either clip. */
+/** The video clip that follows c on its track. */
+export function nextOnTrack(video, c) {
+  let best = null;
+  for (const x of video) if (x !== c && x.track === c.track && x.start > c.start && (!best || x.start < best.start)) best = x;
+  return best;
+}
+export const prevOnTrack = (video, c) => video.find((x) => x !== c && nextOnTrack(video, x) === c) || null;
+
+/** The transition after video clip i as it really plays: { type, d, to } or null. */
 export function transAfter(video, i) {
-  const c = video[i], n = video[i + 1];
-  if (!c || !n || !c.trans) return null;
-  const d = Math.min(c.trans.d, c.len / 2, n.len / 2);
-  return d > 0.04 ? { type: c.trans.type, d } : null;
+  const c = video[i];
+  if (!c?.trans) return null;
+  const n = nextOnTrack(video, c);
+  if (!n) return null;
+  const d = c.start + c.len - n.start;
+  return d > 0.04 ? { type: c.trans.type, d, to: n } : null;
 }
 
-/** { starts: [seconds per video clip], total } - total also covers music and text past the picture's end? No:
- *  the video track sets the length; music and titles are cut at its end. */
+/** Set (type null: take away) the transition after clip id. The clips that touch after it move with it. */
+export function setTransition(doc, id, type, d = TRANS_D) {
+  const a = doc.video.find((c) => c.id === id), b = a && nextOnTrack(doc.video, a);
+  if (!b) return false;
+  const old = Math.max(0, a.start + a.len - b.start);
+  const chain = [b];
+  for (let x = b, n; (n = nextOnTrack(doc.video, x)) && n.start <= x.start + x.len + 0.02; x = n) chain.push(n);
+  a.trans = type ? { type, d } : null;
+  const by = old - overlapWanted(a, b);
+  for (const c of chain) c.start = round(Math.max(0, c.start + by));
+  return true;
+}
+
+/** { starts: [seconds per video clip], total }. The picture sets the length: the end of the
+ *  last video clip (gaps count). Music and titles are cut there; with no video at all, the
+ *  length is theirs. */
 export function layout(doc) {
-  const starts = [];
-  let at = 0;
-  for (let i = 0; i < doc.video.length; i++) {
-    starts.push(at);
-    at += doc.video[i].len - (transAfter(doc.video, i)?.d || 0);
-  }
-  return { starts, total: round(at) };
+  const ends = doc.video.length ? doc.video.map(end) : [...doc.music, ...doc.text].map(end);
+  return { starts: doc.video.map((c) => c.start), total: round(Math.max(0, ...ends)) };
 }
 
-/** Index of the clip on screen at time t (the later one during a transition). */
-export function clipAt(doc, t, L = layout(doc)) {
-  let i = 0;
-  while (i + 1 < doc.video.length && t >= L.starts[i + 1]) i++;
-  return doc.video.length ? i : -1;
+/** Video clips on screen or sounding at time t, bottom track first (two of a track in a transition). */
+export const activeAt = (doc, t) => doc.video.filter((c) => t >= c.start && t < c.start + c.len).sort((a, b) => a.track - b.track || a.start - b.start);
+
+/** How strongly clip c's picture shows at time t: its own fades and the transitions into and out of it. */
+export function opacityAt(doc, c, t) {
+  const into = t - c.start;
+  if (into < 0 || into >= c.len) return 0;
+  let o = Math.min(1, c.fi ? into / c.fi : 1, c.fo ? (c.len - into) / c.fo : 1);
+  const before = prevOnTrack(doc.video, c);
+  const tIn = before && transAfter(doc.video, doc.video.indexOf(before));
+  if (tIn && into < tIn.d) { const k = into / tIn.d; o *= tIn.type === 'black' ? Math.max(0, 2 * k - 1) : k; }
+  const tOut = transAfter(doc.video, doc.video.indexOf(c));
+  if (tOut && tOut.type === 'black' && c.len - into < tOut.d) o *= Math.max(0, 1 - 2 * (1 - (c.len - into) / tOut.d));
+  return Math.max(0, o);
 }
 
-/** A new clip from a media item { h, name, kind, dur }. */
+/** How loud clip c is at time t (0..vol): the same shape, the outgoing side of a crossfade going down. */
+export function gainAt(doc, c, t) {
+  let g = opacityAt(doc, c, t);
+  const into = t - c.start, tOut = transAfter(doc.video, doc.video.indexOf(c));
+  if (tOut && tOut.type === 'fade' && c.len - into < tOut.d) g *= Math.max(0, (c.len - into) / tOut.d);
+  return c.vol * g;
+}
+
+/** The video clip to act on at time t: the topmost one there, or -1. */
+export function clipAt(doc, t) {
+  const on = activeAt(doc, t);
+  return on.length ? doc.video.indexOf(on.at(-1)) : -1;
+}
+
+/** The start nearest `want` where a clip of `len` fits on a track without covering another. */
+export function freeStart(list, track, want, len, skip) {
+  const others = list.filter((c) => c.track === track && c.id !== skip);
+  const fits = (s) => s >= 0 && others.every((c) => s + len <= c.start + 0.001 || s >= end(c) - 0.001);
+  if (fits(Math.max(0, want))) return round(Math.max(0, want));
+  const spots = [0, ...others.flatMap((c) => [end(c), c.start - len])].filter(fits);
+  return round(spots.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0] ?? Math.max(0, ...others.map(end)));
+}
+
+/** The lowest track with room for a clip of `len` at `start`, or -1. */
+export function freeTrack(list, start, len) {
+  for (let t = 0; t < MAX_TRACKS; t++) if (list.every((c) => c.track !== t || start + len <= c.start + 0.001 || start >= end(c) - 0.001)) return t;
+  return -1;
+}
+
+/** Where the last clip of a track ends. */
+export const trackEnd = (list, track = 0) => round(Math.max(0, ...list.filter((c) => c.track === track).map(end)));
+
+/** A new clip from a media item { h, name, kind, dur }. No start yet: after the last one. */
 export function videoClip(m) {
   const image = m.kind === 'image';
-  return { id: uid('c'), kind: image ? 'image' : 'video', src: { h: m.h, name: m.name }, in: 0, len: image ? IMAGE_LEN : round(Math.max(MIN_LEN, m.dur)), max: image ? 600 : round(Math.max(MIN_LEN, m.dur)), vol: 1, fi: 0, fo: 0, trans: null };
+  return { id: uid('c'), kind: image ? 'image' : 'video', src: { h: m.h, name: m.name }, track: 0, start: null, in: 0, len: image ? IMAGE_LEN : round(Math.max(MIN_LEN, m.dur)), max: image ? 600 : round(Math.max(MIN_LEN, m.dur)), vol: 1, fi: 0, fo: 0, trans: null };
 }
 export function musicClip(m, start = 0) {
   const len = round(Math.max(MIN_LEN, m.dur));
-  return { id: uid('m'), src: { h: m.h, name: m.name }, start: round(Math.max(0, start)), in: 0, len, max: len, vol: 0.8, fi: 0, fo: 1 };
-}
-
-/** Where a clip added "at the playhead" goes: before the clip under it, or after it past its middle. */
-export function insertIndex(doc, t) {
-  const L = layout(doc);
-  if (t >= L.total - 0.05) return doc.video.length;
-  const i = clipAt(doc, t, L);
-  return i < 0 ? 0 : t - L.starts[i] > doc.video[i].len / 2 ? i + 1 : i;
+  return { id: uid('m'), src: { h: m.h, name: m.name }, track: 0, start: round(Math.max(0, start)), in: 0, len, max: len, vol: 0.8, fi: 0, fo: 1 };
 }
 
 export const trackOf = (doc, id) => ['video', 'music', 'text'].find((k) => doc[k].some((c) => c.id === id)) || null;
@@ -105,79 +199,96 @@ export function split(doc, id, t) {
   const track = trackOf(doc, id);
   if (!track) return null;
   const i = doc[track].findIndex((c) => c.id === id), c = doc[track][i];
-  const start = track === 'video' ? layout(doc).starts[i] : c.start;
-  const at = t - start;
+  const at = t - c.start;
   if (at < MIN_LEN || c.len - at < MIN_LEN) return null;
-  const b = { ...structuredClone(c), id: uid(track[0]), len: round(c.len - at) };
-  if (track === 'video') {
-    if (c.kind === 'video') b.in = round(c.in + at);
-    b.fi = 0; c.fo = 0; c.trans = null; // the old transition stays after the second half
-  } else {
-    b.start = round(c.start + at);
-    if (track === 'music') { b.in = round(c.in + at); b.fi = 0; c.fo = 0; }
+  const b = { ...structuredClone(c), id: uid(track[0]), start: round(c.start + at), len: round(c.len - at) };
+  if (track !== 'text') {
+    if (track === 'music' || c.kind === 'video') b.in = round(c.in + at);
+    b.fi = 0; c.fo = 0;
   }
+  if (track === 'video') c.trans = null; // the old transition stays after the second half
   c.len = round(at);
   doc[track].splice(i + 1, 0, b);
   return b.id;
 }
 
+/** Taking a clip out leaves its place empty. */
 export function remove(doc, id) {
   const track = trackOf(doc, id);
   if (!track) return false;
   const i = doc[track].findIndex((c) => c.id === id);
-  if (track === 'video' && i > 0) doc.video[i - 1].trans = i < doc.video.length - 1 ? doc.video[i - 1].trans : null;
+  if (track === 'video') { const before = prevOnTrack(doc.video, doc.video[i]); if (before) before.trans = null; }
   doc[track].splice(i, 1);
   return true;
 }
 
+/** A copy in the first free place after the clip, on the same track. */
 export function duplicate(doc, id) {
   const track = trackOf(doc, id);
   if (!track) return null;
-  const i = doc[track].findIndex((c) => c.id === id), c = doc[track][i];
+  const c = doc[track].find((x) => x.id === id);
   const b = { ...structuredClone(c), id: uid(track[0]) };
-  if (track !== 'video') b.start = round(c.start + c.len);
-  else c.trans = null;
-  doc[track].splice(i + 1, 0, b);
+  let at = round(end(c));
+  if (track !== 'text') {
+    for (const x of onTrack(doc[track], c.track)) if (x.id !== c.id && at < end(x) && at + b.len > x.start) at = round(end(x));
+    if (track === 'video') b.trans = null;
+  }
+  b.start = at;
+  doc[track].push(b);
   return b.id;
 }
 
-/** Move a video clip to position `to` (0 = first). */
-export function moveClip(doc, id, to) {
-  const i = doc.video.findIndex((c) => c.id === id);
-  if (i < 0) return false;
-  const [c] = doc.video.splice(i, 1);
-  doc.video.splice(Math.max(0, Math.min(doc.video.length, to)), 0, c);
-  if (doc.video.length) doc.video.at(-1).trans = null;
+/** Move a video or music clip: to a track, at (or nearest to) a time. */
+export function moveClip(doc, id, track, start) {
+  const kind = trackOf(doc, id);
+  if (kind !== 'video' && kind !== 'music') return false;
+  const c = doc[kind].find((x) => x.id === id);
+  const to = trackNo(track);
+  const at = freeStart(doc[kind], to, start, c.len, id);
+  if (to === c.track && Math.abs(at - c.start) < 0.001) return false;
+  if (kind === 'video') { const before = prevOnTrack(doc.video, c); if (before) before.trans = null; c.trans = null; }
+  c.track = to; c.start = at;
   return true;
 }
 
 /**
  * Drag a white end: edge 'l' or 'r', dt = seconds the finger moved (right is +),
- * from the clip as it was when the drag started.
+ * from the clip as it was when the drag started. It stops at the clip next to it.
  */
 export function trim(doc, id, edge, dt, from) {
   const track = trackOf(doc, id);
   if (!track) return;
   const c = doc[track].find((x) => x.id === id);
-  const image = track === 'video' && c.kind === 'image';
   if (track === 'text') {
     if (edge === 'l') { const d = Math.max(-from.start, Math.min(from.len - 0.5, dt)); c.start = round(from.start + d); c.len = round(from.len - d); }
     else c.len = round(Math.max(0.5, Math.min(600, from.len + dt)));
     return;
   }
-  if (edge === 'r') { c.len = round(Math.max(MIN_LEN, Math.min((image ? 600 : from.max - from.in), from.len + dt))); return; }
-  const lo = image ? from.len - 600 : Math.max(-from.in, track === 'music' ? -from.start : -Infinity);
+  const image = track === 'video' && c.kind === 'image';
+  const others = onTrack(doc[track], c.track).filter((x) => x.id !== id);
+  if (edge === 'r') {
+    const next = others.find((x) => x.start > from.start);
+    let max = image ? 600 : from.max - from.in;
+    if (next) max = Math.min(max, next.start - from.start + (track === 'video' && c.trans ? overlapWanted({ ...c, len: from.len }, next) : 0));
+    c.len = round(Math.max(MIN_LEN, Math.min(max, from.len + dt)));
+    if (track === 'video' && next && from.start + c.len < next.start - 0.02) c.trans = null;
+    return;
+  }
+  const before = others.filter((x) => x.start < from.start).at(-1);
+  const floor = before ? Math.min(from.start, end(before)) : 0;
+  const lo = Math.max(image ? from.len - 600 : -from.in, floor - from.start);
   const d = Math.max(lo, Math.min(from.len - MIN_LEN, dt));
   c.len = round(from.len - d);
+  c.start = round(from.start + d);
   if (!image) c.in = round(from.in + d);
-  if (track === 'music') c.start = round(from.start + d);
+  if (track === 'video' && before && d > 0.02) before.trans = null;
 }
 
 /** Small facts for the Edits list and Files. */
 export function summary(doc) {
   const seen = new Set();
   const strip = [];
-  for (const c of doc.video) {
+  for (const c of [...doc.video].sort((a, b) => a.start - b.start)) {
     const k = `${c.src.h}/${c.src.name}`;
     if (!seen.has(k) && strip.length < 4) { seen.add(k); strip.push(c.src); }
   }

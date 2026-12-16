@@ -15,31 +15,52 @@ import { probe, probeOf } from '../../server/editor/media.js';
 const item = (name, dur = 5, kind = 'video') => ({ h: 'h_1', name, kind, dur });
 const doc = () => M.sanitize({ name: 't', video: [M.videoClip(item('a.mp4')), M.videoClip(item('b.mp4', 3))], music: [M.musicClip(item('m.mp3', 20))] });
 
-test('edit model: clips follow each other, a transition overlaps them', () => {
+test('edit model: an old edit opens as a row of clips, a transition overlaps them', () => {
   const d = doc();
   assert.deepEqual(M.layout(d), { starts: [0, 5], total: 8 });
-  d.video[0].trans = { type: 'fade', d: 1 };
-  assert.deepEqual(M.layout(d), { starts: [0, 4], total: 7 });
+  M.setTransition(d, d.video[0].id, 'fade', 1);
+  assert.deepEqual(M.layout(M.sanitize(d)), { starts: [0, 4], total: 7 });
   assert.equal(M.clipAt(d, 3.9), 0);
   assert.equal(M.clipAt(d, 4.1), 1);
+  M.setTransition(d, d.video[0].id, null);
+  assert.deepEqual(M.layout(d).starts, [0, 5]);
 });
 
-test('edit model: split, trim, move, duplicate, delete', () => {
-  const d = doc();
+test('edit model: clips stay where they are put, gaps included, on several tracks', () => {
+  let d = doc();
+  const [a, b] = d.video.map((c) => c.id);
+  M.moveClip(d, b, 0, 9);
+  d = M.sanitize(d);
+  assert.deepEqual(M.layout(d), { starts: [0, 9], total: 12 });
+  assert.deepEqual(M.activeAt(d, 7), [], 'a gap shows nothing');
+  M.moveClip(d, b, 0, 2);
+  d = M.sanitize(d);
+  assert.deepEqual(M.layout(d).starts, [0, 5], 'never on top of another clip of its track');
+  M.moveClip(d, b, 1, 2);
+  d = M.sanitize(d);
+  assert.deepEqual(M.activeAt(d, 3).map((c) => c.id), [a, b], 'the upper track is drawn last');
+  M.remove(d, a);
+  assert.deepEqual(M.layout(d).starts, [2], 'deleting leaves the others in place');
+});
+
+test('edit model: split, trim, duplicate, delete, fades', () => {
+  let d = doc();
   const id = d.video[0].id;
   assert.equal(M.split(d, id, 0.05), null, 'too close to the start');
   const second = M.split(d, id, 2);
-  assert.deepEqual(d.video.map((c) => [c.in, c.len]), [[0, 2], [2, 3], [0, 3]]);
+  assert.deepEqual(d.video.map((c) => [c.in, c.len, c.start]), [[0, 2, 0], [2, 3, 2], [0, 3, 5]]);
   M.trim(d, second, 'l', 1, { ...d.video[1] });
-  assert.deepEqual([d.video[1].in, d.video[1].len], [3, 2]);
+  assert.deepEqual([d.video[1].in, d.video[1].len, d.video[1].start], [3, 2, 3]);
   M.trim(d, second, 'r', 99, { ...d.video[1] });
   assert.equal(d.video[1].len, 2, 'never past the end of the file');
-  M.moveClip(d, second, 0);
-  assert.equal(d.video[0].id, second);
   M.duplicate(d, second);
   assert.equal(d.video.length, 4);
   M.remove(d, second);
   assert.equal(d.video.length, 3);
+  d.video[0].fi = 1;
+  assert.equal(M.opacityAt(d, d.video[0], 0), 0);
+  assert.equal(M.opacityAt(d, d.video[0], 0.5), 0.5);
+  assert.equal(M.gainAt(d, d.video[0], 1.5), 1);
   assert.equal(M.sanitize({ video: [{ src: { h: 'x', name: '../secret' } }] }).video.length, 0, 'no paths in sources');
 });
 
@@ -90,13 +111,11 @@ test('editor: saving, preview copies and export', { skip: !hasFfmpeg && 'no ffmp
   const created = await ed.store.create({ project: project.id, name: 'My trailer' });
   assert.ok(fs.existsSync(path.join(active, 'Trailer', '__comfy outputs', 'Edits', `${created.id}.edit.json`)));
   assert.deepEqual(await projects.folders(project.id), [], 'Edits is not a user folder');
-  const d = { ...created, res: 720, video: [{ ...M.videoClip({ ...src('a.mp4'), kind: 'video', dur: 3 }), trans: { type: 'fade', d: 0.5 } }, M.videoClip({ ...src('b.mp4'), kind: 'video', dur: 2 }), M.videoClip({ ...src('c.png'), kind: 'image' })], music: [M.musicClip({ ...src('m.wav'), dur: 10 })], text: [{ start: 0.5, len: 2, text: 'Hello' }] };
-  d.video[2].len = 1.5;
-  d.video[1].trans = null;
+  const d = { ...created, res: 720, video: [{ ...M.videoClip({ ...src('a.mp4'), kind: 'video', dur: 3 }), start: 0, trans: { type: 'fade', d: 0.5 } }, { ...M.videoClip({ ...src('b.mp4'), kind: 'video', dur: 2 }), start: 2.5 }, { ...M.videoClip({ ...src('c.png'), kind: 'image' }), start: 5.5, fi: 0.5, len: 1.5 }, { ...M.videoClip({ ...src('c.png'), kind: 'image' }), track: 1, start: 7.5, len: 1 }], music: [M.musicClip({ ...src('m.wav'), dur: 10 })], text: [{ start: 0.5, len: 2, text: 'Hello' }] };
   const saved = await ed.store.save(created.id, d, created.rev);
   assert.equal(saved.rev, 2);
   await assert.rejects(ed.store.save(created.id, d, 1), (e) => e.status === 409 && e.current.rev === 2);
-  assert.equal(ed.store.list()[0].clips, 3);
+  assert.equal(ed.store.list()[0].clips, 4);
 
   const title = path.join(tmp, 't.png');
   ff('-f', 'lavfi', '-i', 'color=c=white@0.0:s=1280x720,format=rgba', '-frames:v', '1', title);
@@ -109,6 +128,12 @@ test('editor: saving, preview copies and export', { skip: !hasFfmpeg && 'no ffmp
   const made2 = await probe(probeOf(ffmpeg), file);
   assert.equal(made2.w, 1280); assert.equal(made2.h, 720); assert.ok(made2.audio);
   assert.ok(Math.abs(made2.dur - M.layout(saved).total) < 0.15, `${made2.dur} vs ${M.layout(saved).total}`);
+  // one pixel of the finished film at time t
+  const pixel = (t) => [...execFileSync(ffmpeg, ['-v', 'error', '-ss', String(t), '-i', file, '-frames:v', '1', '-vf', 'crop=2:2:640:360,format=rgb24', '-f', 'rawvideo', '-'])].slice(0, 3);
+  assert.ok(pixel(4.9).every((v) => v < 30), 'a gap is black');
+  assert.ok(pixel(5.52)[0] < 60, 'a picture fades in from black');
+  assert.ok(pixel(6.6)[0] > 200 && pixel(6.6)[1] < 40, 'and is then fully there');
+  assert.ok(pixel(8)[0] > 200, 'the upper track shows where the lower one has ended');
   assert.equal(history.get(r.result.historyId).project, project.id);
   assert.equal(kicked, 1);
   await ed.store.remove(created.id);

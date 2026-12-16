@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, defaultModel: 'o
 /** Batch 31: the "pictures per message" setting goes up to this (one request; the API takes 600). */
 export const MAX_PICTURES = 200;
 /** Screens the chat knows (batch 31). */
-export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'settings'];
+export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'settings', 'edit'];
 const MAX_SEED = 2 ** 50;
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
@@ -219,7 +219,7 @@ Building a one-off workflow (only when no preset fits, e.g. more reference pictu
 
 const CHAT = `
 CHAT MODE (the Claude button, bottom right on every screen). Talk with the user about ComfyUI and this app only; politely decline anything else.
-- Each message starts with [Screen: ...] and what is on that screen (the form, the node graph, the selected files, the open picture, the user's LoRAs, the LoRA training job, or the settings). Use it: "this", "these" and "them" mean what is on that screen.
+- Each message starts with [Screen: ...] and what is on that screen (the form, the node graph, the selected files, the open picture, the user's LoRAs, the LoRA training job, the video editor, or the settings). In the video editor you can explain and advise; you cannot change the edit. Use it: "this", "these" and "them" mean what is on that screen.
 - Answer questions plainly: 1-5 short sentences, no markdown, no lists.
 - When the user asks you to set something up, do it on the form: pick a preset and set fields and preset settings with set_form / set_preset_settings. Only change the form when the user asks for it in this chat.
 - Pictures attached to the message are numbered in the order the user picked them. Fix a picture by changing the form (keep its seed unless you say why); merge looks or load them into the preset's slots with load_pictures; "N takes / variations" go into the batch with add_variations (not started).

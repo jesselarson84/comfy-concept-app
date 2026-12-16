@@ -1111,7 +1111,6 @@ body.node-view-on #btn-import-media { display: none; }
 .claude-fab svg { display: block; }
 .viewer-top .claude-fab { width: 44px; min-width: 44px; height: 44px; min-height: 44px; border: 0; border-radius: 50%; background: transparent; }
 .ov-top .claude-fab { width: 40px; min-width: 40px; min-height: 40px; height: 40px; background: var(--c-card); border-color: transparent; }
-.st-head .claude-fab { margin-left: auto; margin-right: 8px; }
 .undo-toast { position: fixed; z-index: 100; left: 50%; bottom: calc(96px + var(--sab, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: var(--c-card); border: 1px solid var(--c-border); border-radius: 999px; padding: 6px 6px 6px 18px; white-space: nowrap; font-size: 14px; box-shadow: var(--c-shadow); }
 .undo-toast button { min-height: 34px; height: 34px; padding: 0 14px; border: 0; border-radius: 17px; background: var(--c-selected); color: var(--c-fg); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
 /* Expand: the prompt full screen */

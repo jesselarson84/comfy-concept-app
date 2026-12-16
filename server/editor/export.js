@@ -1,8 +1,8 @@
 // export.js - makes the finished video from an edit, in two steps:
 //   1. every clip on its own, at the chosen size, 30 fps, 48 kHz stereo (cached,
 //      so a second export only redoes the clips that changed);
-//   2. those joined with the transitions, the titles (pictures drawn by the app)
-//      and the music.
+//   2. those laid over black at their own times, with the picture fades and
+//      transitions, the titles (pictures drawn by the app) and the music.
 // The result goes into ComfyUI's output folder (<app folder>/edits/) and History,
 // so it shows in Files and is filed to the project's Video folder like any result.
 // One export at a time. Cancel stops ffmpeg.
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { sanitize, layout, transAfter, frameSize } from '../../app/js/lib/edit-model.js';
+import { sanitize, layout, transAfter, prevOnTrack, frameSize } from '../../app/js/lib/edit-model.js';
 import { probeOf, probe } from './media.js';
 
 const FPS = 30;
@@ -34,35 +34,44 @@ export function segmentArgs(clip, src, meta, [W, H], out, nvenc) {
 }
 
 /**
- * ffmpeg arguments for the join (exported for the tests). segments: paths in clip
- * order; titles: [{ file, start, len }] full-frame transparent PNGs; music:
- * [{ file, start, in, len, vol, fi, fo }].
+ * ffmpeg arguments for the join (exported for the tests). segments: paths in the
+ * order of doc.video (bottom track first, then by time), which is also the order
+ * they are drawn: each over black at its own time, so gaps are black and an upper
+ * track covers the lower ones. titles: [{ file, start, len }] full-frame
+ * transparent PNGs; music: [{ file, start, in, len, vol, fi, fo }].
  */
 export function joinArgs(doc, segments, titles, music, out, nvenc) {
-  const { total } = layout(doc);
-  const inputs = [], graph = [];
+  const { total } = layout(doc), [W, H] = frameSize(doc);
+  const inputs = [], graph = [`color=c=black:s=${W}x${H}:r=${FPS}:d=${f3(total)},format=yuv420p[base]`, `anullsrc=r=48000:cl=stereo,atrim=0:${f3(total)}[silence]`];
   for (const s of segments) inputs.push('-i', s);
-  let v = 'v0', a = 'a0', have = doc.video[0].len;
-  segments.forEach((_, i) => graph.push(`[${i}:v]settb=AVTB,setpts=PTS-STARTPTS[v${i}]`, `[${i}:a]asetpts=PTS-STARTPTS[a${i}]`));
-  for (let i = 1; i < segments.length; i++) {
-    const t = transAfter(doc.video, i - 1);
-    if (t) {
-      graph.push(`[${v}][v${i}]xfade=transition=${t.type === 'black' ? 'fadeblack' : 'fade'}:duration=${f3(t.d)}:offset=${f3(have - t.d)},settb=AVTB,fps=${FPS}[x${i}]`);
-      graph.push(`[${a}][a${i}]acrossfade=d=${f3(t.d)}[y${i}]`);
-      have += doc.video[i].len - t.d;
-    } else {
-      graph.push(`[${v}][${a}][v${i}][a${i}]concat=n=2:v=1:a=1[c${i}][y${i}]`, `[c${i}]settb=AVTB,fps=${FPS}[x${i}]`);
-      have += doc.video[i].len;
-    }
-    v = `x${i}`; a = `y${i}`;
-  }
+  let v = 'base';
+  const mix = [];
+  doc.video.forEach((c, i) => {
+    const before = prevOnTrack(doc.video, c);
+    const tIn = before && transAfter(doc.video, doc.video.indexOf(before)), tOut = transAfter(doc.video, i);
+    const fade = (name, type, st, d, alpha) => (d > 0 ? `${name}=t=${type}:st=${f3(st)}:d=${f3(d)}${alpha ? ':alpha=1' : ''}` : null);
+    const shape = (name, alpha) => [
+      fade(name, 'in', 0, Math.min(c.fi, c.len), alpha), fade(name, 'out', Math.max(0, c.len - c.fo), Math.min(c.fo, c.len), alpha),
+      tIn ? (tIn.type === 'black' ? fade(name, 'in', tIn.d / 2, tIn.d / 2, alpha) : fade(name, 'in', 0, tIn.d, alpha)) : null,
+      tOut && tOut.type === 'black' ? fade(name, 'out', c.len - tOut.d, tOut.d / 2, alpha) : null,
+    ].filter(Boolean);
+    graph.push(`[${i}:v]${['format=yuva420p', `trim=0:${f3(c.len)}`, 'setpts=PTS-STARTPTS', ...shape('fade', true), `setpts=PTS+${f3(c.start)}/TB`].join(',')}[v${i}]`);
+    graph.push(`[${v}][v${i}]overlay=eof_action=pass:enable='gte(t,${f3(c.start)})*lt(t,${f3(c.start + c.len)})'[o${i}]`);
+    v = `o${i}`;
+    // the sound: the clip's own fades are already in its copy
+    const sound = [`atrim=0:${f3(c.len)}`, 'asetpts=PTS-STARTPTS',
+      tIn ? (tIn.type === 'black' ? fade('afade', 'in', tIn.d / 2, tIn.d / 2) : fade('afade', 'in', 0, tIn.d)) : null,
+      tOut ? fade('afade', 'out', c.len - tOut.d, tOut.type === 'black' ? tOut.d / 2 : tOut.d) : null,
+      `adelay=${Math.round(c.start * 1000)}:all=1`].filter(Boolean);
+    graph.push(`[${i}:a]${sound.join(',')}[a${i}]`);
+    mix.push(`[a${i}]`);
+  });
   let n = segments.length;
   for (const [i, t] of titles.entries()) {
     inputs.push('-i', t.file);
     graph.push(`[${v}][${n}:v]overlay=0:0:enable='between(t,${f3(t.start)},${f3(t.start + t.len)})'[t${i}]`);
     v = `t${i}`; n++;
   }
-  const mix = [];
   for (const [i, m] of music.entries()) {
     inputs.push('-ss', f3(m.in), '-t', f3(m.len), '-i', m.file);
     const f = [`aresample=48000`, `aformat=channel_layouts=stereo`, `volume=${f3(m.vol)}`,
@@ -72,9 +81,9 @@ export function joinArgs(doc, segments, titles, music, out, nvenc) {
     graph.push(`[${n}:a]${f.join(',')}[m${i}]`);
     mix.push(`[m${i}]`); n++;
   }
-  if (mix.length) { graph.push(`[${a}]${mix.join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0,alimiter=limit=0.97[mixed]`); a = 'mixed'; }
+  graph.push(`[silence]${mix.join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0,alimiter=limit=0.97[aout]`);
   graph.push(`[${v}]format=yuv420p[vout]`);
-  return ['-v', 'error', '-y', ...inputs, '-filter_complex', graph.join(';'), '-map', '[vout]', '-map', `[${a}]`, '-t', f3(total),
+  return ['-v', 'error', '-y', ...inputs, '-filter_complex', graph.join(';'), '-map', '[vout]', '-map', '[aout]', '-t', f3(total),
     ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19']),
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out];
 }

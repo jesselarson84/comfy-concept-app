@@ -1,30 +1,28 @@
 // stage.js - plays an edit in the preview. The sound card's clock is the master.
-// Three video players take turns (clip i uses player i % 3): the next clip is
-// loaded 2.5 s early and started, hidden and silent, 0.4 s before its cut, then
-// run a little faster or slower so it reaches its first picture exactly on it.
+// Every clip on screen or sounding has a video player of its own (players are
+// reused); the next one is loaded 2.5 s early and started, hidden and silent,
+// 0.4 s before it begins, then run a little faster or slower so it reaches its
+// first picture exactly on time. Upper tracks are drawn over lower ones.
 // Scrubbing shows the filmstrip picture while the timeline moves and the real
 // frame when it stops.
 import { h } from '../dom.js';
-import { layout, clipAt, transAfter, frameSize, PAD } from '../../lib/edit-model.js';
+import { layout, activeAt, opacityAt, gainAt, frameSize, PAD } from '../../lib/edit-model.js';
 import { drawTitles } from './title-draw.js';
 
-const PRE = 0.4, PRELOAD = 2.5;
+const PRE = 0.4, PRELOAD = 2.5, KEEP = 8; // KEEP: players kept before an idle one is reused
 
 export class Stage {
   /** media: MediaStore. onState(): playing / paused changed. */
   constructor(media, onState = () => {}) {
     this.media = media; this.onState = onState;
-    this.doc = null; this.T = 0; this.playing = false; this.started = false; this.run = 0; this.lead = -1; this.seekToken = 0; this.c0 = 0;
-    this.players = [0, 1, 2].map(() => {
-      const v = h('video.ed-layer', { preload: 'auto' });
-      v.playsInline = true; v.setAttribute('playsinline', ''); v.disablePictureInPicture = true;
-      return { v, clip: null, swap: false, gain: null };
-    });
-    this.images = [0, 1, 2].map(() => h('img.ed-layer', { alt: '', draggable: false }));
+    this.doc = null; this.T = 0; this.playing = false; this.started = false; this.run = 0; this.seekToken = 0; this.c0 = 0;
+    this.players = []; // { v, id (clip), swap, gain }
+    this.images = new Map(); // clip id -> <img>
     this.still = h('div.ed-still', { hidden: true });
     this.titles = h('canvas.ed-titles');
     this.msg = h('div.ed-stage-msg', { hidden: true });
-    this.frame = h('div.ed-frame', {}, ...this.players.map((p) => p.v), ...this.images, this.still, this.titles, this.msg);
+    this.layers = h('div.ed-layers');
+    this.frame = h('div.ed-frame', {}, this.layers, this.still, this.titles, this.msg);
     this.root = h('div.ed-stage', { onclick: () => this.toggle() }, this.frame);
     this.musicNodes = []; this.musicBuf = new Map();
     this.ro = new ResizeObserver(() => this.#fit());
@@ -49,17 +47,23 @@ export class Stage {
     this.#fit();
     this.titleKey = null;
     if (this.playing) this.pause();
-    for (const p of this.players) p.clip = null;
+    for (const p of this.players) p.id = null;
+    for (const [id, img] of this.images) if (!doc.video.some((c) => c.id === id)) { img.remove(); this.images.delete(id); }
     this.T = Math.max(0, Math.min(this.T, Math.max(0, this.L.total - 0.05)));
   }
 
-  destroy() { this.pause(); this.seekToken++; this.ro.disconnect(); for (const p of this.players) { p.v.removeAttribute('src'); p.v.load(); } this.ctx?.close().catch(() => {}); this.ctx = null; }
+  destroy() { this.pause(); this.seekToken++; this.ro.disconnect(); for (const p of this.players) { p.v.removeAttribute('src'); p.v.load(); p.v.remove(); } this.players = []; this.ctx?.close().catch(() => {}); this.ctx = null; }
 
   // ---------- sound ----------
   #audio() {
     if (this.ctx) return;
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
-    for (const p of this.players) { p.gain = this.ctx.createGain(); this.ctx.createMediaElementSource(p.v).connect(p.gain).connect(this.ctx.destination); p.gain.gain.value = 0; }
+    for (const p of this.players) this.#wire(p);
+  }
+  #wire(p) {
+    p.gain = this.ctx.createGain();
+    this.ctx.createMediaElementSource(p.v).connect(p.gain).connect(this.ctx.destination);
+    p.gain.gain.value = 0;
   }
 
   async #buffer(src) {
@@ -94,47 +98,56 @@ export class Stage {
   }
   #stopMusic() { for (const n of this.musicNodes) { try { n.stop(); } catch {} } this.musicNodes = []; }
 
-  #clipGain(i, t) {
-    const c = this.doc.video[i], into = t - this.L.starts[i];
-    return c.vol * Math.max(0, Math.min(1, c.fi ? into / c.fi : 1, c.fo ? (c.len - into) / c.fo : 1));
+  // ---------- players and pictures ----------
+  #ready(c) { return this.media.get(c.src)?.state === 'ready'; }
+
+  /** A player for clip c: its own, else an idle one (not in `busy`), else a new one. */
+  #player(c, busy) {
+    let p = this.players.find((x) => x.id === c.id);
+    if (p) return p;
+    const idle = this.players.filter((x) => !busy.has(x.id));
+    const url = this.media.get(c.src)?.url;
+    p = idle.find((x) => x.v.getAttribute('src') === url) || idle.find((x) => !x.id) || (this.players.length >= KEEP ? idle[0] : null);
+    if (!p) {
+      const v = h('video.ed-layer', { preload: 'auto' });
+      v.playsInline = true; v.setAttribute('playsinline', ''); v.disablePictureInPicture = true;
+      p = { v, id: null, swap: false, gain: null };
+      this.players.push(p); this.layers.append(v);
+      if (this.ctx) this.#wire(p);
+    }
+    p.v.pause(); p.v.playbackRate = 1; p.swap = false; p.id = null;
+    if (p.gain) p.gain.gain.value = 0;
+    return p;
   }
 
-  // ---------- players ----------
-  #ready(i) { return this.media.get(this.doc.video[i]?.src)?.state === 'ready'; }
-  /** Clip i in its player / picture, a video standing at timeline time t. */
-  #load(i, t) {
-    const c = this.doc.video[i], m = this.media.get(c.src);
+  /** Clip c's picture, a video standing at timeline time t. */
+  #load(c, t, busy) {
+    const m = this.media.get(c.src);
     if (c.kind === 'image') {
-      const img = this.images[i % 3];
+      let img = this.images.get(c.id);
+      if (!img) { img = h('img.ed-layer', { alt: '', draggable: false }); this.images.set(c.id, img); this.layers.append(img); }
       if (m?.state === 'ready' && img.getAttribute('src') !== m.url) img.src = m.url;
-      return { el: img, image: true };
+      return { el: img, image: true, c };
     }
-    const p = this.players[i % 3];
-    if (m?.state !== 'ready') return { el: p.v, p, missing: true };
-    const want = PAD + c.in + (t - this.L.starts[i]);
-    if (p.clip !== c.id || p.v.getAttribute('src') !== m.url) {
-      p.clip = c.id; p.v.pause(); p.swap = false; p.v.playbackRate = 1;
+    const p = this.#player(c, busy);
+    if (m?.state !== 'ready') { p.id = c.id; return { el: p.v, p, c, missing: true }; }
+    const want = PAD + c.in + (t - c.start);
+    if (p.id !== c.id || p.v.getAttribute('src') !== m.url) {
+      p.id = c.id; p.v.pause(); p.swap = false; p.v.playbackRate = 1;
       if (p.v.getAttribute('src') !== m.url) p.v.src = m.url;
       p.v.currentTime = want;
-    } else if (t != null && Math.abs(p.v.currentTime - want) > 0.01) p.v.currentTime = want;
-    return { el: p.v, p };
+    } else if (p.v.paused && Math.abs(p.v.currentTime - want) > 0.01) p.v.currentTime = want;
+    return { el: p.v, p, c };
   }
 
-  /** Which pictures show, and how strongly. */
+  /** Which pictures show, how strongly, and in what order (later = on top). */
   #paint(layers) {
-    for (const el of [...this.players.map((p) => p.v), ...this.images]) {
-      const l = layers.find((x) => x.el === el);
+    const on = new Map(layers.map((l, z) => [l.el, { o: l.o, z: z + 1 }]));
+    for (const el of this.layers.children) {
+      const l = on.get(el);
       el.style.opacity = l ? l.o : 0;
       el.style.zIndex = l ? l.z : 0;
     }
-  }
-  /** The layers at time t for lead clip i (two during a transition). */
-  #layers(i, t, cur, old) {
-    const tr = i > 0 ? transAfter(this.doc.video, i - 1) : null;
-    const k = tr ? (t - this.L.starts[i]) / tr.d : 1;
-    if (!tr || k >= 1 || !old) return [{ el: cur.el, o: 1, z: 2 }];
-    if (tr.type === 'black') return [{ el: old.el, o: Math.max(0, 1 - 2 * k), z: 2 }, { el: cur.el, o: Math.max(0, 2 * k - 1), z: 3 }];
-    return [{ el: old.el, o: 1, z: 2 }, { el: cur.el, o: Math.max(0, k), z: 3 }];
   }
 
   #title(t) {
@@ -145,8 +158,8 @@ export class Stage {
   }
 
   #say(text) { this.msg.hidden = !text; this.msg.textContent = text || ''; }
-  #problem(i) {
-    const m = this.media.get(this.doc.video[i]?.src);
+  #problem(c) {
+    const m = this.media.get(c?.src);
     return !m || m.state === 'preparing' ? 'Getting this clip ready…' : m.state === 'downloading' ? 'Downloading to this device…' : m.state === 'missing' ? 'This file is gone from the PC' : m.state === 'error' ? `Could not load this clip: ${m.error || ''}` : '';
   }
 
@@ -156,13 +169,11 @@ export class Stage {
     const token = ++this.seekToken;
     this.T = Math.max(0, Math.min(this.L.total - 0.01, t || 0));
     this.#title(this.T);
-    const i = clipAt(this.doc, this.T, this.L);
-    if (i < 0) { this.#paint([]); this.still.hidden = true; this.#say(''); return; }
-    this.#say(this.#problem(i));
-    const tr = i > 0 ? transAfter(this.doc.video, i - 1) : null;
-    const old = tr && this.T - this.L.starts[i] < tr.d ? this.#load(i - 1, this.T) : null;
-    const cur = this.#load(i, this.T);
-    this.lead = i;
+    const on = activeAt(this.doc, this.T);
+    this.#say(on.length ? this.#problem(on.at(-1)) : '');
+    if (!on.length) { this.#paint([]); this.still.hidden = true; return; }
+    const busy = new Set(on.map((c) => c.id));
+    const loaded = on.map((c) => this.#load(c, this.T, busy));
     const wait = (x) => new Promise((done) => {
       if (x.image) return x.el.complete ? done() : x.el.addEventListener('load', done, { once: true });
       if (x.missing || (!x.el.seeking && x.el.readyState >= 2)) return done();
@@ -171,56 +182,56 @@ export class Stage {
       const timer = setTimeout(end, 4000);
       x.el.addEventListener('seeked', end); x.el.addEventListener('loadeddata', again);
     });
-    this.#paint(this.#layers(i, this.T, cur, old));
-    await Promise.all([wait(cur), old ? wait(old) : null]);
+    this.#paint(loaded.map((x) => ({ el: x.el, o: opacityAt(this.doc, x.c, this.T) })));
+    await Promise.all(loaded.map(wait));
     if (token !== this.seekToken) return;
     this.still.hidden = true;
   }
 
-  /** While the timeline moves: the filmstrip picture at t, no seeking. */
+  /** While the timeline moves: the filmstrip picture of the top clip at t, no seeking. */
   scrub(t) {
     this.seekToken++;
     this.T = Math.max(0, Math.min(this.L.total - 0.01, t));
     this.#title(this.T);
-    const i = clipAt(this.doc, this.T, this.L);
-    if (i < 0) return;
-    const c = this.doc.video[i], m = this.media.get(c.src);
-    this.#say(this.#problem(i));
+    const c = activeAt(this.doc, this.T).at(-1);
+    this.#paint([]);
+    if (!c) { this.still.hidden = true; this.#say(''); return; }
+    const m = this.media.get(c.src);
+    this.#say(this.#problem(c));
     if (m?.state !== 'ready') { this.still.hidden = true; return; }
     this.still.hidden = false;
     const w = this.frame.clientWidth, ht = this.frame.clientHeight;
-    if (c.kind === 'image') { Object.assign(this.still.style, { backgroundImage: `url(${m.url})`, backgroundSize: 'contain', backgroundPosition: 'center', width: `${w}px`, height: `${ht}px`, left: '0', top: '0' }); return; }
+    const base = { opacity: opacityAt(this.doc, c, this.T) };
+    if (c.kind === 'image') { Object.assign(this.still.style, base, { backgroundImage: `url(${m.url})`, backgroundSize: 'contain', backgroundPosition: 'center', width: `${w}px`, height: `${ht}px`, left: '0', top: '0' }); return; }
     // one filmstrip cell is a 16:9 centre crop of the picture: drawn where that crop sits
     const aspect = m.width / m.height || 16 / 9, fit = Math.min(w / aspect, ht), pw = fit * aspect, ph = fit;
     const cell = 16 / 9, sw = aspect > cell ? ph * cell : pw, sh = aspect > cell ? ph : pw / cell;
     const frames = m.strip?.frames || 1;
-    const n = Math.max(0, Math.min(frames - 1, Math.floor((c.in + this.T - this.L.starts[i]) * (m.strip?.rate || 2))));
-    Object.assign(this.still.style, { backgroundImage: `url(${m.stripUrl})`, width: `${sw}px`, height: `${sh}px`, left: `${(w - sw) / 2}px`, top: `${(ht - sh) / 2}px`, backgroundSize: `${frames * sw}px ${sh}px`, backgroundPosition: `${-n * sw}px 0` });
+    const n = Math.max(0, Math.min(frames - 1, Math.floor((c.in + this.T - c.start) * (m.strip?.rate || 2))));
+    Object.assign(this.still.style, base, { backgroundImage: `url(${m.stripUrl})`, width: `${sw}px`, height: `${sh}px`, left: `${(w - sw) / 2}px`, top: `${(ht - sh) / 2}px`, backgroundSize: `${frames * sw}px ${sh}px`, backgroundPosition: `${-n * sw}px 0` });
   }
 
   // ---------- play ----------
   toggle() { if (this.playing) this.pause(); else this.play(); }
 
   async play() {
-    if (!this.doc?.video.length || this.playing) return;
+    if (!this.doc || !this.L.total || this.playing) return;
     this.#audio();
     await this.ctx.resume();
     if (this.T >= this.L.total - 0.1) this.T = 0;
     const run = ++this.run;
     this.seekToken++;
     this.playing = true; this.started = false; this.still.hidden = true; this.onState();
-    const i = (this.lead = clipAt(this.doc, this.T, this.L));
     const t = this.T;
-    const tr = i > 0 ? transAfter(this.doc.video, i - 1) : null;
-    const old = tr && t - this.L.starts[i] < tr.d ? this.#load(i - 1, t) : null;
-    const cur = this.#load(i, t);
-    this.#paint(this.#layers(i, t, cur, old));
-    this.#say(this.#problem(i));
-    try { await Promise.all([cur, old].filter((x) => x?.p && !x.missing).map((x) => x.p.v.play())); } catch { if (run === this.run) this.pause(); return; }
+    const on = activeAt(this.doc, t), busy = new Set(on.map((c) => c.id));
+    const loaded = on.map((c) => this.#load(c, t, busy));
+    this.#paint(loaded.map((x) => ({ el: x.el, o: opacityAt(this.doc, x.c, t) })));
+    this.#say(on.length ? this.#problem(on.at(-1)) : '');
+    const sounding = loaded.filter((x) => x.p && !x.missing);
+    try { await Promise.all(sounding.map((x) => x.p.v.play())); } catch { if (run === this.run) this.pause(); return; }
     if (!this.playing || run !== this.run) return;
     for (const p of this.players) { p.gain.gain.value = 0; p.swap = false; }
-    if (old?.p) old.p.swap = true;
-    if (cur.p) cur.p.swap = true;
+    for (const x of sounding) x.p.swap = true;
     this.c0 = this.ctx.currentTime - t;
     this.started = true; // only now does the clock mean anything
     this.#startMusic(run);
@@ -237,53 +248,55 @@ export class Stage {
   /** Called every screen frame: -> the time to show on the timeline. */
   tick() {
     if (!this.playing || !this.started) return this.T;
-    const video = this.doc.video, starts = this.L.starts;
     this.T = this.ctx.currentTime - this.c0;
     if (this.T >= this.L.total) { this.pause(); this.show(this.L.total - 0.01); this.T = this.L.total; return this.T; }
-    const T = this.T;
-    const next = this.lead + 1;
-    if (next < video.length) {
-      const c = video[next], at = starts[next];
-      if (c.kind === 'video' && this.#ready(next)) {
-        const np = this.players[next % 3];
-        if (T >= at - PRELOAD && np.clip !== c.id) this.#load(next, at - PRE);
-        if (T >= at - PRE && np.clip === c.id && !np.swap) { np.swap = true; np.gain.gain.value = 0; np.v.play().catch(() => {}); }
-        // still hidden and silent: faster or slower, to reach its first picture on the cut
-        if (np.swap && T < at && !np.v.paused && np.v.readyState >= 3) np.v.playbackRate = Math.max(0.5, Math.min(2, 1 - (np.v.currentTime - (PAD + c.in - (at - T))) * 5));
-      } else if (T >= at - PRELOAD && c.kind === 'image') this.#load(next, at);
-      if (T >= at) { this.lead = next; const p = this.players[next % 3]; p.v.playbackRate = 1; }
+    const T = this.T, doc = this.doc;
+    const on = activeAt(doc, T);
+    const soon = doc.video.filter((c) => c.start > T && c.start - T <= PRELOAD);
+    const busy = new Set([...on, ...soon].map((c) => c.id));
+    const layers = [], used = new Set();
+    for (const c of soon) {
+      if (!this.#ready(c)) continue;
+      if (c.kind === 'image') { this.#load(c, c.start, busy); continue; }
+      let p = this.players.find((x) => x.id === c.id);
+      if (!p) p = this.#load(c, c.start - Math.min(PRE, c.start - T), busy).p;
+      used.add(p);
+      if (T >= c.start - PRE && !p.swap) { p.swap = true; if (p.gain) p.gain.gain.value = 0; p.v.play().catch(() => {}); }
+      // still hidden and silent: faster or slower, to reach its first picture on time
+      if (p.swap && !p.v.paused && p.v.readyState >= 3) p.v.playbackRate = Math.max(0.5, Math.min(2, 1 - (p.v.currentTime - (PAD + c.in - (c.start - T))) * 5));
     }
-    const i = this.lead, c = video[i];
-    const tr = i > 0 ? transAfter(video, i - 1) : null;
-    const k = tr ? Math.min(1, (T - starts[i]) / tr.d) : 1;
-    const cur = this.#element(i);
-    const old = tr && k < 1 ? this.#element(i - 1) : null;
-    if (cur.p) {
-      const v = cur.p.v;
-      if (cur.p.clip !== c.id && this.#ready(i)) this.#load(i, T);
-      if (v.paused && this.#ready(i) && !v.ended) v.play().catch(() => {});
-      cur.p.swap = true;
-      cur.p.gain.gain.value = this.#clipGain(i, T) * k;
-      // keep the picture on the sound clock
-      if (!v.paused && v.readyState >= 3 && !v.seeking) {
-        const off = v.currentTime - (PAD + c.in + (T - starts[i]));
-        if (Math.abs(off) > 0.3) { v.currentTime = PAD + c.in + (T - starts[i]); v.playbackRate = 1; }
-        else v.playbackRate = Math.abs(off) > 0.025 ? 1 - Math.max(-0.06, Math.min(0.06, off * 0.6)) : 1;
+    for (const c of on) {
+      const x = this.#load(c, T, busy);
+      const o = opacityAt(doc, c, T);
+      if (x.p) {
+        const v = x.p.v;
+        used.add(x.p);
+        if (v.paused && this.#ready(c) && !v.ended) v.play().catch(() => {});
+        x.p.swap = true;
+        x.p.gain.gain.value = gainAt(doc, c, T);
+        // keep the picture on the sound clock
+        if (!v.paused && v.readyState >= 3 && !v.seeking) {
+          const off = v.currentTime - (PAD + c.in + (T - c.start));
+          if (Math.abs(off) > 0.3) { v.currentTime = PAD + c.in + (T - c.start); v.playbackRate = 1; }
+          else v.playbackRate = Math.abs(off) > 0.025 ? 1 - Math.max(-0.06, Math.min(0.06, off * 0.6)) : 1;
+        }
+        // the new picture only takes over once it has one (never a black flash at a cut)
+        if (v.readyState < 2) {
+          const before = doc.video.find((b) => b.track === c.track && Math.abs(b.start + b.len - c.start) < 0.02);
+          const held = before && (before.kind === 'image' ? this.images.get(before.id) : this.players.find((q) => q.id === before.id)?.v);
+          if (held) layers.push({ el: held, o: 1 });
+        }
       }
+      layers.push({ el: x.el, o });
     }
-    if (old?.p) old.p.gain.gain.value = this.#clipGain(i - 1, T) * (1 - k);
     // players no longer on screen stop
     for (const p of this.players) {
-      if (p === cur.p || p === old?.p || !p.swap || (next < video.length && p === this.players[next % 3] && p.clip === video[next].id)) continue;
+      if (used.has(p) || !p.swap) continue;
       p.v.pause(); p.gain.gain.value = 0; p.swap = false;
     }
-    // the new picture only takes over once it has one (never a black flash at a cut)
-    const notYet = cur.p && !old && i > 0 && cur.p.v.readyState < 2;
-    if (!notYet) this.#paint(this.#layers(i, T, cur, old));
+    this.#paint(layers);
     this.#title(T);
-    this.#say(this.#problem(i));
+    this.#say(on.length ? this.#problem(on.at(-1)) : '');
     return T;
   }
-
-  #element(i) { return this.doc.video[i].kind === 'image' ? { el: this.images[i % 3], image: true } : { el: this.players[i % 3].v, p: this.players[i % 3] }; }
 }
