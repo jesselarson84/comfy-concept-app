@@ -36,7 +36,15 @@ export class VideoPlayer {
       this.info);
     for (const ev of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'seeked']) v.addEventListener(ev, () => this.#paint());
     v.addEventListener('loadeddata', () => { if (this.state === 'loading') { this.state = 'ready'; this.status.hidden = true; } });
-    v.addEventListener('error', () => { if (this.state !== 'closed' && v.getAttribute('src')) { this.state = 'error'; this.status.textContent = 'This video cannot be played here. Download it instead.'; this.status.hidden = false; } });
+    v.addEventListener('error', () => {
+      if (this.state === 'closed' || !v.getAttribute('src')) return;
+      this.state = 'error'; this.status.hidden = false;
+      v.style.visibility = 'hidden'; // not the browser's grey play icon behind the message
+      this.status.textContent = 'This video cannot be played here. Download it instead.';
+      // Gone from the PC and from Drive (the PC answers 404): say so, not "download it".
+      const src = v.getAttribute('src');
+      fetch(src, { method: 'HEAD' }).then((r) => { if (r.status === 404 && v.getAttribute('src') === src) { this.status.textContent = 'This video was removed from the PC. Close Files and open it again to clear it from the list.'; } }).catch(() => {});
+    });
     this.scrub.addEventListener('input', () => { v.currentTime = Number(this.scrub.value); this.#paint(); });
     this.#paintLoop();
   }
@@ -52,6 +60,7 @@ export class VideoPlayer {
     this.#paintInfo(meta?.tags);
     this.top.setTitle(file.filename);
     this.state = 'loading';
+    this.video.style.visibility = '';
     this.status.textContent = 'Loading…'; this.status.hidden = false;
     // The video's own frame (the PC's premade 1280 px poster) until it plays, not the browser's grey play icon.
     if ((file.type || 'output') === 'output') this.video.poster = posterUrl(file, { size: 'lg', v: file.v ?? meta?.historyId }); else this.video.removeAttribute('poster');
