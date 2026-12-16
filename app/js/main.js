@@ -59,6 +59,8 @@ import { aspectLabel } from './lib/aspect.js';
 import { LoraRow } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
+import { TopMenu } from './ui/top-menu.js';
+import { EditsView } from './ui/editor/edits-view.js';
 
 /** Batch 36: the session pictures Qwen is checking right now (auto-check). */
 const checking = new Set();
@@ -137,8 +139,8 @@ const refSources = new Map(); // ref value ("subfolder/name.png") -> history id
 const nodeView = new NodeView({
   button: $('#btn-canvas'), host: $('#node-view'),
   graph: () => (current?.ok && current.workflow ? { id: current.id, label: current.label, workflow: current.workflow } : null),
-  beforeShow: async () => { if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); },
-  onChange: () => { picker.close(); paintThumbs(); },
+  beforeShow: async () => { if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (editsView.on) await leaveEdits(); },
+  onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
 });
 // Save as preset (node view): the canvas graph into a picker section.
 const savePreset = new SavePresetSheet({
@@ -248,6 +250,7 @@ const viewer = new Viewer({
   onSaveWorkflow: (it) => saveClaudeWorkflow(it.meta.claudeGraph),
   onTag: (tag) => { if (!historyView.on) $('#btn-history').click(); historyView.searchTag(tag); },
   // Trash in the viewer: this one picture, from the PC (History entries hold one picture each).
+  onSendToEditor: (it) => editsView.send(it.image, { historyId: it.historyId }),
   onDelete: async (it) => {
     const r = await api.deleteHistory([it.historyId]);
     if (r.refused.length) { toast(`Not deleted: ${r.refused[0].reason}`, 8000); return false; }
@@ -267,6 +270,7 @@ modelThumbs.onPoster = (f, blob) => { const k = `${f.subfolder || ''}/${f.filena
 // History (batch 5): a top bar toggle like the node view; the top bar stays put.
 const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (f, meta) => openFile(f, meta), {
   modelThumbs, browse: (list, i) => browse(list, i), host: $('#history-host'), button: $('#btn-history'),
+  onOpenEdit: async (id) => { await leaveHistory(); await editsView.open({ replace: true }); await editsView.openEdit(id); },
   onChange: () => { picker.close(); paintThumbs(); },
   // Batch 9: model names for History search / filters / stats (old ids map to today's presets).
   labelOf: (id) => labelOf(id),
@@ -277,7 +281,8 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
 $('#btn-history').addEventListener('click', () => {
   if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
   // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
-  const replace = nodeView.on || loraManager.on;
+  const replace = nodeView.on || loraManager.on || editsView.on;
+  if (editsView.on) editsView.close(true);
   if (nodeView.on) nodeView.hide(true);
   if (loraManager.on) loraManager.close(true);
   historyView.open({ replace });
@@ -286,7 +291,7 @@ $('#btn-history').addEventListener('click', () => {
 // ---- Batch 31: the LoRA Manager (top bar toggle like Files) ---------------------------
 const loraManager = new LoraManager({
   host: $('#lora-host'), button: $('#btn-lora'), toast: (m, ms) => toast(m, ms),
-  onChange: () => { picker.close(); paintThumbs(); pollTraining(); },
+  onChange: () => { picker.close(); paintThumbs(); pollTraining(); topMenu?.paint(); },
   onLorasChanged: () => loraRow.setWorkflow(current),
   claudeOn: () => claudeOn(),
   // batch 32: training pictures from ComfyUI's results (several at once)
@@ -297,9 +302,37 @@ async function openLoras(o = {}) {
   let replace = false;
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
+  if (editsView.on) { await leaveEdits(); replace = true; }
   await loraManager.open({ ...o, replace });
 }
 $('#btn-lora').addEventListener('click', () => (loraManager.on ? loraManager.close() : openLoras()));
+
+// ---- the video editor: the Edit tab (a top bar toggle like Files) ---------------------
+const editsView = new EditsView({
+  host: $('#edit-host'), button: $('#btn-edit'),
+  onChange: () => { picker.close(); paintThumbs(); },
+  openResult: (f, meta) => openFile(f, meta),
+});
+/** Leaving the Edit tab for another section: its Back entries go first. */
+async function leaveEdits() {
+  if (editsView.editor.isOpen) { editsView.backToList(); await afterBack(); }
+  editsView.close(true);
+}
+$('#btn-edit').addEventListener('click', async () => {
+  if (editsView.on) { editsView.close(); return; }
+  let replace = false;
+  if (historyView.on) { await leaveHistory(); replace = true; }
+  if (nodeView.on) { nodeView.hide(true); replace = true; }
+  if (loraManager.on) { loraManager.close(true); replace = true; }
+  await editsView.open({ replace });
+});
+// The three lines: Nodes, LoRAs, Settings.
+let topMenu = null;
+topMenu = new TopMenu($('#btn-menu'), [
+  { id: 'nodes', icon: 'i-nodes', label: 'Nodes', hidden: () => getComputedStyle($('#btn-canvas')).display === 'none', on: () => nodeView.on, open: () => $('#btn-canvas').click(), close: () => $('#btn-canvas').click() },
+  { id: 'loras', icon: 'i-lora-stack', label: 'LoRAs', on: () => loraManager.on, open: () => $('#btn-lora').click(), close: () => $('#btn-lora').click() },
+  { id: 'settings', icon: 'i-settings', label: 'Settings', on: () => false, open: () => $('#btn-settings').click() },
+]);
 
 // The graphics card is shared: while a LoRA trains, a banner says so and Run explains
 // why it waits instead of failing (ComfyUI would run out of memory next to AI Toolkit).
@@ -337,7 +370,7 @@ function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(
 // Batch 10: the 3D / video / audio / file viewers' ⋮ menu: Save… (Drive or this phone) and Share.
 // Delete: audio, video, 3D and other results can be deleted from where they open, like pictures
 // (before, only Files' long-press selection could, which was hard to find on a phone).
-const fileHooks = { onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta) };
+const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta) };
 async function deleteFileResult(f, meta) {
   const what = { audio: 'audio', video: 'video', '3d': '3D model' }[fileKind(f)] || 'file';
   if (!(await confirmDialog(`Delete this ${what} from the PC? Its Drive copy goes to the Drive trash.`, 'Delete'))) return false;
@@ -977,7 +1010,7 @@ const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel
 // a picture, text or a control. claudeHost() picks that bar; a watcher moves
 // the one button there whenever a screen opens or closes.
 const claudeFab = h('button.btn.icon.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(20));
-$('#btn-settings').before(claudeFab);
+$('#btn-history').before(claudeFab);
 const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
 /** Where the button goes now: { bar, before } (insert before that child), or null = nowhere (hidden). */
 function claudeHost() {
@@ -994,7 +1027,7 @@ function claudeHost() {
     const spacer = bar.querySelector(':scope > .spacer');
     return { bar, before: spacer ? spacer.nextElementSibling : null };
   }
-  return { bar: $('.topbar'), before: $('#btn-settings') };
+  return { bar: $('.topbar'), before: $('#btn-history') };
 }
 function placeClaude() {
   const host = claudeOn() ? claudeHost() : null;

@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v69'; // video to video swipe: no flash of the last video
+const VERSION = 'shell-v70'; // the video editor (Edit tab), the three lines menu
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -16,7 +16,8 @@ const POSTERS = 'posters-v1', POSTER_MAX = 4000;
 // cache first, so the 3D viewer never waits for 2 MB of three.js after the first time.
 const MODELS = 'models-v1', MODEL_MAX = 40;
 const SHELL = [
-  '/', '/index.html', '/styles.css', '/icons.css', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
+  '/', '/index.html', '/styles.css', '/icons.css', '/editor.css', '/editor-icons.css',
+  '/js/ui/top-menu.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
   '/js/main.js', '/js/api.js', '/js/comfy-client.js', '/js/job-queue.js',
   '/js/lib/workflow-detect.js', '/js/lib/workflow-inject.js', '/js/lib/aspect.js', '/js/lib/resolution.js', '/js/lib/seed.js',
   '/js/native.js',

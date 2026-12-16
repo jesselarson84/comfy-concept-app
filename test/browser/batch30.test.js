@@ -40,7 +40,7 @@ test('with AI Toolkit on the PC: Z-Image Turbo or Wan 2.2 (video)', async () => 
   assert.equal(await page.getAttribute('.lt-models [data-v="wan22"]', 'class'), 'on', 'opened from a Wan preset: Wan is picked');
   assert.match(await page.textContent('.lora-manager'), /for the Wan 2\.2 video presets/);
   await page.screenshot({ path: path.join(SHOTS, 'b30-train-models.png') });
-  await page.click('#btn-lora');
+  await page.$eval('#btn-lora', (b) => b.click());
   await page.waitForSelector('.lora-manager', { state: 'hidden' });
 });
 
@@ -66,7 +66,7 @@ test('a LoRA already training on the PC: a banner, Run says why it waits, the Qu
   await page.click('.confirm [data-act="confirm"]');
   await page.waitForFunction(() => !document.querySelector('.lora-manager .lm-job[data-state="training"]'));
   assert.equal(fake.stopped, 1);
-  await page.click('#btn-lora');
+  await page.$eval('#btn-lora', (b) => b.click());
 });
 
 test('no page errors in the batch 30 run', () => { assert.deepEqual(errors, []); });

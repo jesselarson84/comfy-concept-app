@@ -5,6 +5,7 @@
 //   /api/config     GET   app settings + whether ComfyUI answers
 //   /api/workflows  GET   presets with detected controls + default (fresh-client preset); POST import (multipart or JSON)
 //   /api/history    GET   sessions -> entries; POST add entry
+//   /api/editor/*        the video editor: edits, preview copies, export (server/editor/routes.js)
 //   /api/poster     GET   ?filename&subfolder&type[&size=lg][&v]  a result's premade thumbnail (server/posters.js);
 //                   POST  same query + image bytes: a 3D model's still, rendered on a phone, as its poster
 //   /api/model      GET   ?filename&subfolder&type[&v]  a 3D result's light copy (server/model-lite.js), gzipped
@@ -93,6 +94,7 @@ import { createSam } from './sam.js';
 import { createClaude } from './claude.js';
 import { createPosters } from './posters.js';
 import { createModelLite } from './model-lite.js';
+import { createEditor } from './editor/routes.js';
 
 const GROUP_OF = { image: 'Image', '3d': '3D', video: 'Video', audio: 'Audio' };
 const COMFY_SNIPPET = '<link rel="stylesheet" href="/comfy-tweaks.css" data-concept-tweaks><script src="/js/comfy-tweaks.js" data-concept-tweaks></script>';
@@ -161,6 +163,8 @@ export function createApp(cfg, opts = {}) {
   // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
   const modelLite = opts.modelLite || createModelLite({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.modelLiteOptions || {}) });
   history.onChange = () => { posters.kick(); modelLite.kick(); };
+  // The video editor: edit projects, preview copies, export.
+  const editor = createEditor({ cfg, ffmpeg: findFfmpeg(cfg, env || process.env), history, filer, projects, outputDirOf, kidsafe, log });
   const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
@@ -254,6 +258,7 @@ export function createApp(cfg, opts = {}) {
 
   async function api(req, res, url) {
     const p = url.pathname;
+    if (await editor.handle(req, res, url, json)) return;
     if (p === '/api/config' && req.method === 'GET') {
       const probe = await probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500);
       return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes });
@@ -788,6 +793,7 @@ export function createApp(cfg, opts = {}) {
     kidsafe.close();
     posters.close();
     modelLite.close();
+    editor.stop();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
@@ -796,7 +802,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, modelLite };
+  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, modelLite, editor };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat

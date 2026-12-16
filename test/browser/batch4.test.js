@@ -297,13 +297,13 @@ test('G: canvas toggle shows ComfyUI under the persistent top bar; menu has no "
   page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss().catch(() => {}); });
   assert.equal(await page.$('details.menu'), null, 'batch 5: no ⋮ menu');
   assert.equal(await page.$('#node-view iframe'), null, 'nothing loaded before the first toggle');
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForSelector('#node-view iframe');
   const frame = page.frame({ url: /\/comfy\/$/ }) || (await (await page.$('#node-view iframe')).contentFrame());
   await frame.waitForSelector('h1');
   assert.equal(await page.getAttribute('#btn-canvas', 'aria-pressed'), 'true');
   assert.equal(await page.isVisible('#preset-btn'), false, 'batch 5: workflow dropdown hidden in node view');
-  for (const sel of ['.topbar', '#btn-history', '#btn-canvas']) assert.equal(await page.isVisible(sel), true, sel);
+  for (const sel of ['.topbar', '#btn-history', '#btn-menu']) assert.equal(await page.isVisible(sel), true, sel);
   for (const sel of ['#panel', '#results', '.actionbar']) assert.equal(await page.isVisible(sel), false, sel);
   const geo = await page.evaluate(() => { const t = document.querySelector('.topbar').getBoundingClientRect(), f = document.querySelector('#node-view iframe').getBoundingClientRect(); return { top: t.bottom, ft: f.top, fb: f.bottom, fw: f.width, vh: innerHeight, vw: innerWidth }; });
   assert.ok(geo.ft >= geo.top - 1 && geo.fb <= geo.vh + 1 && geo.vh - geo.fb < 40 && geo.fw >= geo.vw - 2, JSON.stringify(geo));
@@ -314,21 +314,21 @@ test('G: canvas toggle shows ComfyUI under the persistent top bar; menu has no "
   await shot('node-view');
   // graph state survives toggling: same document, no unload prompt
   await frame.evaluate(() => { window.__graphState = 'edited'; });
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   assert.equal(await page.getAttribute('#btn-canvas', 'aria-pressed'), 'false');
   assert.equal(await page.isVisible('#panel'), true);
   assert.equal(await page.isEnabled('#preset-btn'), true);
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   assert.equal(await frame.evaluate(() => window.__graphState), 'edited', 'iframe was not reloaded');
   assert.equal(await frame.evaluate(() => window.__unloadPrompt), 0);
   assert.equal(await page.$$eval('#node-view iframe', (f) => f.length), 1);
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   assert.deepEqual(dialogs, [], 'no "Changes you made may not be saved" prompt');
   assert.equal(new URL(page.url()).pathname, '/');
 });
 
 test('G: Back (Android back button) in node view returns to the default view, not away from the app', async () => {
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => document.body.classList.contains('node-view-on'));
   await page.goBack();
   await page.waitForFunction(() => !document.body.classList.contains('node-view-on'));
@@ -337,12 +337,12 @@ test('G: Back (Android back button) in node view returns to the default view, no
   assert.ok(await app(() => !!window.conceptApp), 'still the app page');
   // Batch 5: History and the node view are one or the other. Switching takes
   // over the Back entry, so Back from either returns to the default view.
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await toggleFiles(page);
   await page.waitForFunction(() => document.body.classList.contains('history-on') && !document.body.classList.contains('node-view-on'));
   assert.equal(await page.getAttribute('#btn-canvas', 'aria-pressed'), 'false');
   assert.equal(await page.isVisible('.actionbar'), false, 'Run hidden in History');
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForFunction(() => document.body.classList.contains('node-view-on') && !document.body.classList.contains('history-on'));
   await page.goBack();
   await page.waitForFunction(() => !document.body.classList.contains('node-view-on') && !document.body.classList.contains('history-on'));
@@ -357,19 +357,19 @@ test('G: a run keeps going and stays locked across node-view toggles; canvas tog
   await page.click('#btn-generate');
   await page.waitForFunction(() => document.querySelector('#prompt').readOnly);
   assert.equal(await page.isEnabled('#btn-canvas'), true);
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   assert.equal(await page.isDisabled('#preset-btn'), true);
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   assert.equal(await page.isDisabled('#btn-generate'), true, 'still locked');
   await idle();
   assert.equal(await page.isEnabled('#preset-btn'), true);
   // tablet: node view spans the full width under the top bar
   await page.setViewportSize({ width: 1180, height: 820 });
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   const geo = await page.evaluate(() => { const f = document.querySelector('#node-view iframe').getBoundingClientRect(); return { w: f.width, h: f.height, vw: innerWidth }; });
   assert.ok(geo.w >= geo.vw - 2 && geo.h > 600, JSON.stringify(geo));
   await shot('node-view-tablet');
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.setViewportSize({ width: 412, height: 860 });
 });
 

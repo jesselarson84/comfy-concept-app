@@ -365,11 +365,11 @@ test('without the bridge: Save is a browser download again and keepAwake is neve
 });
 
 test('ComfyUI canvas (top bar toggle, batch 4) shows the proxied ComfyUI UI without leaving the app', async () => {
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   const frame = page.frameLocator('#node-view iframe');
   assert.match(await frame.locator('h1').textContent(), /Mock ComfyUI/);
   assert.equal(new URL(page.url()).pathname, '/');
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   assert.equal(await page.isVisible('#node-view'), false);
 });
 

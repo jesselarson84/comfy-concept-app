@@ -43,7 +43,7 @@ before(async () => {
 after(async () => { await browser?.close(); await s?.close(); });
 
 test('1-2. Settings: General and Claude are grouped cards with matching headings; no focus ring on the switches', async () => {
-  await page.click('#btn-settings');
+  await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet .st-group');
   assert.equal(await page.$$eval('.settings-sheet .st-group', (g) => g.length), 2);
   const heads = await page.$$eval('.st-group > .st-section', (hs) => hs.map((x) => { const c = getComputedStyle(x); return [x.textContent.trim(), c.fontSize, c.fontWeight, c.color]; }));

@@ -1460,7 +1460,7 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
    on the phone. The tablet two-column layout (panel 420-460 px + a grid on the
    right) is never used there. */
 @media (min-width: 820px) {
-  html.in-comfy body:not(.history-on):not(.node-view-on):not(.lora-on) #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  html.in-comfy body:not(.history-on):not(.node-view-on):not(.lora-on):not(.edit-on) #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
     grid-template-areas: "head" "banner" "train" "panel" "results" "actions"; }
   html.in-comfy .panel, html.in-comfy .actionbar { border-right: 0; }
   html.in-comfy .results { overflow-y: visible; padding: 8px 10px 6px; background: var(--c-dock); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 20px -4px #000a; position: relative; z-index: 1; }

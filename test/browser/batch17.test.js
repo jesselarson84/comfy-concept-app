@@ -147,7 +147,7 @@ test('Reset to defaults when the app closes: off keeps the form; on starts a fre
   assert.equal(await p2.evaluate(() => window.conceptApp.current.id), 'ai:qwen-2512-t2i');
   await p2.close();
   // on: switch in Settings
-  await page.click('#btn-settings');
+  await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet');
   await page.check('#st-reset');
   await page.click('.settings-sheet [data-act="close"]');

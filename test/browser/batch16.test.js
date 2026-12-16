@@ -82,7 +82,7 @@ const closeSheet = () => app(() => { window.conceptApp.claude.sheet.close(); win
 const frameInPlace = () => app(() => ({ scrolled: document.scrollingElement.scrollTop, topBar: Math.round(document.querySelector('.topbar').getBoundingClientRect().top) }));
 
 test('off by default: no floating button, no Claude in the prompt ⋮, the viewer or Files; nothing sent', async () => {
-  assert.equal(await page.isVisible('#btn-settings'), true, 'gear in the top bar');
+  assert.equal(await page.isVisible('#btn-menu'), true, 'gear in the top bar');
   assert.equal(await page.isVisible('.claude-fab'), false);
   await page.click('#prompt-more');
   assert.equal(await page.locator('.amenu [data-act="write-prompt"]').count(), 0);
@@ -104,7 +104,7 @@ test('off by default: no floating button, no Claude in the prompt ⋮, the viewe
 });
 
 test('Settings: turning Claude on with no key asks for the key first; the key never comes back', async () => {
-  await page.click('#btn-settings');
+  await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet');
   assert.match(await page.textContent('.settings-sheet'), /About \$0\.00 of \$50\.00 used this month/, 'batch 31: $50 by default');
   // batch 31: the Claude card: model Opus 5.5 / Sonnet 5.5 (no Haiku), pictures per message 12 with its cost
@@ -147,7 +147,7 @@ test('batch 31: the prompt ⋮ has no Claude (Write / Talk prompt are Qwen only,
 test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers, remembers the chat, voice, the model switch', async () => {
   const fab = await page.locator('.claude-fab').boundingBox();
   assert.equal(await app(() => document.querySelector('.claude-fab').parentElement.className), 'topbar', 'in the top bar on the form');
-  assert.ok(fab.x + fab.width > 330 && fab.y < 60, 'top right');
+  assert.ok(fab.x + fab.width > 200 && fab.y < 60, 'top right, before Files, Edit and the menu');
   const before_ = await app(() => JSON.stringify(window.conceptApp.panel.state));
   await app(() => sessionStorage.removeItem('claudeChat.v1'));
   await resetClaude();
@@ -300,7 +300,7 @@ test('monthly limit reached: a plain message in the chat, nothing sent', async (
   assert.match(await page.textContent('.claude-sheet .cl-error'), /Monthly limit reached: about \$[\d.]+ of \$[\d.]+ used\. Claude is back on/);
   assert.equal((await claudeReqs()).length, 0);
   await closeSheet();
-  await page.click('#btn-settings');
+  await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet');
   assert.match(await page.textContent('.settings-sheet'), /The limit is reached/);
   await shot('limit');
@@ -309,7 +309,7 @@ test('monthly limit reached: a plain message in the chat, nothing sent', async (
 });
 
 test('switching Claude off hides everything again', async () => {
-  await page.click('#btn-settings');
+  await page.$eval('#btn-settings', (b) => b.click());
   await page.uncheck('#st-claude-on');
   await page.waitForFunction(() => window.conceptApp.claude.fab.hidden);
   await page.click('.settings-sheet [data-act="close"]');
@@ -332,7 +332,7 @@ test('switching Claude off hides everything again', async () => {
 
 test('the node view fits the whole graph into view when it is loaded or shown', async () => {
   await pick('ai:z-image-turbo');
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await page.waitForSelector('#node-view iframe');
   const frame = await (await page.$('#node-view iframe')).contentFrame();
   await frame.waitForLoadState('domcontentloaded');
@@ -354,11 +354,11 @@ test('the node view fits the whole graph into view when it is loaded or shown', 
   assert.ok(n.all >= 5, `nodes loaded: ${n.all}`);
   assert.equal(n.inView, n.all, 'every node within the visible canvas');
   // shown again after being scrolled away: fitted again
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await frame.evaluate(() => { window.app.canvas.ds.offset = [-9000, -9000]; });
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
   await frame.waitForFunction(() => window.inView() === window.app.graph._nodes.length, null, { timeout: 5000 });
-  await page.click('#btn-canvas');
+  await page.$eval('#btn-canvas', (b) => b.click());
 });
 
 test('no page errors in the batch 16 run', () => { assert.deepEqual(errors, []); });

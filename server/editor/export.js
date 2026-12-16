@@ -1,0 +1,192 @@
+// export.js - makes the finished video from an edit, in two steps:
+//   1. every clip on its own, at the chosen size, 30 fps, 48 kHz stereo (cached,
+//      so a second export only redoes the clips that changed);
+//   2. those joined with the transitions, the titles (pictures drawn by the app)
+//      and the music.
+// The result goes into ComfyUI's output folder (<app folder>/edits/) and History,
+// so it shows in Files and is filed to the project's Video folder like any result.
+// One export at a time. Cancel stops ffmpeg.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { sanitize, layout, transAfter, frameSize } from '../../app/js/lib/edit-model.js';
+import { probeOf, probe } from './media.js';
+
+const FPS = 30;
+const err = (status, message) => Object.assign(new Error(message), { status });
+const f3 = (x) => Number(x).toFixed(3);
+
+/** ffmpeg arguments for one clip's uniform copy (exported for the tests). */
+export function segmentArgs(clip, src, meta, [W, H], out, nvenc) {
+  const image = clip.kind === 'image';
+  const len = f3(clip.len);
+  const vf = [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`, `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`, 'setsar=1', `fps=${FPS}`, 'tpad=stop_mode=clone:stop_duration=2', 'format=yuv420p'].join(',');
+  const fades = [clip.fi > 0 ? `afade=t=in:d=${f3(Math.min(clip.fi, clip.len))}` : null, clip.fo > 0 ? `afade=t=out:st=${f3(Math.max(0, clip.len - clip.fo))}:d=${f3(Math.min(clip.fo, clip.len))}` : null].filter(Boolean);
+  const sound = !image && meta.audio && clip.vol > 0;
+  const af = [...(sound ? [`volume=${f3(clip.vol)}`, ...fades] : []), 'apad'].join(',');
+  return ['-v', 'error', '-y',
+    ...(image ? ['-loop', '1', '-framerate', String(FPS), '-t', len] : ['-ss', f3(clip.in), '-t', f3(clip.len + 0.5)]), '-i', src,
+    ...(sound ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
+    '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a:0', '-vf', vf, '-af', af, '-t', len,
+    ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '18', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17']),
+    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '256k', '-movflags', '+faststart', out];
+}
+
+/**
+ * ffmpeg arguments for the join (exported for the tests). segments: paths in clip
+ * order; titles: [{ file, start, len }] full-frame transparent PNGs; music:
+ * [{ file, start, in, len, vol, fi, fo }].
+ */
+export function joinArgs(doc, segments, titles, music, out, nvenc) {
+  const { total } = layout(doc);
+  const inputs = [], graph = [];
+  for (const s of segments) inputs.push('-i', s);
+  let v = 'v0', a = 'a0', have = doc.video[0].len;
+  segments.forEach((_, i) => graph.push(`[${i}:v]settb=AVTB,setpts=PTS-STARTPTS[v${i}]`, `[${i}:a]asetpts=PTS-STARTPTS[a${i}]`));
+  for (let i = 1; i < segments.length; i++) {
+    const t = transAfter(doc.video, i - 1);
+    if (t) {
+      graph.push(`[${v}][v${i}]xfade=transition=${t.type === 'black' ? 'fadeblack' : 'fade'}:duration=${f3(t.d)}:offset=${f3(have - t.d)},settb=AVTB,fps=${FPS}[x${i}]`);
+      graph.push(`[${a}][a${i}]acrossfade=d=${f3(t.d)}[y${i}]`);
+      have += doc.video[i].len - t.d;
+    } else {
+      graph.push(`[${v}][${a}][v${i}][a${i}]concat=n=2:v=1:a=1[c${i}][y${i}]`, `[c${i}]settb=AVTB,fps=${FPS}[x${i}]`);
+      have += doc.video[i].len;
+    }
+    v = `x${i}`; a = `y${i}`;
+  }
+  let n = segments.length;
+  for (const [i, t] of titles.entries()) {
+    inputs.push('-i', t.file);
+    graph.push(`[${v}][${n}:v]overlay=0:0:enable='between(t,${f3(t.start)},${f3(t.start + t.len)})'[t${i}]`);
+    v = `t${i}`; n++;
+  }
+  const mix = [];
+  for (const [i, m] of music.entries()) {
+    inputs.push('-ss', f3(m.in), '-t', f3(m.len), '-i', m.file);
+    const f = [`aresample=48000`, `aformat=channel_layouts=stereo`, `volume=${f3(m.vol)}`,
+      ...(m.fi > 0 ? [`afade=t=in:d=${f3(Math.min(m.fi, m.len))}`] : []),
+      ...(m.fo > 0 ? [`afade=t=out:st=${f3(Math.max(0, Math.min(m.len, total - m.start) - m.fo))}:d=${f3(m.fo)}`] : []),
+      `adelay=${Math.round(m.start * 1000)}:all=1`];
+    graph.push(`[${n}:a]${f.join(',')}[m${i}]`);
+    mix.push(`[m${i}]`); n++;
+  }
+  if (mix.length) { graph.push(`[${a}]${mix.join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0,alimiter=limit=0.97[mixed]`); a = 'mixed'; }
+  graph.push(`[${v}]format=yuv420p[vout]`);
+  return ['-v', 'error', '-y', ...inputs, '-filter_complex', graph.join(';'), '-map', '[vout]', '-map', `[${a}]`, '-t', f3(total),
+    ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19']),
+    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out];
+}
+
+export function createExporter({ dataDir, ffmpeg = 'ffmpeg', media, store, history, filer, projects, outputDirOf, outputSubfolder = 'concept-app', log = () => {} }) {
+  const cache = path.join(dataDir, 'editor', 'segments');
+  const work = path.join(dataDir, 'editor', 'export');
+  const ffprobe = probeOf(ffmpeg);
+  let job = null, child = null, nvenc = true;
+
+  /** Run ffmpeg; onTime(seconds done). */
+  function ff(args, onTime) {
+    return new Promise((resolve, reject) => {
+      if (job?.cancelled) return reject(err(499, 'Cancelled'));
+      child = spawn(ffmpeg, args, { windowsHide: true });
+      let tail = '';
+      child.stderr.on('data', (d) => { tail = (tail + d).slice(-3000); });
+      child.stdout.on('data', (d) => { const m = [...String(d).matchAll(/out_time_us=(\d+)/g)].at(-1); if (m) onTime?.(Number(m[1]) / 1e6); });
+      child.on('error', reject);
+      child.on('close', (code) => { child = null; if (job?.cancelled) reject(err(499, 'Cancelled')); else if (code) reject(Object.assign(new Error('ffmpeg failed'), { stderr: tail })); else resolve(); });
+    });
+  }
+  /** make(nvenc) -> args; falls back to the processor's encoder when the card's fails. */
+  async function encode(make, onTime) {
+    if (nvenc) {
+      try { return await ff(make(true), onTime); } catch (e) { if (!/nvenc|No capable devices|Unknown encoder|CUDA/i.test(e.stderr || '')) throw e; nvenc = false; }
+    }
+    return ff(make(false), onTime);
+  }
+
+  async function render(doc, titles) {
+    const size = frameSize(doc), { total } = layout(doc);
+    fs.mkdirSync(cache, { recursive: true });
+    fs.mkdirSync(work, { recursive: true });
+    const segments = [];
+    for (const [i, c] of doc.video.entries()) {
+      job.step = `Preparing clip ${i + 1} of ${doc.video.length}`;
+      const s = await media.source(c.src);
+      if (!s) throw err(409, `Clip ${i + 1} is missing: its file is gone from the PC. Delete it from the timeline and export again.`);
+      const key = crypto.createHash('sha1').update(JSON.stringify([s.key, c.kind, c.in, c.len, c.vol, c.fi, c.fo, size])).digest('hex');
+      const out = path.join(cache, `${key}.mp4`);
+      if (!fs.existsSync(out)) {
+        const meta = await probe(ffprobe, s.src);
+        const tmp = path.join(cache, `${key}.tmp.mp4`);
+        await encode((nv) => segmentArgs(c, s.src, meta, size, tmp, nv));
+        fs.renameSync(tmp, out);
+      } else fs.utimesSync(out, new Date(), new Date());
+      segments.push(out);
+      job.progress = 0.6 * ((i + 1) / doc.video.length);
+    }
+    job.step = 'Joining';
+    const overlays = [];
+    for (const [i, t] of doc.text.entries()) {
+      const png = titles.get(t.id);
+      if (!png || t.start >= total) continue;
+      const file = path.join(work, `title-${i}.png`);
+      fs.writeFileSync(file, png);
+      overlays.push({ file, start: t.start, len: t.len });
+    }
+    const music = [];
+    for (const m of doc.music) {
+      if (m.start >= total) continue;
+      const s = await media.source(m.src);
+      if (!s) throw err(409, 'A music file is gone from the PC. Delete it from the timeline and export again.');
+      music.push({ ...m, file: s.src });
+    }
+    const out = await outputDirOf();
+    if (!out) throw err(409, 'ComfyUI output folder is unknown, so the video cannot be saved. Start ComfyUI and try again.');
+    const sub = `${outputSubfolder}/edits`;
+    const dir = path.join(out, ...sub.split('/'));
+    fs.mkdirSync(dir, { recursive: true });
+    const base = (doc.name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim() || 'edit').slice(0, 60).replace(/\.+$/, '');
+    let n = 1, filename;
+    do filename = `${base}_${String(n++).padStart(5, '0')}.mp4`; while (fs.existsSync(path.join(dir, filename)));
+    const tmp = path.join(work, 'out.mp4');
+    await encode((nv) => joinArgs(doc, segments, overlays, music, tmp, nv), (s) => { job.progress = 0.6 + 0.4 * Math.min(1, s / Math.max(0.1, total)); });
+    try { fs.renameSync(tmp, path.join(dir, filename)); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(tmp, path.join(dir, filename)); fs.rmSync(tmp); }
+    const file = { filename, subfolder: sub, type: 'output' };
+    const project = doc.project && projects.get(doc.project) ? doc.project : null;
+    if (project) await projects.touch(project);
+    const entry = await history.add({ workflow: 'editor', prompt: doc.name, action: 'edit', project, folder: project ? doc.folder : '', width: size[0], height: size[1], files: [file], status: 'done' });
+    filer.kick();
+    await store.markExported(doc.id).catch(() => {});
+    return { file, historyId: entry.id, seconds: total };
+  }
+
+  /** Segments not used for two weeks go. */
+  function prune() {
+    let names; try { names = fs.readdirSync(cache); } catch { return; }
+    for (const n of names) { const p = path.join(cache, n); try { if (Date.now() - fs.statSync(p).mtimeMs > 14 * 864e5) fs.rmSync(p); } catch {} }
+  }
+
+  const view = () => (job ? { id: job.id, edit: job.edit, name: job.name, state: job.state, step: job.step, progress: Math.round(job.progress * 1000) / 1000, error: job.error, result: job.result } : { state: 'idle' });
+
+  return {
+    status: view,
+    /** input: the edit as it is on screen; titles: [{ id, png: base64 }]. */
+    start(input, titlePngs = []) {
+      if (job?.state === 'running') throw err(409, `"${job.name}" is still exporting. Wait for it or cancel it.`);
+      const doc = sanitize(input);
+      if (!doc.video.length) throw err(400, 'Add a clip before exporting.');
+      const titles = new Map((Array.isArray(titlePngs) ? titlePngs : []).filter((t) => typeof t?.png === 'string').map((t) => [t.id, Buffer.from(t.png.replace(/^data:image\/png;base64,/, ''), 'base64')]));
+      const mine = (job = { id: crypto.randomUUID().slice(0, 8), edit: doc.id, name: doc.name, state: 'running', step: 'Starting', progress: 0, error: '', result: null, cancelled: false });
+      mine.done = render(doc, titles).then((r) => { mine.state = 'done'; mine.progress = 1; mine.step = 'Done'; mine.result = r; })
+        .catch((e) => { mine.state = mine.cancelled ? 'cancelled' : 'error'; mine.error = mine.cancelled ? '' : e.status ? e.message : 'The video could not be made. The PC log has the details.'; if (!mine.cancelled) log(`editor export: ${e.message} ${(e.stderr || '').slice(-1500)}`); })
+        .finally(() => { try { fs.rmSync(work, { recursive: true, force: true }); } catch {} prune(); });
+      return view();
+    },
+    cancel() {
+      if (job?.state === 'running') { job.cancelled = true; child?.kill(); }
+      return view();
+    },
+    idle: () => job?.done || Promise.resolve(),
+  };
+}
