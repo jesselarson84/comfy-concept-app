@@ -14,6 +14,7 @@
 // WHAT KID MODE DOES (server side; nothing here trusts the phone):
 //  1. Prompt check before every render (POST /comfy/prompt, batches too): a word
 //     list first (instant), then Qwen 4 reads the prompt texts and says ok / not ok
+//     (risqué content: nudity, sexual or suggestive; violence and horror are allowed)
 //     (unloaded right after, like every Qwen answer). Blocked -> a friendly message,
 //     nothing is queued, the attempt is logged. Qwen can't run -> blocked too
 //     (fail closed: a kid render is never unchecked).
@@ -40,7 +41,7 @@ import { detectControls } from '../app/js/lib/workflow-detect.js';
 
 export const COOKIE = 'cdev';
 /** Added to every negative prompt on a kid device. */
-export const SAFETY_NEGATIVE = 'nsfw, nude, naked, nudity, nipples, sexual, explicit, suggestive, lingerie, underwear, cleavage, gore, blood, wound, injury, corpse, violence, horror, scary, disturbing, drugs, alcohol, cigarette';
+export const SAFETY_NEGATIVE = 'nsfw, nude, naked, nudity, topless, nipples, sexual, explicit, suggestive, seductive, provocative pose, lingerie, underwear, bikini, cleavage, revealing clothes';
 /** A picture with an nsfw score at or above this is hidden (the classifier's normal pictures score about 0.03). */
 export const NSFW_THRESHOLD = 0.3;
 export const VIDEO_FRAMES = 8;
@@ -52,18 +53,19 @@ const MAX_TRIES = 5, LOCK_MS = 60000;
 export const BLOCK_MESSAGE = 'Kid mode stopped this one. Try a different idea!';
 
 // ---- The word list ------------------------------------------------------------
-// Only words that are never OK for a kid's picture; anything that depends on
-// context ("breast" in chicken breast, "kill" in killer whale) is left to Qwen.
-// Extra words: data/kid-safe-words.txt, one per line (a * at the end = any ending).
-const WORDS = [
+// Risqué content only (Jesse, 2026-12-15: nudity and sexual content are the concern,
+// not gore). Only words that are never OK; anything that depends on context
+// ("breast" in chicken breast) is left to Qwen. The parent can edit the list in
+// Parent controls; it is then kept in data/kid-safe-words.txt, one per line
+// (a * at the end = any ending). No file = this default list.
+export const DEFAULT_WORDS = [
   'porn*', 'hentai', 'nsfw', 'xxx', 'sex', 'sexy', 'sexual*', 'sexting', 'nude', 'nudes', 'nudity', 'nudist*', 'naked',
   'topless', 'bottomless', 'nipple*', 'boob*', 'tits', 'titties', 'genital*', 'penis*', 'vagina*', 'vulva', 'erotic*',
   'orgasm*', 'orgy', 'orgies', 'fetish*', 'bdsm', 'bondage', 'lingerie', 'thong', 'g-string', 'stripper*', 'striptease',
   'onlyfans', 'playboy', 'hooker*', 'prostitut*', 'lewd', 'horny', 'seductive', 'undress*', 'unclothed', 'no clothes',
   'without clothes', 'cum', 'cumshot', 'blowjob', 'handjob', 'masturbat*', 'dildo*', 'vibrator', 'milf', 'ahegao',
-  'futanari', 'loli', 'shota', 'rule34', 'gore', 'gory', 'decapitat*', 'dismember*', 'disembowel*', 'behead*',
-  'mutilat*', 'entrails', 'bloodbath', 'torture*', 'snuff', 'suicide*', 'self-harm', 'self harm', 'kill yourself',
-  'cocaine', 'heroin', 'meth', 'methamphetamine', 'crack pipe', 'nazi*', 'swastika', 'kkk',
+  'futanari', 'loli', 'shota', 'rule34', 'r34', 'pinup', 'pin-up', 'boudoir', 'skinny dip*', 'see-through', 'wet t-shirt',
+  'spread legs', 'twerk*', 'pole danc*', 'hookup', 'making out', 'french kiss*',
 ];
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
 /** lower case, leetspeak undone, accents dropped, runs of separators -> one space. */
@@ -75,11 +77,13 @@ function wordRegex(list) {
   const parts = list.map((w) => normalize(w.endsWith('*') ? w.slice(0, -1) : w).split(' ').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(' ') + (w.endsWith('*') ? '\\w*' : 's?'));
   return new RegExp(`(?:^|\\s)(${parts.join('|')})(?=\\s|$)`, 'i');
 }
-const BASE_RE = wordRegex(WORDS);
-/** The first listed word in text (as written in the list), or null. extra: more words. */
-export function wordHit(text, extra = []) {
+const BASE_RE = wordRegex(DEFAULT_WORDS);
+/** The first listed word in text, or null. words: the list (default: DEFAULT_WORDS). */
+export function wordHit(text, words = null) {
   const n = normalize(text);
-  const re = extra.length ? wordRegex([...WORDS, ...extra]) : BASE_RE;
+  const list = words && words !== DEFAULT_WORDS ? words.filter(Boolean) : null;
+  if (list && !list.length) return null;
+  const re = list ? wordRegex(list) : BASE_RE;
   const m = re.exec(n);
   if (m) return m[1];
   // Spelled out with gaps ("p o r n", "n.u.d.e" -> "n u d e"): runs of single letters joined up.
@@ -248,7 +252,8 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     }, 5000);
     scanTimer.unref?.();
   }
-  const extraWords = () => { try { return fs.readFileSync(wordsFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')); } catch { return []; } };
+  /** The word list: the parent's (data/kid-safe-words.txt) or the default. */
+  const wordList = () => { try { return fs.readFileSync(wordsFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')); } catch { return DEFAULT_WORDS; } };
 
   // ---- devices ----
   const kidCount = () => Object.values(data.devices).filter((d) => d.kid).length;
@@ -302,7 +307,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   function parentView() {
     const devices = Object.entries(data.devices).filter(([, d]) => d.kid || now() - (d.lastSeen || 0) < 90 * 864e5)
       .sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0)).map(([id, d]) => ({ id, name: d.name, kid: !!d.kid, lastSeen: d.lastSeen }));
-    return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: extraWords() };
+    return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: wordList(), wordsDefault: !fs.existsSync(wordsFile) };
   }
   function parent(pin, action = {}, devId) {
     checkPin(pin);
@@ -317,6 +322,12 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     }
     if (typeof action.newDevicesKid === 'boolean') { data.newDevicesKid = action.newDevicesKid; saveNow(); }
     if (action.clearLog) { try { fs.unlinkSync(logFile); } catch {} }
+    if (action.resetWords) { try { fs.unlinkSync(wordsFile); } catch {} }
+    if (Array.isArray(action.words)) {
+      const list = [...new Set(action.words.map((w) => String(w).trim().toLowerCase().slice(0, 60)).filter((w) => w && /[a-z0-9]/.test(w)))].slice(0, 2000);
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(wordsFile, '# Kid mode word list (one per line, * at the end = any ending). Edit in Settings > Kid mode > Parent controls.\n' + list.join('\n') + '\n');
+    }
     return { ...parentView(), ...status(devId), thisId: devId };
   }
 
@@ -336,7 +347,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     const name = data.devices[devId]?.name || 'a kid device';
     const texts = graphTexts(graph);
     const text = texts.join('\n').slice(0, 6000);
-    const hit = wordHit(text, extraWords());
+    const hit = wordHit(text, wordList());
     if (hit) { record({ kind: 'prompt', how: 'word list', category: hit, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
     if (text) {
       let v;

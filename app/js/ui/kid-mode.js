@@ -93,9 +93,23 @@ export function kidCard(sheet) {
     h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'New devices start in Kid mode'), h('small', {}, 'A phone, tablet or browser that has never opened the app (or had its data cleared) starts in Kid mode. Turn this on once your own devices are listed above.')), newSw),
     h('div.kid-log-head', {}, h('span.st-lbl', {}, `Blocked (${pv.log.length})`), pv.log.length ? h('button.btn', { type: 'button', dataset: { act: 'kid-clear' }, onclick: () => act({ clearLog: true }, 'Log cleared') }, 'Clear') : null),
     h('div.kid-log', { id: 'kid-log' }, ...logRows),
+    h('span.st-lbl', {}, 'Blocked words'),
+    wordsBox(pv, act),
     h('span.st-lbl', {}, 'Change PIN'),
     pinRow({ id: 'kid-chpin', label: 'New parent PIN', button: 'Change', go: async (pin, input) => { try { sheet.kid = await api.kidSetPin({ pin, oldPin: ui.pin }); ui.pin = pin; input.value = ''; toast('PIN changed'); } catch (e) { fail(e); } } })));
   return h('div.st-group.kid-card', {}, ...rows);
+}
+
+/** Parent controls: the word list, one word or phrase per line, editable. */
+function wordsBox(pv, act) {
+  const ta = h('textarea.kid-words', { id: 'kid-words', rows: 8, spellcheck: false, 'aria-label': 'Blocked words, one per line' });
+  ta.value = (pv.words || []).join('\n');
+  return h('div.st-row', {},
+    ta,
+    h('small.muted', {}, `One word or phrase per line. A * at the end matches any ending (nud* = nude, nudes, nudity). Checked before Qwen, so a match is blocked at once. ${pv.wordsDefault ? 'This is the default list.' : 'Your own list.'}`),
+    h('div.st-keyrow', {},
+      h('button.btn.cl-strong', { type: 'button', dataset: { act: 'kid-words-save' }, onclick: () => act({ words: ta.value.split(/\r?\n/) }, 'Word list saved') }, 'Save words'),
+      pv.wordsDefault ? null : h('button.btn', { type: 'button', dataset: { act: 'kid-words-reset' }, onclick: () => act({ resetWords: true }, 'Default word list back') }, 'Reset to default')));
 }
 
 const pickStatus = (p) => ({ pinSet: p.pinSet, device: p.device, kidDevices: p.kidDevices, check: p.check });

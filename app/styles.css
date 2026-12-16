@@ -1489,3 +1489,4 @@ body.kid-mode #btn-canvas { display: none; }
 .kid-log-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .kid-log-row small { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .kid-log-prompt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.kid-words { width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: #2c2d31; color: #fff; font: 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; resize: vertical; }

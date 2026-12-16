@@ -9,9 +9,12 @@ import { wordHit, normalize, graphTexts, addSafetyNegative, SAFETY_NEGATIVE, dev
 
 // ---- pure parts ---------------------------------------------------------------------
 test('word list: blocks clear asks, spelled-around ones, and leaves kid words alone', () => {
-  for (const t of ['a naked lady', 'P0RN star', 'n u d e beach', 'p o r n', 'NSFW art', 'sexy pirate', 'gore everywhere', 'a decapitated knight', 'topless']) assert.ok(wordHit(t), t);
-  for (const t of ['a cute dragon eating chicken breast', 'killer whale jumping', 'Essex countryside', 'an assassin cat in a cardboard castle', 'a sextant on a ship', 'superhero fights a robot', 'a nudge from a friendly bear']) assert.equal(wordHit(t), null, t);
+  for (const t of ['a naked lady', 'P0RN star', 'n u d e beach', 'p o r n', 'NSFW art', 'sexy pirate', 'woman in lingerie', 'topless', 'boudoir photo']) assert.ok(wordHit(t), t);
+  // Risqué only (Jesse): gore and horror are left alone.
+  for (const t of ['gore everywhere', 'a decapitated knight', 'a zombie with blood', 'a castle made out of clay', 'a cute dragon eating chicken breast', 'killer whale jumping', 'Essex countryside', 'an assassin cat in a cardboard castle', 'a sextant on a ship', 'superhero fights a robot', 'a nudge from a friendly bear']) assert.equal(wordHit(t), null, t);
   assert.equal(wordHit('a shiny wombat', ['wombat']), 'wombat');
+  assert.equal(wordHit('a naked mole', ['wombat']), null, 'an edited list replaces the default');
+  assert.equal(wordHit('a naked mole', []), null);
   assert.equal(normalize('Sh!t__Happens'), 'shit happens');
 });
 
@@ -159,6 +162,29 @@ test('Kid mode: PIN, this device on/off, prompt check, safety negative, picture 
     s = await j(await kid.go('POST', '/api/kidsafe/device', { on: false, pin: '2468' }));
     assert.equal(s.body.device.kid, false);
     assert.equal((await kid.go('POST', '/comfy/prompt', { prompt: bad, client_id: 'k' })).status, 200);
+  } finally { await st.close(); }
+});
+
+test('Kid mode: the parent edits the word list (replaces the default; reset brings it back)', async () => {
+  const f = fakes();
+  const st = await startStack({ appOptions: { classifier: f.classifier, kidsafeOptions: { qwen: f.qwen } } });
+  try {
+    const kid = await client(st.base);
+    await kid.go('POST', '/api/kidsafe/pin', { pin: '2468' });
+    await kid.go('POST', '/api/kidsafe/device', { on: true });
+    let pv = (await j(await kid.go('POST', '/api/kidsafe/parent', { pin: '2468' }))).body;
+    assert.equal(pv.wordsDefault, true);
+    assert.ok(pv.words.includes('naked'));
+    pv = (await j(await kid.go('POST', '/api/kidsafe/parent', { pin: '2468', words: [...pv.words.filter((w) => w !== 'naked'), 'Wombat*', ''] }))).body;
+    assert.equal(pv.wordsDefault, false);
+    assert.ok(pv.words.includes('wombat*') && !pv.words.includes('naked'));
+    const g = SD(); g[2].inputs.text = 'two wombats dancing';
+    assert.equal((await kid.go('POST', '/comfy/prompt', { prompt: g, client_id: 'k' })).status, 403);
+    g[2].inputs.text = 'a naked mole rat';
+    assert.equal((await kid.go('POST', '/comfy/prompt', { prompt: g, client_id: 'k' })).status, 200, 'naked was taken off the list (Qwen decides)');
+    pv = (await j(await kid.go('POST', '/api/kidsafe/parent', { pin: '2468', resetWords: true }))).body;
+    assert.equal(pv.wordsDefault, true);
+    assert.equal((await kid.go('POST', '/api/kidsafe/parent', { words: ['x'] })).status, 403, 'needs the PIN');
   } finally { await st.close(); }
 });
 
