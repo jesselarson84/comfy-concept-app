@@ -34,7 +34,7 @@ const exists = (p) => { try { return fs.statSync(p).isFile(); } catch { return f
 const folderOf = (e) => (e.project ? cleanFolder(e.folder) || '' : '');
 const sameSpot = (rec, e) => (rec.p ?? null) === (e.project ?? null) && (rec.d || '') === folderOf(e);
 
-export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 'concept-app', log = () => {}, fetchImpl = fetch, intervalMs = 15000, verifyMs = 10 * 60000, perTick = 8 } = {}) {
+export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 'concept-app', log = () => {}, fetchImpl = fetch, holds = () => false, intervalMs = 15000, verifyMs = 10 * 60000, perTick = 8 } = {}) {
   let timer = null, busy = false, again = false, lastError = null, lastVerify = 0;
 
   /** Absolute path of a filing record, or null when its project folder is lost. */
@@ -81,6 +81,7 @@ export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 
       let budget = perTick;
       for (const e of [...history.data.entries]) {
         if (budget <= 0) { again = true; break; }
+        if (holds(e)) continue; // Kid mode: its pictures are not checked yet
         const want = e.project ?? null, wantD = folderOf(e);
         for (const f of outputsOf(e)) {
           if (budget <= 0) break;

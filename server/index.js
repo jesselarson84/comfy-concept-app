@@ -40,6 +40,9 @@
 //   /api/schedule          GET   the batch; POST /api/schedule/jobs {jobs}, DELETE /api/schedule/jobs/:id,
 //                          POST /api/schedule/order {ids}, /start {at|null}, /stop, /clear
 //   Batch 16 - Claude (server/claude.js; the API key stays on the PC):
+//   Kid mode (server/kidsafe.js): per device (cookie "cdev"), parent PIN, prompt check, safety
+//   negatives, picture check. /api/kidsafe GET this device; POST /pin {pin, oldPin?},
+//   /device {on, pin?} (this device), /parent {pin, device?, newDevicesKid?, clearLog?}
 //   /api/claude            GET settings + key status (never the key) + this month's spend; POST {enabled, limitUsd, defaultModel, maxPictures}
 //   /api/claude/key        POST {key} / DELETE     /api/claude/ask  POST {mode, model, text, chat, form, pictures, pictureTotal, screen}
 //   /scripts/* /extensions/* /assets/* -> ComfyUI too (custom-node extensions
@@ -51,7 +54,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, probeComfy, ROOT } from './config.js';
-import { createComfyProxy } from './proxy.js';
+import crypto from 'node:crypto';
+import { createComfyProxy, isViewPath } from './proxy.js';
+import { createKidSafe, createClassifier, findPython, findFfmpeg, readCookie, graphTexts, COOKIE, HIDDEN_SVG, CLOSED_HTML } from './kidsafe.js';
 import { serveStatic } from './static.js';
 import { WorkflowStore } from './workflows.js';
 import { HistoryStore } from './history.js';
@@ -102,7 +107,8 @@ export function createApp(cfg, opts = {}) {
   const folders = new FolderStore(cfg.dataDir);
   // Batch 11: projects on Drive, and every output filed into its project's folder.
   const projects = new ProjectStore(cfg.dataDir, { projectsDir: cfg.projectsDir });
-  const filer = createFiler({ history, projects, getComfyUrl: () => cfg.comfyUrl, outputSubfolder: cfg.outputSubfolder, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.filer || {}) });
+  let kidsafe = null; // made below (it needs Qwen); the filer waits for kid jobs not checked yet
+  const filer = createFiler({ history, projects, getComfyUrl: () => cfg.comfyUrl, outputSubfolder: cfg.outputSubfolder, log, holds: (e) => !!kidsafe?.holds(e.promptId), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.filer || {}) });
   // /comfy/ page: + app/comfy-tweaks.css and app/js/comfy-tweaks.js (hide the Agent
   // button / toasts, node-view mode); framing allowed for the app's node view.
   const proxy = createComfyProxy(() => cfg.comfyUrl, '/comfy', { injectHtml: COMFY_SNIPPET, frameable: true });
@@ -133,10 +139,17 @@ export function createApp(cfg, opts = {}) {
   // ComfyUI's output folder (delete, "From Comfy UI"): last good value cached in data/.
   const outDirCache = createOutputDirCache(cfg.dataDir);
   const outputDirOf = () => comfyOutputDir(cfg, { cache: outDirCache, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  // Kid mode: content blocks on the kids' devices (server/kidsafe.js).
+  kidsafe = opts.kidsafe || createKidSafe({
+    cfg, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, qwen, log, outputDirOf,
+    classifier: opts.classifier || createClassifier({ python: findPython(cfg, env || process.env), log }),
+    deleteFile: (f, o) => deleteAppFile(f, { ...o, outputSubfolder: cfg.outputSubfolder, unlink: opts.unlink, wait: opts.wait }),
+    ffmpeg: findFfmpeg(cfg, env || process.env), ...(Number.isFinite(cfg.kidSafeThreshold) ? { threshold: cfg.kidSafeThreshold } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.kidsafeOptions || {}),
+  });
 
   // Batch 12: desktop ComfyUI jobs into History (+ their workflows), and batches run by the PC.
   const sam = createSam({ getComfyUrl: () => cfg.comfyUrl, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.sam || {}) }); // batch 14: Select in the mask editor
-  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
+  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
   const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
@@ -372,6 +385,8 @@ export function createApp(cfg, opts = {}) {
       if (req.method === 'POST') { try { const t = (await readBody(req, 20 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
       try {
         if (p === '/api/schedule' && req.method === 'GET') return json(res, 200, scheduler.view());
+        // Kid mode: every job of a batch passes the prompt check now, with the safety negative.
+        if (Array.isArray(body.jobs) && kidsafe.isKid(req.deviceId)) body.jobs = await kidJobs(body.jobs, req.deviceId);
         if (p === '/api/schedule/jobs' && req.method === 'POST') return json(res, 201, scheduler.add(body.jobs));
         const dm = /^\/api\/schedule\/jobs\/([\w-]+)$/.exec(p);
         if (dm && req.method === 'DELETE') return json(res, 200, scheduler.remove(dm[1]));
@@ -454,7 +469,21 @@ export function createApp(cfg, opts = {}) {
     }
     // ---- Batch 16: Claude (the key never leaves the PC) ----
     // Batch 31: 100 MB body: up to 200 pictures a message (1024 px JPEGs).
+    // ---- Kid mode ----
+    if (p === '/api/kidsafe' && req.method === 'GET') return json(res, 200, kidsafe.status(req.deviceId));
+    if (p.startsWith('/api/kidsafe/') && req.method === 'POST') {
+      let body = {};
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try {
+        if (p === '/api/kidsafe/pin') return json(res, 200, kidsafe.setPin(body, req.deviceId));
+        if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body));
+        if (p === '/api/kidsafe/parent') { const { pin, ...action } = body; return json(res, 200, kidsafe.parent(pin, action, req.deviceId)); }
+      } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      return json(res, 404, { error: 'Unknown API route' });
+    }
     if (p === '/api/claude' || p.startsWith('/api/claude/')) {
+      // Kid mode: Claude's settings and key stay as the parent left them.
+      if (req.method !== 'GET' && p !== '/api/claude/ask' && kidsafe.isKid(req.deviceId)) return json(res, 403, { error: 'Claude settings are locked in Kid mode' });
       let body = {};
       if (req.method === 'POST') { try { const t = (await readBody(req, 100 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
       try {
@@ -605,9 +634,62 @@ export function createApp(cfg, opts = {}) {
     return { deleted, refused };
   }
 
+  /** Kid mode: each job of a batch checked; a blocked one stops the whole add (403). */
+  async function kidJobs(jobs, devId) {
+    const out = [];
+    for (const j of jobs) {
+      const v = await kidsafe.checkGraph(j?.graph, devId);
+      if (!v.ok) throw Object.assign(new Error(v.message), { status: 403 });
+      out.push({ ...j, graph: v.graph, kid: devId });
+    }
+    return out;
+  }
+  /** Kid mode: POST /prompt from a kid device: checked, safety negative added, then queued and watched. */
+  async function kidPrompt(req, res, devId) {
+    let body;
+    try { body = JSON.parse((await readBody(req, 50 * 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: { message: 'Bad JSON' }, node_errors: {} }); }
+    const v = await kidsafe.checkGraph(body?.prompt, devId);
+    if (!v.ok) return json(res, 403, { error: { type: 'kid_mode', message: v.message, details: '' }, node_errors: {}, kidMode: true });
+    body.prompt = v.graph;
+    let r;
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); } catch (e) { return json(res, 502, { error: { message: `ComfyUI unreachable: ${e.message}` }, node_errors: {} }); }
+    const text = await r.text();
+    let d = null; try { d = JSON.parse(text); } catch {}
+    if (r.ok && d?.prompt_id) kidsafe.track(d.prompt_id, devId, graphTexts(v.graph).join(' '));
+    res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
+    res.end(text);
+  }
+  /** Kid mode gate in front of ComfyUI. -> true when it answered. */
+  async function kidGate(req, res, url, devId) {
+    const p = url.pathname;
+    const sub = p.startsWith('/comfy/') ? p.slice(6) : p;
+    const comfyish = p.startsWith('/comfy/') || ((p === '/api/prompt' || p === '/api/view') && fromComfyPage(req));
+    if (!comfyish) return false;
+    if (req.method === 'POST' && /^\/(api\/)?prompt$/.test(sub)) { await kidPrompt(req, res, devId); return true; }
+    if ((req.method === 'GET' || req.method === 'HEAD') && isViewPath(sub + url.search)) {
+      const v = await kidsafe.viewAllowed(url.searchParams, devId);
+      if (v.ok) return false;
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' });
+      res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG);
+      return true;
+    }
+    if (req.method === 'GET' && /^\/(index\.html)?$/.test(sub)) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(CLOSED_HTML); return true; }
+    if (/^\/(api\/)?(manager|customnode|externalmodel|internal\/models\/download)\b/.test(sub)) { json(res, 403, { error: 'Closed in Kid mode' }); return true; }
+    return false;
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
+      // Kid mode: which device is this (cookie "cdev"; a new one gets an id now).
+      let devId = readCookie(req);
+      const known = !!devId;
+      if (!devId) { devId = crypto.randomBytes(18).toString('base64url'); res.setHeader('Set-Cookie', `${COOKIE}=${devId}; Path=/; Max-Age=315360000; SameSite=Lax; HttpOnly`); }
+      req.deviceId = devId;
+      if (url.pathname.startsWith('/comfy') || url.pathname.startsWith('/api/')) {
+        const kid = known ? kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
+        if (kid && await kidGate(req, res, url, devId)) return;
+      }
       if (url.pathname === '/comfy' ) { res.writeHead(301, { Location: '/comfy/' }); return res.end(); }
       if (url.pathname.startsWith('/comfy/')) return proxy.web(req, res);
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
@@ -641,6 +723,7 @@ export function createApp(cfg, opts = {}) {
     filer.stop();
     scheduler.stopTimer();
     clearInterval(pcTimer);
+    kidsafe.close();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
@@ -648,7 +731,7 @@ export function createApp(cfg, opts = {}) {
   };
   let pcTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
-  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, claude };
+  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, claude, kidsafe };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat

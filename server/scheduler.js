@@ -22,7 +22,7 @@ import { splitOutputs } from '../app/js/lib/outputs.js';
 const MAX_SEED = 2 ** 50;
 const err = (status, message) => Object.assign(new Error(message), { status });
 
-export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, clientId = 'concept-scheduler' } = {}) {
+export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, onQueued = () => {}, clientId = 'concept-scheduler' } = {}) {
   const file = path.join(dataDir, 'schedule.json');
   let data = { start: null, jobs: [] };
   try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.jobs)) data = { start: d.start || null, jobs: d.jobs }; } catch {}
@@ -36,7 +36,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     const state = !data.start ? 'idle' : running() ? 'running' : !waiting().length ? 'idle' : data.start.at > now() ? 'scheduled' : 'waiting';
     return {
       start: data.start, state, waitReason: state === 'waiting' ? waitReason : '',
-      jobs: data.jobs.map(({ graph, seeds, ...j }) => j),
+      jobs: data.jobs.map(({ graph, seeds, kid, ...j }) => j),
     };
   }
 
@@ -50,6 +50,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
         meta: j.meta && typeof j.meta === 'object' ? j.meta : {}, seeds: Array.isArray(j.seeds) ? j.seeds.filter((s) => s && typeof s.node === 'string' && typeof s.input === 'string') : [],
         randomSeed: !!j.randomSeed, status: 'waiting', addedAt: now(),
         group: typeof j.group === 'string' && j.group ? j.group.slice(0, 40) : undefined, // the jobs of one "Save to batch" (Batch 4 = 4 jobs)
+        kid: typeof j.kid === 'string' && j.kid ? j.kid : undefined, // Kid mode: added on a kid device (its output is checked)
       });
     }
     save();
@@ -165,6 +166,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     }
     if (!r.prompt_id) return finish(j, 'failed', 'ComfyUI did not take the job');
     j.promptId = r.prompt_id;
+    try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
     const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule' });
     j.historyId = e.id;
     save();
