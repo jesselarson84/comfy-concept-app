@@ -36,7 +36,7 @@ export class VideoPlayer {
         h('div.ap-row', {}, this.playBtn, this.time, h('span.spacer'), this.loopBtn)),
       this.info);
     for (const ev of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause', 'ended', 'seeked']) v.addEventListener(ev, () => this.#paint());
-    v.addEventListener('loadeddata', () => { if (this.state === 'loading') { this.state = 'ready'; this.status.hidden = true; } });
+    v.addEventListener('loadeddata', () => { if (this.state === 'loading') { this.state = 'ready'; this.status.hidden = true; v.style.visibility = ''; } });
     v.addEventListener('error', () => {
       if (this.state === 'closed' || !v.getAttribute('src')) return;
       this.state = 'error'; this.status.hidden = false;
@@ -64,10 +64,20 @@ export class VideoPlayer {
     this.#paintInfo(meta?.tags);
     this.top.setTitle(file.filename);
     this.state = 'loading';
-    this.video.style.visibility = '';
+    // Swiping video to video: the browser keeps drawing the last video's poster until the new one
+    // has loaded, so the old video flashed back mid-swipe. Stay black until the new poster or
+    // first frame is ready (loadeddata below also shows it).
+    this.video.style.visibility = 'hidden';
+    const shown = () => { if (this.file === file && this.state !== 'error') this.video.style.visibility = ''; };
     this.status.textContent = 'Loading…'; this.status.hidden = false;
     // The video's own frame (the PC's premade 1280 px poster) until it plays, not the browser's grey play icon.
-    if ((file.type || 'output') === 'output') this.video.poster = posterUrl(file, { size: 'lg', v: file.v ?? meta?.historyId }); else this.video.removeAttribute('poster');
+    if ((file.type || 'output') === 'output') {
+      const url = posterUrl(file, { size: 'lg', v: file.v ?? meta?.historyId });
+      const pre = new Image();
+      pre.onload = pre.onerror = shown;
+      pre.src = url;
+      this.video.poster = url;
+    } else { this.video.removeAttribute('poster'); }
     this.video.src = viewUrl(file);
     this.video.load();
     this.ov.show({ replace });
