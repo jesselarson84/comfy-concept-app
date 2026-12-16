@@ -261,6 +261,9 @@ let historyDirty = false;
 viewer.onClose = () => { paintThumbs(); if (historyDirty && historyView.on) historyView.load(); historyDirty = false; };
 // 3D tiles: preview stills rendered once (one shared offscreen renderer, lazy) and cached on this device.
 const modelThumbs = new ModelThumbs();
+// A 3D still rendered here (the PC had no poster yet) goes to the PC once, so Files is fast on every device after.
+const postersSent = new Set();
+modelThumbs.onPoster = (f, blob) => { const k = `${f.subfolder || ''}/${f.filename}`; if (postersSent.has(k) || (f.type || 'output') !== 'output') return; postersSent.add(k); api.uploadPoster(f, blob).catch(() => {}); };
 // History (batch 5): a top bar toggle like the node view; the top bar stays put.
 const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (f, meta) => openFile(f, meta), {
   modelThumbs, host: $('#history-host'), button: $('#btn-history'),
@@ -928,7 +931,8 @@ function resume() {
 let claudeStatus = null;
 const claudeOn = () => !!claudeStatus?.enabled;
 // Kid mode (server/kidsafe.js): body.kid-mode hides the node view button; the PC does the blocking.
-const setKidMode = (on) => document.body.classList.toggle('kid-mode', !!on);
+// A Kid mode device keeps no premade posters (sw.js): ones kept before it became a kid device go.
+const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) globalThis.caches?.delete('posters-v1').catch(() => {}); };
 api.getKidSafe().then((s) => setKidMode(s?.device?.kid)).catch(() => {});
 const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode });
 const variationsSheet = new VariationsSheet();

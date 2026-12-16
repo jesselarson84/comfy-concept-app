@@ -4,7 +4,12 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v65'; // Kid mode PIN: show-PIN eye, type a new PIN twice
+const VERSION = 'shell-v66'; // premade posters for Files tiles and the video player
+// Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
+// which outlives shell updates. A URL with v never changes, so it is served from here
+// with no network round trip at all. Only posters the server marks X-Poster-Cache
+// (never on a Kid mode device) are kept.
+const POSTERS = 'posters-v1', POSTER_MAX = 4000;
 const SHELL = [
   '/', '/index.html', '/styles.css', '/icons.css', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
   '/js/main.js', '/js/api.js', '/js/comfy-client.js', '/js/job-queue.js',
@@ -26,7 +31,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== POSTERS).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -36,6 +41,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin || e.request.method !== 'GET') return;
   // /download/ (the Android APK): Chrome on Android leaves a download that went
   // through the service worker hanging at 100%, so the browser fetches it itself.
+  if (url.pathname === '/api/poster' && url.searchParams.has('v')) { e.respondWith(poster(e.request)); return; }
   if (/^\/(api|comfy|share|download)(\/|$)/.test(url.pathname)) return;
   if (e.request.mode === 'navigate') {
     // Network first for the page itself, cached shell when offline.
@@ -48,3 +54,20 @@ self.addEventListener('fetch', (e) => {
     return r;
   }).catch(() => caches.match(e.request)));
 });
+
+async function poster(req) {
+  const cache = await caches.open(POSTERS);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const r = await fetch(req);
+  if (r.ok && r.headers.get('X-Poster-Cache') === '1') {
+    await cache.put(req, r.clone());
+    trim(cache);
+  }
+  return r;
+}
+let trimming = false;
+async function trim(cache) {
+  if (trimming) return; trimming = true;
+  try { const keys = await cache.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - POSTER_MAX))) await cache.delete(k); } finally { trimming = false; }
+}

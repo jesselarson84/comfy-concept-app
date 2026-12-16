@@ -153,7 +153,7 @@
     "info": "Refinement passes. 60 with the low CFG gives the clearest vocals; fewer is faster but rougher."
    }
   },
-  "maxBatch": 2,
+  "maxBatch": 4,
   "vram": {
    "estMB": 14500,
    "basis": "batch 29: 10 GB XL SFT bf16 + Qwen 0.6B + 4B text encoders (8.4 GB, swapped) + VAE",

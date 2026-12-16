@@ -87,6 +87,13 @@ export async function uploadPreview(id, blob, { clip = false } = {}) {
   if (!r.ok) throw new Error(`Preview upload failed (${r.status})`);
   return r.json();
 }
+/** A 3D model's still (rendered on this device) becomes its poster on the PC (server/posters.js). */
+export async function uploadPoster(file, blob) {
+  const q = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });
+  const r = await fetch(`/api/poster?${q}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/png' }, body: blob });
+  if (!r.ok) throw new Error(`Poster upload failed (${r.status})`);
+  return r.json();
+}
 // Batch 16: Claude. The key goes to the PC once and never comes back (only hasKey / source).
 export const getClaude = () => req('GET', '/api/claude');
 export const setClaude = (patch) => req('POST', '/api/claude', patch);

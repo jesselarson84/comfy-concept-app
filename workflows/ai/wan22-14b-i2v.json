@@ -160,7 +160,7 @@
     ]
    }
   },
-  "maxBatch": 1,
+  "maxBatch": 4,
   "vram": {
    "estMB": 15000,
    "basis": "weights: two 14.3 GB fp8 14B models, one on the GPU at a time (the other waits in system RAM) + 6.7 GB umt5 fp8 (swapped) + video latents",

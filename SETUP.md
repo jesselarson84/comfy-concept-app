@@ -531,6 +531,12 @@ While a LoRA trains, ComfyUI cannot make pictures (one graphics card): the app s
 
 **If it fails:** a failed job shows its error and the last lines of the log in the LoRA Manager's **Queue** tab. The full log is AI Toolkit's own output; the job file is in the app's `data/training/` folder.
 
+## Fast thumbnails (ffmpeg)
+
+The PC makes a small poster for every picture, video and audio result (Files and the video player use them). It needs ffmpeg, the same one Kid mode uses: `winget install Gyan.FFmpeg` if `ffmpeg -version` doesn't answer, then restart the app. Optional: `"ffmpeg"` (full path) in `config.local.json`.
+
+**Done when** the server log has no "ffmpeg was not found" line, `data/posters/` fills with `.webp` files within a minute of starting, and Files on the phone shows every video tile's frame straight away.
+
 ## 12. Kid mode
 
 Content blocks for the devices your kids use; your own devices are not affected. Nothing to install: the picture check runs in ComfyUI Desktop's own Python (it already has torch and transformers) and downloads its small model (about 340 MB, Hugging Face cache) the first time a device is put in Kid mode. Videos are checked from frames taken with ffmpeg (`winget install Gyan.FFmpeg` if `ffmpeg -version` doesn't answer).

@@ -79,7 +79,7 @@
     "info": "This is the distilled model, made for guidance 1 (the default; the negative prompt has little effect then). Higher follows the prompt more literally but is slower and can look burnt."
    }
   },
-  "maxBatch": 1,
+  "maxBatch": 4,
   "vram": {
    "estMB": 15500,
    "basis": "weights: 21.5 GB int8 model + 15.4 GB int8 Gemma 4 encoder, most of it held in system RAM (96 GB) and streamed to the GPU; VAEs + upscaler",

@@ -173,6 +173,8 @@ export class ModelThumbs {
       // Batch 9: History hands the still to the tagger (only stills already made for
       // tiles on screen, so the lazy one-at-a-time rendering stays as it is).
       try { this.onStill?.(t.file, blob); } catch {}
+      // A 3D still shown here because the PC had no poster for it: the PC keeps it (main.js).
+      if (is3dModel(t.file)) try { this.onPoster?.(t.file, blob); } catch {}
       const key = thumbKey(t.file);
       let url = this.urls.get(key);
       if (!url) { url = URL.createObjectURL(blob); this.urls.set(key, url); }
