@@ -1480,6 +1480,10 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 /* Kid mode (app/js/ui/kid-mode.js): the Settings card and its parent controls. */
 body.kid-mode #btn-canvas { display: none; }
 .kid-card .st-key { letter-spacing: 0.2em; }
+.pin-row { display: flex; flex-direction: column; gap: 8px; }
+.pin-box.pin-hidden { -webkit-text-security: disc; text-security: disc; }
+.pin-eye { height: 42px; width: 42px; flex: none; border: 1px solid #3a3b3f; background: transparent; display: inline-flex; align-items: center; justify-content: center; }
+.pin-btns .btn { height: 42px; }
 .kid-parent-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 40px; border: 1px solid #3a3b3f; background: transparent; }
 .kid-parent { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #333438; padding-top: 12px; }
 .kid-parent-head, .kid-log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

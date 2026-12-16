@@ -14,12 +14,39 @@ const when = (t) => { const d = new Date(t); return Number.isNaN(d.getTime()) ? 
 const CHECK = { ready: 'Picture check is ready.', starting: 'Picture check is starting (about 30 s the first time).', off: 'Picture check starts when a device is in Kid mode.', missing: "Picture check can't run: ComfyUI's Python was not found on the PC.", error: 'Picture check is not working' };
 export const checkLine = (c = {}) => (c.state === 'error' ? `${CHECK.error}${c.error ? `: ${c.error}` : ''}. Kid devices see a "Hidden" card instead of results until it works.` : CHECK[c.state] || '');
 
-/** A PIN box + button. go(pin) runs on Enter / the button. */
-function pinRow({ id, label, button, go, cancel }) {
-  const input = h('input.st-key', { id, type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, placeholder: '4 to 8 numbers', 'aria-label': label });
-  const run = () => { const v = input.value.trim(); if (!/^\d{4,8}$/.test(v)) { toast('The PIN is 4 to 8 numbers'); input.focus(); return; } go(v, input); };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
-  return h('div.st-keyrow', {}, input, h('button.btn.cl-strong', { type: 'button', dataset: { act: id }, onclick: run }, button), cancel ? h('button.btn', { type: 'button', onclick: cancel }, 'Cancel') : null);
+const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+
+/**
+ * PIN box(es) + button. go(pin) runs on Enter / the button. The boxes are plain text
+ * boxes drawn as dots (not password boxes), so the phone's password manager never fills
+ * them in; the eye shows what was typed. confirm: a second box ("Type it again") for a new PIN.
+ */
+function pinRow({ id, label, button, go, cancel, confirm = false }) {
+  const box = (bid, aria, ph) => h('input.st-key.pin-box.pin-hidden', { id: bid, type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxlength: 8, placeholder: ph, 'aria-label': aria, 'data-lpignore': 'true', 'data-1p-ignore': 'true' });
+  const input = box(id, label, '4 to 8 numbers');
+  const again = confirm ? box(`${id}-again`, `${label}, again`, 'Type it again') : null;
+  const boxes = [input, again].filter(Boolean);
+  const eye = h('button.btn.icon.pin-eye', { type: 'button', 'aria-label': 'Show PIN', 'aria-pressed': 'false', dataset: { act: `${id}-eye` } });
+  eye.innerHTML = EYE;
+  eye.addEventListener('click', () => {
+    const show = eye.getAttribute('aria-pressed') !== 'true';
+    eye.setAttribute('aria-pressed', String(show)); eye.setAttribute('aria-label', show ? 'Hide PIN' : 'Show PIN');
+    eye.innerHTML = show ? EYE_OFF : EYE;
+    for (const b of boxes) b.classList.toggle('pin-hidden', !show);
+  });
+  for (const b of boxes) b.addEventListener('input', () => { b.value = b.value.replace(/\D/g, '').slice(0, 8); });
+  const run = () => {
+    const v = input.value.trim();
+    if (!/^\d{4,8}$/.test(v)) { toast('The PIN is 4 to 8 numbers'); input.focus(); return; }
+    if (again && again.value.trim() !== v) { toast("The two PINs don't match"); again.focus(); return; }
+    go(v, input, () => { for (const b of boxes) b.value = ''; });
+  };
+  for (const b of boxes) b.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  return h('div.pin-row', {},
+    h('div.st-keyrow', {}, input, eye),
+    again ? h('div.st-keyrow', {}, again) : null,
+    h('div.st-keyrow.pin-btns', {}, h('button.btn.cl-strong', { type: 'button', dataset: { act: id }, onclick: run }, button), cancel ? h('button.btn', { type: 'button', onclick: cancel }, 'Cancel') : null));
 }
 
 /**
@@ -38,7 +65,7 @@ export function kidCard(sheet) {
   if (!st.pinSet) {
     return h('div.st-group.kid-card', {}, head, intro,
       h('div.st-row', {}, h('label.st-lbl', { for: 'kid-newpin' }, 'Set a parent PIN'),
-        pinRow({ id: 'kid-newpin', label: 'New parent PIN', button: 'Save PIN', go: async (pin) => { try { sheet.kid = await api.kidSetPin({ pin }); toast('Parent PIN saved on your PC'); redraw(); } catch (e) { fail(e); } } }),
+        pinRow({ id: 'kid-newpin', label: 'New parent PIN', button: 'Save PIN', confirm: true, go: async (pin) => { try { sheet.kid = await api.kidSetPin({ pin }); toast('Parent PIN saved on your PC'); redraw(); } catch (e) { fail(e); } } }),
         h('small.muted', {}, 'Needed to turn Kid mode off and for parent controls. Kept on the PC (hashed).')));
   }
 
@@ -96,7 +123,7 @@ export function kidCard(sheet) {
     h('span.st-lbl', {}, 'Blocked words'),
     wordsBox(pv, act),
     h('span.st-lbl', {}, 'Change PIN'),
-    pinRow({ id: 'kid-chpin', label: 'New parent PIN', button: 'Change', go: async (pin, input) => { try { sheet.kid = await api.kidSetPin({ pin, oldPin: ui.pin }); ui.pin = pin; input.value = ''; toast('PIN changed'); } catch (e) { fail(e); } } })));
+    pinRow({ id: 'kid-chpin', label: 'New parent PIN', button: 'Change', confirm: true, go: async (pin, input, clear) => { try { sheet.kid = await api.kidSetPin({ pin, oldPin: ui.pin }); ui.pin = pin; clear(); toast('PIN changed'); } catch (e) { fail(e); } } })));
   return h('div.st-group.kid-card', {}, ...rows);
 }
 
