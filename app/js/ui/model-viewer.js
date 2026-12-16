@@ -79,7 +79,7 @@ export class ModelViewer {
     this.state = 'loading';
     this.ov.show({ replace });
     this.swipe.set(nav);
-    slideIn(this.ov.root, dir);
+    slideIn(this.stage, dir); // only the content moves: the player stays solid, so Files never shows through
     const token = (this.token = {});
     try {
       const { THREE, OrbitControls } = await loadThree();

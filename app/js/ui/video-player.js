@@ -72,7 +72,7 @@ export class VideoPlayer {
     this.video.load();
     this.ov.show({ replace });
     this.swipe.set(nav);
-    slideIn(this.ov.root, dir);
+    slideIn(this.stage, dir); // only the content moves: the player stays solid, so Files never shows through
     this.#paint();
   }
 
