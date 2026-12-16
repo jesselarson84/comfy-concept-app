@@ -162,6 +162,18 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 - **LoRA captions:** *Caption all with Qwen* writes every caption in one style ("photo of <trigger>, <pose>, <angle>, <light>, <background>": only what changes, never the subject itself); each caption has a redo button.
 - **GPU sharing:** it never runs while ComfyUI is generating unless 10 GB or more is free (the server answers 409 "ComfyUI is generating"), and the memory profile unloads it before every ComfyUI job.
 
+## Kid mode (content blocks for the kids' devices)
+
+Kid mode is switched on **per device** (Settings > Kid mode), so the kids' tablet or phone is protected and your own devices stay unrestricted. The rules live on the PC (`server/kidsafe.js`), so they are the same on the phone, the tablet and the PC, and nothing on the device can skip them.
+
+- **Parent PIN** (4 to 8 numbers, stored hashed in `data/kid-safe.json`). Set it once in Settings. Turning Kid mode **on** needs no PIN; turning it **off** does. 5 wrong PINs lock it for a minute.
+- **Prompt check before rendering.** Every job a kid device queues (Run, batches, the node view) is checked: a word list first (instant), then Qwen 4 reads the prompt texts and says OK or not for a 6 to 12 year old (violence, gore, horror, nudity, drugs, hate, real people...). A blocked prompt shows a friendly message and nothing is queued. The same prompt is not asked twice in a day. If Qwen can't run (Ollama off), kid renders are blocked rather than unchecked. Qwen is unloaded after each answer; the first check after a while takes Qwen's load time (about 15 s, longer while ComfyUI holds a big model). Add your own words in `data/kid-safe-words.txt` (one per line, `*` at the end = any ending).
+- **Safety negative prompt.** `nsfw, nude, ... gore, blood, ...` is added to the negative prompt of every preset that has one (presets without a negative, like Flux / Z-Image at CFG 1, rely on the other checks).
+- **Picture check after rendering.** A small classifier (Falconsai/nsfw_image_detection, on the CPU in ComfyUI's own Python, `server/nsfw_check.py`, about 0.15 s a picture; videos: 8 frames via ffmpeg) checks every picture and video a kid device opens, including older ones in Files. Anything that scores 0.3 or more shows a "Hidden by Kid mode" card instead. Kid jobs are also checked the moment they finish: flagged files are deleted from ComfyUI's output folder and are never filed to Drive. If the check can't run, kid devices see the card rather than an unchecked picture.
+- **Closed on kid devices:** the node view (ComfyUI's own page, Manager and downloads) and Claude's settings and key.
+- **Parent controls** (Settings > Kid mode > Parent controls, PIN): every device with its own switch, **New devices start in Kid mode** (turn it on once your own devices are listed, so clearing the app's data on a kid device doesn't get around it), the **Blocked** log (`data/kid-safe-log.jsonl`: what was blocked, on which device, why), and Change PIN.
+- How a device is known: a long-lived cookie (`cdev`) the server gives each browser / app the first time it opens the app. The proxy strips it before ComfyUI.
+
 ## Video thumbnails (batch 36)
 
 Video tiles (Files and *This session*) show a real frame from inside the clip, not the first frame (often black on a fade-in): `videoStill` in `app/js/ui/model-thumbs.js` tries 25 / 50 / 10 / 75 / 90 % of the clip and keeps the first frame that is not dark, else the brightest. Stills go through the same lazy one-at-a-time queue and IndexedDB cache as the 3D stills, so older videos get theirs the first time they are seen. Until then an image-to-video tile shows its source picture, else a play-icon placeholder, never a black tile.

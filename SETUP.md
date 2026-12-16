@@ -49,7 +49,8 @@ Commands are for **PowerShell** on the PC unless a step says otherwise.
 | 9 | [Install it on the phone or tablet](#9-install-it-on-the-phone-or-tablet) | Required for phone use |
 | 10 | [Claude features](#10-claude-features) (and the free local Qwen) | Optional |
 | 11 | [LoRA training (AI Toolkit)](#11-lora-training-ai-toolkit) | Optional |
-| 12 | [Troubleshooting](#12-troubleshooting) | |
+| 12 | [Kid mode](#12-kid-mode) | Optional (for the kids' devices) |
+| 13 | [Troubleshooting](#13-troubleshooting) | |
 
 ---
 
@@ -530,7 +531,25 @@ While a LoRA trains, ComfyUI cannot make pictures (one graphics card): the app s
 
 **If it fails:** a failed job shows its error and the last lines of the log in the LoRA Manager's **Queue** tab. The full log is AI Toolkit's own output; the job file is in the app's `data/training/` folder.
 
-## 12. Troubleshooting
+## 12. Kid mode
+
+Content blocks for the devices your kids use; your own devices are not affected. Nothing to install: the picture check runs in ComfyUI Desktop's own Python (it already has torch and transformers) and downloads its small model (about 340 MB, Hugging Face cache) the first time a device is put in Kid mode. Videos are checked from frames taken with ffmpeg (`winget install Gyan.FFmpeg` if `ffmpeg -version` doesn't answer).
+
+1. On your own phone or PC: **Settings > Kid mode > Set a parent PIN**.
+2. On each kid device: **Settings > Kid mode on this device** (or turn it on for any device from **Parent controls**).
+3. Once all your own devices are listed in **Parent controls**, turn on **New devices start in Kid mode**.
+
+Optional, in `config.local.json`: `"kidSafePython"` (another Python with torch + transformers), `"ffmpeg"` (full path), `"kidSafeThreshold"` (0.3 by default; lower hides more).
+
+**Done when**
+
+```powershell
+(Invoke-WebRequest http://127.0.0.1:3100/api/kidsafe -UseBasicParsing).Content   # "pinSet": true, "check": {"state": "ready"} once a kid device exists
+```
+
+**If it fails:** Parent controls shows the picture check's state and error. "ComfyUI's Python was not found" means ComfyUI Desktop is not in its default place: set `"kidSafePython"`. Kid prompts are blocked with "The safety check could not run" when Ollama or Qwen 4 is not running.
+
+## 13. Troubleshooting
 
 ### ComfyUI not reachable
 
