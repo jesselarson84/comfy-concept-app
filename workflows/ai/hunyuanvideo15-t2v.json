@@ -125,7 +125,7 @@
     "info": "Frames per second of the saved video. 24 is the model's native rate; 16 plays the same frames slower and longer."
    }
   },
-  "maxBatch": 1,
+  "maxBatch": 4,
   "vram": {
    "estMB": 13000,
    "basis": "weights: 8.3 GB fp8 480p model + Qwen 2.5 VL 7B fp8 (swapped); the SR stages load an 8.3 GB SR model each; tiled decode",
