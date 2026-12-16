@@ -150,6 +150,7 @@ function startMusic() {
 function stopMusic() { if (musicSrc) { musicSrc.stop(); musicSrc = null; } }
 
 async function play() {
+  stopFling();
   audioSetup();
   await ctx.resume();
   if (T >= total - 0.1) T = 0;
@@ -269,6 +270,28 @@ function drawTrack() {
 
 const touches = new Map();
 let drag = null, settle = 0, moving = false, seekBusy = false, seekWanted = null, lastRaf = 0;
+// Momentum: after a quick swipe the timeline rolls on and slows down.
+const ROLL = 650; // ms for the speed to fall to about a third; bigger rolls further
+let fling = null, trail = [];
+function stopFling() { if (fling) { fling = null; moving = false; } }
+function follow() { // the preview while the timeline is moving
+  if (opt.liveScrub) return liveSeek(T);
+  showStill(T);
+}
+function roll(now) {
+  if (!fling) return;
+  const dt = Math.max(0, Math.min(50, now - fling.at));
+  fling.at = now;
+  const keep = Math.exp(-dt / ROLL);
+  const next = T + fling.v * ROLL * (1 - keep); // seconds of the edit
+  fling.v *= keep;
+  T = Math.max(0, Math.min(total - 0.05, next));
+  if (T !== next || Math.abs(fling.v) * pxPerSec < 0.03) { // an end, or all but stopped
+    stopFling();
+    if (opt.liveScrub) liveSeek(T); else seek(T, true);
+    report();
+  } else follow();
+}
 async function liveSeek(t) {
   seekWanted = t;
   if (seekBusy) return;
@@ -278,6 +301,8 @@ async function liveSeek(t) {
 }
 $('tl').addEventListener('pointerdown', (e) => {
   if (playing) pause();
+  stopFling(); // a finger on a rolling timeline stops it
+  trail = [{ x: e.clientX, at: e.timeStamp }];
   $('tl').setPointerCapture(e.pointerId);
   touches.set(e.pointerId, e.clientX);
   const xs = [...touches.values()];
@@ -295,9 +320,10 @@ $('tl').addEventListener('pointermove', (e) => {
     return;
   }
   T = Math.max(0, Math.min(total - 0.05, drag.t - (e.clientX - drag.x) / pxPerSec));
-  if (opt.liveScrub) liveSeek(T);
-  else {
-    showStill(T);
+  trail.push({ x: e.clientX, at: e.timeStamp });
+  while (trail.length > 2 && e.timeStamp - trail[0].at > 100) trail.shift(); // speed over the last 0.1 s
+  follow();
+  if (!opt.liveScrub) {
     clearTimeout(settle);
     settle = setTimeout(() => seek(T, true), 150); // the finger stopped: show the real frame
   }
@@ -308,12 +334,24 @@ for (const type of ['pointerup', 'pointercancel']) $('tl').addEventListener(type
   const pinched = !drag || drag.pinch;
   drag = null; moving = false;
   clearTimeout(settle);
-  if (!pinched) seek(T, true);
+  if (pinched) return report();
+  // px per ms when the finger left; a finger that rested first gives no roll.
+  const a = trail[0], z = trail[trail.length - 1];
+  const speed = e.type === 'pointerup' && trail.length > 1 && e.timeStamp - z.at < 80 ? (z.x - a.x) / Math.max(16, z.at - a.at) : 0;
+  if (Math.abs(speed) > 0.15) {
+    seekToken++; // a settle seek still on its way must not move the timeline back
+    fling = { v: -Math.max(-8, Math.min(8, speed)) / pxPerSec, at: performance.now() };
+    moving = true; lastRaf = 0;
+    follow();
+    return;
+  }
+  seek(T, true);
   report();
 });
 
 function frame(now) {
   step();
+  roll(now);
   if (clips.length) {
     $('track').style.transform = `translate3d(${-T * pxPerSec}px,0,0)`;
     $('time').textContent = `${T.toFixed(1)} / ${total.toFixed(1)}`;
@@ -368,6 +406,7 @@ function labels() {
 }
 // A changed setting starts a fresh set of numbers.
 function change(fn) {
+  stopFling();
   if (playing) pause(); else report();
   fn(); S = blank(); labels(); layout();
   players.forEach((p) => { p.clip = -1; p.swap = null; });
@@ -389,6 +428,7 @@ async function playThrough(times) {
 let running = false;
 $('auto').onclick = async () => {
   if (running) return;
+  stopFling();
   running = true; audioSetup();
   const wake = await navigator.wakeLock?.request('screen').catch(() => null);
   for (const [kind, fade] of [['half', false], ['half', true], ['all', false]]) {
@@ -424,6 +464,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && pla
   labels(); layout(); showStats();
   await seek(0, false);
   requestAnimationFrame(frame);
+  for (const c of clips) new Image().src = `/media/${c.strip}`; // so a roll never shows a blank picture
   $('msg').textContent = 'Ready.';
   const bytes = await (await fetch(`/media/${data.music}`)).arrayBuffer();
   musicBuf = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(bytes);
