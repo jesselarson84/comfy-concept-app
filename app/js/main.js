@@ -927,7 +927,10 @@ function resume() {
 // run finishes. The prompt's ⋮ Write / Talk prompt is Qwen only now (batch 36; was Gemma).
 let claudeStatus = null;
 const claudeOn = () => !!claudeStatus?.enabled;
-const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); } });
+// Kid mode (server/kidsafe.js): body.kid-mode hides the node view button; the PC does the blocking.
+const setKidMode = (on) => document.body.classList.toggle('kid-mode', !!on);
+api.getKidSafe().then((s) => setKidMode(s?.device?.kid)).catch(() => {});
+const settingsSheet = new SettingsSheet({ button: $('#btn-settings'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode });
 const variationsSheet = new VariationsSheet();
 // Batch 36: Qwen 4 (local, in Ollama; it replaced Gemma) - free prompt help and checks next to Claude.
 let qwenStatus = null;

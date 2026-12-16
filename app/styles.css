@@ -1476,3 +1476,17 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .hname-ok { color: var(--c-fg); }
 /* long-press on a row opens its menu: no text selection / iOS callout there */
 .history-session h3, .hgroup { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+/* Kid mode (app/js/ui/kid-mode.js): the Settings card and its parent controls. */
+body.kid-mode #btn-canvas { display: none; }
+.kid-card .st-key { letter-spacing: 0.2em; }
+.kid-parent-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 40px; border: 1px solid #3a3b3f; background: transparent; }
+.kid-parent { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #333438; padding-top: 12px; }
+.kid-parent-head, .kid-log-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.kid-parent-head .btn, .kid-log-head .btn { height: 34px; border: 1px solid #3a3b3f; background: transparent; }
+.kid-log { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
+.kid-log-row { display: flex; flex-direction: column; gap: 3px; background: #2c2d31; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.kid-log-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.kid-log-row small { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.kid-log-prompt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.kid-words { width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: #2c2d31; color: #fff; font: 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; resize: vertical; }

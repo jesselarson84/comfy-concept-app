@@ -11,6 +11,7 @@
 import { h, toast } from './dom.js';
 import * as api from '../api.js';
 import { claudeLogo, MODEL_NAMES } from './claude.js';
+import { kidCard } from './kid-mode.js';
 
 /** Batch 17: "Reset to defaults when the app closes" (this device only). */
 export const RESET_KEY = 'conceptResetOnClose';
@@ -35,14 +36,17 @@ export const shortDate = (iso) => { const d = new Date(`${iso}T12:00:00`); retur
 
 export class SettingsSheet {
   /** onChange(status) after anything changed (main shows / hides the Claude buttons). */
-  constructor({ button, onChange }) {
+  constructor({ button, onChange, onKid }) {
     this.onChange = onChange;
+    this.onKid = onKid;
     button.addEventListener('click', () => this.open());
   }
 
   async open({ askKey = false } = {}) {
     this.close();
-    try { this.st = await api.getClaude(); } catch (e) { toast(e.message, 6000); return; }
+    let kid;
+    try { [this.st, kid] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
+    this.kid = kid; this.kidUi = {};
     this.pendingEnable = askKey && !this.st.hasKey;
     this.replacing = askKey && !this.st.hasKey;
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
@@ -56,7 +60,9 @@ export class SettingsSheet {
   }
 
   get isOpen() { return !!this.el?.isConnected; }
-  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
+  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; this.kidUi = {}; }
+  /** Kid mode changed on this device: main hides / shows what Kid mode closes. */
+  onKidChange() { this.onKid?.(!!this.kid?.device?.kid); }
 
   async save(patch) {
     try { this.st = await api.setClaude(patch); this.onChange?.(this.st); } catch (e) { toast(e.message, 6000); }
@@ -103,10 +109,12 @@ export class SettingsSheet {
       onchange: () => { localStorage.setItem(RESET_KEY, reset.checked ? '1' : '0'); toast(reset.checked ? 'The form resets when you close the app' : 'The form is kept when you close the app'); } });
     // Batch 19: each section is one grouped card holding its heading and all of its rows.
     const group = (...kids) => h('div.st-group', {}, ...kids.filter(Boolean));
+    const kidOn = !!this.kid?.device?.kid; // Kid mode: Claude's card is hidden (the PC refuses changes too)
     this.body.replaceChildren(
       group(h('span.st-section', {}, h('i.i.i-settings'), 'General'),
         h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), reset)),
-      group(h('span.st-section', {}, claudeLogo(18), 'Claude'),
+      kidCard(this),
+      kidOn ? '' : group(h('span.st-section', {}, claudeLogo(18), 'Claude'),
       h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), sw),
       this.pendingEnable ? h('p.st-ask', { role: 'alert' }, 'Add your API key below to turn Claude on.') : null,
       h('div.st-row', {}, h('span.st-lbl', {}, 'This month'),

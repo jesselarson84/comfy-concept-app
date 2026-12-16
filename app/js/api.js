@@ -10,6 +10,11 @@ async function req(method, url, body) {
   return data;
 }
 export const getConfig = () => req('GET', '/api/config');
+// Kid mode (server/kidsafe.js): this device's state; PIN; this device on/off; parent controls (PIN each time).
+export const getKidSafe = () => req('GET', '/api/kidsafe');
+export const kidSetPin = (body) => req('POST', '/api/kidsafe/pin', body);
+export const kidThisDevice = (body) => req('POST', '/api/kidsafe/device', body);
+export const kidParent = (body) => req('POST', '/api/kidsafe/parent', body);
 /** Before any ComfyUI queue: the server applies the memory profile (unload
  *  Ollama always on small GPUs, only when free VRAM is short on big ones). */
 export async function prepareComfyQueue(workflow) {

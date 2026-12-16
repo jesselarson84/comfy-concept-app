@@ -1,0 +1,479 @@
+// kidsafe.js - Kid mode: content blocks for the devices the kids use.
+// -----------------------------------------------------------------------------
+// Kid mode is per DEVICE, kept on the PC, so the same rules hold on the phone,
+// the tablet and the PC, and Jesse's own devices stay unrestricted.
+//
+// HOW A DEVICE IS KNOWN: every browser / app WebView gets a long-lived cookie
+// "cdev" (a random id) the first time it talks to this server. data/kid-safe.json
+// keeps, per id: name, kid on/off, first and last seen. Cookies go with every
+// same-origin request, including ComfyUI's own page in the node view, so no
+// request can skip the check. The proxy strips cookies before ComfyUI.
+//   Limit: clearing the app's data gives a fresh id. "New devices start in Kid
+//   mode" (parent controls) covers that: a device never seen before is a kid one.
+//
+// WHAT KID MODE DOES (server side; nothing here trusts the phone):
+//  1. Prompt check before every render (POST /comfy/prompt, batches too): a word
+//     list first (instant), then Qwen 4 reads the prompt texts and says ok / not ok
+//     (risqué content: nudity, sexual or suggestive; violence and horror are allowed)
+//     (unloaded right after, like every Qwen answer). Blocked -> a friendly message,
+//     nothing is queued, the attempt is logged. Qwen can't run -> blocked too
+//     (fail closed: a kid render is never unchecked).
+//  2. Safety words added to the negative prompt of every preset that has one.
+//  3. Picture check after rendering: every picture and video a kid device opens
+//     (/comfy/view) is checked first by a small classifier on the CPU
+//     (server/nsfw_check.py; videos: 8 frames via ffmpeg). Flagged -> a "hidden"
+//     card instead. Kid jobs are also checked as soon as they finish: flagged files
+//     are deleted from ComfyUI's output folder, and they are not filed to Drive
+//     until checked (filer hold).
+//  4. ComfyUI's own page (node view) and Claude's settings are closed on kid devices.
+//  The parent PIN (scrypt hash on the PC) turns Kid mode off and opens parent
+//  controls: every device's switch, new-device rule, and the blocked-attempts log
+//  (data/kid-safe-log.jsonl).
+// -----------------------------------------------------------------------------
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import readline from 'node:readline';
+import { spawn, execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { detectControls } from '../app/js/lib/workflow-detect.js';
+
+export const COOKIE = 'cdev';
+/** Added to every negative prompt on a kid device. */
+export const SAFETY_NEGATIVE = 'nsfw, nude, naked, nudity, topless, nipples, sexual, explicit, suggestive, seductive, provocative pose, lingerie, underwear, bikini, cleavage, revealing clothes';
+/** A picture with an nsfw score at or above this is hidden (the classifier's normal pictures score about 0.03). */
+export const NSFW_THRESHOLD = 0.3;
+export const VIDEO_FRAMES = 8;
+const MEDIA = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|mp4|webm|mov|mkv|avi|m4v)$/i;
+const VIDEO = /\.(mp4|webm|mov|mkv|avi|m4v)$/i;
+const PIN_RE = /^\d{4,8}$/;
+const MAX_TRIES = 5, LOCK_MS = 60000;
+
+export const BLOCK_MESSAGE = 'Kid mode stopped this one. Try a different idea!';
+
+// ---- The word list ------------------------------------------------------------
+// Risqué content only (Jesse, 2026-12-15: nudity and sexual content are the concern,
+// not gore). Only words that are never OK; anything that depends on context
+// ("breast" in chicken breast) is left to Qwen. The parent can edit the list in
+// Parent controls; it is then kept in data/kid-safe-words.txt, one per line
+// (a * at the end = any ending). No file = this default list.
+export const DEFAULT_WORDS = [
+  'porn*', 'hentai', 'nsfw', 'xxx', 'sex', 'sexy', 'sexual*', 'sexting', 'nude', 'nudes', 'nudity', 'nudist*', 'naked',
+  'topless', 'bottomless', 'nipple*', 'boob*', 'tits', 'titties', 'genital*', 'penis*', 'vagina*', 'vulva', 'erotic*',
+  'orgasm*', 'orgy', 'orgies', 'fetish*', 'bdsm', 'bondage', 'lingerie', 'thong', 'g-string', 'stripper*', 'striptease',
+  'onlyfans', 'playboy', 'hooker*', 'prostitut*', 'lewd', 'horny', 'seductive', 'undress*', 'unclothed', 'no clothes',
+  'without clothes', 'cum', 'cumshot', 'blowjob', 'handjob', 'masturbat*', 'dildo*', 'vibrator', 'milf', 'ahegao',
+  'futanari', 'loli', 'shota', 'rule34', 'r34', 'pinup', 'pin-up', 'boudoir', 'skinny dip*', 'see-through', 'wet t-shirt',
+  'spread legs', 'twerk*', 'pole danc*', 'hookup', 'making out', 'french kiss*',
+];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
+/** lower case, leetspeak undone, accents dropped, runs of separators -> one space. */
+export function normalize(text) {
+  return String(text || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .replace(/[013457@$!]/g, (c) => LEET[c] || c).replace(/[_\s.,;:|/\\'"`~^*+=(){}[\]<>?#%&-]+/g, ' ').trim();
+}
+function wordRegex(list) {
+  const parts = list.map((w) => normalize(w.endsWith('*') ? w.slice(0, -1) : w).split(' ').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(' ') + (w.endsWith('*') ? '\\w*' : 's?'));
+  return new RegExp(`(?:^|\\s)(${parts.join('|')})(?=\\s|$)`, 'i');
+}
+const BASE_RE = wordRegex(DEFAULT_WORDS);
+/** The first listed word in text, or null. words: the list (default: DEFAULT_WORDS). */
+export function wordHit(text, words = null) {
+  const n = normalize(text);
+  const list = words && words !== DEFAULT_WORDS ? words.filter(Boolean) : null;
+  if (list && !list.length) return null;
+  const re = list ? wordRegex(list) : BASE_RE;
+  const m = re.exec(n);
+  if (m) return m[1];
+  // Spelled out with gaps ("p o r n", "n.u.d.e" -> "n u d e"): runs of single letters joined up.
+  const joined = n.replace(/(?:^|(?<=\s))(?:[a-z] ){2,}[a-z](?=\s|$)/g, (x) => x.replace(/ /g, ''));
+  if (joined !== n) { const m2 = re.exec(joined); if (m2) return m2[1]; }
+  return null;
+}
+
+// ---- What a graph asks for -------------------------------------------------------
+const TEXT_KEYS = /^(text|prompt|positive|t5xxl|clip_l|text_g|text_l|string|value|lyrics|tags|caption|instruction|description|system_prompt|text_a|text_b|user_prompt)$/i;
+const FILE_LIKE = /^[^\s]+\.(safetensors|ckpt|pt|pth|bin|gguf|onnx|png|jpe?g|webp|gif|mp4|webm|wav|mp3|flac|ogg|json|yaml|glb|obj|txt)$/i;
+const isLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[0] === 'string';
+
+/** The texts a graph would render from: every prompt-like literal except the negative prompt(s). */
+export function graphTexts(graph) {
+  if (!graph || typeof graph !== 'object') return [];
+  let negatives = new Set();
+  try { const c = detectControls(graph); if (c.ok) negatives = new Set(c.negative.map((t) => `${t.node}|${t.input}`)); } catch {}
+  const out = [];
+  for (const [id, n] of Object.entries(graph)) {
+    if (!n || typeof n.inputs !== 'object') continue;
+    for (const [k, v] of Object.entries(n.inputs)) {
+      if (typeof v !== 'string' || isLink(v) || negatives.has(`${id}|${k}`)) continue;
+      const s = v.trim();
+      if (!s || FILE_LIKE.test(s)) continue;
+      if (TEXT_KEYS.test(k) || (s.includes(' ') && s.length > 12)) out.push(s);
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** Safety words onto every negative prompt (a copy of the graph). -> { graph, added } */
+export function addSafetyNegative(graph) {
+  const g = JSON.parse(JSON.stringify(graph));
+  let c; try { c = detectControls(g); } catch { return { graph: g, added: 0 }; }
+  if (!c?.ok) return { graph: g, added: 0 };
+  let added = 0;
+  for (const t of c.negative) {
+    const inp = g[t.node]?.inputs;
+    if (!inp || typeof inp[t.input] !== 'string') continue;
+    if (inp[t.input].includes(SAFETY_NEGATIVE)) continue;
+    inp[t.input] = inp[t.input].trim() ? `${inp[t.input].trim().replace(/[,\s]+$/, '')}, ${SAFETY_NEGATIVE}` : SAFETY_NEGATIVE;
+    added++;
+  }
+  return { graph: g, added };
+}
+
+// ---- Cookies / device names ------------------------------------------------------------
+export function readCookie(req, name = COOKIE) {
+  const m = new RegExp(`(?:^|;\\s*)${name}=([A-Za-z0-9_-]{16,64})`).exec(req.headers.cookie || '');
+  return m ? m[1] : null;
+}
+export function deviceName(ua = '') {
+  const s = String(ua);
+  if (/Android/i.test(s)) return /Mobile/i.test(s) ? 'Android phone' : 'Android tablet';
+  if (/iPad/i.test(s)) return 'iPad';
+  if (/iPhone/i.test(s)) return 'iPhone';
+  if (/Windows/i.test(s)) return 'Windows PC';
+  if (/Mac OS X/i.test(s)) return 'Mac';
+  if (/Linux/i.test(s)) return 'Linux computer';
+  return 'Device';
+}
+
+// ---- The picture classifier (nsfw_check.py in ComfyUI's Python) ------------------------------
+export function findPython(cfg = {}, env = process.env) {
+  const tries = [cfg.kidSafePython,
+    env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Comfy-Desktop', 'ComfyUI-Installs', 'ComfyUI', 'ComfyUI', '.venv', 'Scripts', 'python.exe'),
+    cfg.aiToolkitDir && path.join(cfg.aiToolkitDir, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')].filter(Boolean);
+  return tries.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) || null;
+}
+export function findFfmpeg(cfg = {}, env = process.env) {
+  if (cfg.ffmpeg) return cfg.ffmpeg;
+  const link = env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
+  try { if (link && fs.statSync(link).isFile()) return link; } catch {}
+  return 'ffmpeg';
+}
+
+export function createClassifier({ python, script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'nsfw_check.py'), log = () => {}, startMs = 10 * 60e3 } = {}) {
+  let proc = null, ready = null, seq = 0, state = python ? 'off' : 'missing', lastError = python ? '' : "ComfyUI's Python was not found on the PC";
+  const waiting = new Map();
+  function start() {
+    if (ready) return ready;
+    if (!python) return Promise.reject(new Error(lastError));
+    state = 'starting';
+    ready = new Promise((resolve, reject) => {
+      const p = spawn(python, ['-I', script], { windowsHide: true, env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', HF_HUB_DISABLE_SYMLINKS_WARNING: '1', TRANSFORMERS_VERBOSITY: 'error', TF_CPP_MIN_LOG_LEVEL: '3' } });
+      proc = p;
+      let errTail = '';
+      const t = setTimeout(() => { lastError = 'The picture check took too long to start'; p.kill(); }, startMs);
+      p.stderr.on('data', (d) => { errTail = (errTail + d).slice(-2000); });
+      readline.createInterface({ input: p.stdout }).on('line', (line) => {
+        let m; try { m = JSON.parse(line); } catch { return; }
+        if ('ready' in m) {
+          clearTimeout(t);
+          if (m.ready) { state = 'ready'; lastError = ''; log('kidsafe: picture check ready'); resolve(); } else { lastError = m.error || 'could not load the model'; p.kill(); }
+          return;
+        }
+        const w = waiting.get(m.id); if (!w) return;
+        waiting.delete(m.id);
+        if (m.error) w.reject(new Error(m.error)); else w.resolve(m.scores);
+      });
+      p.on('error', (e) => { lastError = e.message; });
+      p.on('exit', (code) => {
+        clearTimeout(t);
+        if (proc === p) { proc = null; ready = null; }
+        state = 'error';
+        if (!lastError) lastError = `stopped (${code}) ${errTail.split('\n').filter(Boolean).slice(-1)[0] || ''}`.trim();
+        log(`kidsafe: picture check stopped: ${lastError}`);
+        for (const w of waiting.values()) w.reject(new Error(lastError));
+        waiting.clear();
+        reject(new Error(lastError));
+      });
+    });
+    ready.catch(() => {});
+    return ready;
+  }
+  /** nsfw score (0-1) of each picture path. */
+  async function scores(paths) {
+    await start();
+    const id = ++seq;
+    return new Promise((resolve, reject) => {
+      waiting.set(id, { resolve, reject });
+      proc.stdin.write(JSON.stringify({ id, paths }) + '\n');
+    });
+  }
+  return { start, scores, status: () => ({ state, error: lastError }), stop() { if (proc) proc.kill(); } };
+}
+
+const run = (cmd, args, timeout = 120000) => new Promise((resolve, reject) => execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 4 << 20 }, (e, out, err) => (e ? reject(Object.assign(e, { stderr: String(err) })) : resolve(String(out)))));
+
+/** Up to n frames spread over a video, as JPEGs in dir. -> paths */
+export async function videoFrames(ffmpeg, file, dir, n = VIDEO_FRAMES) {
+  const ffprobe = /ffmpeg(\.exe)?$/i.test(ffmpeg) ? ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace('ffmpeg', 'ffprobe')) : 'ffprobe';
+  let dur = 0;
+  try { dur = Number((await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], 30000)).trim()) || 0; } catch {}
+  const fps = dur > 0 ? Math.max(0.05, (n / dur)).toFixed(4) : '1';
+  await run(ffmpeg, ['-v', 'error', '-y', '-i', file, '-vf', `fps=${fps},scale=448:-2`, '-frames:v', String(n), '-q:v', '3', path.join(dir, 'f%02d.jpg')]);
+  return fs.readdirSync(dir).filter((f) => /^f\d+\.jpg$/.test(f)).sort().map((f) => path.join(dir, f));
+}
+
+// ---- Kid mode itself ----------------------------------------------------------------------------
+export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, outputDirOf = async () => null, deleteFile = async () => ({ ok: false }), fetchImpl = fetch, log = () => {}, now = Date.now, ffmpeg = 'ffmpeg', pollMs = 2000, threshold = NSFW_THRESHOLD } = {}) {
+  const file = path.join(dataDir, 'kid-safe.json');
+  const logFile = path.join(dataDir, 'kid-safe-log.jsonl');
+  const scansFile = path.join(dataDir, 'kid-safe-scans.json');
+  const wordsFile = path.join(dataDir, 'kid-safe-words.txt');
+  let data = { pin: null, newDevicesKid: false, devices: {} };
+  try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && typeof d === 'object') data = { pin: d.pin || null, newDevicesKid: !!d.newDevicesKid, devices: d.devices || {} }; } catch {}
+  let scans = {};
+  try { scans = JSON.parse(fs.readFileSync(scansFile, 'utf8')) || {}; } catch {}
+  let saveTimer = null, scanTimer = null, tries = 0, lockedUntil = 0;
+  const verdicts = new Map(); // prompt text -> { ok, category, reason, at } (Qwen answers, 1 day)
+  const inflight = new Map(); // scan key -> promise
+  const jobs = new Map(); // promptId -> { device, text, at } kid jobs not checked yet
+  let watchTimer = null;
+
+  function saveNow() { clearTimeout(saveTimer); saveTimer = null; fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 2)); fs.renameSync(tmp, file); }
+  function saveSoon() { if (!saveTimer) saveTimer = setTimeout(() => { try { saveNow(); } catch (e) { log(`kidsafe: save failed: ${e.message}`); } }, 30000); saveTimer.unref?.(); }
+  function saveScansSoon() {
+    if (scanTimer) return;
+    scanTimer = setTimeout(() => {
+      scanTimer = null;
+      const keys = Object.keys(scans);
+      if (keys.length > 5000) for (const k of keys.sort((a, b) => scans[a].at - scans[b].at).slice(0, keys.length - 5000)) delete scans[k];
+      try { fs.writeFileSync(scansFile, JSON.stringify(scans)); } catch {}
+    }, 5000);
+    scanTimer.unref?.();
+  }
+  /** The word list: the parent's (data/kid-safe-words.txt) or the default. */
+  const wordList = () => { try { return fs.readFileSync(wordsFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')); } catch { return DEFAULT_WORDS; } };
+
+  // ---- devices ----
+  const kidCount = () => Object.values(data.devices).filter((d) => d.kid).length;
+  /** The device record for a request (made on first sight; a new device is a kid one when the parent said so). */
+  function device(id, ua) {
+    if (!id) return null;
+    let d = data.devices[id];
+    if (!d) {
+      d = data.devices[id] = { name: deviceName(ua), kid: !!(data.newDevicesKid && data.pin), firstSeen: now(), lastSeen: now() };
+      saveNow();
+      if (d.kid) warm();
+    } else if (now() - (d.lastSeen || 0) > 60000) { d.lastSeen = now(); saveSoon(); }
+    return d;
+  }
+  const isKid = (id) => !!(id && data.devices[id]?.kid);
+
+  // ---- PIN ----
+  const hashPin = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
+  function checkPin(pin) {
+    if (!data.pin) throw err(400, 'Set a parent PIN first');
+    if (now() < lockedUntil) throw err(429, `Too many wrong PINs. Try again in ${Math.ceil((lockedUntil - now()) / 1000)} s.`);
+    const ok = PIN_RE.test(String(pin || '')) && crypto.timingSafeEqual(Buffer.from(hashPin(pin, data.pin.salt), 'hex'), Buffer.from(data.pin.hash, 'hex'));
+    if (!ok) {
+      if (++tries >= MAX_TRIES) { tries = 0; lockedUntil = now() + LOCK_MS; }
+      throw err(403, 'Wrong PIN');
+    }
+    tries = 0;
+  }
+  function setPin({ pin, oldPin }, devId) {
+    if (data.pin) { if (isKid(devId)) throw err(403, 'Ask a parent to change the PIN'); checkPin(oldPin); }
+    if (!PIN_RE.test(String(pin || ''))) throw err(400, 'The PIN is 4 to 8 numbers');
+    const salt = crypto.randomBytes(16).toString('hex');
+    data.pin = { salt, hash: hashPin(pin, salt), at: now() };
+    saveNow();
+    return status(devId);
+  }
+
+  function status(devId) {
+    const d = devId ? data.devices[devId] : null;
+    return { pinSet: !!data.pin, device: d ? { name: d.name, kid: !!d.kid } : null, kidDevices: kidCount(), check: classifier?.status?.() || { state: 'missing' } };
+  }
+  /** This device on (no PIN needed) or off (parent PIN). */
+  function setThisDevice(devId, { on, pin }) {
+    const d = data.devices[devId];
+    if (!d) throw err(400, 'This device is not known yet. Reload the app.');
+    if (on) { if (!data.pin) throw err(400, 'Set a parent PIN first'); d.kid = true; saveNow(); warm(); }
+    else { checkPin(pin); d.kid = false; saveNow(); }
+    return status(devId);
+  }
+  // ---- parent controls (every call carries the PIN) ----
+  function parentView() {
+    const devices = Object.entries(data.devices).filter(([, d]) => d.kid || now() - (d.lastSeen || 0) < 90 * 864e5)
+      .sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0)).map(([id, d]) => ({ id, name: d.name, kid: !!d.kid, lastSeen: d.lastSeen }));
+    return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: wordList(), wordsDefault: !fs.existsSync(wordsFile) };
+  }
+  function parent(pin, action = {}, devId) {
+    checkPin(pin);
+    if (action.device) {
+      const d = data.devices[action.device.id];
+      if (!d) throw err(404, 'No such device');
+      if (typeof action.device.kid === 'boolean') d.kid = action.device.kid;
+      if (typeof action.device.name === 'string' && action.device.name.trim()) d.name = action.device.name.trim().slice(0, 40);
+      if (action.device.forget) delete data.devices[action.device.id];
+      saveNow();
+      if (kidCount()) warm();
+    }
+    if (typeof action.newDevicesKid === 'boolean') { data.newDevicesKid = action.newDevicesKid; saveNow(); }
+    if (action.clearLog) { try { fs.unlinkSync(logFile); } catch {} }
+    if (action.resetWords) { try { fs.unlinkSync(wordsFile); } catch {} }
+    if (Array.isArray(action.words)) {
+      const list = [...new Set(action.words.map((w) => String(w).trim().toLowerCase().slice(0, 60)).filter((w) => w && /[a-z0-9]/.test(w)))].slice(0, 2000);
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(wordsFile, '# Kid mode word list (one per line, * at the end = any ending). Edit in Settings > Kid mode > Parent controls.\n' + list.join('\n') + '\n');
+    }
+    return { ...parentView(), ...status(devId), thisId: devId };
+  }
+
+  // ---- the log ----
+  function record(entry) {
+    const e = { at: new Date(now()).toISOString(), ...entry };
+    try { fs.mkdirSync(dataDir, { recursive: true }); fs.appendFileSync(logFile, JSON.stringify(e) + '\n'); } catch (x) { log(`kidsafe: log failed: ${x.message}`); }
+    log(`kidsafe: blocked ${e.kind} on ${e.device || '?'} (${e.how}${e.category ? ', ' + e.category : ''})`);
+  }
+  function readLog(n) {
+    try { return fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-n).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse(); } catch { return []; }
+  }
+
+  // ---- 1 + 2: the prompt check ----
+  /** -> { ok: true, graph } (safety negative added) or { ok: false, message }. */
+  async function checkGraph(graph, devId) {
+    const name = data.devices[devId]?.name || 'a kid device';
+    const texts = graphTexts(graph);
+    const text = texts.join('\n').slice(0, 6000);
+    const hit = wordHit(text, wordList());
+    if (hit) { record({ kind: 'prompt', how: 'word list', category: hit, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
+    if (text) {
+      let v;
+      try { v = await moderate(text); } catch (e) {
+        record({ kind: 'prompt', how: 'check could not run', reason: e.message, device: name, prompt: text.slice(0, 400) });
+        return { ok: false, message: `The safety check could not run on the PC (${e.message}), so Kid mode did not start this. Ask a grown-up.` };
+      }
+      if (!v.ok) { record({ kind: 'prompt', how: 'Qwen', category: v.category, reason: v.reason, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: v.reason ? `Kid mode stopped this one: ${v.reason} Try a different idea!` : BLOCK_MESSAGE }; }
+    }
+    return { ok: true, graph: addSafetyNegative(graph).graph };
+  }
+  async function moderate(text) {
+    const key = normalize(text);
+    const hit = verdicts.get(key);
+    if (hit && now() - hit.at < 864e5) return hit;
+    if (!qwen?.moderate) throw new Error('Qwen is not set up');
+    const deadline = now() + 180000;
+    for (;;) {
+      try {
+        const v = { ...(await qwen.moderate({ text })), at: now() };
+        verdicts.set(key, v);
+        if (verdicts.size > 500) verdicts.delete(verdicts.keys().next().value);
+        return v;
+      } catch (e) {
+        // ComfyUI is busy and the GPU is full: wait for room (the Qwen answer is quick once it can run).
+        if (e.code === 'busy' && now() < deadline) { await new Promise((r) => setTimeout(r, 5000)); continue; }
+        throw e;
+      }
+    }
+  }
+
+  // ---- 3: the picture check ----
+  const comfy = (q, init) => fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(120000), ...init });
+  /** f: {filename, subfolder, type}. -> { ok, score?, reason? } (ok false = hide it). Not a picture/video: ok. */
+  async function scanFile(f) {
+    const filename = String(f.filename || ''), subfolder = String(f.subfolder || ''), type = ['output', 'input', 'temp'].includes(f.type) ? f.type : 'output';
+    if (!MEDIA.test(filename) || /[\\/]/.test(filename) || filename.includes('..') || subfolder.includes('..')) return { ok: true, skipped: true };
+    const q = new URLSearchParams({ filename, subfolder, type });
+    let probe;
+    try { probe = await comfy(q, { headers: { Range: 'bytes=0-0' } }); await probe.arrayBuffer().catch(() => {}); } catch (e) { return { ok: false, reason: `ComfyUI did not answer: ${e.message}` }; }
+    if (probe.status === 404) return { ok: true, missing: true };
+    const stamp = probe.headers.get('etag') || `${probe.headers.get('last-modified')}|${probe.headers.get('content-range')}`;
+    const key = `${type}|${subfolder}|${filename}|${stamp}`;
+    if (scans[key]) return scans[key];
+    if (inflight.has(key)) return inflight.get(key);
+    const p = (async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kidsafe-'));
+      try {
+        const r = await comfy(q);
+        if (!r.ok) return { ok: false, reason: `ComfyUI sent ${r.status}` };
+        const src = path.join(dir, 'in' + path.extname(filename).toLowerCase());
+        fs.writeFileSync(src, Buffer.from(await r.arrayBuffer()));
+        const paths = VIDEO.test(filename) ? await videoFrames(ffmpeg, src, dir) : [src];
+        if (!paths.length) return { ok: false, reason: 'no frames could be read' };
+        const s = Math.max(...(await classifier.scores(paths)));
+        const v = { ok: s < threshold, score: Math.round(s * 1000) / 1000, at: now() };
+        scans[key] = v; saveScansSoon();
+        return { ...v, fresh: true };
+      } catch (e) {
+        return { ok: false, reason: e.message };
+      } finally {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        inflight.delete(key);
+      }
+    })();
+    inflight.set(key, p);
+    return p;
+  }
+  /** Gate for GET /comfy/view on a kid device. query: URLSearchParams of the request. */
+  async function viewAllowed(query, devId) {
+    const v = await scanFile({ filename: query.get('filename'), subfolder: query.get('subfolder'), type: query.get('type') });
+    if (!v.ok && !v.reason && v.fresh) record({ kind: VIDEO.test(query.get('filename') || '') ? 'video' : 'picture', how: 'picture check', reason: `score ${v.score}`, device: data.devices[devId]?.name, file: `${query.get('subfolder') || ''}/${query.get('filename')}`, viewed: true });
+    return v;
+  }
+
+  // ---- kid jobs: checked as soon as they finish ----
+  function track(promptId, devId, text) {
+    if (!promptId) return;
+    jobs.set(promptId, { device: data.devices[devId]?.name || 'a kid device', text: String(text || '').slice(0, 400), at: now() });
+    if (!watchTimer) { watchTimer = setInterval(() => watch().catch((e) => log(`kidsafe: ${e.message}`)), pollMs); watchTimer.unref?.(); }
+  }
+  let watching = false;
+  async function watch() {
+    if (watching) return; watching = true;
+    try {
+      for (const [id, j] of [...jobs]) {
+        if (now() - j.at > 6 * 3600e3) { jobs.delete(id); continue; }
+        let h;
+        try { h = (await (await fetchImpl(`${getComfyUrl()}/history/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(10000) })).json())?.[id]; } catch { continue; }
+        if (!h || !(h.status?.completed || h.status?.status_str === 'error' || h.status?.status_str === 'success')) continue;
+        const files = Object.values(h.outputs || {}).flatMap((o) => Object.values(o || {}).filter(Array.isArray).flat()).filter((f) => f && typeof f === 'object' && f.filename);
+        let unchecked = false;
+        for (const f of files) {
+          const v = await scanFile(f);
+          if (v.ok) continue;
+          if (v.reason) { unchecked = true; continue; } // could not check (yet): keep holding it
+          if (!v.fresh && !fs.existsSync(path.join((await outputDirOf()) || '', f.subfolder || '', f.filename))) continue; // already handled
+          const dir = (f.type || 'output') === 'output' ? await outputDirOf() : null;
+          const del = dir ? await deleteFile(f, { outputDir: dir, anywhere: true }) : { ok: false, reason: 'not a saved output' };
+          record({ kind: VIDEO.test(f.filename) ? 'video' : 'picture', how: 'picture check', reason: `score ${v.score}`, device: j.device, prompt: j.text, file: `${f.subfolder || ''}/${f.filename}`, deleted: !!del.ok });
+        }
+        if (!unchecked) jobs.delete(id);
+      }
+      if (!jobs.size) { clearInterval(watchTimer); watchTimer = null; }
+    } finally { watching = false; }
+  }
+
+  function warm() { if (classifier && kidCount()) classifier.start().catch((e) => log(`kidsafe: picture check: ${e.message}`)); }
+  if (kidCount()) setTimeout(warm, 3000).unref?.();
+
+  return {
+    device, isKid, status,
+    /** A device with no id yet (first request): a kid one when the parent said new devices are. */
+    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, scanFile, viewAllowed, track, watch,
+    /** The filer waits for kid jobs that are not checked yet. */
+    holds: (promptId) => !!(promptId && jobs.has(promptId)),
+    pending: () => [...jobs.keys()],
+    readLog, record,
+    close() { clearInterval(watchTimer); clearTimeout(saveTimer); if (saveTimer) saveNow(); classifier?.stop?.(); },
+  };
+}
+
+function err(status, message) { return Object.assign(new Error(message), { status }); }
+
+/** The card a kid device sees in place of a hidden picture. */
+export const HIDDEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 768 768"><rect width="768" height="768" fill="#1f1f21"/><circle cx="384" cy="320" r="70" fill="none" stroke="#d97757" stroke-width="14"/><path d="M334 320h100" stroke="#d97757" stroke-width="14" stroke-linecap="round"/><text x="384" y="470" fill="#f2f2f4" font-family="Inter,system-ui,sans-serif" font-size="40" font-weight="700" text-anchor="middle">Hidden by Kid mode</text><text x="384" y="520" fill="#9a9aa0" font-family="Inter,system-ui,sans-serif" font-size="28" text-anchor="middle">Try a different idea!</text></svg>`;
+
+/** ComfyUI's page on a kid device. */
+export const CLOSED_HTML = '<!doctype html><meta name="viewport" content="width=device-width"><body style="background:#161618;color:#f2f2f4;font:16px system-ui;display:grid;place-items:center;height:90vh;margin:0;text-align:center"><div><h2>Kid mode is on</h2><p style="color:#9a9aa0">The node view is closed on this device.</p></div></body>';

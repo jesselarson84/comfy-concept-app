@@ -49,6 +49,8 @@ export function loadConfig(overrides = {}) {
   if (env.DRIVE_DIR) cfg.driveDir = env.DRIVE_DIR;
   if (env.PROJECTS_DIR) cfg.projectsDir = env.PROJECTS_DIR;
   if (env.COMFY_OUTPUT_DIR) cfg.comfyOutputDir = env.COMFY_OUTPUT_DIR;
+  // Kid mode's picture check: nsfw score at or above this is hidden (default 0.3, server/kidsafe.js).
+  if (env.KIDSAFE_THRESHOLD) cfg.kidSafeThreshold = Number(env.KIDSAFE_THRESHOLD);
   Object.assign(cfg, overrides);
   cfg.comfyUrl = String(cfg.comfyUrl).replace(/\/+$/, '');
   cfg.ollamaUrl = String(cfg.ollamaUrl).replace(/\/+$/, '');
