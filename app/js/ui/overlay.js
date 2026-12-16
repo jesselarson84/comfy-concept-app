@@ -15,17 +15,22 @@ export class Overlay {
 
   get isOpen() { return !this.root.hidden; }
 
-  show() {
-    if (this.root.hidden) history.pushState({ overlay: this.key }, '');
+  /** replace: takes over the Back entry of the viewer / player it replaces (swiping to a neighbour). */
+  show({ replace = false } = {}) {
+    if (this.root.hidden) {
+      const { viewer, overlay, ...base } = history.state || {};
+      if (replace) history.replaceState({ ...base, overlay: this.key }, ''); else history.pushState({ overlay: this.key }, '');
+    }
     this.root.hidden = false;
     document.body.classList.add('viewer-open');
   }
 
-  close(fromPop) {
+  /** quiet: another viewer takes this one's place (and its Back entry), so history is left alone. */
+  close(fromPop, { quiet = false } = {}) {
     if (this.root.hidden) return;
     this.root.hidden = true;
-    if (!document.querySelector('.overlay:not([hidden]), .viewer:not([hidden])')) document.body.classList.remove('viewer-open');
-    if (!fromPop && history.state?.overlay === this.key) history.back();
+    if (!quiet && !document.querySelector('.overlay:not([hidden]), .viewer:not([hidden])')) document.body.classList.remove('viewer-open');
+    if (!fromPop && !quiet && history.state?.overlay === this.key) history.back();
     this.onClose?.();
   }
 }

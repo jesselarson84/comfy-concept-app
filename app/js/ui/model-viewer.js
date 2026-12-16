@@ -7,25 +7,17 @@
 //   ⋮ = Save… (Google Drive or this phone) and Share (batch 10).
 // three.js (r187, MIT) is vendored under /vendor/three/ and served by the app
 // server, so this works over the tailnet, offline and in the Android WebView.
-// It is only loaded when a 3D result is opened. Untextured meshes (Hunyuan3D
+// It is loaded when Files shows a 3D tile (lib/glb.js warmThree), and the model comes
+// from the PC's light copy (server/model-lite.js), so it opens fast the first time too. Untextured meshes (Hunyuan3D
 // output) get a neutral gray clay material; textured ones keep their own.
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
-import { viewUrl } from '../comfy-client.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton } from './action-menu.js';
+import { swipeNav, slideIn } from './swipe-nav.js';
 
-const VENDOR = '/vendor/three';
-let libs = null;
-export function loadThree() {
-  libs ||= Promise.all([
-    import(`${VENDOR}/three.module.js`),
-    import(`${VENDOR}/addons/loaders/GLTFLoader.js`),
-    import(`${VENDOR}/addons/controls/OrbitControls.js`),
-  ]).then(([THREE, { GLTFLoader }, { OrbitControls }]) => ({ THREE, GLTFLoader, OrbitControls }))
-    .catch((e) => { libs = null; throw e; });
-  return libs;
-}
+import { loadThree, loadModel } from '../lib/glb.js';
+export { loadThree };
 
 export const MODES = [
   { id: 'shaded', label: 'Shaded' },
@@ -69,23 +61,28 @@ export class ModelViewer {
         h('div.seg.mv-modes', { role: 'radiogroup', 'aria-label': 'Display' }, this.modeBtns),
         this.statsEl));
     this.#paintModes();
+    // Swipe sideways (outside the model: a drag on it orbits) or ‹ › to the folder's neighbours.
+    this.swipe = swipeNav({ root: this.ov.root, surface: this.ov.root, visual: this.stage, ignore: (t) => !!t.closest?.('canvas, button, input') });
   }
 
   get root() { return this.ov.root; }
 
-  close() { this.ov.close(); }
+  /** quiet: a neighbour opens in its place (swiping), so its Back entry is kept. */
+  close({ quiet = false } = {}) { this.ov.close(false, { quiet }); }
 
-  async open(file, meta = {}) {
+  async open(file, meta = {}, { nav = null, replace = false, dir = 0 } = {}) {
     this.#teardown();
     this.file = file; this.meta = meta;
     this.top.setTitle(file.filename);
     this.statsEl.textContent = '';
     this.status.textContent = 'Loading…'; this.status.hidden = false;
     this.state = 'loading';
-    this.ov.show();
+    this.ov.show({ replace });
+    this.swipe.set(nav);
+    slideIn(this.ov.root, dir);
     const token = (this.token = {});
     try {
-      const { THREE, GLTFLoader, OrbitControls } = await loadThree();
+      const { THREE, OrbitControls } = await loadThree();
       if (token !== this.token) return;
       this.THREE = THREE;
       const canvas = h('canvas.mv-canvas');
@@ -106,7 +103,7 @@ export class ModelViewer {
       controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
       this.#resize();
       this.ro = new ResizeObserver(() => this.#resize()); this.ro.observe(this.stage);
-      const gltf = await new GLTFLoader().loadAsync(viewUrl(file));
+      const gltf = await loadModel(file, { v: file.v ?? meta?.historyId });
       if (token !== this.token) return;
       const model = (this.model = gltf.scene);
       this.stats = meshStats(model); // before the wireframe overlays are added

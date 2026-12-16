@@ -134,7 +134,7 @@ test('serve: no output folder known -> pictures go to ComfyUI as before', async 
 test('wiring: History saves kick the posters; /api/poster with the Kid mode check; tiles, strip and player use posters; SW keeps them', () => {
   assert.match(read('server/history.js'), /this\.onChange\?\.\(\)/);
   const idx = read('server/index.js');
-  assert.match(idx, /history\.onChange = \(\) => posters\.kick\(\)/);
+  assert.match(idx, /history\.onChange = \(\) => \{ posters\.kick\(\);/);
   assert.match(idx, /p === '\/api\/poster'[\s\S]{0,300}kidsafe\.viewAllowed/);
   assert.match(idx, /if \(!req\.kid\)[^\n]*posters\.lqip/);
   assert.match(read('app/js/comfy-client.js'), /if \(thumb && \(img\.type \|\| 'output'\) === 'output'\) return posterUrl\(img\)/);

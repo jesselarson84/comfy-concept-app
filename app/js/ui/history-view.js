@@ -15,6 +15,7 @@
 // button in the search box with removable chips for active filters; Favorites is a
 // filter (no ★ Favorites button); the stats' today / this month toggle.
 import { h, toast } from './dom.js';
+import { warmThree } from '../lib/glb.js';
 import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope } from '../api.js';
 import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords } from '../lib/history-filter.js';
 import { clipSheet } from './qwen.js';
@@ -36,8 +37,11 @@ export class HistoryView {
    * (under the top bar, which stays put); `button` shows the pressed state;
    * onChange(on) lets main hide the node view / picker.
    */
-  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove } = {}) {
+  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse } = {}) {
     this.openViewer = openViewer; this.openFile = openFile; this.modelThumbs = modelThumbs;
+    // Swipe through everything in a folder: browse(list, index) opens list[index] (a picture item
+    // or { file, meta }) and lets the viewer / players move to its neighbours.
+    this.browse = browse;
     // Batch 11: History is grouped by project by default ("By date" = the day groups).
     this.onMove = onMove;
     // Batch 31: no Claude button here any more: select, then tap the Claude button
@@ -673,6 +677,9 @@ export class HistoryView {
       }));
       // Non-image results (3D .glb, audio, video) open the 3D viewer / audio player / file sheet.
       const files = s.entries.filter((e) => !e.images.length && e.files?.length);
+      // Everything in the order of the tiles: pictures, then videos / audio / 3D / other files.
+      const fileMeta = (e) => ({ prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id });
+      const all = [...items, ...files.map((e) => ({ file: e.files[0], meta: fileMeta(e) }))];
       const ids = allIds || [...items.map((i) => i.historyId), ...files.map((e) => e.id)];
       const check = () => h('span.sel-check', { 'aria-hidden': 'true' }, h('i.i.i-check'));
       const tiles = !open ? [] : [
@@ -680,13 +687,14 @@ export class HistoryView {
           // The PC's premade poster (v = the job, so the phone keeps it), over a blur of it sent with the list.
           const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId }, style: lqStyle(it.lqip) }, // batch 33: no title tooltip (fought long-press / drag)
             h('img', { src: posterUrl(it.image, { v: it.image.v ?? it.meta.promptId ?? it.historyId }), loading: 'lazy', decoding: 'async', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), check());
-          this.#press(b, it.historyId, () => this.openViewer(() => items, i));
+          this.#press(b, it.historyId, () => (this.browse ? this.browse(all, i) : this.openViewer(() => items, i)));
           return b;
         }),
-        ...files.map((e) => {
+        ...files.map((e, fi) => {
           const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
           const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' }, style: lqStyle(e.lqip) }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
           const kind = fileKind(e.files[0]);
+          if (kind === '3d') warmThree(); // three.js ready before a 3D result is opened
           const old = () => (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video') ? this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e)) : (img.hidden = true));
           // Videos, audio and 3D: the PC's premade frame / waveform / model still; the old way only when it has none
           // (a 3D still rendered here then goes to the PC, so no device renders it again).
@@ -703,7 +711,7 @@ export class HistoryView {
           else if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
-          this.#press(b, e.id, () => this.openFile?.(e.files[0], { prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id }));
+          this.#press(b, e.id, () => (this.browse ? this.browse(all, items.length + fi) : this.openFile?.(e.files[0], fileMeta(e))));
           return b;
         }),
       ];

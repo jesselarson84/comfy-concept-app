@@ -23,6 +23,8 @@
 // removes that one picture from the PC after a confirm and moves on.
 // The list of images is read through getItems() every time, so images that
 // finish while the viewer is open simply become swipeable.
+// Files: open(..., { edge }) - past the first / last picture the swipe carries on to
+// the folder's videos, audio and 3D (edge.can(dir), edge.go(dir) opens that player).
 // -----------------------------------------------------------------------------
 import { h, toast } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
@@ -41,6 +43,7 @@ function projectCrumb(id, folder = '') {
 }
 import { ActionMenu, driveLogo, moreButton } from './action-menu.js';
 import { claudeLogo } from './claude.js';
+import { slideIn } from './swipe-nav.js';
 
 const dayFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const yearFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -121,9 +124,15 @@ export class Viewer {
   items() { return this.getItems().filter((i) => i.image && !i.deleted); }
   current() { return this.items()[this.index]; }
 
-  open(getItems, index) {
+  /**
+   * edge: { can(dir), go(dir) } - a neighbour past either end (Files: videos, audio, 3D).
+   * replace: takes over the Back entry of the player it replaces; dir: slides in from that side.
+   */
+  open(getItems, index, { edge = null, replace = false, dir = 0 } = {}) {
     this.getItems = getItems;
+    this.edge = edge;
     this.index = Math.max(0, index);
+    const wasHidden = this.root.hidden;
     this.root.hidden = false;
     this.ignorePop = false;
     this.root.classList.remove('chrome-hidden');
@@ -131,20 +140,23 @@ export class Viewer {
     document.body.classList.add('viewer-open');
     // Keep the state underneath (History, its folder ...): a Back that only
     // closes the details sheet lands here, and History must not see it as "left".
-    history.pushState({ ...(history.state || {}), viewer: true }, '');
+    if (replace) { const { overlay, ...base } = history.state || {}; if (wasHidden) history.replaceState({ ...base, viewer: true }, ''); }
+    else history.pushState({ ...(history.state || {}), viewer: true }, '');
     this.stripKey = '';
     this.show();
+    slideIn(this.root, dir);
   }
 
-  close(fromPop) {
+  /** quiet: a player opens in its place (swiping past the last picture), keeping the Back entry. */
+  close(fromPop, { quiet = false } = {}) {
     if (this.root.hidden) return;
     this.menu.close();
     // Our history entries to drop: the viewer's, plus the details sheet's if open.
-    const steps = fromPop ? 0 : this.detailsPushed ? 2 : 1;
+    const steps = fromPop ? 0 : quiet ? 0 : this.detailsPushed ? 2 : 1;
     this.detailsPushed = false;
     this.closeDetails();
     this.root.hidden = true;
-    document.body.classList.remove('viewer-open');
+    if (!quiet) document.body.classList.remove('viewer-open');
     if (steps && history.state?.viewer) history.go(-steps);
     this.onClose?.();
   }
@@ -190,6 +202,14 @@ export class Viewer {
   /** Move to the neighbour (dir = +1 next, -1 previous), animating from the current drag offset. */
   go(dir, { from = 0, velocity = 0 } = {}) {
     const n = this.items().length, next = this.index + dir;
+    if ((next < 0 || next >= n) && this.edge?.can(dir) && !this.details) {
+      // Past the last / first picture: the folder's next result (a video, audio, 3D) takes over.
+      const w = this.stage.clientWidth || window.innerWidth, edge = this.edge;
+      this.#settling?.();
+      this.#setTrack(-dir * w * 0.6, true, { ms: 140 });
+      setTimeout(() => { this.#setTrack(0, false); edge.go(dir); }, 140);
+      return;
+    }
     if (next < 0 || next >= n) { this.#bounce(dir, from); return; }
     const w = this.stage.clientWidth || window.innerWidth;
     const remaining = Math.max(0, w - Math.abs(from));
@@ -506,7 +526,7 @@ export class Viewer {
     const pts = new Map();
     let start = null, pinch = null, lastTap = 0, tapTimer = null, moved = false, axis = null, samples = [];
     const st = this.stage;
-    const hasNeighbour = (dir) => { const n = this.items().length, i = this.index + dir; return i >= 0 && i < n; };
+    const hasNeighbour = (dir) => { const n = this.items().length, i = this.index + dir; return (i >= 0 && i < n) || !!this.edge?.can(dir); };
     /** px per ms over the last ~100 ms of the drag. */
     const velocity = () => {
       const now = Date.now(), recent = samples.filter((s) => now - s.t < 100);

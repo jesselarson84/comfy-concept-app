@@ -280,6 +280,13 @@ input[type=range], .switch input { accent-color: var(--c-node-fg); }
 .ov-bottom { display: grid; gap: 10px; padding: 10px 12px; background: var(--c-bg); border-top: 1px solid var(--c-border); z-index: 2; }
 .ov-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ov-actions .btn { min-height: 44px; }
+/* Files: ‹ › to the folder's previous / next result in the players (swipe-nav.js) */
+.nav-arrow { position: absolute; top: 50%; z-index: 3; width: 40px; height: 56px; margin-top: -28px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-md); background: rgba(20,20,22,.55); color: #fff; opacity: .75; cursor: pointer; padding: 0; }
+.nav-arrow:hover { opacity: 1; }
+.nav-arrow .i { width: 22px; height: 22px; }
+.nav-arrow[hidden] { display: none; }
+.nav-prev { left: calc(var(--sal, 0px) + 6px); }
+.nav-next { right: calc(var(--sar, 0px) + 6px); }
 /* 3D viewer */
 .model-viewer .ov-top { order: -1; }
 .model-viewer .mv-stage { position: relative; flex: 1; min-height: 0; touch-action: none; overflow: hidden; }

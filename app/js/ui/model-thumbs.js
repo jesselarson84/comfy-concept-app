@@ -16,19 +16,14 @@ import { viewUrl } from '../comfy-client.js';
 import { getThumb, putThumb, thumbKey } from '../lib/thumb-cache.js';
 
 const SIZE = 256;
-const VENDOR = '/vendor/three';
 export const stats = { renders: 0, contexts: 0, cacheHits: 0, failures: 0 };
 
-let threeP = null;
-const loadThree = () => (threeP ||= Promise.all([
-  import(`${VENDOR}/three.module.js`),
-  import(`${VENDOR}/addons/loaders/GLTFLoader.js`),
-]).then(([THREE, { GLTFLoader }]) => ({ THREE, GLTFLoader })));
+import { loadThree, gltfLoader, loadModel } from '../lib/glb.js';
 
 let shared = null; // { THREE, renderer, scene, camera, clay, loader }
 async function renderer() {
   if (shared) return shared;
-  const { THREE, GLTFLoader } = await loadThree();
+  const { THREE } = await loadThree();
   const canvas = document.createElement('canvas'); // never attached to the page
   canvas.width = canvas.height = SIZE;
   const r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: false });
@@ -43,7 +38,7 @@ async function renderer() {
   const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(-3, 1, -2); scene.add(rim);
   // Same clay as the 3D viewer (ui/model-viewer.js).
   const clay = new THREE.MeshStandardMaterial({ color: 0xb9b9b9, roughness: 0.85, metalness: 0 });
-  shared = { THREE, renderer: r, scene, camera, clay, loader: new GLTFLoader(), canvas };
+  shared = { THREE, renderer: r, scene, camera, clay, loader: await gltfLoader(), canvas };
   return shared;
 }
 
@@ -51,7 +46,7 @@ async function renderer() {
 export async function renderStill(file) {
   const s = await renderer();
   const { THREE } = s;
-  const gltf = await s.loader.loadAsync(viewUrl(file));
+  const gltf = await loadModel(file, { loader: s.loader });
   const model = gltf.scene;
   const owned = [];
   model.traverse((o) => {

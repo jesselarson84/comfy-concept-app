@@ -6,6 +6,7 @@ import { h } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton } from './action-menu.js';
+import { swipeNav, slideIn } from './swipe-nav.js';
 
 /** "m:ss" (or "h:mm:ss"). */
 export function fmtTime(sec) {
@@ -43,12 +44,13 @@ export class AudioPlayer {
     this.caption = h('div.ap-caption');
     this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.ov.root.append(this.top,
-      h('div.ap-body', {},
+      (this.body = h('div.ap-body', {},
         h('div.ap-icon', {}, h('i.i.i-volume-2')),
         this.caption,
         h('div.ap-wave-wrap', { onpointerdown: (e) => this.#seekFromWave(e) }, this.canvas),
         this.scrub,
-        h('div.ap-row', {}, this.playBtn, this.time)));
+        h('div.ap-row', {}, this.playBtn, this.time))));
+    this.swipe = swipeNav({ root: this.ov.root, surface: this.body, ignore: (t) => !!t.closest?.('.ap-wave-wrap, input, button') });
     const a = this.audio;
     a.addEventListener('loadedmetadata', () => this.#paint());
     a.addEventListener('durationchange', () => this.#paint());
@@ -64,9 +66,10 @@ export class AudioPlayer {
   get root() { return this.ov.root; }
   get duration() { const d = this.audio.duration; return Number.isFinite(d) && d > 0 ? d : (this.decodedDuration || 0); }
 
-  close() { this.ov.close(); }
+  /** quiet: a neighbour opens in its place (swiping), so its Back entry is kept. */
+  close({ quiet = false } = {}) { this.ov.close(false, { quiet }); }
 
-  open(file, meta = {}) {
+  open(file, meta = {}, { nav = null, replace = false, dir = 0 } = {}) {
     this.#stop();
     this.file = file; this.meta = meta;
     this.top.setTitle(file.filename);
@@ -74,7 +77,9 @@ export class AudioPlayer {
     this.peaks = null; this.decodedDuration = 0; this.waveState = 'loading';
     this.audio.src = viewUrl(file);
     this.audio.load();
-    this.ov.show();
+    this.ov.show({ replace });
+    this.swipe.set(nav);
+    slideIn(this.ov.root, dir);
     this.#paint();
     this.#loadWave(file);
   }
