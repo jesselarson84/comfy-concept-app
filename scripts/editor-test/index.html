@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Editor playback test</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #16171a; color: #e8e8ea; font: 14px system-ui, sans-serif; padding: 8px; user-select: none; }
+  #stage { position: relative; width: 100%; max-width: calc(52vh * 16 / 9); aspect-ratio: 16/9; margin: 0 auto; background: #000; overflow: hidden; }
+  #stage video, #still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #still { z-index: 9; display: none; background-repeat: no-repeat; }
+  #tl { position: relative; height: 72px; margin: 8px 0; overflow: hidden; background: #202226; touch-action: none; border-radius: 8px; }
+  #track { position: absolute; top: 9px; left: 50%; height: 54px; will-change: transform; }
+  .clip { position: absolute; top: 0; height: 54px; overflow: hidden; border-radius: 6px; border: 1px solid #a89cff; display: flex; background: #2b2d33; }
+  .clip i { flex: 0 0 96px; height: 54px; background-size: auto 54px; }
+  #head { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; z-index: 2; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-bottom: 8px; }
+  button { min-height: 44px; padding: 0 16px; border: 1px solid #3a3d44; border-radius: 10px; background: #24262b; color: inherit; font: inherit; }
+  button.on { border-color: #a89cff; background: #35305a; }
+  button.big { background: #6f5cff; border-color: #6f5cff; font-weight: 600; }
+  #time { min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+  #msg { min-height: 20px; text-align: center; color: #a89cff; }
+  table { margin: 0 auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 3px 10px; border-bottom: 1px solid #2c2e34; }
+  td.ok { color: #6fd58a; } td.bad { color: #ff8a7a; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="still"></div></div>
+<div id="tl"><div id="track"></div><div id="head"></div></div>
+<div class="row">
+  <button id="play" class="big">Play</button><span id="time">0.0 / 0.0</span>
+  <button id="trans">Join: cut</button><button id="music" class="on">Music on</button>
+  <button id="kind">Copies: light</button><button id="scrub">Scrub: picture first</button>
+  <button id="auto" class="big">Run auto test (2 min)</button><button id="long">10 min loop</button>
+</div>
+<div id="msg">Loading…</div>
+<table id="stats"></table>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const PRE = 0.4, PRELOAD = 2.5, FADE = 0.6;
+const opt = { fade: false, music: true, kind: 'half', liveScrub: false };
+let data, clips = [], total = 0, T = 0, playing = false, started = false, playRun = 0, lead = -1, pxPerSec = 60;
+let ctx, musicBuf, musicSrc, musicGain, c0 = 0;
+let S;                       // the numbers for the current settings
+const sessionId = Math.random().toString(36).slice(2, 8);
+const blank = () => ({ seeks: [], cuts: [], drift: [], frames: 0, dropped: 0, stalls: 0, resyncs: 0, fps: [], playedS: 0, errors: [] });
+S = blank();
+
+// ---------- players ----------
+const players = [0, 1, 2].map((n) => {
+  const v = document.createElement('video');
+  Object.assign(v, { preload: 'auto', playsInline: true });
+  v.style.zIndex = 1;
+  $('stage').prepend(v);
+  const p = { v, n, clip: -1, gain: null, lastShown: 0, lastQ: null, swap: null, onframe: null };
+  v.addEventListener('waiting', () => { if (started && T > 0.3 && p.clip === lead) S.stalls++; });
+  v.addEventListener('error', () => S.errors.push(`player ${n}: ${v.error && v.error.message}`));
+  if (v.requestVideoFrameCallback) {
+    const tick = (now, meta) => {
+      p.lastShown = meta.presentationTime || now;
+      if (p.onframe) p.onframe(now, meta);
+      v.requestVideoFrameCallback(tick);
+    };
+    v.requestVideoFrameCallback(tick);
+  }
+  return p;
+});
+const playerOf = (i) => players[i % 3];
+
+function audioSetup() {
+  if (ctx) { ctx.resume(); return; }
+  ctx = new AudioContext({ latencyHint: 'interactive' });
+  for (const p of players) { p.gain = ctx.createGain(); ctx.createMediaElementSource(p.v).connect(p.gain).connect(ctx.destination); p.gain.gain.value = 0; }
+  musicGain = ctx.createGain(); musicGain.gain.value = 0.35; musicGain.connect(ctx.destination);
+}
+
+function layout() {
+  let at = 0;
+  clips.forEach((c, i) => { c.start = at; at += c.len - (opt.fade && i < clips.length - 1 ? FADE : 0); });
+  total = at;
+  drawTrack();
+}
+const clipAt = (t) => { let i = 0; while (i + 1 < clips.length && t >= clips[i + 1].start) i++; return i; };
+const srcOf = (i) => `/media/${clips[i][opt.kind]}`;
+
+// Put clip i in its player, ready at `at` seconds of the copy.
+function load(i, at) {
+  const p = playerOf(i);
+  if (p.clip !== i || !p.v.src.endsWith(srcOf(i))) {
+    p.clip = i; p.v.pause(); p.lastQ = null; p.swap = null; p.v.playbackRate = 1;
+    if (!p.v.src.endsWith(srcOf(i))) p.v.src = srcOf(i);
+    p.v.currentTime = at;
+  } else if (at != null && Math.abs(p.v.currentTime - at) > 0.01) p.v.currentTime = at;
+  return p;
+}
+
+// The visible player on top; during a crossfade the next one over it, part see-through.
+function paint(base, over, k) {
+  for (const p of players) {
+    p.v.style.zIndex = p === over ? 3 : p === base ? 2 : 1;
+    p.v.style.opacity = p === over ? k : 1;
+  }
+}
+
+// ---------- seek (paused) ----------
+let seekToken = 0;
+async function seek(t, measure) {
+  const token = ++seekToken;
+  T = Math.max(0, Math.min(total - 0.05, t));
+  const i = clipAt(T), c = clips[i], p = playerOf(i);
+  const want = c.in + (T - c.start);
+  const t0 = performance.now();
+  const shown = new Promise((done) => {
+    const finish = () => { p.onframe = null; p.v.removeEventListener('seeked', onSeeked); done(true); };
+    const onSeeked = () => { if (!p.v.requestVideoFrameCallback) finish(); else setTimeout(finish, 120); };
+    p.onframe = (now, meta) => { if (Math.abs(meta.mediaTime - want) < 1.5 / c.fps) finish(); };
+    p.v.addEventListener('seeked', onSeeked);
+    setTimeout(() => { p.onframe = null; p.v.removeEventListener('seeked', onSeeked); done(false); }, 5000);
+  });
+  load(i, want);
+  lead = i;
+  paint(p, null, 1);
+  const ok = await shown;
+  if (token !== seekToken) return;
+  if (measure) { if (ok) S.seeks.push(performance.now() - t0); else S.errors.push('seek timed out'); }
+  $('still').style.display = 'none';
+  showStats();
+}
+
+function showStill(t) {
+  const i = clipAt(t), c = clips[i], s = $('still'), w = s.parentElement.clientWidth, h = s.parentElement.clientHeight;
+  const frame = Math.min(c.frames - 1, Math.floor((c.in + t - c.start) * 2));
+  s.style.display = 'block';
+  s.style.backgroundImage = `url(/media/${c.strip})`;
+  s.style.backgroundSize = `${c.frames * w}px ${h}px`;
+  s.style.backgroundPosition = `${-frame * w}px 0`;
+}
+
+// ---------- play ----------
+function startMusic() {
+  stopMusic();
+  if (!musicBuf || !opt.music) return;
+  musicSrc = ctx.createBufferSource();
+  musicSrc.buffer = musicBuf; musicSrc.connect(musicGain);
+  musicSrc.start(0, T % musicBuf.duration);
+}
+function stopMusic() { if (musicSrc) { musicSrc.stop(); musicSrc = null; } }
+
+async function play() {
+  audioSetup();
+  await ctx.resume();
+  if (T >= total - 0.1) T = 0;
+  const run = ++playRun;
+  playing = true; started = false; $('play').textContent = 'Pause'; $('still').style.display = 'none';
+  lead = clipAt(T);
+  const c = clips[lead], p = load(lead, c.in + (T - c.start));
+  paint(p, null, 1);
+  try { await p.v.play(); } catch (e) { if (run === playRun && playing) { S.errors.push(e.message); pause(); } return; }
+  if (!playing || run !== playRun) return;
+  c0 = ctx.currentTime - T;
+  started = true; // only now does the clock mean anything
+  startMusic();
+  players.forEach((q) => { q.gain.gain.value = q === p ? 1 : 0; q.swap = null; });
+}
+function pause() {
+  playing = false; started = false; $('play').textContent = 'Play';
+  stopMusic();
+  players.forEach((p) => { p.v.pause(); p.v.playbackRate = 1; p.onframe = null; p.swap = null; });
+  report();
+}
+
+let lastSample = 0, loops = 0, loopTarget = 1, onEnd = null;
+function step() {
+  if (!playing || !started) return;
+  const now = ctx.currentTime;
+  const dt = Math.max(0, now - c0 - T);
+  T = now - c0;
+  S.playedS += dt;
+  if (T >= total) {
+    loops++;
+    players.forEach((p) => { p.v.pause(); p.clip = -1; p.swap = null; p.onframe = null; });
+    if (loops >= loopTarget) { T = total - 0.05; pause(); if (onEnd) onEnd(); return; }
+    T = 0; pause(); play(); return;
+  }
+  const next = lead + 1;
+  if (next < clips.length) {
+    const n = clips[next], np = playerOf(next);
+    // Load the next clip ahead of the cut, then start it just before.
+    if (T >= n.start - PRELOAD && np.clip !== next) load(next, n.in - PRE);
+    if (T >= n.start - PRE && np.clip === next && np.v.paused && !np.swap) {
+      np.swap = { started: true };
+      np.gain.gain.value = 0;
+      np.v.play().catch((e) => { if (playing) S.errors.push(e.message); });
+    }
+    // Still hidden and silent: run it faster or slower so it reaches its first picture on the cut.
+    if (np.swap && T < n.start && !np.v.paused && np.v.readyState >= 3) {
+      const early = np.v.currentTime - (n.in - (n.start - T));
+      np.v.playbackRate = Math.max(0.5, Math.min(2, 1 - early * 5));
+    }
+    if (T >= n.start) switchTo(next);
+  }
+  const c = clips[lead], p = playerOf(lead);
+  // Keep the picture on the sound clock.
+  if (!p.v.paused && p.v.readyState >= 3) {
+    const off = p.v.currentTime - (c.in + (T - c.start));
+    if (T - c.start > 0.3) S.drift.push(Math.abs(off) * 1000);
+    if (Math.abs(off) > 0.3) { p.v.currentTime = c.in + (T - c.start); S.resyncs++; p.v.playbackRate = 1; }
+    else p.v.playbackRate = Math.abs(off) > 0.025 ? 1 - Math.max(-0.06, Math.min(0.06, off * 0.6)) : 1;
+  }
+  // Crossfade: the old clip keeps playing under the new one.
+  if (opt.fade && lead > 0 && T - c.start < FADE) {
+    const k = (T - c.start) / FADE, old = playerOf(lead - 1);
+    paint(old, p, k);
+    p.gain.gain.value = k; old.gain.gain.value = 1 - k;
+  } else if (opt.fade && lead > 0) {
+    const old = playerOf(lead - 1);
+    if (old.clip === lead - 1 && !old.v.paused) { old.v.pause(); old.gain.gain.value = 0; paint(p, null, 1); p.gain.gain.value = 1; }
+  }
+  if (performance.now() - lastSample > 500) { lastSample = performance.now(); sampleFrames(); showStats(); }
+}
+
+function switchTo(i) {
+  const old = playerOf(i - 1), p = load(i), c = clips[i];
+  const lastOld = old.lastShown;
+  lead = i;
+  p.v.playbackRate = 1;
+  if (p.v.paused) p.v.play().catch((e) => { if (playing) S.errors.push(e.message); });
+  if (!opt.fade) { old.gain.gain.value = 0; p.gain.gain.value = 1; }
+  // Gap: from the old clip's last picture to the new clip's first, less one frame.
+  const reveal = (shownAt) => {
+    if (!opt.fade) { paint(p, null, 1); old.v.pause(); }
+    const frame = 1000 / c.fps;
+    S.cuts.push({ ms: Math.max(0, shownAt - lastOld - frame), frames: Math.max(0, (shownAt - lastOld) / frame - 1), fade: opt.fade });
+  };
+  if (p.v.requestVideoFrameCallback) p.onframe = (now, meta) => { p.onframe = null; reveal(meta.presentationTime || now); };
+  else p.v.addEventListener('playing', () => reveal(performance.now()), { once: true });
+}
+
+function sampleFrames() {
+  const p = playerOf(lead), q = p.v.getVideoPlaybackQuality?.();
+  if (!q) return;
+  if (p.lastQ && q.totalVideoFrames >= p.lastQ.total) { S.frames += q.totalVideoFrames - p.lastQ.total; S.dropped += q.droppedVideoFrames - p.lastQ.dropped; }
+  p.lastQ = { total: q.totalVideoFrames, dropped: q.droppedVideoFrames };
+}
+
+// ---------- timeline ----------
+function drawTrack() {
+  const track = $('track');
+  track.textContent = '';
+  clips.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'clip';
+    d.style.left = `${c.start * pxPerSec}px`;
+    d.style.width = `${c.len * pxPerSec - 2}px`;
+    d.style.zIndex = i;
+    for (let x = 0; x < c.len * pxPerSec; x += 96) {
+      const t = document.createElement('i');
+      const frame = Math.min(c.frames - 1, Math.floor((c.in + x / pxPerSec) * 2));
+      t.style.backgroundImage = `url(/media/${c.strip})`;
+      t.style.backgroundPosition = `${-frame * 96}px 0`;
+      d.append(t);
+    }
+    track.append(d);
+  });
+}
+
+const touches = new Map();
+let drag = null, settle = 0, moving = false, seekBusy = false, seekWanted = null, lastRaf = 0;
+async function liveSeek(t) {
+  seekWanted = t;
+  if (seekBusy) return;
+  seekBusy = true;
+  while (seekWanted != null) { const w = seekWanted; seekWanted = null; await seek(w, true); }
+  seekBusy = false;
+}
+$('tl').addEventListener('pointerdown', (e) => {
+  if (playing) pause();
+  $('tl').setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, e.clientX);
+  const xs = [...touches.values()];
+  drag = xs.length === 2 ? { pinch: Math.abs(xs[0] - xs[1]) || 1, px: pxPerSec } : { x: e.clientX, t: T };
+  moving = true; lastRaf = 0;
+});
+$('tl').addEventListener('pointermove', (e) => {
+  if (!touches.has(e.pointerId) || !drag) return;
+  touches.set(e.pointerId, e.clientX);
+  if (drag.pinch) {
+    const xs = [...touches.values()];
+    if (xs.length < 2) return;
+    pxPerSec = Math.max(20, Math.min(300, drag.px * Math.abs(xs[0] - xs[1]) / drag.pinch));
+    drawTrack();
+    return;
+  }
+  T = Math.max(0, Math.min(total - 0.05, drag.t - (e.clientX - drag.x) / pxPerSec));
+  if (opt.liveScrub) liveSeek(T);
+  else {
+    showStill(T);
+    clearTimeout(settle);
+    settle = setTimeout(() => seek(T, true), 150); // the finger stopped: show the real frame
+  }
+});
+for (const type of ['pointerup', 'pointercancel']) $('tl').addEventListener(type, (e) => {
+  if (!touches.delete(e.pointerId)) return;
+  if (touches.size) { drag = null; return; }
+  const pinched = !drag || drag.pinch;
+  drag = null; moving = false;
+  clearTimeout(settle);
+  if (!pinched) seek(T, true);
+  report();
+});
+
+function frame(now) {
+  step();
+  if (clips.length) {
+    $('track').style.transform = `translate3d(${-T * pxPerSec}px,0,0)`;
+    $('time').textContent = `${T.toFixed(1)} / ${total.toFixed(1)}`;
+  }
+  if (moving) { if (lastRaf) S.fps.push(now - lastRaf); lastRaf = now; }
+  requestAnimationFrame(frame);
+}
+
+// ---------- numbers ----------
+const med = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : null);
+const pct = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : null);
+function summary() {
+  const cuts = S.cuts.filter((c) => !c.fade), fades = S.cuts.filter((c) => c.fade);
+  return {
+    seeks: S.seeks.length, seekMs: med(S.seeks), seekWorstMs: pct(S.seeks, 0.95),
+    cuts: cuts.length, cutGapFrames: med(cuts.map((c) => c.frames)), cutGapWorstFrames: pct(cuts.map((c) => c.frames), 0.95),
+    fades: fades.length, fadeGapFrames: med(fades.map((c) => c.frames)),
+    droppedPct: S.frames ? (100 * S.dropped) / S.frames : null, frames: S.frames,
+    driftMs: med(S.drift), driftWorstMs: pct(S.drift, 0.95), stalls: S.stalls, resyncs: S.resyncs,
+    timelineFps: S.fps.length > 10 ? 1000 / med(S.fps) : null,
+    playedS: Math.round(S.playedS), heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null,
+    errors: S.errors.slice(-5),
+  };
+}
+function showStats() {
+  const s = summary(), f = (x, d = 0) => (x == null ? '–' : x.toFixed(d));
+  const row = (name, value, ok) => `<tr><td>${name}</td><td class="${ok == null ? '' : ok ? 'ok' : 'bad'}">${value}</td></tr>`;
+  const judge = (x, f2) => (x == null ? null : f2(x));
+  $('stats').innerHTML =
+    row('Seek time', `${f(s.seekMs)} ms, worst ${f(s.seekWorstMs)} ms (${s.seeks})`, judge(s.seekMs, (x) => x <= 250)) +
+    row('Gap at cuts', `${f(s.cutGapFrames, 1)} frames, worst ${f(s.cutGapWorstFrames, 1)} (${s.cuts})`, judge(s.cutGapFrames, (x) => x <= 1)) +
+    row('Gap at crossfades', `${f(s.fadeGapFrames, 1)} frames (${s.fades})`, judge(s.fadeGapFrames, (x) => x <= 1)) +
+    row('Dropped frames', `${f(s.droppedPct, 2)} %`, judge(s.droppedPct, (x) => x <= 0.5)) +
+    row('Picture vs sound', `${f(s.driftMs)} ms, worst ${f(s.driftWorstMs)} ms`, judge(s.driftMs, (x) => x <= 40)) +
+    row('Stalls / jumps', `${s.stalls} / ${s.resyncs}`, s.stalls + s.resyncs === 0) +
+    row('Timeline drawing', `${f(s.timelineFps)} per second`, judge(s.timelineFps, (x) => x >= 55)) +
+    (s.errors.length ? row('Problems', s.errors.join('; '), false) : '');
+}
+function report() {
+  const s = summary();
+  if (!s.seeks && !s.playedS && s.timelineFps == null) return;
+  fetch('/results', { method: 'POST', body: JSON.stringify({ session: sessionId, opt, summary: s, screen: [innerWidth, innerHeight], ua: navigator.userAgent }) }).catch(() => {});
+}
+
+// ---------- buttons ----------
+function labels() {
+  $('trans').textContent = opt.fade ? 'Join: crossfade' : 'Join: cut';
+  $('music').textContent = opt.music ? 'Music on' : 'Music off';
+  $('music').classList.toggle('on', opt.music);
+  $('kind').textContent = opt.kind === 'half' ? 'Copies: light' : 'Copies: every frame';
+  $('scrub').textContent = opt.liveScrub ? 'Scrub: live' : 'Scrub: picture first';
+}
+// A changed setting starts a fresh set of numbers.
+function change(fn) {
+  if (playing) pause(); else report();
+  fn(); S = blank(); labels(); layout();
+  players.forEach((p) => { p.clip = -1; p.swap = null; });
+  seek(Math.min(T, total - 0.1), false);
+  showStats();
+}
+$('play').onclick = () => { loops = 0; loopTarget = 1; onEnd = null; playing ? pause() : play(); };
+$('trans').onclick = () => change(() => { opt.fade = !opt.fade; });
+$('music').onclick = () => change(() => { opt.music = !opt.music; });
+$('kind').onclick = () => change(() => { opt.kind = opt.kind === 'half' ? 'all' : 'half'; });
+$('scrub').onclick = () => change(() => { opt.liveScrub = !opt.liveScrub; });
+
+async function playThrough(times) {
+  seekToken++; T = 0; loops = 0; loopTarget = times;
+  players.forEach((p) => { p.clip = -1; p.swap = null; });
+  await new Promise((done) => { onEnd = done; play(); });
+  onEnd = null;
+}
+let running = false;
+$('auto').onclick = async () => {
+  if (running) return;
+  running = true; audioSetup();
+  const wake = await navigator.wakeLock?.request('screen').catch(() => null);
+  for (const [kind, fade] of [['half', false], ['half', true], ['all', false]]) {
+    change(() => { opt.kind = kind; opt.fade = fade; opt.music = true; });
+    $('msg').textContent = `Auto test: ${kind === 'half' ? 'light' : 'every-frame'} copies, ${fade ? 'crossfades' : 'cuts'}. Keep the screen on.`;
+    for (let n = 0; n < 16; n++) await seek(((n * 0.618 + 0.05) % 1) * total, true);
+    await playThrough(1);
+    S.auto = true; report();
+  }
+  change(() => { opt.kind = 'half'; opt.fade = false; });
+  wake?.release();
+  $('msg').textContent = 'Auto test done. The numbers went to the PC.';
+  running = false;
+};
+$('long').onclick = async () => {
+  if (running) return;
+  running = true; audioSetup();
+  const wake = await navigator.wakeLock?.request('screen').catch(() => null);
+  change(() => { opt.fade = true; });
+  const before = summary().heapMB;
+  $('msg').textContent = `10 minute loop running (memory at start: ${before ?? '?'} MB). Keep the screen on.`;
+  const every = setInterval(report, 60000);
+  await playThrough(Math.ceil(600 / total));
+  clearInterval(every); wake?.release();
+  $('msg').textContent = `Loop done. Memory ${before ?? '?'} MB at start, ${summary().heapMB ?? '?'} MB now.`;
+  running = false;
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && playing) { pause(); $('msg').textContent = 'Paused: the page was hidden.'; } });
+
+(async () => {
+  data = await (await fetch('/media/clips.json')).json();
+  clips = data.clips;
+  labels(); layout(); showStats();
+  await seek(0, false);
+  requestAnimationFrame(frame);
+  $('msg').textContent = 'Ready.';
+  const bytes = await (await fetch(`/media/${data.music}`)).arrayBuffer();
+  musicBuf = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(bytes);
+})().catch((e) => { $('msg').textContent = `Could not load: ${e.message}`; });
+</script>
+</body>
+</html>
