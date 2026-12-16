@@ -152,7 +152,7 @@ test('From Comfy UI: grid of this session + earlier app outputs (lazy thumbnails
   assert.deepEqual(new Set(tiles.slice(0, session.length)), new Set(session), 'this session first');
   assert.deepEqual(tiles.slice(-3), ['output/concept-app/earlier_00003_.png', 'output/concept-app/earlier_00002_.png', 'output/concept-app/earlier_00001_.png']);
   assert.ok(!tiles.some((t) => /not-mine|\.glb|\.flac/.test(t)), JSON.stringify(tiles));
-  assert.ok(await page.$$eval('.output-picker .op-tile img', (im) => im.every((i) => i.loading === 'lazy' && /preview=webp/.test(i.src))));
+  assert.ok(await page.$$eval('.output-picker .op-tile img', (im) => im.every((i) => i.loading === 'lazy' && /preview=webp|\/api\/poster\?/.test(i.src))));
   await shot('from-comfy-grid');
   await page.click('.output-picker .op-tile[data-file="output/concept-app/earlier_00001_.png"]');
   await page.waitForSelector('.output-picker', { state: 'hidden' });

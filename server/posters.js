@@ -18,7 +18,7 @@
 // the phone: v (the job's id) changes when the file does. Pictures that cannot get
 // a poster (no output folder known, ffmpeg missing) are redirected to ComfyUI's own
 // /view preview, as before. A file gone from ComfyUI's folder gets its poster from its
-// Drive copy. Otherwise videos and audio answer 404 and the tile falls back to
+// Drive copy. Otherwise videos and audio answer 204 (no poster) and the tile falls back to
 // its old way (a frame read on the phone).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -200,7 +200,7 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
         const v = new URLSearchParams({ filename: ref.filename, subfolder: ref.subfolder, type: ref.type, preview: 'webp;70' });
         res.writeHead(302, { Location: `/comfy/view?${v}`, 'Cache-Control': 'no-store' }); res.end(); return;
       }
-      res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end(); return;
+      res.writeHead(204, { 'Cache-Control': 'no-store', 'X-Poster': 'none' }); res.end(); return; // no poster: the tile uses the old way (204, so the browser logs no error)
     }
     if (r && !index.has(id(ref))) ensure(ref).catch(() => {}); // its other sizes in the background
     const etag = `"${path.basename(p)}"`;
@@ -222,7 +222,7 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
     if (posterKind(ref) !== '3d') throw Object.assign(new Error('Only 3D models take a still'), { status: 400 });
     if (!buf?.length || buf.length > 4 << 20) throw Object.assign(new Error('Bad still'), { status: 400 });
     const s = await source(ref);
-    if (!s) throw Object.assign(new Error('No such result on the PC'), { status: 404 });
+    if (!s) return false; // not on the PC (or its folder unknown): nothing to keep
     const key = posterKey(ref, s.mtimeMs);
     await fs.promises.writeFile(path.join(dir, `${key}.still`), buf);
     for (const size of ['sm', 'lq']) { try { fs.unlinkSync(file(key, size)); } catch {} }

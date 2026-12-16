@@ -828,7 +828,7 @@ export function dayLabel(d, now = new Date()) {
   return d.toLocaleDateString('en-US', o);
 }
 
-/** Poster URLs the PC answered 404 for in this visit (their tiles use the old way straight away). */
+/** Poster URLs the PC had none for in this visit (their tiles use the old way straight away). */
 const NO_POSTER = new Set();
 /** A tile's blur placeholder (a 24 px data URI from the History list), under its poster. */
 const lqStyle = (lq) => (lq && /^data:image\/jpeg;base64,[\w+/=]+$/.test(lq) ? `background-image:url(${lq});background-size:cover;background-position:center` : undefined);

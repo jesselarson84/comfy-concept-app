@@ -41,7 +41,7 @@ export class VideoPlayer {
       this.state = 'error'; this.status.hidden = false;
       v.style.visibility = 'hidden'; // not the browser's grey play icon behind the message
       this.status.textContent = 'This video cannot be played here. Download it instead.';
-      // Gone from the PC and from Drive (the PC answers 404): say so, not "download it".
+      // Gone from the PC and from Drive (/view answers 404): say so, not "download it".
       const src = v.getAttribute('src');
       fetch(src, { method: 'HEAD' }).then((r) => { if (r.status === 404 && v.getAttribute('src') === src) { this.status.textContent = 'This video was removed from the PC. Close Files and open it again to clear it from the list.'; } }).catch(() => {});
     });

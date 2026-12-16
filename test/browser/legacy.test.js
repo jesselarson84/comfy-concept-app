@@ -94,5 +94,6 @@ test('old history: Reuse on a From reference image result -> Qwen Image Edit 251
 
 test('no page errors with the old state', () => {
   // The old result images are not in the mock's output folder (404 from /view); nothing else may fail.
-  assert.deepEqual(errors.filter((e) => !/404 \(Not Found\) @ http:\/\/127\.0\.0\.1:\d+\/comfy\/view\?/.test(e)), []);
+  // A thumbnail is the PC's poster now (/api/poster), which sends a picture it has none for to /view.
+  assert.deepEqual(errors.filter((e) => !/404 \(Not Found\) @ http:\/\/127\.0\.0\.1:\d+\/(comfy\/view|api\/poster)\?/.test(e)), []);
 });

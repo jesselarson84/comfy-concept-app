@@ -71,7 +71,7 @@ test('backfill: posters for every picture, video (+ player size) and audio in Hi
   p.close();
 });
 
-test('serve: a cacheable webp (with v), 304 on a repeat, video player size, 404 for a lost video, ComfyUI preview for a lost picture', async () => {
+test('serve: a cacheable webp (with v), 304 on a repeat, video player size, 204 (no poster) for a lost video, ComfyUI preview for a lost picture', async () => {
   const { p } = setup();
   const r = await get(p, { filename: 'a.png', subfolder: 'concept-app', type: 'output', v: 'pid1' });
   assert.equal(r.status, 200);
@@ -88,9 +88,9 @@ test('serve: a cacheable webp (with v), 304 on a repeat, video player size, 404 
   assert.equal(lost.status, 302); assert.match(lost.headers.Location, /^\/comfy\/view\?.*preview=webp%3B70/);
   fs.unlinkSync(path.join(p.dir, '..', '..', 'output', 'concept-app', 'v.mp4'));
   const lostV = await get(p, { filename: 'v.mp4', subfolder: 'concept-app', type: 'output' });
-  assert.equal(lostV.status, 404);
-  assert.equal((await get(p, { filename: '../x.png', subfolder: 'concept-app', type: 'output' })).status, 404, 'a bad name: nothing');
-  assert.equal((await get(p, { filename: 'a.png', subfolder: '../..', type: 'output' })).status, 404, 'a bad folder: nothing');
+  assert.equal(lostV.status, 204);
+  assert.equal((await get(p, { filename: '../x.png', subfolder: 'concept-app', type: 'output' })).status, 204, 'a bad name: nothing');
+  assert.equal((await get(p, { filename: 'a.png', subfolder: '../..', type: 'output' })).status, 204, 'a bad folder: nothing');
   p.close();
 });
 
@@ -98,7 +98,7 @@ test('3D: no poster until a still exists (the tagger still, or one a phone sends
   const { p, root } = setup();
   const glb = { filename: 'x.glb', subfolder: 'concept-app', type: 'output' };
   await p.scan({ full: true });
-  assert.equal((await get(p, glb)).status, 404, 'no still yet: the phone renders it');
+  assert.equal((await get(p, glb)).status, 204, 'no still yet: the phone renders it');
   await assert.rejects(p.saveStill({ filename: 'a.png', subfolder: 'concept-app', type: 'output' }, Buffer.from('png')), /Only 3D/);
   assert.equal(await p.saveStill(glb, Buffer.from('png')), true);
   const r = await get(p, { ...glb, v: 'h4' });
