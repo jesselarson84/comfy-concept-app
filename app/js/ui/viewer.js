@@ -144,7 +144,7 @@ export class Viewer {
     else history.pushState({ ...(history.state || {}), viewer: true }, '');
     this.stripKey = '';
     this.show();
-    slideIn(this.root, dir);
+    slideIn(this.stage, dir); // only the pictures move: the black stays put
   }
 
   /** quiet: a player opens in its place (swiping past the last picture), keeping the Back entry. */

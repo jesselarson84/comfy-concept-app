@@ -159,3 +159,11 @@ test('Files: every result in a folder is swipeable (pictures, video, audio, 3D, 
   }
   assert.match(read('app/js/ui/viewer.js'), /this\.edge\?\.can\(dir\)/);
 });
+
+test('swipe hand-over: only the content slides in, the viewer / player itself stays solid (no flash of Files)', () => {
+  for (const [f, el] of [['video-player', 'this.stage'], ['model-viewer', 'this.stage'], ['audio-player', 'this.body'], ['file-sheet', 'this.body'], ['viewer', 'this.stage']]) {
+    const s = read(`app/js/ui/${f}.js`);
+    assert.ok(s.includes(`slideIn(${el}, dir)`), f);
+    assert.ok(!/slideIn\(this\.(ov\.)?root/.test(s), f);
+  }
+});

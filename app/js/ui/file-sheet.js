@@ -28,6 +28,6 @@ export class FileSheet {
     this.caption.textContent = meta.prompt || '';
     this.ov.show({ replace });
     this.swipe.set(nav);
-    slideIn(this.ov.root, dir);
+    slideIn(this.body, dir); // only the content moves: the player stays solid, so Files never shows through
   }
 }

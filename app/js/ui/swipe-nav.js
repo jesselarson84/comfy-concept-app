@@ -12,10 +12,14 @@ import { h } from './dom.js';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
-/** Slide a freshly opened viewer in from the side it came from (dir = +1: from the right). */
-export function slideIn(root, dir) {
-  if (!dir || !root?.animate) return;
-  root.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: EASE });
+/**
+ * Slide a freshly opened viewer's CONTENT in from the side it came from (dir = +1: from the right).
+ * Never the whole viewer: that would be see-through and off to the side for a moment, and the
+ * Files page behind it would flash through (fixed after PR 38).
+ */
+export function slideIn(content, dir) {
+  if (!dir || !content?.animate) return;
+  content.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: EASE });
 }
 
 /**
