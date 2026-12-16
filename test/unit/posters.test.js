@@ -140,7 +140,7 @@ test('wiring: History saves kick the posters; /api/poster with the Kid mode chec
   assert.match(read('app/js/comfy-client.js'), /if \(thumb && \(img\.type \|\| 'output'\) === 'output'\) return posterUrl\(img\)/);
   assert.match(read('app/js/ui/history-view.js'), /posterUrl\(e\.files\[0\]/);
   assert.match(read('app/js/ui/thumbs.js'), /posterUrl\(f,/);
-  assert.match(read('app/js/ui/video-player.js'), /this\.video\.poster = posterUrl\(file, \{ size: 'lg'/);
+  assert.match(read('app/js/ui/video-player.js'), /const url = posterUrl\(file, \{ size: 'lg'[^\n]*\n[\s\S]*this\.video\.poster = url;/);
   assert.match(read('app/js/ui/video-player.js'), /removed from the PC/, 'a video gone everywhere says so, over no grey play icon');
   const sw = read('app/sw.js');
   assert.match(sw, /k !== VERSION && k !== POSTERS/);
