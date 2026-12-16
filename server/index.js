@@ -7,6 +7,7 @@
 //   /api/history    GET   sessions -> entries; POST add entry
 //   /api/poster     GET   ?filename&subfolder&type[&size=lg][&v]  a result's premade thumbnail (server/posters.js);
 //                   POST  same query + image bytes: a 3D model's still, rendered on a phone, as its poster
+//   /api/model      GET   ?filename&subfolder&type[&v]  a 3D result's light copy (server/model-lite.js), gzipped
 //   /api/history/:id PATCH favourite / images / status
 //   /api/history/:id/preview POST image bytes: 3D still / video first frame for the tagger (batch 9);
 //                   ?clip=1: a grid of frames from the whole video (batch 36: motion and camera tags)
@@ -91,6 +92,7 @@ import { createScheduler } from './scheduler.js';
 import { createSam } from './sam.js';
 import { createClaude } from './claude.js';
 import { createPosters } from './posters.js';
+import { createModelLite } from './model-lite.js';
 
 const GROUP_OF = { image: 'Image', '3d': '3D', video: 'Video', audio: 'Audio' };
 const COMFY_SNIPPET = '<link rel="stylesheet" href="/comfy-tweaks.css" data-concept-tweaks><script src="/js/comfy-tweaks.js" data-concept-tweaks></script>';
@@ -156,7 +158,9 @@ export function createApp(cfg, opts = {}) {
   const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
   // Premade thumbnails: made when a result is recorded, backfilled for everything else.
   const posters = opts.posters || createPosters({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.postersOptions || {}) });
-  history.onChange = () => posters.kick();
+  // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
+  const modelLite = opts.modelLite || createModelLite({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.modelLiteOptions || {}) });
+  history.onChange = () => { posters.kick(); modelLite.kick(); };
   const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
@@ -307,6 +311,10 @@ export function createApp(cfg, opts = {}) {
         if (!v.ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' }); return res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG); }
       }
       return posters.serve(req, res, url, { cacheable: !req.kid });
+    }
+    if (p === '/api/model' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (req.kid) { const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId); if (!v.ok) return json(res, 403, { error: 'Closed in Kid mode' }); }
+      return modelLite.serve(req, res, url, { cacheable: !req.kid });
     }
     if (p === '/api/poster' && req.method === 'POST') {
       // A 3D model's still, rendered once on a phone, becomes its poster for every device (not from a kid device).
@@ -779,6 +787,7 @@ export function createApp(cfg, opts = {}) {
     clearInterval(pruneTimer);
     kidsafe.close();
     posters.close();
+    modelLite.close();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
@@ -787,7 +796,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters };
+  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, modelLite };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
@@ -795,12 +804,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cfg = loadConfig();
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;
-  const { server, memory, tagger, filer, scheduler, startPc, startPrune, posters } = createApp(cfg);
+  const { server, memory, tagger, filer, scheduler, startPc, startPrune, posters, modelLite } = createApp(cfg);
   tagger.start(); // only in the real server (tests drive tagger.tick() themselves)
   filer.start();  // batch 11: files every output on Drive (tests drive filer.tick())
   scheduler.start_(); // batch 12: runs saved batches (tests drive scheduler.tick())
   startPc();          // batch 12: desktop ComfyUI jobs into History (tests drive pcSync.tick())
   posters.scan({ full: true }).catch(() => {}); // premade thumbnails for everything in History (once, then only new results)
+  modelLite.scan({ full: true }).catch(() => {}); // light copies of every 3D result (once, then only new ones)
   startPrune();       // results gone from ComfyUI and Drive leave History (tests call pruneVanished())
   server.listen(cfg.port, cfg.host, () => {
     console.log(`Comfy UI app:       http://${cfg.host}:${cfg.port}/`);

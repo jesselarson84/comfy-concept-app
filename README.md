@@ -188,6 +188,22 @@ Measured on a phone-sized screen over a throttled link (20 Mbit/s, 60 ms; `node 
 
 Without ffmpeg (or before a poster exists) a picture falls back to ComfyUI's own preview and a video or 3D tile to the old way below.
 
+## Fast 3D (light copies)
+
+3D results (Pixal3D, TRELLIS.2, Hunyuan3D) are 15 to 50 MB, about half raw vertex data and half PNG textures, so the 3D viewer used to wait seconds for the download every time. Now the PC makes a **light copy of every GLB once**, as soon as it is recorded (`server/model-lite.js`, with glTF-Transform and meshoptimizer):
+
+- the same mesh with **every vertex and triangle kept** (no simplifying), stored with meshopt compression and quantized positions (`EXT_meshopt_compression` + `KHR_mesh_quantization`, invisible on screen);
+- its textures as WebP, longest side at most 2048 px (ffmpeg);
+- kept gzipped in `data/model-lite/` (never in ComfyUI's folders); copies of results no longer in History are removed.
+
+Usually 5 to 7 times smaller: the Pixal3D rocket 15.3 MB → 3.4 MB sent, a TRELLIS.2 axe 47 MB → 5.2 MB. It takes 1 to 2 s per model on the 5080 PC. The phone loads it from `GET /api/model` (three.js reads it with the vendored meshopt decoder, `app/vendor/meshopt/`) and keeps it for good (service worker cache `models-v1`, the newest 40); if a copy can't be made it gets the original from `/view` as before. three.js itself is now sent gzipped (2 MB → 0.4 MB), kept by the phone after the first time, and loaded in the background as soon as Files shows a 3D tile.
+
+Measured on a phone-sized screen over a 40 Mbit/s link with an empty cache: opening the rocket took 3.9 s before and 0.9 s now; opening it again takes about 0.2 s.
+
+## Swipe through everything in Files
+
+In Files you can swipe left and right through **every** result in a folder, not only its pictures: pictures, then its videos, audio, 3D models and other files, in the order of the tiles. Swiping past the last picture opens the first video (or audio, 3D ...) in its own player, and swiping back from it returns to the pictures. Every player also has **‹ ›** buttons at its sides and takes the ← → keys. In the 3D viewer a drag on the model still turns it, so there you swipe below the model (on the Shaded / Wireframe bar) or use ‹ ›. Back always goes straight back to Files (`app/js/ui/swipe-nav.js`, `browse()` in `main.js`).
+
 ## Video thumbnails (batch 36)
 
 Video tiles (Files and *This session*) show a real frame from inside the clip, not the first frame (often black on a fade-in): `videoStill` in `app/js/ui/model-thumbs.js` tries 25 / 50 / 10 / 75 / 90 % of the clip and keeps the first frame that is not dark, else the brightest. Stills go through the same lazy one-at-a-time queue and IndexedDB cache as the 3D stills, so older videos get theirs the first time they are seen. Until then an image-to-video tile shows its source picture, else a play-icon placeholder, never a black tile.

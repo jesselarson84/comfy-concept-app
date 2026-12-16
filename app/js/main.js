@@ -266,7 +266,7 @@ const postersSent = new Set();
 modelThumbs.onPoster = (f, blob) => { const k = `${f.subfolder || ''}/${f.filename}`; if (postersSent.has(k) || (f.type || 'output') !== 'output') return; postersSent.add(k); api.uploadPoster(f, blob).catch(() => {}); };
 // History (batch 5): a top bar toggle like the node view; the top bar stays put.
 const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (f, meta) => openFile(f, meta), {
-  modelThumbs, host: $('#history-host'), button: $('#btn-history'),
+  modelThumbs, browse: (list, i) => browse(list, i), host: $('#history-host'), button: $('#btn-history'),
   onChange: () => { picker.close(); paintThumbs(); },
   // Batch 9: model names for History search / filters / stats (old ids map to today's presets).
   labelOf: (id) => labelOf(id),
@@ -355,13 +355,41 @@ const modelViewer = new ModelViewer(fileHooks);
 const audioPlayer = new AudioPlayer(fileHooks);
 const videoPlayer = new VideoPlayer(fileHooks);
 const fileSheet = new FileSheet(fileHooks);
-/** Tap on a 3D / audio / video result (session strip or History). */
-function openFile(f, meta = {}) {
+/** Tap on a 3D / audio / video result (session strip or History). opts: { nav, replace, dir } (swipe-nav.js). */
+function openFile(f, meta = {}, opts = {}) {
   const k = fileKind(f);
-  if (k === '3d' && /\.(glb|gltf)$/i.test(f.filename || '')) return modelViewer.open(f, meta);
-  if (k === 'audio') return audioPlayer.open(f, meta);
-  if (k === 'video' && /\.(mp4|webm|mov|mkv)$/i.test(f.filename || '')) return videoPlayer.open(f, meta);
-  return fileSheet.open(f, meta);
+  if (k === '3d' && /\.(glb|gltf)$/i.test(f.filename || '')) return modelViewer.open(f, meta, opts);
+  if (k === 'audio') return audioPlayer.open(f, meta, opts);
+  if (k === 'video' && /\.(mp4|webm|mov|mkv)$/i.test(f.filename || '')) return videoPlayer.open(f, meta, opts);
+  return fileSheet.open(f, meta, opts);
+}
+
+/**
+ * Files: swipe through everything in a folder, not only its pictures. list = the folder's
+ * tiles in order (picture items, then { file, meta }); opens list[i]. Pictures open in the
+ * picture viewer (it swipes through the run of pictures itself and hands over at its ends);
+ * a video / audio / 3D / other file opens its player with a nav to its neighbours. Moving to a
+ * neighbour closes the one showing quietly and the next takes over its Back entry, so Back
+ * still goes straight back to Files.
+ */
+function browse(list, i, { replace = false, dir = 0 } = {}) {
+  const it = list[i];
+  if (!it) return;
+  if (replace) {
+    if (!viewer.root.hidden) viewer.close(false, { quiet: true });
+    for (const p of [modelViewer, audioPlayer, videoPlayer, fileSheet]) if (p.ov.isOpen) p.close({ quiet: true });
+  }
+  const to = (j, d) => browse(list, j, { replace: true, dir: d });
+  if (it.image) {
+    let a = i, b = i;
+    while (a > 0 && list[a - 1].image) a--;
+    while (b < list.length - 1 && list[b + 1].image) b++;
+    const run = list.slice(a, b + 1);
+    const edge = { can: (d) => !!list[d < 0 ? a - 1 : b + 1], go: (d) => to(d < 0 ? a - 1 : b + 1, d) };
+    viewer.open(() => run, i - a, { edge, replace, dir });
+    return;
+  }
+  openFile(it.file, it.meta, { nav: { can: (d) => !!list[i + d], go: (d) => to(i + d, d) }, replace, dir });
 }
 
 // ---- batch 12: desktop ComfyUI on the phone, and batches ---------------------

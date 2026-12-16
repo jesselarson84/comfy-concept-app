@@ -537,6 +537,12 @@ The PC makes a small poster for every picture, video and audio result (Files and
 
 **Done when** the server log has no "ffmpeg was not found" line, `data/posters/` fills with `.webp` files within a minute of starting, and Files on the phone shows every video tile's frame straight away.
 
+### Fast 3D (light copies)
+
+Nothing to install beyond `npm install` (it adds glTF-Transform and meshoptimizer, both plain JavaScript) and the same ffmpeg. After updating, run `npm install` in the app folder, then restart the app: it makes a light copy of every 3D result already in History (1 to 2 s each), then of each new one as it is recorded.
+
+**Done when** the server log shows lines like `model-lite: pixal3d_00001.glb 16.1 MB -> 4.4 MB` and `data/model-lite/` holds one `.glb.gz` per 3D result. A model that cannot be converted still opens (the original, as before).
+
 ## 12. Kid mode
 
 Content blocks for the devices your kids use; your own devices are not affected. Nothing to install: the picture check runs in ComfyUI Desktop's own Python (it already has torch and transformers) and downloads its small model (about 340 MB, Hugging Face cache) the first time a device is put in Kid mode. Videos are checked from frames taken with ffmpeg (`winget install Gyan.FFmpeg` if `ffmpeg -version` doesn't answer).

@@ -6,6 +6,7 @@ import { h } from './dom.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton } from './action-menu.js';
+import { swipeNav, slideIn } from './swipe-nav.js';
 import { fmtTime } from './audio-player.js';
 
 const LOOP_KEY = 'conceptVideo.loop';
@@ -29,7 +30,7 @@ export class VideoPlayer {
     // Batch 36: Qwen's caption and tags under the player (purple = motion and camera).
     this.info = h('div.vp-info', { hidden: true });
     this.ov.root.append(this.top,
-      h('div.vp-stage', { onclick: () => this.toggle() }, v, this.status),
+      (this.stage = h('div.vp-stage', { onclick: () => this.toggle() }, v, this.status)),
       h('div.ov-bottom', {},
         this.scrub,
         h('div.ap-row', {}, this.playBtn, this.time, h('span.spacer'), this.loopBtn)),
@@ -45,6 +46,8 @@ export class VideoPlayer {
       const src = v.getAttribute('src');
       fetch(src, { method: 'HEAD' }).then((r) => { if (r.status === 404 && v.getAttribute('src') === src) { this.status.textContent = 'This video was removed from the PC. Close Files and open it again to clear it from the list.'; } }).catch(() => {});
     });
+    // Swipe sideways to the folder's next / previous result (Files).
+    this.swipe = swipeNav({ root: this.ov.root, surface: this.stage, visual: v });
     this.scrub.addEventListener('input', () => { v.currentTime = Number(this.scrub.value); this.#paint(); });
     this.#paintLoop();
   }
@@ -52,9 +55,10 @@ export class VideoPlayer {
   get root() { return this.ov.root; }
   get duration() { const d = this.video.duration; return Number.isFinite(d) && d > 0 ? d : 0; }
 
-  close() { this.ov.close(); }
+  /** quiet: a neighbour opens in its place (swiping), so its Back entry is kept. */
+  close({ quiet = false } = {}) { this.ov.close(false, { quiet }); }
 
-  open(file, meta = {}) {
+  open(file, meta = {}, { nav = null, replace = false, dir = 0 } = {}) {
     this.#stop();
     this.file = file; this.meta = meta;
     this.#paintInfo(meta?.tags);
@@ -66,7 +70,9 @@ export class VideoPlayer {
     if ((file.type || 'output') === 'output') this.video.poster = posterUrl(file, { size: 'lg', v: file.v ?? meta?.historyId }); else this.video.removeAttribute('poster');
     this.video.src = viewUrl(file);
     this.video.load();
-    this.ov.show();
+    this.ov.show({ replace });
+    this.swipe.set(nav);
+    slideIn(this.ov.root, dir);
     this.#paint();
   }
 
