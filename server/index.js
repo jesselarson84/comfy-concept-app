@@ -83,6 +83,7 @@ import { FolderStore } from './folders.js';
 import { saveToDrive, listDriveFolders, makeDriveFolder } from './drive.js';
 import { ProjectStore, KIND_DIRS, cleanFolder } from './projects.js';
 import { createFiler } from './filer.js';
+import { localPath, driveCopyOf, vanishedEntries, serveCopy } from './vanished.js';
 import { createPcSync } from './pc-sync.js';
 import { createScheduler } from './scheduler.js';
 import { createSam } from './sam.js';
@@ -634,6 +635,31 @@ export function createApp(cfg, opts = {}) {
     return { deleted, refused };
   }
 
+  /** GET /comfy/view for an output ComfyUI no longer has: its Drive copy. -> true when it answered. */
+  async function viewDriveCopy(req, res, url) {
+    const q = url.searchParams;
+    if ((q.get('type') || 'output') !== 'output') return false;
+    const f = { filename: q.get('filename') || '', subfolder: q.get('subfolder') || '' };
+    const outputDir = await outputDirOf().catch(() => null);
+    const local = localPath(outputDir, f);
+    if (!local) return false;
+    try { fs.statSync(local); return false; } catch (e) { if (e.code !== 'ENOENT') return false; }
+    const copy = driveCopyOf(history, filer, f);
+    return copy ? serveCopy(req, res, copy) : false;
+  }
+  /** Entries whose files are gone from ComfyUI and Drive leave History (checked every 10 min). */
+  async function pruneVanished() {
+    const outputDir = await outputDirOf().catch(() => null);
+    const ids = vanishedEntries({ history, filer, projects, outputDir, holds: (e) => !!kidsafe?.holds(e.promptId) });
+    if (!ids.length) return [];
+    pcSync.forget(ids.map((id) => history.get(id)?.promptId)); // never re-recorded from ComfyUI's history
+    await history.remove(ids);
+    await tagger.dropPreviews(ids);
+    await folders.forget(ids);
+    log(`history: ${ids.length} removed, their files are gone from ComfyUI and Drive (${ids.slice(0, 3).join(', ')})`);
+    return ids;
+  }
+
   /** Kid mode: each job of a batch checked; a blocked one stops the whole add (403). */
   async function kidJobs(jobs, devId) {
     const out = [];
@@ -686,11 +712,15 @@ export function createApp(cfg, opts = {}) {
       const known = !!devId;
       if (!devId) { devId = crypto.randomBytes(18).toString('base64url'); res.setHeader('Set-Cookie', `${COOKIE}=${devId}; Path=/; Max-Age=315360000; SameSite=Lax; HttpOnly`); }
       req.deviceId = devId;
+      let kid = false;
       if (url.pathname.startsWith('/comfy') || url.pathname.startsWith('/api/')) {
-        const kid = known ? kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
+        kid = known ? kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
         if (kid && await kidGate(req, res, url, devId)) return;
       }
       if (url.pathname === '/comfy' ) { res.writeHead(301, { Location: '/comfy/' }); return res.end(); }
+      // A result whose file left ComfyUI's output folder: play / show its Drive copy instead
+      // (not on a kid device: a Drive copy has no picture check of its own).
+      if (!kid && url.pathname.startsWith('/comfy/') && (req.method === 'GET' || req.method === 'HEAD') && isViewPath(url.pathname.slice(6) + url.search) && await viewDriveCopy(req, res, url)) return;
       if (url.pathname.startsWith('/comfy/')) return proxy.web(req, res);
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (url.pathname === '/share' && req.method === 'POST') return await handleShare(req, res, cfg);
@@ -723,15 +753,17 @@ export function createApp(cfg, opts = {}) {
     filer.stop();
     scheduler.stopTimer();
     clearInterval(pcTimer);
+    clearInterval(pruneTimer);
     kidsafe.close();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
     return close(cb);
   };
-  let pcTimer = null;
+  let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
-  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, claude, kidsafe };
+  const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
+  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
@@ -739,11 +771,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const cfg = loadConfig();
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;
-  const { server, memory, tagger, filer, scheduler, startPc } = createApp(cfg);
+  const { server, memory, tagger, filer, scheduler, startPc, startPrune } = createApp(cfg);
   tagger.start(); // only in the real server (tests drive tagger.tick() themselves)
   filer.start();  // batch 11: files every output on Drive (tests drive filer.tick())
   scheduler.start_(); // batch 12: runs saved batches (tests drive scheduler.tick())
   startPc();          // batch 12: desktop ComfyUI jobs into History (tests drive pcSync.tick())
+  startPrune();       // results gone from ComfyUI and Drive leave History (tests call pruneVanished())
   server.listen(cfg.port, cfg.host, () => {
     console.log(`Comfy UI app:       http://${cfg.host}:${cfg.port}/`);
     console.log(`ComfyUI target:     ${cfg.comfyUrl}  (${probe.ok ? 'reachable' : 'NOT reachable yet - start Comfy Desktop'})`);
