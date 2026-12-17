@@ -7,6 +7,7 @@
 // gets it. The app never switches presets on its own.
 import { h, toast } from './dom.js';
 import { startRecording } from '../lib/recorder.js';
+import { openLayer } from './layers.js';
 
 /** Kind of an imported file: image | video | audio (null = not usable). */
 export function kindOf(file) {
@@ -57,6 +58,7 @@ export class ImportSheet {
       img ? row('paste', 'i-images', 'Paste a picture', 'From the clipboard', () => this.paste()) : null,
       ...(this.fromComfy && img ? [row('comfy', 'i-images', 'From Files', 'One of your results', () => this.fromComfy())] : []));
     document.body.append(this.scrim, this.el);
+    this.layer = openLayer(() => this.close());
   }
 
   /** A picture on the clipboard (Async Clipboard API: HTTPS, asks permission on Android). */
@@ -70,7 +72,7 @@ export class ImportSheet {
     } catch { toast('Clipboard not available'); }
   }
 
-  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
+  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; const l = this.layer; this.layer = null; l?.release(); }
 
   /** Upload, then hand over to "What next?". */
   async take(file) {

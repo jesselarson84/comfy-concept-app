@@ -1,0 +1,105 @@
+{
+ "preset": {
+  "kind": "model",
+  "group": "Image",
+  "label": "Image to SVG",
+  "menuPath": "Image/Image Edit/Image to SVG",
+  "menuOrder": 20,
+  "source": "COMFY-169: baidu Unlimited-SVG (MIT, converted copy jtydhr88/Unlimited-SVG-ComfyUI) with the ComfyUI-UnlimitedSVG nodes (jtydhr88, MIT) and core Save SVG.",
+  "output": "image",
+  "description": "Turns a picture of an icon, logo or simple graphic into a clean SVG (Unlimited SVG): shapes and paths you can scale and edit, not pixels. Photos and busy scenes come out as rough simplifications.",
+  "params": {
+   "length": {
+    "node": "3",
+    "input": "max_length",
+    "type": "int",
+    "min": 2000,
+    "max": 32768,
+    "step": 1000,
+    "default": 30000,
+    "label": "Detail limit",
+    "control": "stepper",
+    "info": "The most SVG code it may write. Simple icons need far less; complex pictures use more and take longer. If the limit is hit, the drawing is closed off where it stands."
+   },
+   "variation": {
+    "node": "3",
+    "input": "temperature",
+    "type": "number",
+    "min": 0,
+    "max": 1,
+    "step": 0.1,
+    "default": 0,
+    "label": "Variation",
+    "control": "slider",
+    "info": "0 gives the same drawing every time for the same picture. Higher lets the model take different choices on each run."
+   }
+  },
+  "files": [
+   {
+    "folder": "text_encoders",
+    "file": "unlimited_svg.safetensors"
+   }
+  ],
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 9000,
+   "basis": "COMFY-169: unlimited_svg.safetensors 6.7 GB bf16 language model, autoregressive (tested: icon in 28 s on the RTX 5080)"
+  },
+  "info": {
+   "image": "A simple picture on a plain background: an icon, logo, symbol or sketch. The result is an .svg file; it opens in a browser, Illustrator, Inkscape or Figma."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "image": "example.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "Picture to vectorize #image"
+   }
+  },
+  "2": {
+   "inputs": {
+    "model_name": "unlimited_svg.safetensors"
+   },
+   "class_type": "UnlimitedSVGLoader",
+   "_meta": {
+    "title": "Load Unlimited SVG"
+   }
+  },
+  "3": {
+   "inputs": {
+    "image": [
+     "1",
+     0
+    ],
+    "clip": [
+     "2",
+     0
+    ],
+    "max_length": 30000,
+    "temperature": 0,
+    "seed": 0,
+    "on_max_length": "close"
+   },
+   "class_type": "UnlimitedSVGImageToSVG",
+   "_meta": {
+    "title": "Image to SVG"
+   }
+  },
+  "4": {
+   "inputs": {
+    "svg": [
+     "3",
+     0
+    ],
+    "filename_prefix": "concept-app/svg"
+   },
+   "class_type": "SaveSVGNode",
+   "_meta": {
+    "title": "Save SVG"
+   }
+  }
+ }
+}

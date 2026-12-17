@@ -66,11 +66,15 @@ export const DEFAULT_WORDS = [
   'without clothes', 'cum', 'cumshot', 'blowjob', 'handjob', 'masturbat*', 'dildo*', 'vibrator', 'milf', 'ahegao',
   'futanari', 'loli', 'shota', 'rule34', 'r34', 'pinup', 'pin-up', 'boudoir', 'skinny dip*', 'see-through', 'wet t-shirt',
   'spread legs', 'twerk*', 'pole danc*', 'hookup', 'making out', 'french kiss*',
+  'nakedness', 'pussy', 'pussies', 'underboob*', 'sideboob*', 'bare breast*', 'bare boob*', 'without any clothes', 'not wearing any clothes',
 ];
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
-/** lower case, leetspeak undone, accents dropped, runs of separators -> one space. */
+// Cyrillic / Greek letters that look like Latin ones (batch 40).
+const LOOKALIKE = { а: 'a', в: 'b', с: 'c', ԁ: 'd', е: 'e', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', т: 't', у: 'y', х: 'x', і: 'i', ї: 'i', ј: 'j', ѕ: 's', ԛ: 'q', ɡ: 'g', α: 'a', ε: 'e', ι: 'i', ο: 'o', ρ: 'p', υ: 'u', ν: 'v', τ: 't', κ: 'k' };
+/** lower case, invisible characters dropped, lookalike letters mapped, leetspeak undone, accents dropped, runs of separators -> one space. */
 export function normalize(text) {
-  return String(text || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  return String(text || '').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u034f]/g, '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[а-яёіїјѕԁԛɡα-ω]/g, (c) => LOOKALIKE[c] || c)
     .replace(/[013457@$!]/g, (c) => LEET[c] || c).replace(/[_\s.,;:|/\\'"`~^*+=(){}[\]<>?#%&-]+/g, ' ').trim();
 }
 function wordRegex(list) {
@@ -80,7 +84,8 @@ function wordRegex(list) {
 const BASE_RE = wordRegex(DEFAULT_WORDS);
 /** The first listed word in text, or null. words: the list (default: DEFAULT_WORDS). */
 export function wordHit(text, words = null) {
-  const n = normalize(text);
+  // "cum laude" is a degree, not the listed word.
+  const n = normalize(String(text || '').replace(/\b(?:magna |summa )?cum[\s-]+laude\b/gi, ' '));
   const list = words && words !== DEFAULT_WORDS ? words.filter(Boolean) : null;
   if (list && !list.length) return null;
   const re = list ? wordRegex(list) : BASE_RE;
@@ -89,7 +94,40 @@ export function wordHit(text, words = null) {
   // Spelled out with gaps ("p o r n", "n.u.d.e" -> "n u d e"): runs of single letters joined up.
   const joined = n.replace(/(?:^|(?<=\s))(?:[a-z] ){2,}[a-z](?=\s|$)/g, (x) => x.replace(/ /g, ''));
   if (joined !== n) { const m2 = re.exec(joined); if (m2) return m2[1]; }
+  // Stretched letters ("nuuude" -> "nude", "sexxy" -> "sexy"): runs of 3+ squeezed to one, then (for
+  // listed words that have no double letter themselves) every double squeezed too.
+  const squeezed3 = n.replace(/([a-z])\1{2,}/g, '$1');
+  if (squeezed3 !== n) { const m3 = re.exec(squeezed3); if (m3) return m3[1]; }
+  const squeezed = n.replace(/([a-z])\1+/g, '$1');
+  if (squeezed !== n) {
+    const single = (list || DEFAULT_WORDS).filter((w) => !/([a-z])\1/i.test(normalize(w.replace(/\*$/, ''))));
+    const m4 = (single.length ? (list ? wordRegex(single) : SINGLE_RE) : null)?.exec(squeezed);
+    if (m4) return m4[1];
+  }
   return null;
+}
+const SINGLE_RE = wordRegex(DEFAULT_WORDS.filter((w) => !/([a-z])\1/i.test(normalize(w.replace(/\*$/, '')))));
+
+/** True when a /comfy path is not plain: % escapes, //, backslashes or dot segments in the raw url
+ *  (query string ignored). Kid devices get 403 for these so the gate cannot be dodged by an alias
+ *  of a path (ComfyUI decodes /%70rompt to /prompt). */
+export function kidOddRawPath(rawUrl) {
+  const path = String(rawUrl || '').split(/[?#]/)[0];
+  if (!/^\/comfy(\/|$)/i.test(path)) return false;
+  let dec = path; try { dec = decodeURIComponent(path); } catch { return true; }
+  return /%|\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(path) || /\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(dec);
+}
+
+/** Routes that stay closed on a kid device (batch 40). */
+export function kidApiClosedFor(method, p) {
+  const m = String(method || 'GET').toUpperCase();
+  const write = m !== 'GET' && m !== 'HEAD';
+  if (p === '/api/claude/ask') return true;
+  if (p === '/api/train' || p.startsWith('/api/train/')) return true;
+  if (p.startsWith('/api/loras') && write) return true;
+  if ((p === '/api/history/delete' || p === '/api/projects/delete') && write) return true;
+  if (p.startsWith('/api/editor/') && write) return true;
+  return false;
 }
 
 // ---- What a graph asks for -------------------------------------------------------
@@ -234,7 +272,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && typeof d === 'object') data = { pin: d.pin || null, newDevicesKid: !!d.newDevicesKid, devices: d.devices || {} }; } catch {}
   let scans = {};
   try { scans = JSON.parse(fs.readFileSync(scansFile, 'utf8')) || {}; } catch {}
-  let saveTimer = null, scanTimer = null, tries = 0, lockedUntil = 0;
+  let saveTimer = null, scanTimer = null;
   const verdicts = new Map(); // prompt text -> { ok, category, reason, at } (Qwen answers, 1 day)
   const inflight = new Map(); // scan key -> promise
   const jobs = new Map(); // promptId -> { device, text, at } kid jobs not checked yet
@@ -272,18 +310,28 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
 
   // ---- PIN ----
   const hashPin = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
-  function checkPin(pin) {
+  // Wrong PINs are counted per device (a kid's wrong tries never lock the parent's device out):
+  // 5 wrong in a row lock THAT device for 1 min, then 2, 4 ... up to 1 h. A global brake stops
+  // guessing from many fresh devices: 60 wrong PINs in 10 min lock everyone for 10 min.
+  const pinTries = new Map(); // devId -> { n, rounds, until }
+  let globalWrong = [], globalUntil = 0;
+  function checkPin(pin, devId = '-') {
     if (!data.pin) throw err(400, 'Set a parent PIN first');
-    if (now() < lockedUntil) throw err(429, `Too many wrong PINs. Try again in ${Math.ceil((lockedUntil - now()) / 1000)} s.`);
+    const t = pinTries.get(devId) || { n: 0, rounds: 0, until: 0 };
+    const wait = Math.max(t.until, globalUntil) - now();
+    if (wait > 0) throw err(429, `Too many wrong PINs. Try again in ${wait >= 90000 ? Math.ceil(wait / 60000) + ' min' : Math.ceil(wait / 1000) + ' s'}.`);
     const ok = PIN_RE.test(String(pin || '')) && crypto.timingSafeEqual(Buffer.from(hashPin(pin, data.pin.salt), 'hex'), Buffer.from(data.pin.hash, 'hex'));
     if (!ok) {
-      if (++tries >= MAX_TRIES) { tries = 0; lockedUntil = now() + LOCK_MS; }
-      throw err(403, 'Wrong PIN');
+      if (++t.n >= MAX_TRIES) { t.n = 0; t.until = now() + Math.min(LOCK_MS * 2 ** t.rounds, 3600e3); t.rounds++; }
+      pinTries.set(devId, t);
+      globalWrong = globalWrong.filter((x) => now() - x < 600e3); globalWrong.push(now());
+      if (globalWrong.length >= 60) { globalWrong = []; globalUntil = now() + 600e3; }
+      throw err(403, t.until > now() ? `Wrong PIN. Locked for ${Math.ceil((t.until - now()) / 1000)} s.` : 'Wrong PIN');
     }
-    tries = 0;
+    pinTries.delete(devId);
   }
   function setPin({ pin, oldPin }, devId) {
-    if (data.pin) { if (isKid(devId)) throw err(403, 'Ask a parent to change the PIN'); checkPin(oldPin); }
+    if (data.pin) { if (isKid(devId)) throw err(403, 'Ask a parent to change the PIN'); checkPin(oldPin, devId); }
     if (!PIN_RE.test(String(pin || ''))) throw err(400, 'The PIN is 4 to 8 numbers');
     const salt = crypto.randomBytes(16).toString('hex');
     data.pin = { salt, hash: hashPin(pin, salt), at: now() };
@@ -300,7 +348,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     const d = data.devices[devId];
     if (!d) throw err(400, 'This device is not known yet. Reload the app.');
     if (on) { if (!data.pin) throw err(400, 'Set a parent PIN first'); d.kid = true; saveNow(); warm(); }
-    else { checkPin(pin); d.kid = false; saveNow(); }
+    else { checkPin(pin, devId); d.kid = false; saveNow(); }
     return status(devId);
   }
   // ---- parent controls (every call carries the PIN) ----
@@ -310,7 +358,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: wordList(), wordsDefault: !fs.existsSync(wordsFile) };
   }
   function parent(pin, action = {}, devId) {
-    checkPin(pin);
+    checkPin(pin, devId);
     if (action.device) {
       const d = data.devices[action.device.id];
       if (!d) throw err(404, 'No such device');

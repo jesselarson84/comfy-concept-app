@@ -1500,3 +1500,44 @@ body.kid-mode #btn-canvas { display: none; }
 .kid-log-row small { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .kid-log-prompt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .kid-words { width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: #2c2d31; color: #fff; font: 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; resize: vertical; }
+
+/* ---- batch 40: Kid mode closes Claude chat, LoRA tab, video Edit; Nodes hidden until the PC answers ---- */
+body.kid-pending #btn-canvas,
+body.kid-mode #btn-lora, body.kid-mode #btn-edit, body.kid-mode .claude-fab { display: none !important; }
+.kid-rename { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.kid-rename input { flex: 1; min-width: 0; height: 36px; }
+/* batch 40: 'Opening nodes…' over the blank ComfyUI frame */
+.node-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #9a9aa0; font: 600 15px system-ui, sans-serif; text-align: center; padding: 24px; }
+.node-view { position: relative; }
+
+/* batch 40 (agent C): 44 px tap targets in the top bar on phone; the Claude button no longer shrinks */
+@media (max-width: 440px) { .topbar { gap: 2px; padding: 8px 4px; } .topbar > .btn.icon { width: 44px; min-width: 44px; flex: 0 0 44px; } }
+
+/* batch 40 (LoRA training): picture tile with an X and undo, long-press hint, unreadable picture mark, trigger field, redo button not at the edge */
+.lt-tile { position: relative; padding: 0; border: 0; background: none; }
+.lt-tile .lt-x { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .65); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.lt-tile.lt-bad img { outline: 3px solid #e5484d; outline-offset: -3px; opacity: .6; }
+.lt-undo { display: flex; gap: 8px; align-items: center; margin: 6px 0 0; font-size: 13px; }
+.lt-hint { margin: 6px 0 0; }
+.lt-licence { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: #f2c27a; }
+.lt-cap { padding-right: 6px; box-sizing: border-box; }
+
+/* ---- batch 40 (items 211-213): Claude chat polish ---- */
+.cl-text, .cl-chat, .cl-you, .cl-error { overflow-wrap: anywhere; word-break: break-word; }
+.cl-chat { overflow-x: hidden; }
+.cl-chat-sheet .cl-sheet-head { flex-wrap: wrap; }
+.cl-chat-sheet .cl-newchat { font-size: 12.5px; margin-left: auto; }
+.cl-chat-sheet .cl-close { flex: none; }
+.cl-err-btns { display: flex; gap: 14px; margin-top: 6px; }
+@media (min-width: 760px) {
+  .sheet.cl-chat-sheet { left: 50%; right: auto; width: min(640px, 100vw); transform: translateX(-50%); }
+}
+
+/* batch 40 (agent C): an empty required picture/mask slot flashes after Run */
+.slot-missing { outline: 2px solid #fd9903; outline-offset: 2px; border-radius: 10px; animation: slot-missing-pulse 0.8s ease-in-out 3; }
+@keyframes slot-missing-pulse { 50% { outline-color: transparent; } }
+
+/* batch 40 (agent C): audio player error line; swipe arrows no longer sit on the waveform ends on a phone */
+.ap-error { margin: 0; text-align: center; color: #ff8a80; font-size: 14px; }
+.ap-error[hidden] { display: none; }
+.audio-player .ap-body { padding-left: 52px; padding-right: 52px; }

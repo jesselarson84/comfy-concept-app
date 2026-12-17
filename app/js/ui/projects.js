@@ -13,6 +13,7 @@
 //            project row): open one, "Use" it, or make a "New folder" there.
 // pick() resolves with { project: id | null, folder: '' | 'Yachts/Night' } or undefined (closed).
 import { h, toast } from './dom.js';
+import { openLayer } from './layers.js';
 import * as api from '../api.js';
 import { tapOutScrim } from './dropdown.js';
 
@@ -70,6 +71,7 @@ export class ProjectSheet {
       document.body.append(this.scrim, this.el);
       this.keydown = (e) => { if (e.key === 'Escape') this.finish(undefined); };
       document.addEventListener('keydown', this.keydown);
+      this.layer = openLayer(() => this.close());
       this.showList();
     });
   }
@@ -231,6 +233,7 @@ export class ProjectSheet {
   close() {
     this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
     if (this.keydown) document.removeEventListener('keydown', this.keydown);
+    const l = this.layer; this.layer = null; l?.release();
     if (this.onResize) { window.removeEventListener('resize', this.onResize); window.visualViewport?.removeEventListener('resize', this.onResize); this.onResize = null; }
     if (this.anchor) { this.anchor.setAttribute('aria-expanded', 'false'); this.anchor.classList.remove('open'); this.anchor = null; }
     if (this.resolve) { const r = this.resolve; this.resolve = null; r(undefined); }

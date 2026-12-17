@@ -879,5 +879,101 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   }, workflow: g };
 }
 
+// ---- Models / Audio: ACE Music V1 Flash (COMFY-169) ---------------------------------------
+// Graph as ComfyUI's template audio_ace_music_flash: Generate ABC writes the score and plan,
+// the encoder turns caption + lyrics + score into audio codes (and the real length), KSampler
+// ab3 (15 steps, cfg 1) draws it, VAE Decode Audio. One seed drives the score, the codes and the sampler.
+{
+  const { g, n } = graph();
+  const ck = n('CheckpointLoaderSimple', { ckpt_name: 'ace_music_v1_flash_int8_convrot.safetensors' }, 'Load Checkpoint');
+  const cap = n('PrimitiveStringMultiline', { value: '' }, 'Style caption #prompt');
+  const lyr = n('PrimitiveStringMultiline', { value: '' }, 'Lyrics');
+  const dur = n('PrimitiveFloat', { value: 60 }, 'Maximum length (s)');
+  const seed = n('SeedNode', { seed: 0 }, 'Seed');
+  const abc = n('AceMusicFlashGenerateABC', { clip: L(ck, 1), caption: L(cap), lyrics: L(lyr), duration: L(dur), seed: L(seed), max_abc_tokens: 8192, plan_mode: 'generate' }, 'Generate ABC (the score)');
+  const enc = n('TextEncodeAceMusicFlash', { clip: L(ck, 1), caption: L(cap), lyrics: L(lyr), duration: L(dur), seed: L(seed), use_abc: false, plan_mode: 'use supplied plan', 'plan_mode.plan': L(abc, 1), abc: L(abc, 0) }, 'Generate Music (audio codes)');
+  const lat = n('EmptyAceMusicFlashLatentAudio', { seconds: L(enc, 1), batch_size: 1 }, 'Empty latent (real length)');
+  const neg = n('ConditioningZeroOut', { conditioning: L(enc, 0) }, 'Conditioning Zero Out');
+  const ks = n('KSampler', { seed: L(seed), steps: 15, cfg: 1, sampler_name: 'ab3', scheduler: 'simple', denoise: 1, model: L(ck, 0), positive: L(enc, 0), negative: L(neg), latent_image: L(lat) }, 'KSampler');
+  const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(ck, 2) }, 'VAE Decode Audio');
+  const fin = n('ConceptAudioFinish', { audio: L(dec), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 1500, sample_rate: 0 }, 'Finish: level and fade out');
+  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/ace_music_flash', format: 'mp3', 'format.quality': 'V0', audio: L(fin) }, 'Save Audio');
+  files['ace-music-flash'] = { preset: {
+    kind: 'model', group: 'Audio', label: 'ACE Music V1 Flash', menuPath: 'Audio/Music/ACE Music V1 Flash', menuOrder: 2,
+    source: 'COMFY-169: ACE Music V1 Flash (Comfy-Org/ACE-Music-V1-Flash int8), graph as ComfyUI\'s template audio_ace_music_flash. ACE Music v1 Flash Community License: where others use the app, show the text "ACE Music" linked to acemusic.ai on the screen where music is made or played.', output: 'audio',
+    description: 'A full song, 48 kHz stereo, from a style caption and lyrics (ACE Music V1 Flash): 30 languages or instrumental. Leave Lyrics empty for no vocals. About 15 s of work for 30 s of music.',
+    params: {
+      lyrics: { node: lyr, input: 'value', type: 'text', default: '', label: 'Lyrics', open: true, control: 'text', info: 'The words to sing, with [Verse] and [Chorus] on their own lines. Leave it empty for an instrumental. Name the language in the style caption if the lyrics are not English. Caption and lyrics together: up to 4096 characters.' },
+      seconds: { node: dur, input: 'value', type: 'number', min: 10, max: 300, step: 5, default: 60, label: 'Maximum length', control: 'slider', format: 's', info: 'A ceiling, not an exact length: the model plans the song (verses, chorus) and its real length comes out at or under this. Long lyrics need more time.' },
+      steps: { node: ks, input: 'steps', type: 'int', min: 8, max: 30, default: 15, label: 'Steps', control: 'stepper', info: 'Refinement passes. The model is made for 15.' },
+    },
+    maxBatch: 4, vram: { estMB: 9000, basis: 'COMFY-169: 6.9 GB int8 checkpoint + ABC and audio-code decoding; ComfyUI template: about 15 s of compute per 31 s of audio (tested: 20 s song in 15 s on the RTX 5080)' },
+    info: { prompt: 'Describe the sound, not the words: genre, mood, tempo, key, voice and instruments ("bright J-pop, 172 BPM, A major, female vocals, driving guitars"). It must not be empty. Raise Batch for different songs from the same words.' },
+  }, workflow: g };
+}
+
+// ---- Models / Image: Image to SVG with Unlimited SVG (COMFY-169) -------------------------
+// baidu Unlimited-SVG (MIT) through the ComfyUI-UnlimitedSVG node pack (jtydhr88): a picture in,
+// SVG code out (up to 30000 tokens), saved with ComfyUI's core Save SVG. Tested on an icon: 28 s, valid SVG.
+{
+  const { g, n } = graph();
+  const img = n('LoadImage', { image: 'example.png' }, 'Picture to vectorize #image');
+  const ld = n('UnlimitedSVGLoader', { model_name: 'unlimited_svg.safetensors' }, 'Load Unlimited SVG');
+  const sv = n('UnlimitedSVGImageToSVG', { image: L(img), clip: L(ld), max_length: 30000, temperature: 0, seed: 0, on_max_length: 'close' }, 'Image to SVG');
+  n('SaveSVGNode', { svg: L(sv), filename_prefix: 'concept-app/svg' }, 'Save SVG');
+  files['unlimited-svg'] = { preset: {
+    kind: 'model', group: 'Image', label: 'Image to SVG', menuPath: 'Image/Image Edit/Image to SVG', menuOrder: 20,
+    source: 'COMFY-169: baidu Unlimited-SVG (MIT, converted copy jtydhr88/Unlimited-SVG-ComfyUI) with the ComfyUI-UnlimitedSVG nodes (jtydhr88, MIT) and core Save SVG.', output: 'image',
+    description: 'Turns a picture of an icon, logo or simple graphic into a clean SVG (Unlimited SVG): shapes and paths you can scale and edit, not pixels. Photos and busy scenes come out as rough simplifications.',
+    params: {
+      length: { node: sv, input: 'max_length', type: 'int', min: 2000, max: 32768, step: 1000, default: 30000, label: 'Detail limit', control: 'stepper', info: 'The most SVG code it may write. Simple icons need far less; complex pictures use more and take longer. If the limit is hit, the drawing is closed off where it stands.' },
+      variation: { node: sv, input: 'temperature', type: 'number', min: 0, max: 1, step: 0.1, default: 0, label: 'Variation', control: 'slider', info: '0 gives the same drawing every time for the same picture. Higher lets the model take different choices on each run.' },
+    },
+    files: [{ folder: 'text_encoders', file: 'unlimited_svg.safetensors' }],
+    maxBatch: 4, vram: { estMB: 9000, basis: 'COMFY-169: unlimited_svg.safetensors 6.7 GB bf16 language model, autoregressive (tested: icon in 28 s on the RTX 5080)' },
+    info: { image: 'A simple picture on a plain background: an icon, logo, symbol or sketch. The result is an .svg file; it opens in a browser, Illustrator, Inkscape or Figma.' },
+  }, workflow: g };
+}
+
+// ---- Models / 3D: Hunyuan3D 2.1 + Direct3D Refine: Hunyuan3D 2.1 coarse mesh + Direct3D-V3 1.1 refine (COMFY-169) ----
+// The coarse mesh (Hunyuan3D 2.1 VoxelToMesh) is voxelized into Direct3D-V3's sparse SDF, the front picture and its
+// BiRefNet mask give the surface detail, one KSampler stage refines it (denoise below 1 starts from the mesh's own SDF),
+// then Surface Nets decodes the mesh. Geometry only (no textures). The stage (512 / 1024 / 1536) picks the model and the grid.
+{
+  const hy = read('hunyuan3d-21.json');
+  const wf = {};
+  const id = graft(wf, hy.workflow, 'm');
+  wf[id('25')].inputs.switch = true; // the cut-out always goes to Hunyuan3D; the mask also goes to Direct3D
+  delete wf[id('10')]; // the coarse mesh is not saved: the refined one is the result
+  const add = (key, class_type, inputs, title) => { wf[key] = { inputs, class_type, _meta: { title } }; return key; };
+  add('r1', 'CLIPVisionLoader', { clip_name: 'dino_v3_vit_h_bf16.safetensors' }, 'Load DINOv3 ViT-H (Direct3D-V3)');
+  add('r2', 'UNETLoader', { unet_name: 'direct3d_v3_1.1_512_bf16.safetensors', weight_dtype: 'default' }, 'Load Direct3D-V3 1.1 (stage)');
+  add('r3', 'Direct3DV3Conditioning', { clip_vision: L('r1'), resolution: '512', mesh: [id('19:9'), 0], front_image: [id('2'), 0], front_mask: [id('21'), 0] }, 'Direct3D-V3 Conditioning (coarse mesh + front picture + mask)');
+  add('r4', 'KSampler', { seed: 0, steps: 20, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 0.6, model: L('r2'), positive: L('r3', 0), negative: L('r3', 1), latent_image: L('r3', 2) }, 'Refine KSampler');
+  add('r5', 'Direct3DV3Decode', { samples: L('r4') }, 'Direct3D-V3 Decode');
+  wf[id('26')].inputs.mesh = L('r5'); // Max faces now decimates the refined mesh
+  add('r6', 'SaveGLB', { filename_prefix: 'concept-app/hunyuan3d_refined', mesh: [id('26'), 0] }, 'Save 3D Model');
+  const hp = moveParams(hy.preset.params, id);
+  delete hp.removeBg;
+  // the refined mesh is dense (512: ~0.9 M triangles, 1024: ~3.5 M on a teapot), so Max faces starts at 500k and goes up to 1 M
+  hp.faces = { ...hp.faces, max: 1000000, step: 50000, default: 500000, info: 'Upper limit on the number of triangles; the refined mesh is simplified down to this (a 1024 refine makes about 3.5 million). At the top of the slider (Full) nothing is removed, which gives very large files.' };
+  const DM = (r) => `direct3d_v3_1.1_${r}_bf16.safetensors`;
+  const stageSet = (r) => [{ node: 'r3', input: 'resolution', value: String(r) }, { node: 'r2', input: 'unet_name', value: DM(r) }];
+  files['hunyuan3d-refine'] = { preset: {
+    kind: 'model', group: '3D', label: 'Hunyuan3D 2.1 + Direct3D Refine', menuPath: '3D/Hunyuan3D 2.1 + Direct3D Refine', menuOrder: 2,
+    source: 'COMFY-169: Hunyuan3D 2.1 coarse mesh (the Hunyuan3D 2.1 preset) refined by Direct3D-V3 1.1 (MIT, Comfy-Org/Direct3D-v3) with the front picture and its BiRefNet v2 mask. Geometry only.', output: '3d',
+    description: 'An untextured 3D model (GLB) with sharper surface detail: Hunyuan3D 2.1 builds a coarse mesh, then Direct3D-V3 1.1 refines it from the same picture. Slower than Hunyuan3D 2.1 alone; no textures.',
+    params: {
+      stage: { node: 'r3', input: 'resolution', type: 'enum', options: ['512', '1024', '1536'], default: '512', label: 'Refine detail', control: 'seg', span2: true, labels: { 512: '512', 1024: '1024', 1536: '1536' }, set: { 512: stageSet(512), 1024: stageSet(1024), 1536: stageSet(1536) }, info: 'The grid the surface is refined on. 512 is the fast default; 1024 and 1536 keep finer detail, take longer and need more memory.' },
+      strength: { node: 'r4', input: 'denoise', type: 'number', min: 0.2, max: 1, step: 0.05, default: 0.6, label: 'Refine strength', control: 'slider', info: 'How far the refine may move away from the coarse mesh. Low keeps the Hunyuan3D shape and only sharpens it; 1 redraws the shape from the picture alone.' },
+      refineSteps: { node: 'r4', input: 'steps', type: 'int', min: 8, max: 50, default: 20, label: 'Refine steps', control: 'stepper', info: 'Refinement passes of the Direct3D-V3 stage.' },
+      ...hp,
+    },
+    files: [{ folder: 'clip_vision', file: 'dino_v3_vit_h_bf16.safetensors' }, { folder: 'diffusion_models', file: DM(512) }, { folder: 'diffusion_models', file: DM(1024) }, { folder: 'diffusion_models', file: DM(1536) }],
+    maxBatch: 1, vram: { estMB: 11000, basis: 'COMFY-169: Hunyuan3D 2.1 (~9 GB, offloaded first) then Direct3D-V3 1.1 bf16 (3 GB) + DINOv3 ViT-H (1.7 GB)', measuredMB: 11700, measuredOn: 'RTX 5080 16 GB, ComfyUI 0.49.1 (Dec 2026, second server, Desktop ComfyUI also loaded)', measuredTime: '44 s at 512 (first run, models loading), 32 s at 1024 (warm), 20 steps' },
+    info: { image: 'A photo or render of one object, seen from the front. The background is cut out first (BiRefNet v2). Clay renders or normal-map style pictures give the most surface detail; detail only painted in a colour photo is mostly lost.' },
+  }, workflow: wf };
+}
+
 for (const [id, f] of Object.entries(files)) fs.writeFileSync(path.join(OUT, `${id}.json`), JSON.stringify(f, null, 1) + '\n');
 console.log(Object.keys(files).join('\n'));

@@ -1,0 +1,277 @@
+{
+ "preset": {
+  "kind": "model",
+  "group": "Audio",
+  "label": "ACE Music V1 Flash",
+  "menuPath": "Audio/Music/ACE Music V1 Flash",
+  "menuOrder": 2,
+  "source": "COMFY-169: ACE Music V1 Flash (Comfy-Org/ACE-Music-V1-Flash int8), graph as ComfyUI's template audio_ace_music_flash. ACE Music v1 Flash Community License: where others use the app, show the text \"ACE Music\" linked to acemusic.ai on the screen where music is made or played.",
+  "output": "audio",
+  "description": "A full song, 48 kHz stereo, from a style caption and lyrics (ACE Music V1 Flash): 30 languages or instrumental. Leave Lyrics empty for no vocals. About 15 s of work for 30 s of music.",
+  "params": {
+   "lyrics": {
+    "node": "3",
+    "input": "value",
+    "type": "text",
+    "default": "",
+    "label": "Lyrics",
+    "open": true,
+    "control": "text",
+    "info": "The words to sing, with [Verse] and [Chorus] on their own lines. Leave it empty for an instrumental. Name the language in the style caption if the lyrics are not English. Caption and lyrics together: up to 4096 characters."
+   },
+   "seconds": {
+    "node": "4",
+    "input": "value",
+    "type": "number",
+    "min": 10,
+    "max": 300,
+    "step": 5,
+    "default": 60,
+    "label": "Maximum length",
+    "control": "slider",
+    "format": "s",
+    "info": "A ceiling, not an exact length: the model plans the song (verses, chorus) and its real length comes out at or under this. Long lyrics need more time."
+   },
+   "steps": {
+    "node": "10",
+    "input": "steps",
+    "type": "int",
+    "min": 8,
+    "max": 30,
+    "default": 15,
+    "label": "Steps",
+    "control": "stepper",
+    "info": "Refinement passes. The model is made for 15."
+   }
+  },
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 9000,
+   "basis": "COMFY-169: 6.9 GB int8 checkpoint + ABC and audio-code decoding; ComfyUI template: about 15 s of compute per 31 s of audio (tested: 20 s song in 15 s on the RTX 5080)"
+  },
+  "info": {
+   "prompt": "Describe the sound, not the words: genre, mood, tempo, key, voice and instruments (\"bright J-pop, 172 BPM, A major, female vocals, driving guitars\"). It must not be empty. Raise Batch for different songs from the same words."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "ckpt_name": "ace_music_v1_flash_int8_convrot.safetensors"
+   },
+   "class_type": "CheckpointLoaderSimple",
+   "_meta": {
+    "title": "Load Checkpoint"
+   }
+  },
+  "2": {
+   "inputs": {
+    "value": ""
+   },
+   "class_type": "PrimitiveStringMultiline",
+   "_meta": {
+    "title": "Style caption #prompt"
+   }
+  },
+  "3": {
+   "inputs": {
+    "value": ""
+   },
+   "class_type": "PrimitiveStringMultiline",
+   "_meta": {
+    "title": "Lyrics"
+   }
+  },
+  "4": {
+   "inputs": {
+    "value": 60
+   },
+   "class_type": "PrimitiveFloat",
+   "_meta": {
+    "title": "Maximum length (s)"
+   }
+  },
+  "5": {
+   "inputs": {
+    "seed": 0
+   },
+   "class_type": "SeedNode",
+   "_meta": {
+    "title": "Seed"
+   }
+  },
+  "6": {
+   "inputs": {
+    "clip": [
+     "1",
+     1
+    ],
+    "caption": [
+     "2",
+     0
+    ],
+    "lyrics": [
+     "3",
+     0
+    ],
+    "duration": [
+     "4",
+     0
+    ],
+    "seed": [
+     "5",
+     0
+    ],
+    "max_abc_tokens": 8192,
+    "plan_mode": "generate"
+   },
+   "class_type": "AceMusicFlashGenerateABC",
+   "_meta": {
+    "title": "Generate ABC (the score)"
+   }
+  },
+  "7": {
+   "inputs": {
+    "clip": [
+     "1",
+     1
+    ],
+    "caption": [
+     "2",
+     0
+    ],
+    "lyrics": [
+     "3",
+     0
+    ],
+    "duration": [
+     "4",
+     0
+    ],
+    "seed": [
+     "5",
+     0
+    ],
+    "use_abc": false,
+    "plan_mode": "use supplied plan",
+    "plan_mode.plan": [
+     "6",
+     1
+    ],
+    "abc": [
+     "6",
+     0
+    ]
+   },
+   "class_type": "TextEncodeAceMusicFlash",
+   "_meta": {
+    "title": "Generate Music (audio codes)"
+   }
+  },
+  "8": {
+   "inputs": {
+    "seconds": [
+     "7",
+     1
+    ],
+    "batch_size": 1
+   },
+   "class_type": "EmptyAceMusicFlashLatentAudio",
+   "_meta": {
+    "title": "Empty latent (real length)"
+   }
+  },
+  "9": {
+   "inputs": {
+    "conditioning": [
+     "7",
+     0
+    ]
+   },
+   "class_type": "ConditioningZeroOut",
+   "_meta": {
+    "title": "Conditioning Zero Out"
+   }
+  },
+  "10": {
+   "inputs": {
+    "seed": [
+     "5",
+     0
+    ],
+    "steps": 15,
+    "cfg": 1,
+    "sampler_name": "ab3",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "1",
+     0
+    ],
+    "positive": [
+     "7",
+     0
+    ],
+    "negative": [
+     "9",
+     0
+    ],
+    "latent_image": [
+     "8",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "KSampler"
+   }
+  },
+  "11": {
+   "inputs": {
+    "samples": [
+     "10",
+     0
+    ],
+    "vae": [
+     "1",
+     2
+    ]
+   },
+   "class_type": "VAEDecodeAudio",
+   "_meta": {
+    "title": "VAE Decode Audio"
+   }
+  },
+  "12": {
+   "inputs": {
+    "audio": [
+     "11",
+     0
+    ],
+    "level": "peak",
+    "peak_db": -1,
+    "fade_in_ms": 0,
+    "fade_out_ms": 1500,
+    "sample_rate": 0
+   },
+   "class_type": "ConceptAudioFinish",
+   "_meta": {
+    "title": "Finish: level and fade out"
+   }
+  },
+  "13": {
+   "inputs": {
+    "filename_prefix": "concept-app/ace_music_flash",
+    "format": "mp3",
+    "format.quality": "V0",
+    "audio": [
+     "12",
+     0
+    ]
+   },
+   "class_type": "SaveAudioAdvanced",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}

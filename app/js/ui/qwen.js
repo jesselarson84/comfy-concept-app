@@ -12,6 +12,7 @@
 import { h } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
 import { TalkInput } from './claude.js';
+import { openLayer } from './layers.js';
 
 /** Qwen's mark: a small four-point sparkle (the app's own icon set). */
 export const qwenIcon = () => h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' });
@@ -23,9 +24,10 @@ class Sheet {
     this.el = el;
     this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
     document.body.append(this.scrim, this.el);
+    this.layer = openLayer(() => this.close());
   }
   get isOpen() { return !!this.el?.isConnected; }
-  close() { this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
+  close() { this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; const l = this.layer; this.layer = null; l?.release(); }
 }
 
 /** A − n + stepper. */

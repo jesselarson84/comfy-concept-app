@@ -132,13 +132,15 @@ export class ComfyClient extends EventTarget {
 
   async deleteQueued(promptIds) {
     if (!promptIds.length) return;
-    await fetch(`${BASE}/queue`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ delete: promptIds }) });
+    const r = await fetch(`${BASE}/queue`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ delete: promptIds }) });
+    if (!r.ok) throw new Error(`ComfyUI refused to clear the queue (${r.status})`);
   }
 
   async interrupt(promptId) {
     // Passing prompt_id makes newer ComfyUI only interrupt if that job is the
     // one running (older versions ignore the body and stop whatever runs).
-    await fetch(`${BASE}/interrupt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(promptId ? { prompt_id: promptId } : {}) });
+    const r = await fetch(`${BASE}/interrupt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(promptId ? { prompt_id: promptId } : {}) });
+    if (!r.ok) throw new Error(`ComfyUI refused to stop the job (${r.status})`);
   }
 
   async uploadImage(file, filename) {

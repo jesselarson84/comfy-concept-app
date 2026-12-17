@@ -415,7 +415,8 @@ export class Viewer {
   /** Delete this one picture from the PC (after a confirm), then show the next one. */
   async remove() {
     const it = this.current(); if (!it?.historyId || !this.hooks.onDelete) return;
-    if (!(await confirmDialog('Delete this image from the PC? Its Drive copy goes to the Drive trash.', 'Delete'))) return;
+    const many = it.count > 1; // batch 40: an entry holding several pictures goes as a whole
+    if (!(await confirmDialog(many ? `Delete this entry from the PC? It holds ${it.count} pictures and all of them are deleted. Their Drive copies go to the Drive trash.` : 'Delete this image from the PC? Its Drive copy goes to the Drive trash.', 'Delete'))) return;
     let ok = false;
     try { ok = await this.hooks.onDelete(it); } catch (e) { toast(e.message, 8000); }
     if (!ok) return;

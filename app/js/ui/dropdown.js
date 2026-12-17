@@ -12,6 +12,7 @@
 // (it used to also move the slider or press the button underneath).
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
+import { openLayer } from './layers.js';
 
 let openDd = null;
 
@@ -53,6 +54,7 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
   const btn = h('button.dd-btn', { type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': label }, text, h('i.i.i-chevron-down', { 'aria-hidden': 'true' }));
   const list = h('div.dd-list');
   const pop = h('div.dd-pop', { role: 'listbox', 'aria-label': label, hidden: true }, list);
+  let layer = null;
   const scrim = tapOutScrim(() => root.close());
   const root = h(`div.dd${className ? '.' + className.split(' ').filter(Boolean).join('.') : ''}`, { dataset: { label } }, btn);
 
@@ -84,9 +86,11 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
     btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open');
     list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     openDd = root;
+    layer = openLayer(() => root.close());
   };
   root.close = () => {
     pop.hidden = true; pop.remove(); scrim.remove();
+    const l = layer; layer = null; l?.release();
     btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('open');
     if (openDd === root) openDd = null;
   };

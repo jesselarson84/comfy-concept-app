@@ -223,12 +223,23 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 
 PBR Maps (not CHORD) needs no model.
 
+### Optional: music and SVG
+
+| Needed? | File | Folder | Download | Used by |
+|---|---|---|---|---|
+| Optional | `ace_music_v1_flash_int8_convrot.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music V1 Flash (community licence: commercial use under US$500K a year; show "ACE Music" linking to acemusic.ai in any product others use) |
+| Optional | `unlimited_svg.safetensors` | `text_encoders` | [link](https://huggingface.co/jtydhr88/Unlimited-SVG-ComfyUI/resolve/main/unlimited_svg.safetensors) | Image to SVG (also needs the ComfyUI-UnlimitedSVG node pack in custom_nodes) |
+
 ### Optional: 3D
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
 | Optional | `hunyuan_3d_v2.1.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | Hunyuan3D 2.1, Photo to 3D Model |
-| Optional | `birefnet.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model |
+| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine (DINOv3 licence: check the terms for commercial use) |
+| Optional | `dino_v3_vit_h_bf16.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine |
+| Optional | `direct3d_v3_1.1_512_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
+| Optional | `direct3d_v3_1.1_1024_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
+| Optional | `direct3d_v3_1.1_1536_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
 | Optional | `pixal3d_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_int8_convrot.safetensors) | Pixal3D |
 | Optional | `trellis_2_bf16.safetensors` (10.3 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_bf16.safetensors) | Pixal3D Image to Model, full quality (16 GB cards) |
 | Optional | `trellis_2_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors) | Pixal3D on GPUs under 12 GB (the bf16 file above on bigger ones) |

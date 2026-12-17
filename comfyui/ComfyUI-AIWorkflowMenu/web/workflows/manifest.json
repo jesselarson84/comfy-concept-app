@@ -26,6 +26,13 @@
   "entries": [
     {
       "menu": "models",
+      "path": "3D/Hunyuan3D 2.1 + Direct3D Refine",
+      "file": "api/hunyuan3d-refine.json",
+      "format": "api",
+      "preset": "ai:hunyuan3d-refine"
+    },
+    {
+      "menu": "models",
       "path": "3D/Hunyuan3D 2.1 Image to Model",
       "file": "3d/hunyuan3d_21_image_to_model.json",
       "format": "ui",
@@ -51,6 +58,13 @@
       "file": "api/qwen-edit-2511.json",
       "format": "api",
       "preset": "ai:qwen-edit-2511"
+    },
+    {
+      "menu": "models",
+      "path": "Image/Image Edit/Image to SVG",
+      "file": "api/unlimited-svg.json",
+      "format": "api",
+      "preset": "ai:unlimited-svg"
     },
     {
       "menu": "models",
@@ -177,6 +191,13 @@
       "file": "api/ace-step-15.json",
       "format": "api",
       "preset": "ai:ace-step-15"
+    },
+    {
+      "menu": "models",
+      "path": "Audio/Music/ACE Music V1 Flash",
+      "file": "api/ace-music-flash.json",
+      "format": "api",
+      "preset": "ai:ace-music-flash"
     },
     {
       "menu": "models",

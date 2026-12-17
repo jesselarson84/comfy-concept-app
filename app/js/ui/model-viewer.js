@@ -38,6 +38,15 @@ export function meshStats(root) {
   return { vertices, triangles };
 }
 
+/** Batch 40: a plain sentence for a 3D file that will not open (not the parser's own text). */
+export function modelError(e) {
+  const m = String(e?.message || e || '');
+  if (m === 'EMPTY') return 'This 3D file is empty: there is no shape in it.';
+  if (/WebGL/i.test(m)) return `Could not open the 3D model: ${m}`;
+  if (/JSON|Unexpected|token|parse|invalid|not a valid|magic|glTF|Unsupported|binary|chunk|length/i.test(m)) return 'This 3D file looks damaged and cannot be opened.';
+  return `Could not open the 3D model: ${m}`;
+}
+
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
 export class ModelViewer {
@@ -100,6 +109,7 @@ export class ModelViewer {
       const rim = new THREE.DirectionalLight(0xffffff, 0.6); rim.position.set(-3, 1, -2); scene.add(rim);
       const controls = (this.controls = new OrbitControls(camera, canvas));
       controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
+      controls.addEventListener('start', () => { this.moved = true; });
       controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
       this.#resize();
       this.ro = new ResizeObserver(() => this.#resize()); this.ro.observe(this.stage);
@@ -107,6 +117,7 @@ export class ModelViewer {
       if (token !== this.token) return;
       const model = (this.model = gltf.scene);
       this.stats = meshStats(model); // before the wireframe overlays are added
+      if (!this.stats.vertices) throw new Error('EMPTY'); // batch 40: a GLB with no shape in it
       this.#prepare(model);
       scene.add(model);
       this.statsEl.textContent = `${fmt(this.stats.vertices)} vertices · ${fmt(this.stats.triangles)} triangles`;
@@ -119,7 +130,7 @@ export class ModelViewer {
     } catch (e) {
       if (token !== this.token) return;
       this.state = 'error';
-      this.status.textContent = `Could not open the 3D model: ${e.message}`;
+      this.status.textContent = modelError(e);
       this.status.hidden = false;
     }
   }
@@ -183,6 +194,7 @@ export class ModelViewer {
     this.controls.minDistance = radius * 0.05; this.controls.maxDistance = dist * 20;
     this.controls.update();
     this.controls.saveState();
+    this.moved = false;
   }
 
   /** Back to the first framing. Damping is switched off for a moment so the
@@ -190,6 +202,7 @@ export class ModelViewer {
   resetView() {
     const c = this.controls;
     if (!c) return;
+    if (this.model && this.camera) this.#frame(); // batch 40: framing for the screen as it is now (rotated, resized)
     const damping = c.enableDamping;
     c.enableDamping = false;
     c.update();
@@ -201,7 +214,10 @@ export class ModelViewer {
     if (!this.renderer) return;
     const w = this.stage.clientWidth || window.innerWidth, hh = this.stage.clientHeight || window.innerHeight;
     this.renderer.setSize(w, hh, false);
+    const was = this.camera.aspect;
     this.camera.aspect = w / Math.max(1, hh); this.camera.updateProjectionMatrix();
+    // Batch 40: rotating the screen re-frames the model unless the user already moved the camera.
+    if (this.model && !this.moved && Math.abs(was - this.camera.aspect) > 0.05) this.#frame();
   }
 
   #teardown() {

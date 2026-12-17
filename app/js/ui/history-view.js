@@ -25,6 +25,7 @@ import { fileLabel, fileKind } from '../lib/outputs.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { loadProjects, projectsCache } from './projects.js';
 import { ActionMenu } from './action-menu.js';
+import { openLayer } from './layers.js';
 import { api as editorApi } from './editor/editor-api.js';
 import { editStrip, refIndex, editLength } from './editor/edits-view.js';
 
@@ -53,6 +54,7 @@ export class HistoryView {
     // Batch 19: always grouped by project (the By project / By date toggle is gone).
     // Projects are collapsible and start collapsed (this app load); folder groups stay open.
     this.openProjects = new Set();
+    this.filterClosed = new Set(); // batch 40: groups the user closed while a search/filter is on (they open by themselves)
     // Batch 9: model names for search / filters / stats (main.js knows the presets).
     this.labelOf = labelOf || ((id) => id);
     this.filter = emptyFilter();
@@ -397,7 +399,18 @@ export class HistoryView {
     if (!this.on) await this.open(); else this.render();
   }
 
-  clearFilters() { this.filter = emptyFilter(); this.search.value = ''; this.render(); }
+  clearFilters() { this.filter = emptyFilter(); this.search.value = ''; this.filterClosed.clear(); this.render(); }
+
+  /** Batch 40: while a search or filter is on, every group with matches is open (unless the user closed it). */
+  #isOpen(key) { return isFiltering(this.filter) ? !this.filterClosed.has(key) : this.openProjects.has(key); }
+
+  /** Batch 40: the viewer changed a favourite: keep the entry and the Favorites filter in step. */
+  syncFavorite(id, fav) {
+    const e = this.entries.get(id); if (!e) return;
+    e.favorite = !!fav;
+    if (this.filter.fav && !fav) { this.render(); return; }
+    for (const t of this.list.querySelectorAll(`.thumb[data-id="${CSS.escape(String(id))}"] .thumb-label`)) if (e.images?.length) t.textContent = fav ? '★' : '';
+  }
 
   /**
    * Batch 19: the filter button's count, and one small removable chip per active filter
@@ -649,7 +662,7 @@ export class HistoryView {
 
   /** Batch 32: a project or a folder in it: its own pictures, then its folders (open ones only). */
   #folderSection(label, node, { sub = '', key, pid = key, depth = 0, path = '' }) {
-    const open = this.openProjects.has(key);
+    const open = this.#isOpen(key);
     const kids = open ? node.kids.map((k) => this.#folderSection(k.name, k, { key: `${pid}/${k.path}`, pid, depth: depth + 1, path: k.path })) : [];
     const all = node.all.filter((e) => e.images.length || e.files?.length).map((e) => e.id);
     return this.#section(label, node.entries, { sub, key, depth, children: kids, count: node.count, allIds: all, folder: depth > 0, empty: !node.count && !node.kids.length, drop: { project: pid, folder: path } });
@@ -680,11 +693,11 @@ export class HistoryView {
 
   #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false, drop = null } = {}) {
     {
-      const open = this.openProjects.has(key);
+      const open = this.#isOpen(key);
       const s = { label, entries };
       // Turn history entries into the same item shape the viewer uses.
       const items = s.entries.filter((e) => e.images.length).map((e) => ({
-        key: e.id, historyId: e.id, image: e.images[0], lqip: e.lqip, favorite: e.favorite, status: 'done', tags: [...new Set(entryTags(e))], at: e.createdAt,
+        key: e.id, historyId: e.id, image: e.images[0], lqip: e.lqip, favorite: e.favorite, count: e.images.length, status: 'done', tags: [...new Set(entryTags(e))], at: e.createdAt,
         meta: { prompt: e.prompt, negative: e.negative, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, width: e.width, height: e.height, steps: e.steps, strength: e.strength, reference: e.reference, action: e.action, parent: e.parent, promptId: e.promptId, claudeGraph: e.claudeGraph },
         project: e.project ?? null, folder: e.folder || '', drive: driveInfo(e, projectsCache()), tagsBy: e.tags || null,
       }));
@@ -735,7 +748,12 @@ export class HistoryView {
       }
       // The project's (or folder's) edit projects come first, marked "Edit" (not while searching or filtering).
       if (open && drop && !isFiltering(this.filter)) tiles.unshift(...this.#editTiles(drop));
-      const flip = () => { if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key); this.render(); };
+      const flip = () => {
+        const set = isFiltering(this.filter) ? this.filterClosed : null;
+        if (set) { if (set.has(key)) set.delete(key); else set.add(key); }
+        else if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key);
+        this.render();
+      };
       const n = count ?? s.entries.length;
       // Batch 34: projects and their folders get New folder (Unsorted cannot hold folders).
       const naming = open && drop?.project && this.naming?.kind === 'folder' && this.naming.key === key ? this.#nameRow() : null;
@@ -871,14 +889,25 @@ export class Sheet {
     this.el = h('div.sheet', { role: 'dialog', 'aria-label': title }, h('div.sheet-title', {}, title), ...rows);
     document.body.append(this.scrim, this.el);
     this.el.querySelector('input')?.addEventListener('keydown', (e) => e.stopPropagation());
+    this.layer?.release();
+    this.layer = openLayer(() => this.close()); // batch 40: Back closes the sheet
   }
-  close() { this.scrim?.remove(); this.el?.remove(); }
+  close() { this.scrim?.remove(); this.el?.remove(); const l = this.layer; this.layer = null; l?.release(); }
 }
 
 /** Confirm dialog; resolves true for the action, false for Cancel. */
 export function confirmDialog(text, action) {
   return new Promise((resolve) => {
-    const end = (v) => { scrim.remove(); box.remove(); resolve(v); };
+    const layer = openLayer(() => end(false, true));
+    const end = (v, fromBack) => {
+      scrim.remove(); box.remove(); if (!fromBack) layer.release(); resolve(v);
+      // Batch 40: a quick second tap on Confirm must not land on the picture underneath.
+      const shield = h('div', { style: 'position:fixed;inset:0;z-index:2147483647;background:transparent' });
+      const eat = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      for (const t of ['click', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup']) shield.addEventListener(t, eat);
+      document.body.append(shield);
+      setTimeout(() => shield.remove(), 450);
+    };
     const scrim = h('div.sheet-scrim', { onclick: () => end(false) });
     const box = h('div.confirm', { role: 'alertdialog', 'aria-label': text },
       h('p', {}, text),

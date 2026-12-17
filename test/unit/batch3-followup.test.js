@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { installedPacks } from '../../server/presets.js';
 import { startStack, presetFile } from './helpers.js';
 
@@ -52,7 +53,7 @@ test('installed voice models end to end: the Chatterbox and VibeVoice selects li
 
 // ---- Qwen Edit 2509: three references ----------------------------------------------
 import { validatePreset, applyPresetParams, dropEmptyOptional, resolveAutoKey } from '../../app/js/lib/presets.js';
-const ROOT = new URL('../../', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const objectInfo = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/object-info.json'), 'utf8'));
 const preset = (id) => validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8')));
 

@@ -40,7 +40,9 @@ function pinRow({ id, label, button, go, cancel, confirm = false }) {
     const v = input.value.trim();
     if (!/^\d{4,8}$/.test(v)) { toast('The PIN is 4 to 8 numbers'); input.focus(); return; }
     if (again && again.value.trim() !== v) { toast("The two PINs don't match"); again.focus(); return; }
-    go(v, input, () => { for (const b of boxes) b.value = ''; });
+    const clear = () => { for (const b of boxes) b.value = ''; };
+    go(v, input, clear);
+    setTimeout(clear, 0); // the PIN is never left sitting in the box (also after a wrong one)
   };
   for (const b of boxes) b.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
   return h('div.pin-row', {},
@@ -57,7 +59,7 @@ export function kidCard(sheet) {
   const st = sheet.kid;
   const ui = sheet.kidUi || (sheet.kidUi = {});
   const redraw = () => sheet.paint();
-  const fail = (e) => toast(e.message, 5000);
+  const fail = (e) => toast(e.message, /Try again|Locked/.test(e.message) ? 12000 : 5000);
   const head = h('span.st-section', {}, h('i.i.i-lock'), 'Kid mode');
   if (!st) return h('div.st-group.kid-card', {}, head, h('small.muted', {}, 'Kid mode settings could not be loaded.'));
   const intro = h('small.muted', {}, 'For the devices your kids use: every prompt is checked before it renders, safety words go into the negative prompt, and any picture or video that is not OK for kids is hidden and deleted. Your own devices stay as they are.');
@@ -106,7 +108,11 @@ export function kidCard(sheet) {
   const devRows = pv.devices.map((d) => {
     const mine = d.id === pv.thisId;
     const cb = h('input', { type: 'checkbox', role: 'switch', checked: d.kid, 'aria-label': `Kid mode on ${d.name}`, onchange: () => act({ device: { id: d.id, kid: cb.checked } }, `${d.name}: Kid mode ${cb.checked ? 'on' : 'off'}`) });
-    return h('label.st-switch.kid-dev', { dataset: { dev: d.id } }, h('span.st-sw-t', {}, h('b', {}, d.name, mine ? ' (this device)' : ''), h('small', {}, d.lastSeen ? `Last used ${when(d.lastSeen)}` : '')), cb);
+    const label = h('label.st-switch.kid-dev', { dataset: { dev: d.id } }, h('span.st-sw-t', {}, h('b', {}, d.name, mine ? ' (this device)' : ''), h('small', {}, d.lastSeen ? `Last used ${when(d.lastSeen)}` : '')), cb);
+    const nameBox = h('input.st-key', { type: 'text', maxlength: 40, value: d.name, 'aria-label': `Name for ${d.name}`, placeholder: 'Device name', dataset: { rename: d.id } });
+    const save = () => { const v = nameBox.value.trim(); if (v && v !== d.name) act({ device: { id: d.id, name: v } }, 'Renamed'); };
+    nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+    return h('div.kid-dev-wrap', {}, label, h('div.kid-rename', {}, nameBox, h('button.btn', { type: 'button', dataset: { act: 'kid-rename' }, onclick: save }, 'Rename')));
   });
   const newSw = h('input', { type: 'checkbox', role: 'switch', id: 'kid-new', checked: pv.newDevicesKid, 'aria-label': 'New devices start in Kid mode', onchange: () => act({ newDevicesKid: newSw.checked }) });
   const logRows = pv.log.length ? pv.log.slice(0, 60).map((e) => h('div.kid-log-row', {},
@@ -118,6 +124,7 @@ export function kidCard(sheet) {
     h('small.muted', { id: 'kid-check' }, checkLine(st.check)),
     h('span.st-lbl', {}, 'Devices'), ...(devRows.length ? devRows : [h('small.muted', {}, 'No devices yet.')]),
     h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'New devices start in Kid mode'), h('small', {}, 'A phone, tablet or browser that has never opened the app (or had its data cleared) starts in Kid mode. Turn this on once your own devices are listed above.')), newSw),
+    h('small.muted.kid-new-hint', {}, 'Off by default. While it is off, a private tab, another browser or cleared app data is a new device with no Kid mode, so a child could open the app that way. Turn it on after your own devices are listed above; then turn Kid mode off for your own new devices here when needed.'),
     h('div.kid-log-head', {}, h('span.st-lbl', {}, `Blocked (${pv.log.length})`), pv.log.length ? h('button.btn', { type: 'button', dataset: { act: 'kid-clear' }, onclick: () => act({ clearLog: true }, 'Log cleared') }, 'Clear') : null),
     h('div.kid-log', { id: 'kid-log' }, ...logRows),
     h('span.st-lbl', {}, 'Blocked words'),

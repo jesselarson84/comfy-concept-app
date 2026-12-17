@@ -58,7 +58,7 @@ export class SettingsSheet {
         history[replace ? 'replaceState' : 'pushState']({ settings: true }, '');
         this.body = h('div.st-body');
         this.el = h('div.settings-sheet', { role: 'region', 'aria-label': 'Settings' },
-          h('div.st-head', {}, h('span', {}, 'Settings'), h('button.btn.icon', { type: 'button', 'aria-label': 'Close', dataset: { act: 'close' }, onclick: () => this.close() }, h('i.i.i-x'))),
+          h('div.st-head', {}, h('span', {}, 'Settings')), // batch 40: no X: the top bar buttons leave Settings
           this.body);
         this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
         this.host.append(this.el);

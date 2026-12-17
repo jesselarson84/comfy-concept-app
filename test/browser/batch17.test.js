@@ -150,7 +150,7 @@ test('Reset to defaults when the app closes: off keeps the form; on starts a fre
   await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet');
   await page.check('#st-reset');
-  await page.click('.settings-sheet [data-act="close"]');
+  await page.goBack(); // Settings is a page: no X (item 167)
   // a reload is not closing the app: kept
   await page.reload(); await page.waitForFunction(() => window.conceptApp?.current);
   assert.equal(await page.inputValue('#prompt'), 'keep me');

@@ -33,13 +33,15 @@
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 
 const HOP = new Set(['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
 
 // opts.label names the upstream in the 502 error ("ComfyUI" or "Ollama").
 // opts.idleMs: an upstream request that sends nothing for this long is dropped
 // (0 = never; long enough for ComfyUI-Manager installs that answer only at the end).
-export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyUI', idleMs = 10 * 60e3, injectHtml = null, frameable = false } = {}) {
+export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyUI', idleMs = 10 * 60e3, injectHtml = null, frameable = false, optimize = false } = {}) {
+  const cache = createCompressCache();
   function buildOptions(req, keepUpgrade) {
     const target = new URL(getTarget());
     const path = req.url.slice(prefix.length) || '/';
@@ -64,6 +66,10 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
     let upRes = null;
     const page = !!injectHtml && (req.method === 'GET' || req.method === 'HEAD') && isPagePath(options.path);
     if (page) options.headers['accept-encoding'] = 'identity';
+    // Batch 40: static-ish GETs are compressed here (and kept, keyed by ETag) and get browser cache headers.
+    const clientEnc = optimize && !page && req.method === 'GET' && !req.headers.range && isStaticish(options.path) ? pickEncoding(req.headers['accept-encoding']) : null;
+    const cachePolicy = optimize && req.method === 'GET' ? cachePolicyFor(options.path) : null;
+    if (clientEnc) options.headers['accept-encoding'] = 'identity';
     const up = lib.request(options, (r) => {
       upRes = r;
       const headers = {};
@@ -75,6 +81,8 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
       // keep files for a guessed while and a reused file name shows the old picture.
       // no-cache: always ask again (a cheap 304 when the file is unchanged).
       if (isViewPath(options.path) && !headers['cache-control']) headers['cache-control'] = 'no-cache';
+      if (cachePolicy && upRes.statusCode === 200 && (!headers['cache-control'] || /no-store|no-cache/i.test(headers['cache-control']))) headers['cache-control'] = cachePolicy;
+      if (clientEnc && upRes.statusCode === 200 && !headers['content-encoding'] && COMPRESSIBLE.test(headers['content-type'] || '') && !upRes.headers['content-range']) return sendCompressed(req, res, upRes, headers, clientEnc, options.path, cache);
       if (page && req.method === 'GET' && upRes.statusCode === 200 && /text\/html/i.test(headers['content-type'] || '')) return sendInjected(upRes, res, headers, injectHtml);
       res.writeHead(upRes.statusCode, headers);
       upRes.pipe(res);
@@ -188,6 +196,91 @@ function sendInjected(upRes, res, headers, snippet) {
     delete h['content-encoding']; delete h.etag; delete h['last-modified'];
     h['content-length'] = out.length;
     h['cache-control'] = 'no-cache';
+    res.writeHead(upRes.statusCode, h);
+    res.end(out);
+  });
+}
+
+// ---- Batch 40: compression + cache headers for ComfyUI's big static answers ------------------------
+// ComfyUI sends its ~350 frontend scripts, object_info and extension scripts uncompressed with
+// cache-control: no-store, so opening the node view downloaded ~20 MB every time. Here, on GET:
+//  * gzip / brotli (what the browser accepts) for text-like answers, kept in memory keyed by
+//    encoding + path + ETag, so the PC compresses each file once;
+//  * /assets/* and /api/global_subgraphs/<hash> (hashed, never change) -> immutable for a year;
+//  * extension scripts, object_info, other scripts -> no-cache + ETag (a cheap 304 next time).
+const COMPRESSIBLE = /(javascript|ecmascript|json|css|html|xml|svg|text\/)/i;
+const MAX_COMPRESS = 32 * 1024 * 1024;
+
+/** Paths worth compressing (static-ish, not live job data). */
+export function isStaticish(p) {
+  const path = String(p).split('?')[0];
+  return /^\/(api\/)?(object_info|global_subgraphs|extensions|i18n|templates|embeddings)(\/|$)/.test(path)
+    || /^\/(assets|scripts|extensions|docs)\//.test(path)
+    || /\.(js|mjs|css|json|html|svg|map)$/i.test(path);
+}
+/** Cache-Control for such paths, or null (leave ComfyUI's). */
+export function cachePolicyFor(p) {
+  const path = String(p).split('?')[0];
+  if (/^\/assets\//.test(path) || /^\/api\/global_subgraphs\/[^/]+$/.test(path)) return 'public, max-age=31536000, immutable';
+  if (/^\/(api\/)?(object_info|extensions)(\/|$)/.test(path) || /^\/(extensions|scripts)\//.test(path) || /^\/api\/global_subgraphs\/?$/.test(path)) return 'no-cache';
+  return null;
+}
+/** 'br' | 'gzip' | null from an Accept-Encoding header. */
+export function pickEncoding(h) {
+  const s = String(h || '').toLowerCase();
+  const ok = (e) => new RegExp(`(^|[,\\s])${e}\\s*(;\\s*q=(?!0(\\.0*)?\\b)[0-9.]+)?\\s*(,|$)`).test(s);
+  if (ok('br')) return 'br';
+  if (ok('gzip')) return 'gzip';
+  return null;
+}
+export function createCompressCache(maxBytes = 96 * 1024 * 1024) {
+  const map = new Map(); // key -> Buffer (insertion order = LRU order)
+  const pending = new Map();
+  let bytes = 0;
+  async function get(key, raw, enc) {
+    const hit = map.get(key);
+    if (hit) { map.delete(key); map.set(key, hit); return hit; }
+    if (pending.has(key)) return pending.get(key);
+    const p = new Promise((resolve, reject) => {
+      const cb = (e, out) => (e ? reject(e) : resolve(out));
+      if (enc === 'br') zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, cb);
+      else zlib.gzip(raw, { level: 6 }, cb);
+    }).then((out) => {
+      pending.delete(key);
+      if (out.length <= maxBytes / 4) { map.set(key, out); bytes += out.length; while (bytes > maxBytes && map.size > 1) { const k = map.keys().next().value; bytes -= map.get(k).length; map.delete(k); } }
+      return out;
+    }, (e) => { pending.delete(key); throw e; });
+    pending.set(key, p);
+    return p;
+  }
+  return { get, size: () => bytes };
+}
+
+function sendCompressed(req, res, upRes, headers, enc, path, cache) {
+  const chunks = [];
+  let size = 0, passthrough = false;
+  upRes.on('data', (c) => {
+    if (passthrough) { res.write(c); return; }
+    chunks.push(c); size += c.length;
+    if (size > MAX_COMPRESS) { passthrough = true; res.writeHead(upRes.statusCode, headers); for (const x of chunks.splice(0)) res.write(x); }
+  });
+  upRes.on('error', () => res.destroy());
+  upRes.on('end', async () => {
+    if (res.destroyed) return;
+    if (passthrough) return res.end();
+    const raw = Buffer.concat(chunks);
+    const h = { ...headers };
+    let etag = h.etag;
+    if (!etag) { etag = `"${crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 20)}"`; h.etag = etag; delete h['last-modified']; }
+    h.vary = [h.vary, 'Accept-Encoding'].filter(Boolean).join(', ');
+    const inm = String(req.headers['if-none-match'] || '');
+    if (inm && inm.split(',').some((t) => t.trim().replace(/^W\//, '') === etag.replace(/^W\//, ''))) { delete h['content-length']; delete h['content-type']; res.writeHead(304, h); return res.end(); }
+    let out = raw, usedEnc = null;
+    if (raw.length >= 512) {
+      try { out = await cache.get(`${enc}|${path}|${etag}`, raw, enc); usedEnc = enc; } catch { out = raw; }
+    }
+    if (usedEnc) h['content-encoding'] = usedEnc;
+    h['content-length'] = out.length;
     res.writeHead(upRes.statusCode, h);
     res.end(out);
   });

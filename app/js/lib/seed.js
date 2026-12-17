@@ -11,10 +11,17 @@ export function randomSeed() {
   return (a[0] * 65536 + (a[1] & 0xffff)) % MAX_SEED;
 }
 
+/** Batch 40: a seed ComfyUI accepts: a whole number from 0 to 2^48 (negative -> 0, huge -> the top, 1.5 -> 1). */
+export function clampSeed(v) {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n)) return Number(v) === Infinity ? MAX_SEED : 0;
+  return Math.max(0, Math.min(MAX_SEED, n));
+}
+
 export function batchSeeds(count, mode, lockedSeed) {
   const n = Math.max(1, Math.min(20, Math.floor(count) || 1));
   if (mode === 'locked') {
-    const base = Math.floor(Number(lockedSeed) || 0);
+    const base = clampSeed(lockedSeed);
     return Array.from({ length: n }, (_, i) => (base + i) % MAX_SEED);
   }
   return Array.from({ length: n }, () => randomSeed());

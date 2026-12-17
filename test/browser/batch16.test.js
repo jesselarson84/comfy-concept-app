@@ -132,7 +132,7 @@ test('Settings: turning Claude on with no key asks for the key first; the key ne
   const html = await page.content();
   assert.doesNotMatch(html, /sk-ant-test/, 'the key is not in the page');
   assert.doesNotMatch(JSON.stringify(await app(() => window.conceptApp.claude.status)), /sk-ant/);
-  await page.click('.settings-sheet [data-act="close"]');
+  await page.goBack(); // Settings is a page: no X (item 167)
 });
 
 test('batch 31: the prompt ⋮ has no Claude (Write / Talk prompt are Qwen only, and Qwen is not installed here)', async () => {
@@ -304,7 +304,7 @@ test('monthly limit reached: a plain message in the chat, nothing sent', async (
   await page.waitForSelector('.settings-sheet');
   assert.match(await page.textContent('.settings-sheet'), /The limit is reached/);
   await shot('limit');
-  await page.click('.settings-sheet [data-act="close"]');
+  await page.goBack(); // Settings is a page: no X (item 167)
   await fetch(s.base + '/api/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ limitUsd: 20 }) });
 });
 
@@ -312,7 +312,7 @@ test('switching Claude off hides everything again', async () => {
   await page.$eval('#btn-settings', (b) => b.click());
   await page.uncheck('#st-claude-on');
   await page.waitForFunction(() => window.conceptApp.claude.fab.hidden);
-  await page.click('.settings-sheet [data-act="close"]');
+  await page.goBack(); // Settings is a page: no X (item 167)
   await page.click('#prompt-more');
   assert.equal(await page.locator('.amenu [data-act="write-prompt"], .amenu [data-act="talk-prompt"]').count(), 0);
   await page.keyboard.press('Escape');

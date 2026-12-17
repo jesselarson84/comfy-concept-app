@@ -338,16 +338,101 @@
    "group": "3D"
   },
   {
-   "file": "birefnet.safetensors",
+   "file": "birefnet_v2_dis5k_bf16.safetensors",
    "folder": "background_removal",
-   "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors",
+   "url": "https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors",
    "presets": [
     "hunyuan3d-21",
     "pixal3d-trellis2",
-    "wf-photo-to-3d"
+    "wf-photo-to-3d",
+    "hunyuan3d-refine"
    ],
    "required": false,
-   "group": "3D"
+   "group": "3D",
+   "size": 624812706,
+   "sha256": "173c6334faa6e6622a08fbc7ecc69187ccf797323006be9cd51aae31d85a18e1",
+   "license": "DINOv3 licence (check the terms for commercial use)",
+   "note": "COMFY-169: BiRefNet v2 (DIS5K) replaces the first BiRefNet for the cut-out in the 3D presets."
+  },
+  {
+   "file": "dino_v3_vit_h_bf16.safetensors",
+   "folder": "clip_vision",
+   "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors",
+   "presets": [
+    "hunyuan3d-refine"
+   ],
+   "required": false,
+   "group": "3D",
+   "size": 1681247696,
+   "sha256": "a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53",
+   "license": "MIT (Direct3D-V3)"
+  },
+  {
+   "file": "direct3d_v3_1.1_512_bf16.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors",
+   "presets": [
+    "hunyuan3d-refine"
+   ],
+   "required": false,
+   "group": "3D",
+   "size": 3041896250,
+   "sha256": "3a68b77e940f4a682e91f7ae588cfd82e51d9fcd9311c81bac0a5dffe4f185d4",
+   "license": "MIT (Direct3D-V3)"
+  },
+  {
+   "file": "direct3d_v3_1.1_1024_bf16.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors",
+   "presets": [
+    "hunyuan3d-refine"
+   ],
+   "required": false,
+   "group": "3D",
+   "size": 3041896250,
+   "sha256": "be7c985be1f7634f482ed81cc832bc8cba8efd734e5c450b5804cbfe835c142f",
+   "license": "MIT (Direct3D-V3)"
+  },
+  {
+   "file": "direct3d_v3_1.1_1536_bf16.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors",
+   "presets": [
+    "hunyuan3d-refine"
+   ],
+   "required": false,
+   "group": "3D",
+   "size": 3041896250,
+   "sha256": "5219c9d9f03b9212246c7683da1ea77cb679d340fc9f152329c42b698baae094",
+   "license": "MIT (Direct3D-V3)"
+  },
+  {
+   "file": "ace_music_v1_flash_int8_convrot.safetensors",
+   "folder": "checkpoints",
+   "url": "https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors",
+   "presets": [
+    "ace-music-flash"
+   ],
+   "required": false,
+   "group": "Audio",
+   "size": 6916029163,
+   "sha256": "488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f",
+   "license": "ACE Music v1 Flash Community License",
+   "note": "Shown to others, the app must display the text \"ACE Music\" linked to acemusic.ai where music is made or played (not needed while only you use it). Commercial use under US$500K yearly revenue; a service whose main job is generating music needs a separate licence; outputs may not train other AI models; no imitating a real singer without consent."
+  },
+  {
+   "file": "unlimited_svg.safetensors",
+   "folder": "text_encoders",
+   "url": "https://huggingface.co/jtydhr88/Unlimited-SVG-ComfyUI/resolve/main/unlimited_svg.safetensors",
+   "presets": [
+    "unlimited-svg"
+   ],
+   "required": false,
+   "group": "Image",
+   "size": 6681443528,
+   "sha256": "864b016f16c87869efd82f81d85399a4ec4efe8ab8a8f7c273919431aa7c82d9",
+   "license": "MIT (baidu Unlimited-SVG)",
+   "note": "Also needs the ComfyUI-UnlimitedSVG node pack (jtydhr88, MIT) in custom_nodes."
   },
   {
    "file": "pixal3d_int8_convrot.safetensors",

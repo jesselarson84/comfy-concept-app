@@ -60,6 +60,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig, probeComfy, ROOT } from './config.js';
 import crypto from 'node:crypto';
 import { createComfyProxy, isViewPath } from './proxy.js';
+import { kidOddRawPath, kidApiClosedFor } from './kidsafe.js';
 import { createKidSafe, createClassifier, findPython, findFfmpeg, readCookie, graphTexts, COOKIE, HIDDEN_SVG, CLOSED_HTML } from './kidsafe.js';
 import { serveStatic } from './static.js';
 import { WorkflowStore } from './workflows.js';
@@ -119,11 +120,11 @@ export function createApp(cfg, opts = {}) {
   const filer = createFiler({ history, projects, getComfyUrl: () => cfg.comfyUrl, outputSubfolder: cfg.outputSubfolder, log, holds: (e) => !!kidsafe?.holds(e.promptId), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.filer || {}) });
   // /comfy/ page: + app/comfy-tweaks.css and app/js/comfy-tweaks.js (hide the Agent
   // button / toasts, node-view mode); framing allowed for the app's node view.
-  const proxy = createComfyProxy(() => cfg.comfyUrl, '/comfy', { injectHtml: COMFY_SNIPPET, frameable: true });
+  const proxy = createComfyProxy(() => cfg.comfyUrl, '/comfy', { injectHtml: COMFY_SNIPPET, frameable: true, optimize: true });
   // Some ComfyUI custom-node extensions import "/scripts/app.js" or call
   // "/api/<their-route>" from the ComfyUI root instead of relative to the page,
   // which under /comfy/ would hit this app. Forward those unchanged.
-  const rootProxy = createComfyProxy(() => cfg.comfyUrl, '');
+  const rootProxy = createComfyProxy(() => cfg.comfyUrl, '', { optimize: true });
   const ollama = createOllama(() => cfg.ollamaUrl);
   const hardware = createHardware({ getComfyUrl: () => cfg.comfyUrl, ...(runSmi ? { runSmi } : {}), ...(os ? { os } : {}) });
   const memory = createMemory({ cfg, hardware, ollama, getComfyUrl: () => cfg.comfyUrl, ...(env ? { env } : {}) });
@@ -547,6 +548,7 @@ export function createApp(cfg, opts = {}) {
     if (p.startsWith('/api/train') && req.method === 'POST') {
       let body = {};
       try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}; // item 200: a null body is not a crash
       try {
         if (p === '/api/train') return json(res, 202, await trainer.start(body)); // batch 30: start one now
         if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body));
@@ -573,7 +575,8 @@ export function createApp(cfg, opts = {}) {
     {
       const sm = /^\/api\/loras\/samples\/([a-z0-9-]+)\/([^/]+)$/.exec(p);
       if (sm && req.method === 'GET') {
-        const f = loraLibrary.sampleFile(sm[1], decodeURIComponent(sm[2]));
+        let name = null; try { name = decodeURIComponent(sm[2]); } catch { /* item 200: a bad %-escape is a 404, not a crash */ }
+        const f = name === null ? null : loraLibrary.sampleFile(sm[1], name);
         if (!f) return json(res, 404, { error: 'Not found' });
         res.writeHead(200, { 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg', 'Cache-Control': 'max-age=86400' });
         return fs.createReadStream(f).pipe(res);
@@ -720,6 +723,11 @@ export function createApp(cfg, opts = {}) {
     res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
     res.end(text);
   }
+  /** Kid devices: refuse /comfy paths with % escapes, // , backslashes or dot segments in the RAW url
+   *  (the raw url is what gets forwarded to ComfyUI, which decodes it, so the gate must not be dodged). */
+  function kidOddPath(req) { return kidOddRawPath(req.url); }
+  /** Kid devices: routes that are closed (chat on the parent's key, LoRA training and library changes, deletes, video editor writes). */
+  function kidApiClosed(req, p) { return kidApiClosedFor(req.method, p); }
   /** Kid mode gate in front of ComfyUI. -> true when it answered. */
   async function kidGate(req, res, url, devId) {
     const p = url.pathname;
@@ -751,6 +759,8 @@ export function createApp(cfg, opts = {}) {
       if (url.pathname.startsWith('/comfy') || url.pathname.startsWith('/api/')) {
         kid = known ? kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
         req.kid = !!kid;
+        if (kid && kidOddPath(req)) { json(res, 403, { error: 'Closed in Kid mode' }); return; }
+        if (kid && kidApiClosed(req, url.pathname)) { json(res, 403, { error: 'Closed in Kid mode' }); return; }
         if (kid && await kidGate(req, res, url, devId)) return;
       }
       if (url.pathname === '/comfy' ) { res.writeHead(301, { Location: '/comfy/' }); return res.end(); }

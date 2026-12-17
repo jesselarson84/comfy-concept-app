@@ -35,6 +35,7 @@ export class MediaStore {
   retry() {
     for (const [k, m] of this.items) if (m.state === 'error') { this.items.set(k, { h: m.h, name: m.name, state: 'preparing' }); this.retrying = true; }
     this.#poll(0);
+    this.onChange(); // the clips say "getting ready" again
   }
 
   close() { this.closed = true; clearTimeout(this.timer); for (const m of this.items.values()) { if (m.url) URL.revokeObjectURL(m.url); if (m.stripUrl) URL.revokeObjectURL(m.stripUrl); } this.items.clear(); }

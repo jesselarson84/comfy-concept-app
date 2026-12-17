@@ -9,7 +9,8 @@
 // titles for long sets; settings that don't apply are dimmed (manifest hints in
 // lib/presets.js). Lyrics (manifest "open") stay a visible text box.
 import { h, $ } from './dom.js';
-import { randomSeed } from '../lib/seed.js';
+import { randomSeed, clampSeed } from '../lib/seed.js';
+import { realTap, mouseOnly } from '../lib/real-tap.js';
 import { parseAspect, aspectKey, sizeFor, aspectShape, aspectLabel, ASPECT_GRID } from '../lib/aspect.js';
 import { resolutionApplies, renderSize, finalSize, normRes } from '../lib/resolution.js';
 import { controlFor, formatParam, paramRange, paramActive } from '../lib/presets.js';
@@ -72,7 +73,9 @@ export class PromptPanel {
     e.batchMinus.addEventListener('click', () => setBatch(s.batch - 1));
     e.batchPlus.addEventListener('click', () => setBatch(s.batch + 1));
     e.seedLock.addEventListener('change', () => { s.seedMode = e.seedLock.checked ? 'locked' : 'random'; this.#paintSeed(); this.save(); });
-    e.seed.addEventListener('input', () => { s.seed = Number(e.seed.value) || 0; this.save(); });
+    e.seed.addEventListener('input', () => { s.seed = clampSeed(e.seed.value); this.save(); });
+    // Batch 40: when the field is left, show the value that will really be used.
+    e.seed.addEventListener('change', () => { s.seed = clampSeed(e.seed.value); e.seed.value = s.seed; this.save(); });
     e.seedDice.addEventListener('click', () => { s.seed = randomSeed(); s.seedMode = 'locked'; this.#paint(); this.save(); });
     // The Settings twirl-down: collapsed by default, open state remembered on this device.
     e.settings.open = localStorage.getItem(OPEN_KEY) === '1';
@@ -121,9 +124,11 @@ export class PromptPanel {
     const grid = h('div.ar-grid', { role: 'radiogroup', 'aria-label': 'Aspect ratio' }, ...this.aspectChoices().map(([key, label]) => {
       const off = this.aspectOff(key);
       return h('button.ar-opt', { type: 'button', role: 'radio', 'aria-checked': String(key === cur), disabled: off, title: off ? 'This preset can\'t make this shape' : undefined, dataset: { aspect: key },
-        onpointerenter: () => !off && show(key), onfocus: () => !off && show(key),
+        // batch 40: the S Pen hovering must not change anything: the preview follows a mouse only,
+        // and a choice needs a real press (realTap).
+        onpointerenter: mouseOnly(() => !off && show(key)), onfocus: () => !off && show(key),
         // Stays open after a pick (the owner Nov 24): tap outside, Escape or the button closes it.
-        onclick: () => { this.setAspect(key); for (const b of grid.children) b.setAttribute('aria-checked', String(b.dataset.aspect === key)); show(key); } }, label);
+        ...realTap(() => { this.setAspect(key); for (const b of grid.children) b.setAttribute('aria-checked', String(b.dataset.aspect === key)); show(key); }) }, label);
     }));
     show(cur);
     e.aspectPop.replaceChildren(h('div.ar-head', {}, h('div.ar-box', {}, shape), h('div.ar-info', {}, name, size)), grid);
