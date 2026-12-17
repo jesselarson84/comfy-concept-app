@@ -1540,3 +1540,17 @@ body.kid-pending #btn-canvas { display: none !important; }
 .ap-error { margin: 0; text-align: center; color: #ff8a80; font-size: 14px; }
 .ap-error[hidden] { display: none; }
 .audio-player .ap-body { padding-left: 52px; padding-right: 52px; }
+
+/* batch 40 (agent C): count badge on a Files tile whose entry holds several pictures */
+.thumb-count { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgba(20,20,22,.78); color: #fff; font: 600 11px/18px system-ui, sans-serif; text-align: center; pointer-events: none; box-sizing: border-box; }
+
+/* ---- batch 40: Claude chat markdown + toast out of the chat's way ---- */
+body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px + var(--sat, 0px)); }
+.cl-md .cl-p { margin: 0 0 8px; white-space: pre-wrap; }
+.cl-md .cl-p:last-child, .cl-md .cl-list:last-child { margin-bottom: 0; }
+.cl-md .cl-list { margin: 0 0 8px; padding-left: 22px; }
+.cl-md code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; background: #ffffff14; border-radius: 4px; padding: 1px 4px; }
+.cl-md .cl-code { margin: 0 0 8px; padding: 8px 10px; background: #00000040; border-radius: 8px; overflow-x: auto; white-space: pre; }
+.cl-md .cl-code code { background: none; padding: 0; }
+.cl-md a { color: #7fb2ff; text-decoration: underline; }
+.cl-md .cl-text, .cl-text.cl-md { white-space: normal; }

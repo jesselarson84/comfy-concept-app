@@ -359,7 +359,9 @@
    "folder": "clip_vision",
    "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors",
    "presets": [
-    "hunyuan3d-refine"
+    "hunyuan3d-refine",
+    "pixal3d-trellis2",
+    "wf-photo-to-3d"
    ],
    "required": false,
    "group": "3D",
@@ -372,7 +374,9 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors",
    "presets": [
-    "hunyuan3d-refine"
+    "hunyuan3d-refine",
+    "pixal3d-trellis2",
+    "wf-photo-to-3d"
    ],
    "required": false,
    "group": "3D",
@@ -385,7 +389,9 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors",
    "presets": [
-    "hunyuan3d-refine"
+    "hunyuan3d-refine",
+    "pixal3d-trellis2",
+    "wf-photo-to-3d"
    ],
    "required": false,
    "group": "3D",
@@ -398,7 +404,9 @@
    "folder": "diffusion_models",
    "url": "https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors",
    "presets": [
-    "hunyuan3d-refine"
+    "hunyuan3d-refine",
+    "pixal3d-trellis2",
+    "wf-photo-to-3d"
    ],
    "required": false,
    "group": "3D",

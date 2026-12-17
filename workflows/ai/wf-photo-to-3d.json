@@ -189,8 +189,104 @@
     "format": "k",
     "zeroAtMax": true,
     "info": "Upper limit on the number of triangles; the mesh is simplified down to this. At the top of the slider (Full) nothing is removed."
+   },
+   "d3dRefine": {
+    "node": "d6",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     false,
+     true
+    ],
+    "default": false,
+    "label": "Refine shape with Direct3D",
+    "control": "seg",
+    "labels": {
+     "false": "Off",
+     "true": "On"
+    },
+    "span2": true,
+    "info": "On: the mesh is refined by Direct3D-V3 1.1 from the cleaned photo before it is saved, for finer surface detail. Slower; needs the Direct3D files (about 5 GB). Off: the mesh as Hunyuan3D 2.1 builds it."
+   },
+   "d3dStage": {
+    "node": "d3",
+    "input": "resolution",
+    "type": "enum",
+    "options": [
+     "512",
+     "1024",
+     "1536"
+    ],
+    "default": "512",
+    "label": "Refine detail",
+    "control": "seg",
+    "labels": {
+     "512": "512",
+     "1024": "1024",
+     "1536": "1536"
+    },
+    "set": {
+     "512": [
+      {
+       "node": "d3",
+       "input": "resolution",
+       "value": "512"
+      },
+      {
+       "node": "d2",
+       "input": "unet_name",
+       "value": "direct3d_v3_1.1_512_bf16.safetensors"
+      }
+     ],
+     "1024": [
+      {
+       "node": "d3",
+       "input": "resolution",
+       "value": "1024"
+      },
+      {
+       "node": "d2",
+       "input": "unet_name",
+       "value": "direct3d_v3_1.1_1024_bf16.safetensors"
+      }
+     ],
+     "1536": [
+      {
+       "node": "d3",
+       "input": "resolution",
+       "value": "1536"
+      },
+      {
+       "node": "d2",
+       "input": "unet_name",
+       "value": "direct3d_v3_1.1_1536_bf16.safetensors"
+      }
+     ]
+    },
+    "when": {
+     "param": "d3dRefine",
+     "is": true
+    },
+    "info": "The grid the shape is refined on. 512 is fast; 1024 and 1536 keep finer detail and take longer."
+   },
+   "d3dStrength": {
+    "node": "d4",
+    "input": "denoise",
+    "type": "number",
+    "min": 0.2,
+    "max": 1,
+    "step": 0.05,
+    "default": 0.6,
+    "label": "Refine strength",
+    "control": "slider",
+    "when": {
+     "param": "d3dRefine",
+     "is": true
+    },
+    "info": "How far the refine may move away from the Hunyuan3D shape. Low keeps it and only sharpens; 1 redraws it from the picture alone."
    }
   },
+  "pruneSwitches": true,
   "maxBatch": 1,
   "vram": {
    "estMB": 16000,
@@ -590,7 +686,7 @@
     "target_face_count": 0,
     "placement_mode": "midpoint",
     "mesh": [
-     "m19:9",
+     "d6",
      0
     ]
    },
@@ -737,6 +833,109 @@
     "title": "Voxel to Mesh",
     "cnr_id": "comfy-core",
     "ver": "0.3.59"
+   }
+  },
+  "d1": {
+   "inputs": {
+    "clip_name": "dino_v3_vit_h_bf16.safetensors"
+   },
+   "class_type": "CLIPVisionLoader",
+   "_meta": {
+    "title": "Direct3D refine: load DINOv3 ViT-H"
+   }
+  },
+  "d2": {
+   "inputs": {
+    "unet_name": "direct3d_v3_1.1_512_bf16.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Direct3D refine: load Direct3D-V3 1.1 (stage)"
+   }
+  },
+  "d3": {
+   "inputs": {
+    "clip_vision": [
+     "d1",
+     0
+    ],
+    "resolution": "512",
+    "mesh": [
+     "m19:9",
+     0
+    ],
+    "front_image": [
+     "30",
+     0
+    ],
+    "front_mask": [
+     "m21",
+     0
+    ]
+   },
+   "class_type": "Direct3DV3Conditioning",
+   "_meta": {
+    "title": "Direct3D refine: conditioning (coarse mesh + cleaned photo + mask)"
+   }
+  },
+  "d4": {
+   "inputs": {
+    "seed": 0,
+    "steps": 20,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 0.6,
+    "model": [
+     "d2",
+     0
+    ],
+    "positive": [
+     "d3",
+     0
+    ],
+    "negative": [
+     "d3",
+     1
+    ],
+    "latent_image": [
+     "d3",
+     2
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "Direct3D refine: KSampler"
+   }
+  },
+  "d5": {
+   "inputs": {
+    "samples": [
+     "d4",
+     0
+    ]
+   },
+   "class_type": "Direct3DV3Decode",
+   "_meta": {
+    "title": "Direct3D refine: decode"
+   }
+  },
+  "d6": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "m19:9",
+     0
+    ],
+    "on_true": [
+     "d5",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Refine shape with Direct3D (on / off)"
    }
   }
  }

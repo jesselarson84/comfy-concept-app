@@ -90,3 +90,27 @@ test('code that closes a section with history.back() while a layer is open keeps
   assert.equal(history.state.extra, undefined);
   L.closeTopLayer(); await wait(60);
 });
+
+// ---- Claude chat markdown (safe: parsed to blocks, built with createElement by the chat) ----
+const { parseMarkdown, parseInline, safeHref } = await import('../../app/js/lib/markdown.js');
+
+test('markdown: bold, italic, code, links; HTML stays plain text', () => {
+  const c = parseInline('a **bold** and *it* and `x<b>` [site](https://a.example/p?q=1) <img src=x onerror=1> https://b.example.');
+  assert.deepEqual(c.filter((n) => n.t !== 'text').map((n) => n.t), ['b', 'i', 'code', 'a', 'a']);
+  assert.equal(c.find((n) => n.t === 'code').s, 'x<b>');
+  assert.equal(c.filter((n) => n.t === 'a')[1].href, 'https://b.example');
+  assert.ok(c.some((n) => n.t === 'text' && n.s.includes('<img src=x onerror=1>')), 'tags are text, never elements');
+});
+
+test('markdown: only http(s) links are made', () => {
+  assert.equal(safeHref('javascript:alert(1)'), null);
+  assert.equal(safeHref('https://x.example'), 'https://x.example');
+  assert.deepEqual(parseInline('[bad](javascript:alert(1))').map((n) => n.t), ['text']);
+});
+
+test('markdown: fenced code, bullet and numbered lists, paragraphs', () => {
+  const b = parseMarkdown('Intro\n\n- one\n- **two**\n\n1. a\n2. b\n\n```js\nconst x = "<b>";\n```\nend');
+  assert.deepEqual(b.map((x) => x.t), ['p', 'ul', 'ol', 'code', 'p']);
+  assert.equal(b[1].items.length, 2);
+  assert.equal(b[3].text, 'const x = "<b>";');
+});

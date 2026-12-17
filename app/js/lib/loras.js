@@ -11,7 +11,7 @@
 // -----------------------------------------------------------------------------
 
 export const FAMILIES = {
-  zimage: 'Z-Image', flux1: 'FLUX.1', flux2: 'FLUX.2', flux3: 'FLUX 3 Klein', // flux3: item 17 (AI Toolkit arch 'flux3') qwen: 'Qwen-Image', 'qwen-edit': 'Qwen Image Edit',
+  zimage: 'Z-Image', flux1: 'FLUX.1', flux2: 'FLUX.2', flux3: 'FLUX 3 Klein', qwen: 'Qwen-Image', 'qwen-edit': 'Qwen Image Edit',
   wan22: 'Wan 2.2', hunyuan15: 'HunyuanVideo 1.5', ltx: 'LTX-2.5', other: 'Other', // batch 35: LTX-2.5 (camera LoRAs)
 };
 
@@ -113,8 +113,8 @@ export function injectLoras(workflow, spec, picks) {
 export const TRAINABLE = {
   zimage: { label: 'Z-Image Turbo', px: 1024, secPerStep: 2.7, loadSec: 120, toolkit: true, unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
   wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 4, loadSec: 360, toolkit: true },
-  // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). secPerStep / loadSec are ESTIMATES (like Z-Image), not measured yet.
-  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 3.5, loadSec: 240, toolkit: true, licence: true },
+  // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). Previews (SAMPLE_SECONDS) are still an estimate.
+  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 4.1, loadSec: 90, toolkit: true, licence: true }, // measured 2026-12-17 on the 5080: 4.1 s/step at 1024, ~60 s load, peak ~12.8 GB over idle
 };
 
 /** Item 17: the FLUX Kommunity License note shown when FLUX 3 Klein is picked (not legal advice). */
@@ -267,7 +267,7 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
       'Leave out what never changes (face, hair colour, the object\'s shape and colours) so it binds to the trigger word.',
     ] },
     { head: 'Base model', list: [family === 'flux3'
-      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the licence note below). Time per step is an estimate until a first run is measured.'
+      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the licence note below). About 4 s a step at 1024 px.'
       : wan
       ? 'Wan 2.2 (video): the LoRA is for the Wan 2.2 video presets. It learns from still pictures at 512 px.'
       : `Z-Image Turbo: the everyday text to image here, and the fastest to train (at ${toolkit ? 1024 : 512} px). The LoRA shows on the Z-Image presets.`] },

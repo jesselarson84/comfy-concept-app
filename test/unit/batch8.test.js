@@ -158,7 +158,7 @@ test('Photo to 3D Model: Qwen clean-up behind a lazy switch, then the Hunyuan3D 
   assert.equal(savers[0].inputs.filename_prefix, 'concept-app/photo_to_3d');
   // every Hunyuan3D use of its old LoadImage now reads the switch
   const reads = Object.values(workflow).flatMap((n) => Object.values(n.inputs)).filter((v) => Array.isArray(v) && v[0] === '30');
-  assert.equal(reads.length, 3);
+  assert.equal(reads.length, 4); // batch 40: the optional Direct3D refine step also reads the photo
   for (const k of ['removeBg', 'steps', 'detail', 'faces']) assert.ok(workflow[preset.params[k].node], k);
   assert.deepEqual(preset.params.lightning.when, { param: 'cleanup', is: true });
 });

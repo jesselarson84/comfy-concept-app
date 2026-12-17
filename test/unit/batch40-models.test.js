@@ -143,3 +143,30 @@ test('TTS Audio Suite v6.0.0: the presets that use it still match its node input
   assert.equal(vr.model, 'MELBAND/MelBandRoformer_fp16.safetensors');
   assert.deepEqual(Object.keys(vr).sort(), ['aggressiveness', 'audio', 'format', 'model', 'use_cache']);
 });
+
+test('Refine shape with Direct3D: optional (off by default) in Pixal3D / TRELLIS.2 and Photo to 3D Model', () => {
+  for (const id of ['pixal3d-trellis2', 'wf-photo-to-3d']) {
+    const p = load(id);
+    assert.ok(p.ok, `${id}: ${p.error}`);
+    const g = p.workflow, m = p.manifest;
+    assert.equal(m.pruneSwitches, true, id);
+    const sw = g[m.params.d3dRefine.node];
+    assert.equal(sw.class_type, 'ComfySwitchNode');
+    assert.equal(sw.inputs.switch, false, 'off by default');
+    assert.equal(m.params.d3dRefine.default, false);
+    assert.equal(g[sw.inputs.on_true[0]].class_type, 'Direct3DV3Decode');
+    const cond = Object.values(g).find((n) => n.class_type === 'Direct3DV3Conditioning');
+    assert.equal(g[cond.inputs.front_mask[0]].class_type, id === 'pixal3d-trellis2' ? 'ComfySwitchNode' : 'RemoveBackground');
+    assert.deepEqual(sw.inputs.on_false, cond.inputs.mesh, 'off = the very mesh the refine would have started from');
+    assert.deepEqual(graphErrors(g), []);
+    // off: no Direct3D node is sent; on: the conditioning, sampler and decode are
+    const off = applyPresetParams(m, structuredClone(g), { d3dRefine: false, cleanup: false });
+    assert.ok(!Object.values(off).some((n) => /Direct3D/.test(n.class_type)), `${id}: off sends nothing of Direct3D`);
+    const on = applyPresetParams(m, structuredClone(g), { d3dRefine: true, d3dStage: '1024', cleanup: false });
+    assert.ok(Object.values(on).some((n) => n.class_type === 'Direct3DV3Decode'));
+    assert.equal(Object.values(on).find((n) => n.class_type === 'UNETLoader' && /direct3d/.test(n.inputs.unet_name)).inputs.unet_name, 'direct3d_v3_1.1_1024_bf16.safetensors');
+  }
+  const pix = load('pixal3d-trellis2').workflow;
+  for (const [k, i] of [['186', 'mesh'], ['224', 'high_poly'], ['233', 'high_poly']]) assert.deepEqual(pix[k].inputs[i], ['d6', 0], 'the baked maps use the refined mesh when on');
+  for (const r of [512, 1024, 1536]) assert.ok(models.find((x) => x.file === `direct3d_v3_1.1_${r}_bf16.safetensors`).presets.includes('hunyuan3d-refine'));
+});

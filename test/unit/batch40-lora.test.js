@@ -158,3 +158,8 @@ test('client source: no full redraw on number edits, queue keeps logs open, one-
   assert.match(m, /snapshot\(\)/); assert.match(m, /syncAdv\(\)/); assert.match(m, /logOpen/); assert.match(m, /if \(d\.busy\) return/); assert.match(m, /d\.queueing/);
   assert.match(m, /long-press the first picture/); assert.match(m, /lt-undo/); assert.match(m, /already added/); assert.match(m, /could not be opened/);
 });
+
+test('families keep Qwen and Qwen Edit next to FLUX 3 Klein', () => {
+  assert.equal(FAMILIES.qwen, 'Qwen-Image'); assert.equal(FAMILIES['qwen-edit'], 'Qwen Image Edit'); assert.equal(FAMILIES.flux3, 'FLUX 3 Klein');
+  assert.equal(TRAINABLE.flux3.secPerStep, 4.1); // measured on the 5080
+});

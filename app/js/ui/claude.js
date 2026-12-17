@@ -15,6 +15,7 @@ import { h, toast } from './dom.js';
 import { speechSupport, listen } from '../lib/speech.js';
 import { viewUrl } from '../comfy-client.js';
 import { openLayer } from './layers.js';
+import { parseMarkdown } from '../lib/markdown.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 export const CLAY = '#D97757';
@@ -128,6 +129,16 @@ export class TalkInput {
   }
 }
 
+/** A reply as DOM nodes (batch 40): basic markdown, built with createElement only (no innerHTML). */
+export function renderMarkdown(text) {
+  const inl = (list) => list.map((n) => (n.t === 'text' ? n.s : n.t === 'code' ? h('code', {}, n.s)
+    : n.t === 'a' ? h('a', { href: n.href, target: '_blank', rel: 'noopener noreferrer' }, n.s)
+      : h(n.t === 'b' ? 'strong' : 'em', {}, inl(n.c))));
+  return parseMarkdown(text).map((b) => (b.t === 'code' ? h('pre.cl-code', {}, h('code', {}, b.text))
+    : b.t === 'ul' || b.t === 'ol' ? h(b.t + '.cl-list', {}, b.items.map((it) => h('li', {}, inl(it))))
+      : h('p.cl-p', {}, inl(b.c))));
+}
+
 /** A bottom sheet with a scrim; Escape and a tap on the scrim close it. */
 class Sheet {
   show(el) {
@@ -140,10 +151,12 @@ class Sheet {
     this.onDocKey = (e) => { if (e.key === 'Escape' && this.isOpen) this.close(); };
     document.addEventListener('keydown', this.onDocKey);
     this.layer = openLayer(() => this.close());
+    if (this.el.classList.contains('cl-chat-sheet')) document.body.classList.add('chat-open'); // the toast moves out of the way
   }
   get isOpen() { return !!this.el?.isConnected; }
   close() {
     this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
+    document.body.classList.remove('chat-open');
     if (this.onDocKey) { document.removeEventListener('keydown', this.onDocKey); this.onDocKey = null; }
     const l = this.layer; this.layer = null; l?.release();
   }
@@ -255,7 +268,7 @@ export class ChatSheet extends Sheet {
         h('div.cl-err-btns', {},
           h('button.link', { type: 'button', dataset: { act: 'chat-retry' }, onclick: () => { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); saveChat(chat); paint(); if (!this.pending) { talk.ta.value = m.retry; talk.paint(); talk.send(); } } }, 'Try again'),
           h('button.link', { type: 'button', dataset: { act: 'chat-drop' }, onclick: () => { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); saveChat(chat); paint(); } }, 'Remove')))
-      : h('div.cl-said', {}, h('div.cl-text', {}, m.text),
+      : h('div.cl-said', {}, h('div.cl-text.cl-md', {}, renderMarkdown(m.text)),
         m.changed?.length ? h('div.cl-changed', {}, h('i.i.i-check'), `Changed: ${m.changed.join(', ')}`,
           m.showForm ? h('button.link.cl-goform', { type: 'button', dataset: { act: 'show-form' }, onclick: () => { this.close(); m.showForm(); } }, 'Show the form') : null) : null,
         m.cost ? h('span.cl-cost', {}, m.cost) : null));
@@ -265,7 +278,7 @@ export class ChatSheet extends Sheet {
       log.replaceChildren(...(chat.length || extra.length ? [...chat.map(bubble), ...extra]
         : [h('p.cl-empty.muted', {}, 'Tell Claude what you are trying to do. It sees this screen, can change the prompt, settings and preset, fix a picture, merge looks, make variations and build a workflow. You press Run.')]));
       const last = log.lastElementChild;
-      if (atReply && last?.classList.contains('cl-said')) log.scrollTop = Math.max(0, last.offsetTop - log.offsetTop - 4);
+      if (atReply && last?.classList.contains('cl-said')) log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 4; // the START of the new reply
       else log.scrollTop = log.scrollHeight;
     };
     const friendly = (e) => (/failed to fetch|networkerror|load failed/i.test(e?.message || '') ? 'Could not reach the PC. Check the connection and try again.' : e?.message || 'Claude could not answer.');

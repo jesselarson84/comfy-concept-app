@@ -120,13 +120,14 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
   }
 
   /** Before a new set is uploaded: is the name queued (refused) or already a LoRA (warn)? */
-  async function check(slug) {
+  async function check(slug, family = null) {
     if (!SLUG.test(String(slug || ''))) throw err(400, 'Bad name');
     const queued = !!trainer?.busySlugs?.().has(slug);
     // item 201 (5): a failed / stopped / waiting record is not a LoRA
     let exists = Object.entries(meta.all()).some(([k, r]) => k.endsWith(`/${slug}`) && !['error', 'stopped', 'interrupted', 'waiting'].includes(r?.state));
     if (!exists) { try { exists = (await entries()).some((e) => e.mine && e.slug === slug); } catch { /* ComfyUI off */ } }
-    return { queued, exists };
+    const otherFamily = Object.entries(meta.all()).find(([k, r]) => k.endsWith(`/${slug}`) && !['error', 'stopped', 'interrupted'].includes(r?.state) && (!family || !k.startsWith(`${family}/`)))?.[0].split('/')[0] || null;
+    return { queued, exists, ...(family ? { otherFamily } : {}) };
   }
 
   async function removeFile(rel, d) {

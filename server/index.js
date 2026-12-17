@@ -563,7 +563,7 @@ export function createApp(cfg, opts = {}) {
     }
     // ---- Batch 31: the LoRA Manager's Library ----
     if (p === '/api/loras' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.list()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
-    if (p === '/api/loras/check' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.check(url.searchParams.get('slug'))); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
+    if (p === '/api/loras/check' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.check(url.searchParams.get('slug'), url.searchParams.get('family'))); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/loras/import' && req.method === 'POST') {
       try { return json(res, 201, await loraLibrary.importFile(req, { family: url.searchParams.get('family'), name: url.searchParams.get('name'), replace: url.searchParams.get('replace') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }

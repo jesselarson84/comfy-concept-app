@@ -26,7 +26,7 @@ test('wiring: guards and messages are present', () => {
   assert.match(main, /flagMissingSlot/);
   assert.match(src('js/ui/audio-player.js'), /cannot be played here/);
   assert.match(src('js/ui/mask-editor.js'), /Discard the mask/);
-  assert.match(src('js/ui/viewer.js'), /holds \$\{it\.count\} pictures/);
+  assert.match(src('js/ui/viewer.js'), /made together/);
   assert.match(src('js/ui/history-view.js'), /syncFavorite/);
   assert.match(src('styles.css'), /flex: 0 0 44px/);
 });
@@ -36,4 +36,12 @@ test('modelError gives plain sentences', async () => {
   if (!modelError) return;
   assert.match(modelError(new Error('Unexpected token < is not valid JSON')), /damaged/);
   assert.match(modelError(new Error('EMPTY')), /empty/);
+});
+
+test('208: every picture of an entry opens in the viewer, with a count badge and an exact confirm', () => {
+  const hv = src('js/ui/history-view.js');
+  assert.match(hv, /imgNo: n \+ 1/);
+  assert.match(hv, /thumb-count/);
+  assert.match(src('js/ui/viewer.js'), /Delete all \$\{it\.count\} pictures/);
+  assert.match(src('js/ui/viewer.js'), /o\.historyId === it\.historyId\) o\.deleted = true/);
 });

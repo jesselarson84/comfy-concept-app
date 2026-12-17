@@ -264,6 +264,9 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     if (!SLUG.test(String(slug || ''))) throw err(400, 'Bad name');
     if (folder !== `concept-train/${slug}`) throw err(400, 'Bad folder');
     if (busySlugs().has(slug) || adding.has(slug)) throw err(409, `"${slug}" is already in the queue. Pick another name.`);
+    // item 201 (6): the pictures and training folders are per name, so a name used by another model is refused
+    const other = Object.entries(meta?.all?.() || {}).find(([k, r]) => k.endsWith(`/${slug}`) && !k.startsWith(`${family}/`) && !['error', 'stopped', 'interrupted'].includes(r?.state));
+    if (other) throw err(409, `"${slug}" is already a LoRA for ${other[0].split('/')[0]}. Pick another name.`);
     adding.add(slug);
     try { return await addChecked(body); } finally { adding.delete(slug); }
   }

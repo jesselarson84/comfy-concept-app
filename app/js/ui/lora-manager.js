@@ -551,7 +551,8 @@ export class LoraManager {
     try {
       // a name that is queued would overwrite that job's pictures; one that exists trains afresh
       try {
-        const c = await req('GET', `/api/loras/check?${new URLSearchParams({ slug: d.slug })}`);
+        const c = await req('GET', `/api/loras/check?${new URLSearchParams({ slug: d.slug, family: d.family })}`);
+        if (c.otherFamily) { d.error = `"${d.slug}" is already a LoRA for ${FAMILIES[c.otherFamily] || c.otherFamily}. Pick another name.`; return this.paint(); }
         if (c.queued) { d.error = `"${d.slug}" is already in the queue. Pick another name.`; return this.paint(); }
         if (c.exists && !(await confirmDialog(`There is already a LoRA called "${d.slug}". Training it again replaces it, with its pictures, captions, preview pictures and checkpoints.`, 'Replace it'))) return this.paint();
       } catch { /* an older server: carry on */ }

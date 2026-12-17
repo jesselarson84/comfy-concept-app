@@ -5,7 +5,7 @@
 //              strength slider each; "+ Train new" opens the training screen.
 // The picks are kept per model family on this device (localStorage), so switching
 // between two Z-Image presets keeps them.
-import { h } from './dom.js';
+import { h, toast } from './dom.js';
 import { openLayer } from './layers.js';
 import { lorasFor, otherCount, loraName, FAMILIES, fmtStrength } from '../lib/loras.js';
 
@@ -92,6 +92,15 @@ export class LoraRow {
     const all = load();
     if (all[this.family]?.length && this.files.length) { all[this.family] = all[this.family].filter((p) => this.files.includes(p.file)); save(all); }
     this.paint();
+  }
+
+  /** Item 201 (9): picks from a History item / a restored job: only LoRAs that still exist are set (ComfyUI off: kept as they are). */
+  async restore(list) {
+    this.picks = list;
+    const files = await installedLoras();
+    if (files.offline || !files.length) return;
+    const keep = (list || []).filter((p) => files.includes(p.file));
+    if (keep.length !== (list || []).length) { this.files = files; this.picks = keep; toast(`${(list || []).length - keep.length} LoRA(s) from that picture are not installed any more`, 5000); }
   }
 
   /** The picks for the current preset: [{ file, strength }]. */

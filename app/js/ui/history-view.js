@@ -705,15 +705,22 @@ export class HistoryView {
       const files = s.entries.filter((e) => !e.images.length && e.files?.length);
       // Everything in the order of the tiles: pictures, then videos / audio / 3D / other files.
       const fileMeta = (e) => ({ prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id });
-      const all = [...items, ...files.map((e) => ({ file: e.files[0], meta: fileMeta(e) }))];
+      // Batch 40: an entry with several pictures opens with EVERY one of them (swipe / strip), not just the first.
+      const first = new Map(); // entry id -> index of its first picture in the viewer list
+      const viewItems = items.flatMap((it) => {
+        return it.count > 1 ? s.entries.find((e) => e.id === it.historyId).images.map((img, n) => ({ ...it, key: `${it.historyId}:${n}`, image: img, imgNo: n + 1 })) : [it];
+      });
+      { let at = 0; for (const it of items) { first.set(it.historyId, at); at += it.count > 1 ? it.count : 1; } }
+      const all = [...viewItems, ...files.map((e) => ({ file: e.files[0], meta: fileMeta(e) }))];
       const ids = allIds || [...items.map((i) => i.historyId), ...files.map((e) => e.id)];
       const check = () => h('span.sel-check', { 'aria-hidden': 'true' }, h('i.i.i-check'));
       const tiles = !open ? [] : [
         ...items.map((it, i) => {
           // The PC's premade poster (v = the job, so the phone keeps it), over a blur of it sent with the list.
           const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId }, style: lqStyle(it.lqip) }, // batch 33: no title tooltip (fought long-press / drag)
-            h('img', { src: posterUrl(it.image, { v: it.image.v ?? it.meta.promptId ?? it.historyId }), loading: 'lazy', decoding: 'async', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), check());
-          this.#press(b, it.historyId, () => (this.browse ? this.browse(all, i) : this.openViewer(() => items, i)));
+            h('img', { src: posterUrl(it.image, { v: it.image.v ?? it.meta.promptId ?? it.historyId }), loading: 'lazy', decoding: 'async', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), it.count > 1 ? h('span.thumb-count', { 'aria-label': `${it.count} pictures` }, String(it.count)) : null, check());
+          const vi = first.get(it.historyId) ?? i;
+          this.#press(b, it.historyId, () => (this.browse ? this.browse(all, vi) : this.openViewer(() => viewItems, vi)));
           return b;
         }),
         ...files.map((e, fi) => {
@@ -737,7 +744,7 @@ export class HistoryView {
           else if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
           else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
           else img.hidden = true;
-          this.#press(b, e.id, () => (this.browse ? this.browse(all, items.length + fi) : this.openFile?.(e.files[0], fileMeta(e))));
+          this.#press(b, e.id, () => (this.browse ? this.browse(all, viewItems.length + fi) : this.openFile?.(e.files[0], fileMeta(e))));
           return b;
         }),
       ];

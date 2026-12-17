@@ -240,7 +240,7 @@ const viewer = new Viewer({
     if (typeof it.meta?.mask === 'string' && current?.ai?.mask) { maskSlot.value = it.meta.mask; paintMask(); }
     if (typeof it.meta?.corners === 'string' && current?.ai?.corners) { cornerSlot.value = it.meta.corners; paintCorners(); }
     panel.reuse(it.meta || {});
-    if (Array.isArray(it.meta?.loras)) loraRow.picks = it.meta.loras; // batch 29
+    if (Array.isArray(it.meta?.loras)) loraRow.restore(it.meta.loras); // batch 29; batch 40 (item 201): missing LoRA files are dropped
     toast(`Prompt + seed ${it.meta?.seed ?? ''} loaded`);
   },
   onUseAsReference: (it) => useAsReference(it.image, it.historyId),
@@ -708,7 +708,7 @@ function startEdit(row) {
   if (typeof meta.mask === 'string' && current?.ai?.mask) { maskSlot.value = meta.mask; paintMask(); }
   if (typeof meta.corners === 'string' && current?.ai?.corners) { cornerSlot.value = meta.corners; cornerSlot.preview = null; paintCorners(); }
   panel.reuse(meta);
-  if (Array.isArray(meta.loras)) loraRow.picks = meta.loras; // batch 29
+  if (Array.isArray(meta.loras)) loraRow.restore(meta.loras); // batch 29; batch 40: checks the files exist
   panel.setSeed(j.randomSeed ? undefined : meta.seed);
   panel.setBatch(row.jobs.length);
   paintEdit();

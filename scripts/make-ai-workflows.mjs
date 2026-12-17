@@ -715,6 +715,23 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   wf['30'] = { inputs: { switch: true, on_false: ['6', 0], on_true: ['11', 0] }, class_type: 'ComfySwitchNode', _meta: { title: 'Clean up the photo (on/off)' } };
   const id = graft(wf, hy.workflow, 'm', { 2: ['30', 0] });
   wf[id('10')].inputs.filename_prefix = 'concept-app/photo_to_3d';
+  // COMFY-169: optional Direct3D-V3 refine of the coarse mesh (Refine shape with Direct3D, off by default): the cleaned photo
+  // and its BiRefNet mask are the front view; a switch picks the refined mesh for Max faces and the save.
+  const add = (key, class_type, inputs, title) => { wf[key] = { inputs, class_type, _meta: { title } }; return key; };
+  add('d1', 'CLIPVisionLoader', { clip_name: 'dino_v3_vit_h_bf16.safetensors' }, 'Direct3D refine: load DINOv3 ViT-H');
+  add('d2', 'UNETLoader', { unet_name: 'direct3d_v3_1.1_512_bf16.safetensors', weight_dtype: 'default' }, 'Direct3D refine: load Direct3D-V3 1.1 (stage)');
+  add('d3', 'Direct3DV3Conditioning', { clip_vision: L('d1'), resolution: '512', mesh: [id('19:9'), 0], front_image: ['30', 0], front_mask: [id('21'), 0] }, 'Direct3D refine: conditioning (coarse mesh + cleaned photo + mask)');
+  add('d4', 'KSampler', { seed: 0, steps: 20, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 0.6, model: L('d2'), positive: L('d3', 0), negative: L('d3', 1), latent_image: L('d3', 2) }, 'Direct3D refine: KSampler');
+  add('d5', 'Direct3DV3Decode', { samples: L('d4') }, 'Direct3D refine: decode');
+  add('d6', 'ComfySwitchNode', { switch: false, on_false: [id('19:9'), 0], on_true: L('d5') }, 'Refine shape with Direct3D (on / off)');
+  wf[id('26')].inputs.mesh = L('d6');
+  const DM = (r) => `direct3d_v3_1.1_${r}_bf16.safetensors`;
+  const stageSet = (r) => [{ node: 'd3', input: 'resolution', value: String(r) }, { node: 'd2', input: 'unet_name', value: DM(r) }];
+  const refineParams = {
+    d3dRefine: { node: 'd6', input: 'switch', type: 'enum', options: [false, true], default: false, label: 'Refine shape with Direct3D', control: 'seg', labels: { false: 'Off', true: 'On' }, span2: true, info: 'On: the mesh is refined by Direct3D-V3 1.1 from the cleaned photo before it is saved, for finer surface detail. Slower; needs the Direct3D files (about 5 GB). Off: the mesh as Hunyuan3D 2.1 builds it.' },
+    d3dStage: { node: 'd3', input: 'resolution', type: 'enum', options: ['512', '1024', '1536'], default: '512', label: 'Refine detail', control: 'seg', labels: { 512: '512', 1024: '1024', 1536: '1536' }, set: { 512: stageSet(512), 1024: stageSet(1024), 1536: stageSet(1536) }, when: { param: 'd3dRefine', is: true }, info: 'The grid the shape is refined on. 512 is fast; 1024 and 1536 keep finer detail and take longer.' },
+    d3dStrength: { node: 'd4', input: 'denoise', type: 'number', min: 0.2, max: 1, step: 0.05, default: 0.6, label: 'Refine strength', control: 'slider', when: { param: 'd3dRefine', is: true }, info: 'How far the refine may move away from the Hunyuan3D shape. Low keeps it and only sharpens; 1 redraws it from the picture alone.' },
+  };
   const hp = moveParams(hy.preset.params, id);
   files['wf-photo-to-3d'] = { preset: {
     kind: 'workflow', group: '3D Assets', label: 'Photo to 3D Model', menuPath: '3D Assets/Photo to 3D Model', menuOrder: 1,
@@ -726,7 +743,9 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       cleanup: { node: '30', input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Clean up photo', control: 'seg', labels: { false: 'Off', true: 'On' }, span2: true, info: 'On: the photo is cleaned up first (lighting removed, the object alone on a plain background) with Qwen Image Edit 2511, which gives Hunyuan3D a clearer shape. Off: the photo goes straight in (faster; fine for renders or studio shots).' },
       lightning: q.preset.params.lightning ? { ...q.preset.params.lightning, when: { param: 'cleanup', is: true } } : undefined,
       ...hp,
+      ...refineParams,
     },
+    pruneSwitches: true,
     maxBatch: 1, vram: { estMB: 16000, basis: 'Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)' }, gguf: q.preset.gguf,
     info: { image: 'A photo of one object, as much of it in view as possible (a three-quarter view shows the most shape). Take it with the + button or the Camera button.', prompt: 'Optional notes for the clean-up: what to keep or fix, e.g. "remove the hand holding it", "keep the sticker on the side". Leave empty to keep the object as it is.' },
   }, workflow: wf };
