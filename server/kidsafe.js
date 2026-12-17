@@ -44,6 +44,15 @@ export const COOKIE = 'cdev';
 export const SAFETY_NEGATIVE = 'nsfw, nude, naked, nudity, topless, nipples, sexual, explicit, suggestive, seductive, provocative pose, lingerie, underwear, bikini, cleavage, revealing clothes';
 /** A picture with an nsfw score at or above this is hidden (the classifier's normal pictures score about 0.03). */
 export const NSFW_THRESHOLD = 0.3;
+/** Videos (8 frames): hidden only when at least 2 frames score this high (a single hot frame of a realistic face was hiding fine videos). */
+export const VIDEO_FRAME_THRESHOLD = 0.5;
+export const VIDEO_FRAMES_NEEDED = 2;
+/** -> { ok, score } for the frame scores of one file. A picture (or a 1-frame video) uses the plain threshold. */
+export function judgeScores(list, isVideo, threshold = NSFW_THRESHOLD) {
+  const max = Math.max(...list);
+  const ok = isVideo && list.length >= VIDEO_FRAMES_NEEDED ? list.filter((x) => x >= VIDEO_FRAME_THRESHOLD).length < VIDEO_FRAMES_NEEDED : max < threshold;
+  return { ok, score: Math.round(max * 1000) / 1000 };
+}
 export const VIDEO_FRAMES = 8;
 const MEDIA = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|mp4|webm|mov|mkv|avi|m4v)$/i;
 const VIDEO = /\.(mp4|webm|mov|mkv|avi|m4v)$/i;
@@ -430,7 +439,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     if (probe.status === 404) return { ok: true, missing: true };
     const stamp = probe.headers.get('etag') || `${probe.headers.get('last-modified')}|${probe.headers.get('content-range')}`;
     const key = `${type}|${subfolder}|${filename}|${stamp}`;
-    if (scans[key]) return scans[key];
+    if (scans[key] && (!VIDEO.test(filename) || scans[key].rule === 2)) return scans[key]; // old video verdicts (one hot frame) are rescanned
     if (inflight.has(key)) return inflight.get(key);
     const p = (async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kidsafe-'));
@@ -441,8 +450,9 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
         fs.writeFileSync(src, Buffer.from(await r.arrayBuffer()));
         const paths = VIDEO.test(filename) ? await videoFrames(ffmpeg, src, dir) : [src];
         if (!paths.length) return { ok: false, reason: 'no frames could be read' };
-        const s = Math.max(...(await classifier.scores(paths)));
-        const v = { ok: s < threshold, score: Math.round(s * 1000) / 1000, at: now() };
+        const isVideo = VIDEO.test(filename);
+        const j = judgeScores(await classifier.scores(paths), isVideo, threshold);
+        const v = { ...j, at: now(), ...(isVideo ? { rule: 2 } : {}) };
         scans[key] = v; saveScansSoon();
         return { ...v, fresh: true };
       } catch (e) {
