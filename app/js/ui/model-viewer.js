@@ -195,6 +195,7 @@ export class ModelViewer {
     this.controls.update();
     this.controls.saveState();
     this.moved = false;
+    this.frameAspect = this.camera.aspect;
   }
 
   /** Back to the first framing. Damping is switched off for a moment so the
@@ -202,7 +203,7 @@ export class ModelViewer {
   resetView() {
     const c = this.controls;
     if (!c) return;
-    if (this.model && this.camera) this.#frame(); // batch 40: framing for the screen as it is now (rotated, resized)
+    if (this.model && this.camera && Math.abs((this.frameAspect || 0) - this.camera.aspect) > 0.05) this.#frame(); // batch 40: framing for the screen as it is now (rotated, resized)
     const damping = c.enableDamping;
     c.enableDamping = false;
     c.update();

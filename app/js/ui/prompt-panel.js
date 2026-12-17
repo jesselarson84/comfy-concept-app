@@ -192,8 +192,9 @@ export class PromptPanel {
 
   /** Show/hide controls for a preset ({ id, label, controls, ok, error, ai?, availability? }). */
   setWorkflow(wf) {
+    // a reload of the same preset (the list refreshing in the background) must not shut an open aspect menu
+    if (wf?.id !== this.wf?.id) this.closeAspect();
     this.wf = wf;
-    this.closeAspect();
     const e = this.el, s = this.state, c = wf?.ok ? wf.controls : null;
     const show = (el, on) => { el.hidden = !on; };
     // No description box: only real problems with the selected preset show here

@@ -18,6 +18,7 @@ globalThis.history = {
 };
 const wait = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
+const userBack = () => { if (idx > 0) { idx--; fire(); } }; // the browser's own Back button
 const L = await import('../../app/js/ui/layers.js');
 
 test('a state left by a reload is dropped on load (188)', () => {
@@ -33,10 +34,10 @@ test('openLayer pushes one entry and keeps the section flags (187)', async () =>
   assert.equal(history.state.layer != null, true);
   // the user's Back closes only the topmost layer
   const b = L.openLayer(() => closed.push('b'));
-  history.back(); await wait();
+  userBack(); await wait();
   assert.deepEqual(closed, ['b']);
   assert.equal(L._layerStackSize(), 1);
-  history.back(); await wait();
+  userBack(); await wait();
   assert.deepEqual(closed, ['b', 'a']);
   assert.equal(history.state.history, true);
   assert.equal(L._layerStackSize(), 0);
@@ -71,7 +72,21 @@ test('closeTopLayer runs the callback once and pops history', async () => {
 test('the captions step uses a layer: Back goes to set-up (176)', async () => {
   const draft = { step: 'captions' };
   L.openLayer(() => { draft.step = 'setup'; });
-  history.back(); await wait();
+  userBack(); await wait();
   assert.equal(draft.step, 'setup');
   assert.equal(history.state.history, true);
+});
+
+test('code that closes a section with history.back() while a layer is open keeps the layer', async () => {
+  history.replaceState({ viewer: true });
+  history.pushState({ viewer: true, extra: 1 }); // like the viewer's own entry
+  let closed = 0;
+  L.openLayer(() => { closed++; });
+  history.back(); // the viewer closing itself
+  await wait(60);
+  assert.equal(closed, 0);
+  assert.equal(L._layerStackSize(), 1);
+  assert.equal(history.state.layer != null, true);
+  assert.equal(history.state.extra, undefined);
+  L.closeTopLayer(); await wait(60);
 });

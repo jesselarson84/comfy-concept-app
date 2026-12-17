@@ -31,12 +31,12 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await s?.close(); });
 
-test('with AI Toolkit on the PC: Z-Image Turbo or Wan 2.2 (video)', async () => {
+test('with AI Toolkit on the PC: Z-Image Turbo, Wan 2.2 (video) or FLUX 3 Klein', async () => {
   await app(() => window.conceptApp.selectPreset('ai:wan22-14b-t2v'));
   await page.click('#lora-row [data-act="lora"]');
   await page.click('.lr-sheet [data-act="lora-train"]');
   await page.waitForSelector('.lt-models [data-v="wan22"]');
-  assert.deepEqual(await page.$$eval('.lt-models button', (b) => b.map((x) => x.textContent)), ['Z-Image Turbo', 'Wan 2.2 (video)']);
+  assert.deepEqual(await page.$$eval('.lt-models button', (b) => b.map((x) => x.textContent)), ['Z-Image Turbo', 'Wan 2.2 (video)', 'FLUX 3 Klein']);
   assert.equal(await page.getAttribute('.lt-models [data-v="wan22"]', 'class'), 'on', 'opened from a Wan preset: Wan is picked');
   assert.match(await page.textContent('.lora-manager'), /for the Wan 2\.2 video presets/);
   await page.screenshot({ path: path.join(SHOTS, 'b30-train-models.png') });

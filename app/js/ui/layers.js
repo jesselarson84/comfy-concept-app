@@ -17,27 +17,44 @@ const queue = [];
 const HAS = typeof history !== 'undefined' && typeof window !== 'undefined'; // false in the node unit tests
 const origPush = HAS ? history.pushState.bind(history) : () => {};
 const origReplace = HAS ? history.replaceState.bind(history) : () => {};
+const origGo = HAS ? history.go.bind(history) : () => {};
 
 function drain() {
   while (!waiting && queue.length) queue.shift()();
 }
 function busy() { return !!waiting || queue.length > 0; }
 function later(fn) { if (busy()) queue.push(fn); else fn(); }
-function finishBack() { clearTimeout(waiting); waiting = null; drain(); }
-function backOnce() {
+let external = false; // the Back in flight was somebody else's (the views underneath still get its popstate)
+let afterWait = null;
+function finishBack() { clearTimeout(waiting); waiting = null; const t = afterWait; afterWait = null; external = false; if (t) t(); drain(); }
+function goBack(m, then, ext) {
   waiting = setTimeout(finishBack, 350);
-  history.back();
+  external = ext; afterWait = then;
+  origGo(-m);
+}
+function backOnce() { goBack(1, null, false); }
+// Code that closes a section itself (history.back() / history.go(-n)) while layers are open must not
+// eat a layer's entry: step below the layers, then put the layers' entries back on top.
+function externalBack(m) {
+  later(() => {
+    if (!stack.length) return origGo(-m);
+    goBack(m + stack.length, () => { for (const l of stack) origPush({ ...(history.state || {}), layer: l.id }, ''); }, true);
+  });
 }
 
 if (HAS) {
 history.pushState = (...a) => { later(() => origPush(...a)); };
 history.replaceState = (...a) => { later(() => origReplace(...a)); };
+history.back = () => externalBack(1);
+history.go = (n = 0) => (n < 0 ? externalBack(-n) : origGo(n));
 }
 
-HAS && window.addEventListener('popstate', () => {
-  if (waiting) { finishBack(); return; } // our own Back
+HAS && window.addEventListener('popstate', (e) => {
+  // Layer Backs are ours alone: the views underneath (viewer, Files, Edit...) must not see them as 'leave'.
+  if (waiting) { if (!external) e?.stopImmediatePropagation?.(); finishBack(); return; } // our own Back
   // the user's Back: close every layer whose entry is gone, topmost first
   const cur = history.state?.layer;
+  if (stack.length && stack[stack.length - 1].id !== cur) e?.stopImmediatePropagation?.();
   while (stack.length && stack[stack.length - 1].id !== cur) {
     const l = stack.pop();
     l.done = true;

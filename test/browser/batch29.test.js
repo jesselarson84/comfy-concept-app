@@ -66,7 +66,7 @@ test('Train a LoRA: pictures, name, Character / Style, Z-Image; Next needs 15 pi
   await page.click('.lr-sheet [data-act="lora-train"]');
   await page.waitForSelector('.lora-manager .lm-tab[data-tab="train"].on');
   assert.match(await page.textContent('.lora-manager'), /0 of 15-30/);
-  assert.match(await page.textContent('.lora-manager'), /FLUX\.2 is too big to train on a 16 GB card/);
+  assert.match(await page.textContent('.lora-manager'), /Qwen writes the captions on the PC/);
   await page.click('[data-act="lt-captions"]');
   assert.match(await page.textContent('.lt-err'), /at least 15 pictures/);
   await page.screenshot({ path: path.join(SHOTS, 'b29-train.png') });

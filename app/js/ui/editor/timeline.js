@@ -109,7 +109,7 @@ export class Timeline {
     const count = Math.ceil((last + step * 4) / step);
     for (let i = 0; i <= count; i++) { const t = i * step; ruler.append(h('span', { style: { left: px(t) } }, step < 1 && t % 1 ? '' : fmt(t))); }
     // faint lines at each labelled time, down through the rows
-    const grid = h('div.ed-grid', { style: { backgroundSize: `${step * pps}px 100%` } });
+    const grid = h('div.ed-tgrid', { style: { backgroundSize: `${step * pps}px 100%` } });
 
     const box = (c, cls, ...kids) => {
       const sel = c.id === this.selected;
