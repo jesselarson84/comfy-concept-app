@@ -1501,9 +1501,8 @@ body.kid-mode #btn-canvas { display: none; }
 .kid-log-prompt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .kid-words { width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; background: #2c2d31; color: #fff; font: 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; resize: vertical; }
 
-/* ---- batch 40: Kid mode closes Claude chat, LoRA tab, video Edit; Nodes hidden until the PC answers ---- */
-body.kid-pending #btn-canvas,
-body.kid-mode #btn-lora, body.kid-mode #btn-edit, body.kid-mode .claude-fab { display: none !important; }
+/* ---- batch 40: Nodes hidden until the PC answers ---- */
+body.kid-pending #btn-canvas { display: none !important; }
 .kid-rename { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
 .kid-rename input { flex: 1; min-width: 0; height: 36px; }
 /* batch 40: 'Opening nodes…' over the blank ComfyUI frame */

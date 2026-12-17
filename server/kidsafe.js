@@ -118,17 +118,8 @@ export function kidOddRawPath(rawUrl) {
   return /%|\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(path) || /\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(dec);
 }
 
-/** Routes that stay closed on a kid device (batch 40). */
-export function kidApiClosedFor(method, p) {
-  const m = String(method || 'GET').toUpperCase();
-  const write = m !== 'GET' && m !== 'HEAD';
-  if (p === '/api/claude/ask') return true;
-  if (p === '/api/train' || p.startsWith('/api/train/')) return true;
-  if (p.startsWith('/api/loras') && write) return true;
-  if ((p === '/api/history/delete' || p === '/api/projects/delete') && write) return true;
-  if (p.startsWith('/api/editor/') && write) return true;
-  return false;
-}
+/** Jesse decides what a kid may use: nothing is closed except the Nodes page (and the filter itself). Kept as a hook. */
+export function kidApiClosedFor() { return false; }
 
 // ---- What a graph asks for -------------------------------------------------------
 const TEXT_KEYS = /^(text|prompt|positive|t5xxl|clip_l|text_g|text_l|string|value|lyrics|tags|caption|instruction|description|system_prompt|text_a|text_b|user_prompt)$/i;

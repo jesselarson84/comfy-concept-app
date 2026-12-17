@@ -1041,7 +1041,7 @@ function resume() {
 // stops; the user presses Run. What it changed gets an orange dot / outline until the
 // run finishes. The prompt's ⋮ Write / Talk prompt is Qwen only now (batch 36; was Gemma).
 let claudeStatus = null;
-const claudeOn = () => !!claudeStatus?.enabled && !document.body.classList.contains('kid-mode');
+const claudeOn = () => !!claudeStatus?.enabled;
 // Kid mode (server/kidsafe.js): body.kid-mode hides the node view button; the PC does the blocking.
 // A Kid mode device keeps no premade posters (sw.js): ones kept before it became a kid device go.
 const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) globalThis.caches?.delete('posters-v1').catch(() => {}); };

@@ -10,13 +10,13 @@ test('kid: odd /comfy paths are refused', () => {
   for (const u of ['/comfy/prompt', '/comfy/view?filename=a%20b.png', '/comfy/', '/api/history', '/comfy']) assert.equal(kidOddRawPath(u), false, u);
 });
 test('kid: closed routes', () => {
-  assert.equal(kidApiClosedFor('POST', '/api/claude/ask'), true);
-  assert.equal(kidApiClosedFor('GET', '/api/train/status'), true);
-  assert.equal(kidApiClosedFor('POST', '/api/train'), true);
-  assert.equal(kidApiClosedFor('POST', '/api/loras/delete'), true);
+  assert.equal(kidApiClosedFor('POST', '/api/claude/ask'), false);
+  assert.equal(kidApiClosedFor('GET', '/api/train/status'), false);
+  assert.equal(kidApiClosedFor('POST', '/api/train'), false);
+  assert.equal(kidApiClosedFor('POST', '/api/loras/delete'), false);
   assert.equal(kidApiClosedFor('GET', '/api/loras'), false);
-  assert.equal(kidApiClosedFor('POST', '/api/history/delete'), true);
-  assert.equal(kidApiClosedFor('POST', '/api/editor/export'), true);
+  assert.equal(kidApiClosedFor('POST', '/api/history/delete'), false);
+  assert.equal(kidApiClosedFor('POST', '/api/editor/export'), false);
   assert.equal(kidApiClosedFor('GET', '/api/history'), false);
 });
 test('word list fixes', () => {
@@ -71,7 +71,7 @@ async function cl(base) {
   await go('GET', '/api/config');
   return { go };
 }
-test('kid device: encoded paths, Claude chat, LoRA/train/delete closed; PIN lockout is per device', async () => {
+test('kid device: encoded paths closed (Claude, LoRA, deletes stay open for kids); PIN lockout is per device', async () => {
   const st = await startStack({});
   try {
     const parent = await cl(st.base), kid = await cl(st.base);
@@ -80,10 +80,6 @@ test('kid device: encoded paths, Claude chat, LoRA/train/delete closed; PIN lock
     for (const p of ['/comfy/%70rompt', '/comfy/api/%70rompt', '/comfy/%76iew?filename=a.png', '/comfy/%6danager/x', '/comfy//prompt']) {
       assert.equal((await kid.go(p.includes('prompt') ? 'POST' : 'GET', p, p.includes('prompt') ? { prompt: {} } : undefined)).status, 403, p);
     }
-    assert.equal((await kid.go('POST', '/api/claude/ask', { text: 'hi' })).status, 403);
-    assert.equal((await kid.go('POST', '/api/train/stop', {})).status, 403);
-    assert.equal((await kid.go('POST', '/api/loras/delete', { keys: [] })).status, 403);
-    assert.equal((await kid.go('POST', '/api/history/delete', { ids: [] })).status, 403);
     // 5 wrong PINs from the kid device do not lock the parent's device
     for (let i = 0; i < 5; i++) await kid.go('POST', '/api/kidsafe/parent', { pin: '0000' });
     assert.equal((await kid.go('POST', '/api/kidsafe/parent', { pin: '2468' })).status, 429);
