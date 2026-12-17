@@ -55,6 +55,7 @@ test('video player ⋮ has Delete too', async () => {
 });
 
 test('touch: long-press an audio tile, tap a video tile, trash deletes both', async () => {
+  await page.waitForTimeout(600); // the confirm dialog's tap shield (item 210) is gone by now
   const box = await page.locator('.thumb.is-file[data-file="song_00002.mp3"]').boundingBox();
   const cdp = await page.context().newCDPSession(page);
   const pt = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
