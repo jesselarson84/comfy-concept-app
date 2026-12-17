@@ -113,8 +113,8 @@ img.ed-layer:not([src]) { visibility: hidden; }
 .ed-tl.many .ed-label.empty, .ed-tl.many .ed-row.empty { height: 22px; }
 .ed-tl.many .ed-join { top: 8px; }
 .ed-tl-view { position: relative; flex: 1; min-width: 0; overflow: hidden; touch-action: none; cursor: grab; }
-.ed-tracks { position: relative; margin-left: 50%; will-change: transform; }
-.ed-playhead { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; z-index: 6; pointer-events: none; }
+.ed-tracks { position: relative; will-change: transform; }
+.ed-playhead { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; z-index: 6; pointer-events: none; }
 .ed-playhead::before { content: ""; position: absolute; left: -6px; top: 20px; border: 7px solid transparent; border-top-color: #fff; }
 .ed-ruler { position: relative; height: 30px; border-bottom: 1px solid var(--c-border); }
 .ed-ruler span { position: absolute; top: 0; height: 100%; border-left: 1px solid var(--c-border); padding: 5px 0 0 5px; font-size: 11px; color: var(--c-muted); }
@@ -204,3 +204,23 @@ img.ed-layer:not([src]) { visibility: hidden; }
 }
 .ed-sheet.ed-media-sheet { justify-content: flex-start; }
 .ed-media-sheet .ed-media { flex: none; }
+
+/* ==== batch 40: video editor ==== */
+/* solid transport icons: play white on blue, pause light grey on grey, side buttons mid grey */
+.btn.ed-play .i, .btn.ed-skip .i { width: 22px; height: 22px; }
+.btn.ed-play { color: #fff; }
+.btn.ed-play.playing { background: var(--c-card); color: #d6d6da; }
+.btn.ed-skip .i { color: #9a9aa0; }
+/* undo / redo: a press shows */
+.ed-history .btn { transition: background .12s, opacity .12s; }
+.ed-history .btn:active:not(:disabled) { background: var(--c-selected); }
+.ed-history .btn.pressed { animation: ed-press .35s ease-out; }
+@keyframes ed-press { 0% { background: var(--c-primary); transform: scale(.88); } 100% { background: transparent; transform: scale(1); } }
+.ed-history .btn:disabled { opacity: .3; }
+/* ruler: minor ticks and a faint grid */
+.ed-ruler.ticks { background-image: linear-gradient(90deg, #ffffff55 1px, transparent 1px); background-position: 0 100%; background-repeat: repeat-x; }
+.ed-tgrid { position: absolute; left: 0; right: 0; top: 30px; bottom: 0; background-image: linear-gradient(90deg, #ffffff12 1px, transparent 1px); background-repeat: repeat-x; pointer-events: none; }
+/* frame shape menu: the Create page's aspect picker */
+.ed-drop .ar-grid.ed-ar-grid { grid-template-columns: repeat(3, 1fr); }
+.ed-drop .ar-grid.ed-ar-res { grid-template-columns: repeat(2, 1fr); }
+.ed-drop .hsec { margin-top: 6px; }

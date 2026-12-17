@@ -12,6 +12,9 @@
 // An upper video track covers the lower ones. Two clips on one track never
 // overlap, except by the length of the transition between them.
 export const MIN_LEN = 0.2;
+export const TINY = 0.05; // a source shorter than MIN_LEN keeps its own length
+/** The shortest a clip may be: MIN_LEN, or the whole source when that is shorter. */
+const floorOf = (max) => Math.min(MIN_LEN, max);
 export const IMAGE_LEN = 4;
 export const PAD = 0.5; // the preview copy starts with 0.5 s of its first picture (pre-roll room)
 export const TRANS_D = 0.6;
@@ -78,16 +81,16 @@ function arrange(list, video) {
 export function sanitize(d = {}) {
   const video = (Array.isArray(d.video) ? d.video : []).filter(okSrc).slice(0, 500).map((c) => {
     const kind = c.kind === 'image' ? 'image' : 'video';
-    const max = kind === 'image' ? 600 : num(c.max, MIN_LEN, 36000, 36000);
-    const inn = kind === 'image' ? 0 : num(c.in, 0, Math.max(0, max - MIN_LEN), 0);
-    const len = num(c.len, MIN_LEN, Math.max(MIN_LEN, max - inn), kind === 'image' ? IMAGE_LEN : max - inn);
+    const max = kind === 'image' ? 600 : num(c.max, TINY, 36000, 36000);
+    const inn = kind === 'image' ? 0 : num(c.in, 0, Math.max(0, max - floorOf(max)), 0);
+    const len = num(c.len, Math.min(MIN_LEN, max - inn), Math.max(floorOf(max), max - inn), kind === 'image' ? IMAGE_LEN : max - inn);
     const t = c.trans && (c.trans.type === 'fade' || c.trans.type === 'black') ? { type: c.trans.type, d: num(c.trans.d, 0.1, 3, TRANS_D) } : null;
     return { id: str(c.id, 40) || uid('c'), kind, src: cleanSrc(c.src), track: trackNo(c.track), start: num(c.start, 0, 36000, null), in: round(inn), len: round(len), max: round(max), vol: num(c.vol, 0, 2, 1), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 0), trans: t };
   });
   const music = (Array.isArray(d.music) ? d.music : []).filter(okSrc).slice(0, 100).map((c) => {
-    const max = num(c.max, MIN_LEN, 36000, 36000);
-    const inn = num(c.in, 0, Math.max(0, max - MIN_LEN), 0);
-    return { id: str(c.id, 40) || uid('m'), src: cleanSrc(c.src), track: trackNo(c.track), start: round(num(c.start, 0, 36000, 0)), in: round(inn), len: round(num(c.len, MIN_LEN, Math.max(MIN_LEN, max - inn), max - inn)), max: round(max), vol: num(c.vol, 0, 2, 0.8), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 1) };
+    const max = num(c.max, TINY, 36000, 36000);
+    const inn = num(c.in, 0, Math.max(0, max - floorOf(max)), 0);
+    return { id: str(c.id, 40) || uid('m'), src: cleanSrc(c.src), track: trackNo(c.track), start: round(num(c.start, 0, 36000, 0)), in: round(inn), len: round(num(c.len, Math.min(MIN_LEN, max - inn), Math.max(floorOf(max), max - inn), max - inn)), max: round(max), vol: num(c.vol, 0, 2, 0.8), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 1) };
   });
   const text = (Array.isArray(d.text) ? d.text : []).filter((t) => t && String(t.text || '').trim()).slice(0, 100).map((t) => (
     { id: str(t.id, 40) || uid('t'), start: round(num(t.start, 0, 36000, 0)), len: round(num(t.len, 0.5, 600, 3)), text: str(t.text, 200), pos: ['top', 'center', 'bottom'].includes(t.pos) ? t.pos : 'bottom' }
@@ -185,10 +188,10 @@ export const trackEnd = (list, track = 0) => round(Math.max(0, ...list.filter((c
 /** A new clip from a media item { h, name, kind, dur }. No start yet: after the last one. */
 export function videoClip(m) {
   const image = m.kind === 'image';
-  return { id: uid('c'), kind: image ? 'image' : 'video', src: { h: m.h, name: m.name }, track: 0, start: null, in: 0, len: image ? IMAGE_LEN : round(Math.max(MIN_LEN, m.dur)), max: image ? 600 : round(Math.max(MIN_LEN, m.dur)), vol: 1, fi: 0, fo: 0, trans: null };
+  return { id: uid('c'), kind: image ? 'image' : 'video', src: { h: m.h, name: m.name }, track: 0, start: null, in: 0, len: image ? IMAGE_LEN : round(Math.max(TINY, m.dur)), max: image ? 600 : round(Math.max(TINY, m.dur)), vol: 1, fi: 0, fo: 0, trans: null };
 }
 export function musicClip(m, start = 0) {
-  const len = round(Math.max(MIN_LEN, m.dur));
+  const len = round(Math.max(TINY, m.dur));
   return { id: uid('m'), src: { h: m.h, name: m.name }, track: 0, start: round(Math.max(0, start)), in: 0, len, max: len, vol: 0.8, fi: 0, fo: 1 };
 }
 
@@ -270,14 +273,14 @@ export function trim(doc, id, edge, dt, from) {
     const next = others.find((x) => x.start > from.start);
     let max = image ? 600 : from.max - from.in;
     if (next) max = Math.min(max, next.start - from.start + (track === 'video' && c.trans ? overlapWanted({ ...c, len: from.len }, next) : 0));
-    c.len = round(Math.max(MIN_LEN, Math.min(max, from.len + dt)));
+    c.len = round(Math.max(Math.min(MIN_LEN, max), Math.min(max, from.len + dt)));
     if (track === 'video' && next && from.start + c.len < next.start - 0.02) c.trans = null;
     return;
   }
   const before = others.filter((x) => x.start < from.start).at(-1);
   const floor = before ? Math.min(from.start, end(before)) : 0;
   const lo = Math.max(image ? from.len - 600 : -from.in, floor - from.start);
-  const d = Math.max(lo, Math.min(from.len - MIN_LEN, dt));
+  const d = Math.max(lo, Math.min(from.len - Math.min(MIN_LEN, from.len), dt));
   c.len = round(from.len - d);
   c.start = round(from.start + d);
   if (!image) c.in = round(from.in + d);

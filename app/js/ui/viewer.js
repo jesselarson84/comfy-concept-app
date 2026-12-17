@@ -415,11 +415,13 @@ export class Viewer {
   /** Delete this one picture from the PC (after a confirm), then show the next one. */
   async remove() {
     const it = this.current(); if (!it?.historyId || !this.hooks.onDelete) return;
-    if (!(await confirmDialog('Delete this image from the PC? Its Drive copy goes to the Drive trash.', 'Delete'))) return;
+    const many = it.count > 1; // batch 40: an entry holding several pictures goes as a whole
+    if (!(await confirmDialog(many ? `This is picture ${it.imgNo || 1} of ${it.count} made together. Delete all ${it.count} pictures from the PC? Their Drive copies go to the Drive trash.` : 'Delete this image from the PC? Its Drive copy goes to the Drive trash.', 'Delete'))) return;
     let ok = false;
     try { ok = await this.hooks.onDelete(it); } catch (e) { toast(e.message, 8000); }
     if (!ok) return;
     it.deleted = true;
+    for (const o of this.getItems()) if (o.historyId === it.historyId) o.deleted = true; // the entry's other pictures went with it
     const n = this.items().length;
     if (!n) { this.close(); return; }
     const wasLast = this.index >= n;

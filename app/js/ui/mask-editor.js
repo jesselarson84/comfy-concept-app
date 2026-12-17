@@ -18,6 +18,7 @@ import { infoFor } from '../lib/setting-info.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { inputViewUrl } from '../comfy-client.js';
 import { samSelect } from '../api.js';
+import { confirmDialog } from './history-view.js';
 import { isEraserPointer, isPalm, brushWidth, smoothPoint, pinchView, fitView, toImage, maskPixels } from '../lib/mask-paint.js';
 
 const PAINT = '#fd9903';
@@ -59,7 +60,7 @@ export class MaskEditor {
       h('button.btn', { type: 'button', dataset: { act: 'clear' }, onclick: () => this.clear() }, 'Clear'));
     this.undoBtn = h('button.btn', { type: 'button', dataset: { act: 'undo' }, disabled: true, onclick: () => this.popUndo() }, 'Undo');
     this.doneBtn = h('button.btn', { type: 'button', dataset: { act: 'done' }, onclick: () => this.done() }, 'Done');
-    r.append(overlayTop('Mask', () => this.ov.close(), this.undoBtn, this.doneBtn), h('div.me-body', {}, this.stage, tools));
+    r.append(overlayTop('Mask', () => this.tryClose(), this.undoBtn, this.doneBtn), h('div.me-body', {}, this.stage, tools));
 
     const s = this.stage;
     s.addEventListener('pointerdown', (e) => this.down(e));
@@ -86,7 +87,7 @@ export class MaskEditor {
     this.ov.show();
     if (this.source !== sourceRef) {
       this.source = sourceRef;
-      this.undo = []; this.undoBtn.disabled = true;
+      this.undo = []; this.undoBtn.disabled = true; this.dirty = false;
       await new Promise((res, rej) => { this.img.onload = res; this.img.onerror = () => rej(new Error('Could not load the picture')); this.img.src = inputViewUrl(sourceRef); })
         .catch((e) => { toast(e.message); this.ov.close(); throw e; });
       this.w = this.img.naturalWidth; this.h = this.img.naturalHeight;
@@ -257,7 +258,15 @@ export class MaskEditor {
     c.globalCompositeOperation = 'source-over';
   }
 
+  /** Batch 40: X asks first when strokes were painted and not yet kept with Done. */
+  async tryClose() {
+    if (this.dirty && !(await confirmDialog('Discard the mask you painted? It has not been kept yet.', 'Discard'))) return;
+    this.dirty = false;
+    this.ov.close();
+  }
+
   pushUndo() {
+    this.dirty = true;
     this.undo.push(this.ctx.getImageData(0, 0, this.w, this.h));
     if (this.undo.length > UNDO_MAX) this.undo.shift();
     this.undoBtn.disabled = false;
@@ -297,7 +306,7 @@ export class MaskEditor {
     const r = await this.exportMask();
     if (!r.painted) { toast('Nothing painted'); return; }
     this.doneBtn.disabled = true;
-    try { await this.onDone?.(r); this.ov.close(); } catch (e) { toast(e.message, 6000); } finally { this.doneBtn.disabled = false; }
+    try { await this.onDone?.(r); this.dirty = false; this.ov.close(); } catch (e) { toast(e.message, 6000); } finally { this.doneBtn.disabled = false; }
   }
 }
 

@@ -1,0 +1,365 @@
+{
+ "m2": {
+  "inputs": {
+   "image": "3d_hunyuan3d-v2.1_input_image.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Object image #image",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m20": {
+  "inputs": {
+   "bg_removal_name": "birefnet_v2_dis5k_bf16.safetensors"
+  },
+  "class_type": "LoadBackgroundRemovalModel",
+  "_meta": {
+   "title": "Load Background Removal Model",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m21": {
+  "inputs": {
+   "bg_removal_model": [
+    "m20",
+    0
+   ],
+   "image": [
+    "m2",
+    0
+   ]
+  },
+  "class_type": "RemoveBackground",
+  "_meta": {
+   "title": "Remove Background",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m22": {
+  "inputs": {
+   "mask": [
+    "m21",
+    0
+   ]
+  },
+  "class_type": "InvertMask",
+  "_meta": {
+   "title": "Background mask",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m23": {
+  "inputs": {
+   "width": 64,
+   "height": 64,
+   "batch_size": 1,
+   "color": 16777215
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "White",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m24": {
+  "inputs": {
+   "destination": [
+    "m2",
+    0
+   ],
+   "source": [
+    "m23",
+    0
+   ],
+   "x": 0,
+   "y": 0,
+   "resize_source": true,
+   "mask": [
+    "m22",
+    0
+   ]
+  },
+  "class_type": "ImageCompositeMasked",
+  "_meta": {
+   "title": "Object on white",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m25": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "m2",
+    0
+   ],
+   "on_true": [
+    "m24",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Remove background on/off"
+  }
+ },
+ "m26": {
+  "inputs": {
+   "target_face_count": 0,
+   "placement_mode": "midpoint",
+   "mesh": [
+    "r5",
+    0
+   ]
+  },
+  "class_type": "DecimateMesh",
+  "_meta": {
+   "title": "Max faces (0 = full)"
+  }
+ },
+ "m19:1": {
+  "inputs": {
+   "ckpt_name": "hunyuan_3d_v2.1.safetensors"
+  },
+  "class_type": "ImageOnlyCheckpointLoader",
+  "_meta": {
+   "title": "Load Checkpoint Image Only (img2vid model)",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:3": {
+  "inputs": {
+   "shift": 1,
+   "sampling": "flow",
+   "model": [
+    "m19:1",
+    0
+   ]
+  },
+  "class_type": "ModelSamplingAuraFlow",
+  "_meta": {
+   "title": "ModelSamplingAuraFlow",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:13": {
+  "inputs": {
+   "crop": "center",
+   "clip_vision": [
+    "m19:1",
+    1
+   ],
+   "image": [
+    "m25",
+    0
+   ]
+  },
+  "class_type": "CLIPVisionEncode",
+  "_meta": {
+   "title": "CLIP Vision Encode",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:6": {
+  "inputs": {
+   "clip_vision_output": [
+    "m19:13",
+    0
+   ]
+  },
+  "class_type": "Hunyuan3Dv2Conditioning",
+  "_meta": {
+   "title": "Hunyuan3Dv2Conditioning",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:4": {
+  "inputs": {
+   "resolution": 4096,
+   "batch_size": 1
+  },
+  "class_type": "EmptyLatentHunyuan3Dv2",
+  "_meta": {
+   "title": "Empty Hunyuan 3D v2 Latent",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:7": {
+  "inputs": {
+   "seed": 952805179515179,
+   "steps": 30,
+   "cfg": 5,
+   "sampler_name": "euler",
+   "scheduler": "normal",
+   "denoise": 1,
+   "model": [
+    "m19:3",
+    0
+   ],
+   "positive": [
+    "m19:6",
+    0
+   ],
+   "negative": [
+    "m19:6",
+    1
+   ],
+   "latent_image": [
+    "m19:4",
+    0
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "KSampler",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:8": {
+  "inputs": {
+   "num_chunks": 8000,
+   "octree_resolution": 256,
+   "samples": [
+    "m19:7",
+    0
+   ],
+   "vae": [
+    "m19:1",
+    2
+   ]
+  },
+  "class_type": "VAEDecodeHunyuan3D",
+  "_meta": {
+   "title": "Hunyuan 3D VAE Decode",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "m19:9": {
+  "inputs": {
+   "algorithm": "surface net",
+   "threshold": 0.6,
+   "voxel": [
+    "m19:8",
+    0
+   ]
+  },
+  "class_type": "VoxelToMesh",
+  "_meta": {
+   "title": "Voxel to Mesh",
+   "cnr_id": "comfy-core",
+   "ver": "0.3.59"
+  }
+ },
+ "r1": {
+  "inputs": {
+   "clip_name": "dino_v3_vit_h_bf16.safetensors"
+  },
+  "class_type": "CLIPVisionLoader",
+  "_meta": {
+   "title": "Load DINOv3 ViT-H (Direct3D-V3)"
+  }
+ },
+ "r2": {
+  "inputs": {
+   "unet_name": "direct3d_v3_1.1_512_bf16.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "Load Direct3D-V3 1.1 (stage)"
+  }
+ },
+ "r3": {
+  "inputs": {
+   "clip_vision": [
+    "r1",
+    0
+   ],
+   "resolution": "512",
+   "mesh": [
+    "m19:9",
+    0
+   ],
+   "front_image": [
+    "m2",
+    0
+   ],
+   "front_mask": [
+    "m21",
+    0
+   ]
+  },
+  "class_type": "Direct3DV3Conditioning",
+  "_meta": {
+   "title": "Direct3D-V3 Conditioning (coarse mesh + front picture + mask)"
+  }
+ },
+ "r4": {
+  "inputs": {
+   "seed": 0,
+   "steps": 20,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 0.6,
+   "model": [
+    "r2",
+    0
+   ],
+   "positive": [
+    "r3",
+    0
+   ],
+   "negative": [
+    "r3",
+    1
+   ],
+   "latent_image": [
+    "r3",
+    2
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "Refine KSampler"
+  }
+ },
+ "r5": {
+  "inputs": {
+   "samples": [
+    "r4",
+    0
+   ]
+  },
+  "class_type": "Direct3DV3Decode",
+  "_meta": {
+   "title": "Direct3D-V3 Decode"
+  }
+ },
+ "r6": {
+  "inputs": {
+   "filename_prefix": "concept-app/hunyuan3d_refined",
+   "mesh": [
+    "m26",
+    0
+   ]
+  },
+  "class_type": "SaveGLB",
+  "_meta": {
+   "title": "Save 3D Model"
+  }
+ }
+}

@@ -59,11 +59,11 @@ test('delete: path traversal, absolute paths and odd names are refused, nothing 
   assert.ok(fs.existsSync(outside) && fs.existsSync(top) && fs.existsSync(path.join(t.root, 'secret.txt')));
 });
 
-test('delete: symlinks out of the folder are refused (file link, folder link, linked app folder)', async () => {
+test('delete: symlinks out of the folder are refused (file link, folder link, linked app folder)', async (ctx) => {
   const t = tempOutput();
   const victim = path.join(t.root, 'victim.png'); fs.writeFileSync(victim, 'v');
   const victimDir = path.join(t.root, 'vdir'); fs.mkdirSync(victimDir); fs.writeFileSync(path.join(victimDir, 'v.png'), 'v');
-  fs.symlinkSync(victim, path.join(t.out, 'concept-app', 'link.png'));
+  try { fs.symlinkSync(victim, path.join(t.out, 'concept-app', 'link.png')); } catch (e) { if (e.code === 'EPERM') return ctx.skip('Windows: symlinks need a privilege'); throw e; }
   fs.symlinkSync(victimDir, path.join(t.out, 'concept-app', 'linkdir'));
   assert.equal((await del({ filename: 'link.png', subfolder: 'concept-app', type: 'output' }, t.out)).ok, false);
   assert.equal((await del({ filename: 'v.png', subfolder: 'concept-app/linkdir', type: 'output' }, t.out)).ok, false);

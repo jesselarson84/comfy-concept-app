@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { TRAINABLE, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts } from '../app/js/lib/loras.js';
+import { TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts } from '../app/js/lib/loras.js';
 
 /** "--flag X" or "--flag=X" from ComfyUI's command line (system_stats argv). */
 export function argvFlag(argv, name) {
@@ -58,7 +58,11 @@ export function toolkitJob({ family, datasetDir, trainingDir, slug, steps, rank 
   if (s.rank) rank = s.rank;
   if (s.learningRate) learningRate = s.learningRate;
   const px = Number(s.resolution) || m.px;
-  const model = family === 'wan22'
+  // item 17: FLUX 3 Klein base (not distilled: guidance 4, 25 sample steps). The DiT file already in
+  // ComfyUI's diffusion_models/flux3_image_klein_bf16 is used in place (MODELS_PATH); 8-bit weights + low_vram, as Z-Image.
+  const model = family === 'flux3'
+    ? { name_or_path: 'black-forest-labs/flux-3-image-klein-base', arch: 'flux3', quantize: true, qtype: 'qfloat8', quantize_te: true, low_vram: true }
+    : family === 'wan22'
     ? { name_or_path: 'Wan-AI/Wan2.2-T2V-A14B-Diffusers', arch: 'wan22_14b', quantize: true, qtype: 'uint4|ostris/accuracy_recovery_adapters/wan22_14b_t2i_torchao_uint4.safetensors', quantize_te: false, low_vram: true, model_kwargs: { train_high_noise: true, train_low_noise: true } }
     : { name_or_path: 'Tongyi-MAI/Z-Image-Turbo', arch: 'zimage', assistant_lora_path: 'ostris/zimage_turbo_training_adapter/zimage_turbo_training_adapter_v2.safetensors', quantize: true, qtype: 'qfloat8', quantize_te: false, low_vram: true };
   const dataset = { folder_path: datasetDir, caption_ext: 'txt', caption_dropout_rate: s.captionDropout ?? 0.05, cache_latents_to_disk: true, resolution: [px] };
@@ -66,7 +70,7 @@ export function toolkitJob({ family, datasetDir, trainingDir, slug, steps, rank 
   const saveEvery = Number(s.saveEvery) || 0;
   const prompts = Array.isArray(samplePrompts) ? samplePrompts.filter(Boolean) : [];
   const sampleEvery = prompts.length ? Number(s.sampleEvery) || 0 : 0;
-  const sample = { sampler: 'flowmatch', sample_every: sampleEvery || 1000000, width: px, height: px, prompts: prompts.length ? prompts : ['photo'], neg: '', seed: 42, walk_seed: true, guidance_scale: family === 'wan22' ? 4 : 1, sample_steps: family === 'wan22' ? 20 : 8 };
+  const sample = { sampler: 'flowmatch', sample_every: sampleEvery || 1000000, width: px, height: px, prompts: prompts.length ? prompts : ['photo'], neg: '', seed: 42, walk_seed: true, guidance_scale: family === 'wan22' || family === 'flux3' ? 4 : 1, sample_steps: family === 'wan22' ? 20 : family === 'flux3' ? 25 : 8 };
   if (family === 'wan22') Object.assign(sample, { num_frames: 1, fps: 1 });
   return {
     job: 'extension',
@@ -149,6 +153,10 @@ export function listSamples(dir) {
 /** ComfyUI's folders (input / output / models), from its command line or config.local.json. */
 export async function comfyFolders({ cfg, getComfyUrl, fetchImpl = fetch }) {
   if (cfg.comfyInputDir && cfg.comfyOutputDir && cfg.comfyModelsDir) return comfyDirs([], cfg);
+  return comfyFoldersAsk({ cfg, getComfyUrl, fetchImpl });
+}
+async function comfyFoldersAsk({ cfg, getComfyUrl, fetchImpl = fetch }) {
+  if (cfg.comfyInputDir && cfg.comfyOutputDir && cfg.comfyModelsDir) return comfyDirs([], cfg);
   const r = await fetchImpl(getComfyUrl() + '/system_stats', { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`ComfyUI answered ${r.status}`);
   return comfyDirs((await r.json())?.system?.argv || [], cfg);
@@ -223,8 +231,23 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   /** Slugs that are waiting or training (their LoRA and pictures may not be deleted or reused). */
   const busySlugs = () => new Set(data.jobs.filter((j) => ['waiting', 'starting', 'training'].includes(j.state)).map((j) => j.slug));
 
+  // item 199: the folders are remembered (in memory and in data/training/dirs.json), so a start time
+  // or Start now still works while ComfyUI is closed (e.g. 11 PM, ComfyUI quit)
+  let lastDirs = null;
+  const dirsFile = () => path.join(work(), 'dirs.json');
   async function dirs() {
-    try { return await comfyFolders({ cfg, getComfyUrl, fetchImpl }); } catch (e) { throw err(503, `ComfyUI is needed to find its folders: ${e.message}`); }
+    try {
+      const d = await comfyFolders({ cfg, getComfyUrl, fetchImpl });
+      if (d.input && d.output && d.models && JSON.stringify(d) !== JSON.stringify(lastDirs)) {
+        lastDirs = d;
+        try { fs.mkdirSync(work(), { recursive: true }); fs.writeFileSync(dirsFile(), JSON.stringify(d)); } catch { /* not important */ }
+      }
+      return d;
+    } catch (e) {
+      if (!lastDirs) { try { const d = JSON.parse(fs.readFileSync(dirsFile(), 'utf8')); if (d?.input && d?.output && d?.models) lastDirs = d; } catch { /* none saved yet */ } }
+      if (lastDirs) return lastDirs;
+      throw err(503, `ComfyUI is needed to find its folders: ${e.message}`);
+    }
   }
 
   /**
@@ -232,16 +255,28 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
    * settings?, samplePrompts?, pictures?, replace?, startNow? }. The pictures and
    * captions must already be in ComfyUI's input/concept-train/<slug>/.
    */
+  const adding = new Set(); // item 177: names being queued right now (a double tap would pass the check twice)
   async function add(body = {}) {
+    body = body && typeof body === 'object' ? body : {}; // item 200: a null body is a 400, not a crash
     const { family, folder, slug } = body;
     if (!python()) throw err(503, 'AI Toolkit is not set up on the PC (see SETUP.md, "LoRA training").');
     if (!TRAINABLE[family]?.toolkit) throw err(400, 'That model cannot be trained here.');
     if (!SLUG.test(String(slug || ''))) throw err(400, 'Bad name');
     if (folder !== `concept-train/${slug}`) throw err(400, 'Bad folder');
-    if (busySlugs().has(slug)) throw err(409, `"${slug}" is already in the queue. Pick another name.`);
+    if (busySlugs().has(slug) || adding.has(slug)) throw err(409, `"${slug}" is already in the queue. Pick another name.`);
+    // item 201 (6): the pictures and training folders are per name, so a name used by another model is refused
+    const other = Object.entries(meta?.all?.() || {}).find(([k, r]) => k.endsWith(`/${slug}`) && !k.startsWith(`${family}/`) && !['error', 'stopped', 'interrupted'].includes(r?.state));
+    if (other) throw err(409, `"${slug}" is already a LoRA for ${other[0].split('/')[0]}. Pick another name.`);
+    adding.add(slug);
+    try { return await addChecked(body); } finally { adding.delete(slug); }
+  }
+  async function addChecked(body) {
+    const { family, folder, slug } = body;
     const d = await dirs();
     if (!d.input || !d.output || !d.models) throw err(503, 'ComfyUI\'s folders are unknown. Set "comfyInputDir", "comfyOutputDir" and "comfyModelsDir" in config.local.json.');
     if (!exists(path.join(d.input, 'concept-train', slug))) throw err(400, 'The pictures were not found on the PC.');
+    // item 173: pictures removed after they were uploaded must not be trained: keep only the files of the ones sent
+    if (Array.isArray(body.images) && body.images.length) pruneDataset(path.join(d.input, 'concept-train', slug), body.images);
     const kind = body.kind === 'style' ? 'style' : 'character';
     const pictures = Math.max(0, Math.min(200, Math.round(Number(body.pictures) || 0)));
     const settings = body.settings
@@ -264,6 +299,16 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     save();
     await pump();
     return pub(job);
+  }
+
+  /** Item 173: delete files in a dataset folder that belong to no listed picture (names without extension are compared). */
+  function pruneDataset(dir, images) {
+    const keep = new Set(images.map((n) => path.basename(String(n)).replace(/\.[^.]+$/, '')));
+    let names = []; try { names = fs.readdirSync(dir); } catch { return; }
+    for (const n of names) {
+      if (keep.has(n.replace(/\.[^.]+$/, ''))) continue;
+      try { fs.rmSync(path.join(dir, n), { force: true }); } catch { /* in use: left */ }
+    }
   }
 
   /** Batch 30's POST /api/train: start this one now (refused while another one trains). */
@@ -318,6 +363,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     // the GPU to itself: ComfyUI drops its models, Ollama its model
     try { await fetchImpl(getComfyUrl() + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(8000) }); } catch { /* not fatal */ }
     try { await ollama?.unloadAll?.(); } catch { /* not fatal */ }
+    if (job.state !== 'starting') return; // item 197: Stop was pressed while waiting for /free and Ollama: do not spawn
 
     let tail = '';
     const c = spawnImpl(py, ['run.py', jobFile], {
@@ -333,6 +379,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       const p = parseProgress(s, job.steps);
       if (p) {
         job.value = p.value;
+        if (job.state === 'stopped') return; // item 197: a progress line after Stop must not bring the state back
         if (job.state !== 'training') { job.state = 'training'; save(); }
         else if (now() - dirty.t > 30000) save();
       }
@@ -349,6 +396,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
         const lines = tail.split(/\r?\n|\r/).map((l) => l.trim()).filter(Boolean);
         const e = [...lines].reverse().find((l) => /Error|error:|Exception/.test(l));
         job.state = 'error'; job.error = `Training stopped with an error${e ? `: ${e.slice(0, 300)}` : ` (exit ${code})`}`;
+        if (/401|403|gated|restricted|Access to model|Cannot access gated|huggingface/i.test(tail) && /gated|401|403|Access to model|Repository Not Found/i.test(tail)) job.error = HF_ACCESS_HELP; // item 17
         job.log = lastLines(tail, 15);
         try { harvest(job, false); } catch { /* keep going */ }
         log('train: failed', job.error);

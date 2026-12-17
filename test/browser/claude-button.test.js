@@ -51,7 +51,7 @@ for (const [name, viewport] of [['phone', { width: 360, height: 760 }], ['tablet
     if (await page.isVisible('#st-key')) { await page.fill('#st-key', KEY); await page.click('[data-act="save-key"]'); await page.waitForSelector('[data-key="saved"]'); }
     assert.equal(await page.locator('.settings-sheet .claude-fab').count(), 0);
     await ok('topbar', 'Settings');
-    await page.click('.settings-sheet [data-act="close"]');
+    await page.goBack(); // Settings is a page: no X (item 167)
     await page.waitForSelector('.settings-sheet', { state: 'detached' });
     await ok('topbar', 'form');
     // a few pictures, then the viewer

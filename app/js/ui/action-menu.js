@@ -8,6 +8,7 @@
 // icon: an icon class ('i-share-2') or an element (driveLogo()).
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
+import { openLayer } from './layers.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -62,7 +63,6 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
 export class ActionMenu {
   constructor() {
     this.onKey = (e) => { if (e.key === 'Escape' && this.el) { e.stopPropagation(); this.close(); } };
-    this.onPop = () => this.close();
   }
 
   get isOpen() { return !!this.el; }
@@ -88,12 +88,15 @@ export class ActionMenu {
     this.el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
     document.body.append(this.scrim, this.el);
     // Batch 13: no room under the button (a row low in a sheet) -> open above it.
+    // batch 40: a button near the left edge (the first edit card): keep the menu fully on screen
+    const mw = this.el.offsetWidth;
+    if (r.right - mw < 8) { this.el.style.right = 'auto'; this.el.style.left = `${Math.max(8, Math.min(Math.round(r.left), window.innerWidth - mw - 8))}px`; }
     const mh = this.el.offsetHeight;
     if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) this.el.style.top = `${Math.round(r.top - 4 - mh)}px`;
     anchor.setAttribute('aria-expanded', 'true');
     this.anchor = anchor;
     document.addEventListener('keydown', this.onKey, true);
-    window.addEventListener('popstate', this.onPop);
+    this.layer = openLayer(() => this.close(true)); // batch 40: Back closes the menu first
     this.el.querySelector('.amenu-row')?.focus({ preventScroll: true });
   }
 
@@ -102,6 +105,6 @@ export class ActionMenu {
     this.scrim.remove(); this.el.remove(); this.scrim = this.el = null;
     this.anchor?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('keydown', this.onKey, true);
-    window.removeEventListener('popstate', this.onPop);
+    const l = this.layer; this.layer = null; l?.release();
   }
 }

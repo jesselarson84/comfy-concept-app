@@ -162,6 +162,15 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 - **LoRA captions:** *Caption all with Qwen* writes every caption in one style ("photo of <trigger>, <pose>, <angle>, <light>, <background>": only what changes, never the subject itself); each caption has a redo button.
 - **GPU sharing:** it never runs while ComfyUI is generating unless 10 GB or more is free (the server answers 409 "ComfyUI is generating"), and the memory profile unloads it before every ComfyUI job.
 
+## Batch 40 (big review batch)
+
+- **Android Back:** every popup, sheet, menu and confirm goes through one layer stack (`app/js/ui/layers.js`: `openLayer(onBack)` pushes one history entry, `.release()` when you close it yourself). Back closes only the top layer; stale history after a reload is dropped; the Android shell asks the page first (`window.__appBack`) and needs a second Back to exit.
+- **Kid mode:** /comfy paths with `%`, `//`, `\` or dot segments are refused for kid devices; kids keep Claude chat, LoRA training, Files deletes and the video editor (only the node view stays closed); the PIN lockout is per device with a growing delay; devices can be renamed.
+- **Nodes opens faster:** the proxy compresses (brotli/gzip, cached by ETag) and sends cache headers for hashed assets; the hidden Nodes frame is warmed up on tablets (phones only on Wi-Fi without Data Saver).
+- **LoRA training:** FLUX 3 Klein is a training choice (AI Toolkit `flux3`, needs Hugging Face access for the gated base repo unless the DiT is already in ComfyUI-Shared; the FLUX Kommunity licence note shows in the Train tab); many Train-tab bugs fixed (double taps, redraws, deleted pictures, names like Turbo Fox now show in the library).
+- **Video editor:** aspect picker like Create, pen hover no longer changes aspect, solid transport icons, undo/redo feedback, ruler ticks and faint grid, timeline starts at the left edge, scrub blends faded overlaps, export of 90+ clips (filter graph in a file; needs ffmpeg 7+).
+- **New presets:** ACE Music V1 Flash, Image to SVG (Unlimited SVG), Hunyuan3D 2.1 + Direct3D Refine; BiRefNet v2 for the 3D cut-out. Model files are listed in SETUP.md.
+
 ## Kid mode (content blocks for the kids' devices)
 
 Kid mode is switched on **per device** (Settings > Kid mode), so the kids' tablet or phone is protected and your own devices stay unrestricted. The rules live on the PC (`server/kidsafe.js`), so they are the same on the phone, the tablet and the PC, and nothing on the device can skip them.

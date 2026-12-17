@@ -49,10 +49,10 @@ const inside = (root, full) => full.startsWith(root + path.sep);
  * What deleting a Library entry removes. entry: from groupLoras (+ mine). -> { files, dirs }
  * files: LoRA files relative to a loras folder; dirs / extra: training leftovers (absolute).
  */
-export function deleteTargets(entry, { inputDir, dataDir }) {
+export function deleteTargets(entry, { inputDir, dataDir, trained = entry.mine }) {
   const files = [...entry.files, ...entry.checkpoints.flatMap((c) => c.files)];
   const dirs = [], extra = [];
-  if (entry.mine && SLUG.test(entry.slug)) {
+  if (trained && SLUG.test(entry.slug)) { // item 201 (7): only what the app trained (its record says so), not any file under concept/
     if (inputDir) dirs.push(path.join(inputDir, 'concept-train', entry.slug));
     dirs.push(path.join(dataDir, 'training', entry.slug));
     extra.push(path.join(dataDir, 'training', `${entry.slug}.yaml`));
@@ -95,7 +95,7 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
 
   async function entries() {
     let names;
-    try { names = await comfyList(); } catch (e) { throw err(503, `ComfyUI is not reachable, so its LoRAs cannot be listed (${e.message})`); }
+    try { names = await comfyList(); } catch (e) { throw err(503, 'ComfyUI is not reachable (is it running?), so its LoRAs cannot be listed.'); }
     return groupLoras(names);
   }
 
@@ -120,12 +120,14 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
   }
 
   /** Before a new set is uploaded: is the name queued (refused) or already a LoRA (warn)? */
-  async function check(slug) {
+  async function check(slug, family = null) {
     if (!SLUG.test(String(slug || ''))) throw err(400, 'Bad name');
     const queued = !!trainer?.busySlugs?.().has(slug);
-    let exists = Object.keys(meta.all()).some((k) => k.endsWith(`/${slug}`));
+    // item 201 (5): a failed / stopped / waiting record is not a LoRA
+    let exists = Object.entries(meta.all()).some(([k, r]) => k.endsWith(`/${slug}`) && !['error', 'stopped', 'interrupted', 'waiting'].includes(r?.state));
     if (!exists) { try { exists = (await entries()).some((e) => e.mine && e.slug === slug); } catch { /* ComfyUI off */ } }
-    return { queued, exists };
+    const otherFamily = Object.entries(meta.all()).find(([k, r]) => k.endsWith(`/${slug}`) && !['error', 'stopped', 'interrupted'].includes(r?.state) && (!family || !k.startsWith(`${family}/`)))?.[0].split('/')[0] || null;
+    return { queued, exists, ...(family ? { otherFamily } : {}) };
   }
 
   async function removeFile(rel, d) {
@@ -150,7 +152,8 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
       const e = all.find((x) => x.key === key);
       if (!e) { refused.push({ key, reason: 'Not found' }); continue; }
       if (e.mine && busy.has(e.slug)) { refused.push({ key, reason: 'It is in the training queue. Remove it there first.' }); continue; }
-      const t = deleteTargets(e, { inputDir: d.input, dataDir: cfg.dataDir });
+      const rec = meta.get(e.family, e.slug);
+      const t = deleteTargets(e, { inputDir: d.input, dataDir: cfg.dataDir, trained: e.mine && rec?.source !== 'imported' });
       let ok = true;
       for (const rel of t.files) {
         let r;
@@ -170,7 +173,8 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
    * Refuses a name that exists unless replace, and anything that is not a safetensors file.
    */
   async function importFile(req, { family, name, replace = false, maxBytes = 4 * 1024 ** 3 }) {
-    if (!FAMILIES[family] || family === 'other') throw err(400, 'Pick the model it is for');
+    if (typeof family !== 'string' || !Object.hasOwn(FAMILIES, family) || family === 'other') throw err(400, 'Pick the model it is for'); // item 200: 'constructor' is not a model
+    if (!String(name || '').replace(/\.safetensors$/i, '').trim()) throw err(400, 'Give it a name');
     const slug = slugify(String(name || '').replace(/\.safetensors$/i, ''));
     const d = await dirs();
     if (!d.output) throw err(503, 'ComfyUI\'s output folder is unknown. Set "comfyOutputDir" in config.local.json.');
@@ -178,7 +182,9 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
     const to = path.join(dir, `${slug}.safetensors`);
     if (fs.existsSync(to) && !replace) throw err(409, `There is already a LoRA called "${slug}" for ${FAMILIES[family]}.`);
     if (trainer?.busySlugs?.().has(slug)) throw err(409, `"${slug}" is in the training queue. Pick another name.`);
+    const madeDir = !fs.existsSync(dir);
     fs.mkdirSync(dir, { recursive: true });
+    const dropDir = () => { if (madeDir) { try { fs.rmdirSync(dir); } catch { /* not empty */ } } };
     const tmp = `${to}.part`;
     let size = 0, head = Buffer.alloc(0);
     await new Promise((resolve, reject) => {
@@ -192,8 +198,8 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
       out.on('error', reject);
       out.on('finish', resolve);
       req.pipe(out);
-    }).catch((e) => { fs.rmSync(tmp, { force: true }); throw e; });
-    if (!looksLikeSafetensors(head)) { fs.rmSync(tmp, { force: true }); throw err(400, 'That is not a .safetensors LoRA file'); }
+    }).catch((e) => { fs.rmSync(tmp, { force: true }); dropDir(); throw e; });
+    if (!looksLikeSafetensors(head)) { fs.rmSync(tmp, { force: true }); dropDir(); throw err(400, 'That is not a .safetensors LoRA file'); }
     fs.renameSync(tmp, to);
     meta.put({ family, slug, name: slug.replace(/-/g, ' '), kind: null, trigger: null, steps: null, settings: null, source: 'imported', state: 'done', files: [`concept/${family}/${slug}.safetensors`] });
     log(`loras: added concept/${family}/${slug}.safetensors (${Math.round(size / 1e6)} MB)`);

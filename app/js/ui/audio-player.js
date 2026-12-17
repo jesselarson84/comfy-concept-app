@@ -29,6 +29,8 @@ export function peaks(channels, buckets) {
   return out;
 }
 
+const WAVE_MAX_BYTES = 60 * 1024 * 1024;
+
 export class AudioPlayer {
   /** hooks: { onSave(file) (Drive or this phone), onShare(file) } - the ⋮ menu (batch 10) */
   constructor(hooks = {}) {
@@ -41,18 +43,23 @@ export class AudioPlayer {
     this.playBtn = h('button.btn.ap-play', { type: 'button', 'aria-label': 'Play', onclick: () => this.toggle() }, h('i.i.i-play'));
     this.scrub = h('input.ap-scrub', { type: 'range', min: 0, max: 0, step: 0.01, value: 0, 'aria-label': 'Position' });
     this.time = h('span.ap-time', {}, '0:00 / 0:00');
+    this.err = h('p.ap-error', { role: 'alert', hidden: true }, 'This audio cannot be played here');
     this.caption = h('div.ap-caption');
     this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.ov.root.append(this.top,
       (this.body = h('div.ap-body', {},
         h('div.ap-icon', {}, h('i.i.i-volume-2')),
         this.caption,
+        this.err,
         h('div.ap-wave-wrap', { onpointerdown: (e) => this.#seekFromWave(e) }, this.canvas),
         this.scrub,
         h('div.ap-row', {}, this.playBtn, this.time))));
-    this.swipe = swipeNav({ root: this.ov.root, surface: this.body, ignore: (t) => !!t.closest?.('.ap-wave-wrap, input, button') });
+    // Batch 40: the whole player takes the swipe (not just the centred 640 px column); only the content moves.
+    this.swipe = swipeNav({ root: this.ov.root, surface: this.ov.root, visual: this.body, ignore: (t) => !!t.closest?.('.ap-wave-wrap, input, button, .ov-top, .nav-arrow') });
     const a = this.audio;
-    a.addEventListener('loadedmetadata', () => this.#paint());
+    // Batch 40: an unplayable file says so (like the video player) instead of sitting at 0:00.
+    a.addEventListener('error', () => { if (a.getAttribute('src')) { this.err.hidden = false; this.playBtn.disabled = true; } });
+    a.addEventListener('loadedmetadata', () => { this.err.hidden = true; this.playBtn.disabled = false; this.#paint(); });
     a.addEventListener('durationchange', () => this.#paint());
     a.addEventListener('timeupdate', () => this.#paint());
     a.addEventListener('play', () => this.#paint());
@@ -74,6 +81,7 @@ export class AudioPlayer {
     this.file = file; this.meta = meta;
     this.top.setTitle(file.filename);
     this.caption.textContent = meta.prompt || '';
+    this.err.hidden = true; this.playBtn.disabled = false;
     this.peaks = null; this.decodedDuration = 0; this.waveState = 'loading';
     this.audio.src = viewUrl(file);
     this.audio.load();
@@ -89,7 +97,12 @@ export class AudioPlayer {
   async #loadWave(file) {
     const token = (this.token = {});
     try {
-      const buf = await (await fetch(viewUrl(file))).arrayBuffer();
+      // Batch 40: one download at a time, stopped when the player closes or moves on; a very long file
+      // is not downloaded a second time just for the wave (it keeps a flat wave).
+      this.abort = new AbortController();
+      const res = await fetch(viewUrl(file), { signal: this.abort.signal });
+      if (Number(res.headers.get('content-length')) > WAVE_MAX_BYTES) { this.abort.abort(); throw new Error('too big for a wave'); }
+      const buf = await res.arrayBuffer();
       const Ctx = window.AudioContext || window.webkitAudioContext;
       const ctx = new Ctx();
       try {
@@ -143,6 +156,8 @@ export class AudioPlayer {
 
   #stop() {
     this.token = null;
+    try { this.abort?.abort(); } catch {}
+    this.abort = null;
     try { this.audio.pause(); } catch {}
     this.audio.removeAttribute('src');
     try { this.audio.load(); } catch {}

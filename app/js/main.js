@@ -143,6 +143,18 @@ const nodeView = new NodeView({
   beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (editsView.on) await leaveEdits(); },
   onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
 });
+// Batch 40: warm up the hidden ComfyUI frame after the app has loaded, so Nodes opens fast.
+// Tablet: always. Phone: only on Wi-Fi without Data Saver (the download is several MB).
+// Never on a Kid mode device (the page is closed there) and never before the PC said so.
+setTimeout(function warmNodes() {
+  const c = navigator.connection || {};
+  const tablet = matchMedia('(min-width: 700px)').matches;
+  if (!tablet && !(c.type === 'wifi' && !c.saveData)) return;
+  if (c.saveData) return;
+  if (document.body.classList.contains('kid-pending')) { setTimeout(warmNodes, 2000); return; }
+  if (document.body.classList.contains('kid-mode')) return;
+  try { nodeView.warm(); } catch { /* the first tap loads it */ }
+}, 4000);
 // Save as preset (node view): the canvas graph into a picker section.
 const savePreset = new SavePresetSheet({
   getGraph: () => nodeView.currentGraph(),
@@ -209,7 +221,7 @@ async function leaveHistory() {
 }
 
 const viewer = new Viewer({
-  onFavorite: (it) => (it.historyId ? api.patchHistory(it.historyId, { favorite: it.favorite }) : Promise.reject(new Error('not saved yet'))),
+  onFavorite: (it) => (it.historyId ? api.patchHistory(it.historyId, { favorite: it.favorite }).then((r) => { historyView.syncFavorite?.(it.historyId, it.favorite); return r; }) : Promise.reject(new Error('not saved yet'))),
   onReuse: (it) => {
     if (isLocked()) return busy(); // Reuse rewrites the form: wait for the run to end
     // Batch 12: a job made in desktop ComfyUI: open its own workflow (kept by the server).
@@ -228,7 +240,7 @@ const viewer = new Viewer({
     if (typeof it.meta?.mask === 'string' && current?.ai?.mask) { maskSlot.value = it.meta.mask; paintMask(); }
     if (typeof it.meta?.corners === 'string' && current?.ai?.corners) { cornerSlot.value = it.meta.corners; paintCorners(); }
     panel.reuse(it.meta || {});
-    if (Array.isArray(it.meta?.loras)) loraRow.picks = it.meta.loras; // batch 29
+    if (Array.isArray(it.meta?.loras)) loraRow.restore(it.meta.loras); // batch 29; batch 40 (item 201): missing LoRA files are dropped
     toast(`Prompt + seed ${it.meta?.seed ?? ''} loaded`);
   },
   onUseAsReference: (it) => useAsReference(it.image, it.historyId),
@@ -553,9 +565,20 @@ const usable = isUsable;
 // remember: true only when keepId is a real user choice (just imported / saved).
 // Otherwise nothing is written: the remembered pick stays what the user last
 // picked, and a fresh client keeps getting the default (lib/preset-choice.js).
+const PRESETS_BANNER = 'App server not reachable - tap to retry';
+let presetsRetry = 0;
 async function loadWorkflows(keepId, { fresh = false, remember = false } = {}) {
   // Batch 16: one-off presets Claude built stay until the app closes.
-  try { workflows = [...(await api.getWorkflows({ fresh })), ...workflows.filter((w) => w.claude)]; } catch (e) { toast('Could not load presets: ' + e.message); return; }
+  try { workflows = [...(await api.getWorkflows({ fresh })), ...workflows.filter((w) => w.claude)]; } catch (e) {
+    // Batch 40: the app opened while the server was unreachable -> say so, and keep retrying until it answers.
+    if (!presetsRetry) toast('Could not load presets: ' + e.message);
+    banner(PRESETS_BANNER);
+    clearTimeout(presetsRetry);
+    presetsRetry = setTimeout(() => { presetsRetry = 0; loadWorkflows(keepId, { fresh, remember }); }, 5000);
+    return;
+  }
+  clearTimeout(presetsRetry); presetsRetry = 0;
+  if ($('#banner')?.textContent === PRESETS_BANNER) banner('');
   picker.setItems(workflows);
   // Last pick (old "fast-concept" etc. map to Klein) -> else Klein 4B T2I -> else first available AI Workflow entry.
   const pick = choosePreset(workflows, { keep: keepId, saved: localStorage.getItem('preset') });
@@ -638,10 +661,21 @@ async function generate({ prompts = null, reroll = false } = {}) {
  * Batch 12: "Save to batch" - the same jobs Run would queue, kept by the PC's
  * scheduler (server/scheduler.js) and run later, one after another.
  */
+let savingToBatch = false; // batch 40: a second tap while one is saving is ignored
 async function saveToBatch() {
-  const jobs = await batchJobs();
-  if (jobs) await batchSheet.add(jobs);
+  if (savingToBatch) return;
+  savingToBatch = true;
+  const btn = $('#btn-batch-add');
+  if (btn) btn.disabled = true;
+  try {
+    const jobs = await batchJobs();
+    if (jobs) await batchSheet.add(jobs);
+  } finally { savingToBatch = false; if (btn) btn.disabled = false; }
 }
+
+/** Batch 40: a fetch that could not reach the server says so, not "Failed to fetch". */
+const friendlyError = (e) => (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(e?.message))
+  ? 'ComfyUI is not reachable, start it first' : (e?.message || String(e)));
 
 /** The form as batch jobs (one row in the batch sheet), or null after saying what is missing. */
 async function batchJobs() {
@@ -674,7 +708,7 @@ function startEdit(row) {
   if (typeof meta.mask === 'string' && current?.ai?.mask) { maskSlot.value = meta.mask; paintMask(); }
   if (typeof meta.corners === 'string' && current?.ai?.corners) { cornerSlot.value = meta.corners; cornerSlot.preview = null; paintCorners(); }
   panel.reuse(meta);
-  if (Array.isArray(meta.loras)) loraRow.picks = meta.loras; // batch 29
+  if (Array.isArray(meta.loras)) loraRow.restore(meta.loras); // batch 29; batch 40: checks the files exist
   panel.setSeed(j.randomSeed ? undefined : meta.seed);
   panel.setBatch(row.jobs.length);
   paintEdit();
@@ -725,16 +759,25 @@ async function updateEdited() {
  * @param o.prompts  batch 23: one prompt per picture (Qwen's variations); the batch is their count.
  * @param o.reroll   batch 36: Re-roll, one picture with a new seed.
  */
+/** Batch 40: scroll the empty slot into view and flash it, so a phone user sees which one is missing. */
+function flagMissingSlot(sel) {
+  const el = document.querySelector(sel); if (!el) return;
+  el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  el.classList.remove('slot-missing'); void el.offsetWidth; el.classList.add('slot-missing');
+  setTimeout(() => el.classList.remove('slot-missing'), 2500);
+}
+
 async function buildRun({ prompts = null, reroll = false } = {}) {
   if (!current?.ok || !current.workflow) return toast(current?.availability?.reason || 'Pick a usable preset first', 6000);
   if (current.availability?.status === 'unavailable') return toast(`Unavailable: ${current.availability.reason}`, 8000);
   const c = current.controls;
   const v = panel.values();
   const missing = refs.missing();
+  if (missing.length) flagMissingSlot(`.ref-slot[data-node="${missing[0].node}"]`);
   if (missing.length) return toast(c.images.length > 1 || current.ai ? `Add a picture first (${missing[0].title.replace(/#\w+/g, '').trim() || 'image'})` : 'Add a reference image first');
   const missingFile = fileInputs.missing();
   if (missingFile.length) return toast(`Pick a ${missingFile[0].kind} first`);
-  if (maskSlot.missing()) return toast('Paint a mask first');
+  if (maskSlot.missing()) { flagMissingSlot('#mask-slot, .mask-slot'); return toast('Paint a mask first'); }
   const ai = current.ai;
   // Workflows with a built-in instruction (e.g. Remove Lighting) run with an empty prompt.
   if (c.prompt.length && !v.prompt.trim() && !ai?.promptDefault) return toast('Type a prompt');
@@ -844,7 +887,7 @@ async function startRun(workflowId, jobs) {
     run = queue.lastRun; // submit() adds the run's items before its first await
     lock.started(run);
     await p;
-  } catch (e) { toast(e.message, 8000); } finally { if (lock.starting) lock.started([]); paintThumbs(); }
+  } catch (e) { toast(friendlyError(e), 8000); } finally { if (lock.starting) lock.started([]); paintThumbs(); }
   return run;
 }
 
@@ -853,7 +896,11 @@ $('#btn-batch-add').addEventListener('click', saveToBatch);
 $('#btn-edit-cancel').addEventListener('click', () => endEdit(true));
 $('#btn-edit-update').addEventListener('click', updateEdited);
 $('#prompt').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) generate(); });
-$('#btn-cancel').addEventListener('click', async () => { lock.cancel(); await queue.cancelAll(); paintThumbs(); toast('Queue cleared'); });
+$('#btn-cancel').addEventListener('click', async () => {
+  lock.cancel();
+  try { await queue.cancelAll(); paintThumbs(); toast('Queue cleared'); }
+  catch (e) { paintThumbs(); toast(`Could not cancel: ${friendlyError(e)}`, 8000); }
+});
 $('#btn-clear').addEventListener('click', () => queue.clearFinished());
 
 // ---- thumbnails ------------------------------------------------------------
@@ -998,7 +1045,10 @@ const claudeOn = () => !!claudeStatus?.enabled;
 // Kid mode (server/kidsafe.js): body.kid-mode hides the node view button; the PC does the blocking.
 // A Kid mode device keeps no premade posters (sw.js): ones kept before it became a kid device go.
 const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) globalThis.caches?.delete('posters-v1').catch(() => {}); };
-api.getKidSafe().then((s) => setKidMode(s?.device?.kid)).catch(() => {});
+// Until the PC answers, the Nodes button stays hidden (body.kid-pending); if the answer never
+// comes it stays hidden (the PC closes the page for kid devices anyway).
+document.body.classList.add('kid-pending');
+api.getKidSafe().then((s) => { setKidMode(s?.device?.kid); document.body.classList.remove('kid-pending'); }).catch(() => {});
 const settingsSheet = new SettingsSheet({
   button: $('#btn-settings'), host: $('#settings-host'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
   onShow: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
@@ -1630,7 +1680,7 @@ async function addVariations(a, r) {
 async function start() {
   // Batch 24: ComfyUI not running -> the Launch ComfyUI card over the app.
   // (one slow answer is not enough: it shows only if ComfyUI still does not answer, and the socket is not up, 4 s later)
-  try { config = await api.getConfig(); if (!config.comfyReachable) setTimeout(() => { if (!comfy.connected) checkComfy(); }, 4000); } catch { banner('App server not reachable'); }
+  try { config = await api.getConfig(); if (!config.comfyReachable) setTimeout(() => { if (!comfy.connected) checkComfy(); }, 4000); } catch { banner(PRESETS_BANNER); }
   await loadWorkflows();
   loadMemorySettings();
   await loadClaude();
@@ -1649,7 +1699,8 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { resume(); loadWorkflows(current?.id); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
   window.addEventListener('focus', resume);
-  window.addEventListener('online', resume);
+  window.addEventListener('online', () => { resume(); if (presetsRetry) loadWorkflows(current?.id); });
+  $('#banner')?.addEventListener('click', () => { if ($('#banner').textContent === PRESETS_BANNER) loadWorkflows(current?.id); });
   // Restored jobs belong to the old page's websocket client: poll /history for them.
   setInterval(() => { if (!document.hidden && queue.active.some((i) => i.restored)) queue.resync(); }, 4000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

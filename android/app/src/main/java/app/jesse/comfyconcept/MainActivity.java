@@ -213,14 +213,25 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        // The web viewer pushes a history entry, so Back closes it first.
+        // Batch 40 (item 222): the Nodes view first (ComfyUI's own iframe history entries must not eat Back).
         if (web != null && web.canGoBack()) {
             hideError();
-            web.goBack();
+            web.evaluateJavascript("(window.__appBack&&window.__appBack())===true", value -> {
+                if (!"true".equals(value) && web != null && web.canGoBack()) web.goBack();
+            });
+            return;
+        }
+        // Nothing left to go back to: ask for a second Back within 2 seconds before leaving.
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastBackAt > 2000) {
+            lastBackAt = now;
+            Toast.makeText(getApplicationContext(), "Press Back again to exit", Toast.LENGTH_SHORT).show();
             return;
         }
         super.onBackPressed();
     }
+
+    private long lastBackAt = 0;
 
     // ---------------------------------------------------------------- intents
 

@@ -13,12 +13,13 @@ const PRE = 0.4, PRELOAD = 2.5, KEEP = 8; // KEEP: players kept before an idle o
 
 export class Stage {
   /** media: MediaStore. onState(): playing / paused changed. */
-  constructor(media, onState = () => {}) {
-    this.media = media; this.onState = onState;
+  constructor(media, onState = () => {}, onEmpty = () => {}) {
+    this.media = media; this.onState = onState; this.onEmpty = onEmpty;
     this.doc = null; this.T = 0; this.playing = false; this.started = false; this.run = 0; this.seekToken = 0; this.c0 = 0;
     this.players = []; // { v, id (clip), swap, gain }
     this.images = new Map(); // clip id -> <img>
     this.still = h('div.ed-still', { hidden: true });
+    this.stills = []; // one picture per clip while scrubbing
     this.titles = h('canvas.ed-titles');
     this.msg = h('div.ed-stage-msg', { hidden: true });
     this.layers = h('div.ed-layers');
@@ -157,6 +158,7 @@ export class Stage {
     if (key !== this.titleKey) { this.titleKey = key; drawTitles(this.titles, on, size); }
   }
 
+  #noStills() { this.still.hidden = true; for (const el of this.stills) el.hidden = true; }
   #say(text) { this.msg.hidden = !text; this.msg.textContent = text || ''; }
   #problem(c) {
     const m = this.media.get(c?.src);
@@ -171,7 +173,7 @@ export class Stage {
     this.#title(this.T);
     const on = activeAt(this.doc, this.T);
     this.#say(on.length ? this.#problem(on.at(-1)) : '');
-    if (!on.length) { this.#paint([]); this.still.hidden = true; return; }
+    if (!on.length) { this.#paint([]); this.#noStills(); return; }
     const busy = new Set(on.map((c) => c.id));
     const loaded = on.map((c) => this.#load(c, this.T, busy));
     const wait = (x) => new Promise((done) => {
@@ -185,43 +187,54 @@ export class Stage {
     this.#paint(loaded.map((x) => ({ el: x.el, o: opacityAt(this.doc, x.c, this.T) })));
     await Promise.all(loaded.map(wait));
     if (token !== this.seekToken) return;
-    this.still.hidden = true;
+    this.#noStills();
   }
 
-  /** While the timeline moves: the filmstrip picture of the top clip at t, no seeking. */
+  /** While the timeline moves: the filmstrip pictures of every clip on screen at t, stacked and
+   *  faded like playback (a fading top clip shows the lower track under it), no seeking. */
   scrub(t) {
     this.seekToken++;
     this.T = Math.max(0, Math.min(this.L.total - 0.01, t));
     this.#title(this.T);
-    const c = activeAt(this.doc, this.T).at(-1);
     this.#paint([]);
-    if (!c) { this.still.hidden = true; this.#say(''); return; }
+    const on = activeAt(this.doc, this.T);
+    const top = on.at(-1);
+    this.#say(top ? this.#problem(top) : '');
+    const ready = on.filter((c) => this.media.get(c.src)?.state === 'ready');
+    // one still per clip, bottom first; the first is opaque so nothing but black is under it
+    while (this.stills.length < ready.length) { const el = h('div.ed-still', { hidden: true }); this.stills.push(el); this.frame.insertBefore(el, this.titles); }
+    this.stills.forEach((el, i) => {
+      const c = ready[i];
+      el.hidden = !c;
+      if (c) this.#drawStill(el, c, this.T);
+    });
+  }
+
+  #drawStill(el, c, t) {
     const m = this.media.get(c.src);
-    this.#say(this.#problem(c));
-    if (m?.state !== 'ready') { this.still.hidden = true; return; }
-    this.still.hidden = false;
     const w = this.frame.clientWidth, ht = this.frame.clientHeight;
-    const base = { opacity: opacityAt(this.doc, c, this.T) };
-    if (c.kind === 'image') { Object.assign(this.still.style, base, { backgroundImage: `url(${m.url})`, backgroundSize: 'contain', backgroundPosition: 'center', width: `${w}px`, height: `${ht}px`, left: '0', top: '0' }); return; }
+    const base = { opacity: opacityAt(this.doc, c, t) };
+    if (c.kind === 'image') { Object.assign(el.style, base, { backgroundImage: `url(${m.url})`, backgroundSize: 'contain', backgroundPosition: 'center', width: `${w}px`, height: `${ht}px`, left: '0', top: '0' }); return; }
     // one filmstrip cell is a 16:9 centre crop of the picture: drawn where that crop sits
     const aspect = m.width / m.height || 16 / 9, fit = Math.min(w / aspect, ht), pw = fit * aspect, ph = fit;
     const cell = 16 / 9, sw = aspect > cell ? ph * cell : pw, sh = aspect > cell ? ph : pw / cell;
     const frames = m.strip?.frames || 1;
-    const n = Math.max(0, Math.min(frames - 1, Math.floor((c.in + this.T - c.start) * (m.strip?.rate || 2))));
-    Object.assign(this.still.style, base, { backgroundImage: `url(${m.stripUrl})`, width: `${sw}px`, height: `${sh}px`, left: `${(w - sw) / 2}px`, top: `${(ht - sh) / 2}px`, backgroundSize: `${frames * sw}px ${sh}px`, backgroundPosition: `${-n * sw}px 0` });
+    const n = Math.max(0, Math.min(frames - 1, Math.floor((c.in + t - c.start) * (m.strip?.rate || 2))));
+    Object.assign(el.style, base, { backgroundImage: `url(${m.stripUrl})`, width: `${sw}px`, height: `${sh}px`, left: `${(w - sw) / 2}px`, top: `${(ht - sh) / 2}px`, backgroundSize: `${frames * sw}px ${sh}px`, backgroundPosition: `${-n * sw}px 0` });
   }
 
   // ---------- play ----------
   toggle() { if (this.playing) this.pause(); else this.play(); }
 
   async play() {
-    if (!this.doc || !this.L.total || this.playing) return;
+    if (this.playing) return;
+    if (!this.doc || !this.L.total) { this.onEmpty(); return; } // nothing to play: say so
     this.#audio();
     await this.ctx.resume();
     if (this.T >= this.L.total - 0.1) this.T = 0;
     const run = ++this.run;
     this.seekToken++;
-    this.playing = true; this.started = false; this.still.hidden = true; this.onState();
+    this.playing = true; this.started = false; this.#noStills(); this.onState();
     const t = this.T;
     const on = activeAt(this.doc, t), busy = new Set(on.map((c) => c.id));
     const loaded = on.map((c) => this.#load(c, t, busy));

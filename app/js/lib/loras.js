@@ -11,12 +11,14 @@
 // -----------------------------------------------------------------------------
 
 export const FAMILIES = {
-  zimage: 'Z-Image', flux1: 'FLUX.1', flux2: 'FLUX.2', qwen: 'Qwen-Image', 'qwen-edit': 'Qwen Image Edit',
+  zimage: 'Z-Image', flux1: 'FLUX.1', flux2: 'FLUX.2', flux3: 'FLUX 3 Klein', qwen: 'Qwen-Image', 'qwen-edit': 'Qwen Image Edit',
   wan22: 'Wan 2.2', hunyuan15: 'HunyuanVideo 1.5', ltx: 'LTX-2.5', other: 'Other', // batch 35: LTX-2.5 (camera LoRAs)
 };
 
 /** The presets' own speed-up LoRAs, and IC-LoRAs (they only work with a guide video, as in LTX-2.5 Control): never offered in the picker. */
 const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm|ic[-_]lora/i;
+/** Item 195: LoRAs trained or added in the app (concept/ folder) are never helpers, whatever their name says. */
+const isHelper = (f) => HELPERS.test(f) && !/(^|[\\/])concept[\\/]/i.test(f);
 
 /**
  * Which model a LoRA is for, from its path. LoRAs trained in the app are saved as
@@ -32,7 +34,8 @@ export function loraFamily(file) {
   if (/qwen/.test(f)) return 'qwen';
   if (/wan[-_ ]?2|wan22|\bwan\b/.test(f)) return 'wan22';
   if (/hunyuan[-_ ]?video|hyvideo|hunyuan/.test(f)) return 'hunyuan15';
-  if (/flux[-_ .]?2|flux2|klein/.test(f)) return 'flux2';
+  if (/flux[-_ .]?2|flux2/.test(f)) return 'flux2'; // 'flux2_klein_style' stays FLUX.2 (batch 29)
+  if (/flux[-_ .]?3|flux3|klein/.test(f)) return 'flux3'; // item 17: Klein is FLUX 3 (its own family)
   if (/flux/.test(f)) return 'flux1';
   return 'other';
 }
@@ -48,7 +51,7 @@ export function lorasFor(list, family) {
   const all = (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string');
   const set = new Set(all);
   return all
-    .filter((f) => !HELPERS.test(f))
+    .filter((f) => !isHelper(f))
     // a Wan 2.2 pair (name_high_noise + name_low_noise, as the app trains them) is one entry:
     // the high-noise file stands for both (injectLoras gives each model its half)
     .filter((f) => !(LOW.test(f) && set.has(f.replace(LOW, '_high_noise'))))
@@ -59,7 +62,7 @@ export function lorasFor(list, family) {
 
 /** How many installed LoRAs are for other models (the picker says so). */
 export function otherCount(list, family) {
-  return (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string' && !HELPERS.test(f) && loraFamily(f) !== family).length;
+  return (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string' && !isHelper(f) && loraFamily(f) !== family).length;
 }
 
 const HIGH = /_high_noise(?=\.safetensors$)/i, LOW = /_low_noise(?=\.safetensors$)/i;
@@ -110,10 +113,30 @@ export function injectLoras(workflow, spec, picks) {
 export const TRAINABLE = {
   zimage: { label: 'Z-Image Turbo', px: 1024, secPerStep: 2.7, loadSec: 120, toolkit: true, unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
   wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 4, loadSec: 360, toolkit: true },
+  // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). Previews (SAMPLE_SECONDS) are still an estimate.
+  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 4.1, loadSec: 90, toolkit: true, licence: true }, // measured 2026-12-17 on the 5080: 4.1 s/step at 1024, ~60 s load, peak ~12.8 GB over idle
 };
 
+/** Item 17: the FLUX Kommunity License note shown when FLUX 3 Klein is picked (not legal advice). */
+export const KLEIN_LICENCE = 'FLUX 3 Klein licence (FLUX Kommunity License v1.0): free for you while your yearly revenue is under US$5M, and pictures made with the LoRA may be used commercially. The LoRA itself is a derivative: do not sell or share it without a commercial licence from Black Forest Labs. Do not use its pictures to train another AI model, and do not put it inside a service for others.';
+/** Item 17: shown when the first-time download from Hugging Face is refused (the base model is gated). */
+export const HF_ACCESS_HELP = 'Hugging Face refused the FLUX 3 Klein download. On the PC: open huggingface.co/black-forest-labs/flux-3-image-klein-base, accept the licence, then run "huggingface-cli login" (or set an HF_TOKEN). Then try again.';
+
 /** "Keeper (my character)" -> "keeper-my-character" (file and folder names). */
-export const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'lora';
+export const slugify = (s) => {
+  const raw = String(s || '').trim();
+  const full = raw.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  // item 198: a name with no Latin letters ('日本語') or one cut at 40 characters gets a short hash, so two different names never share a file
+  const hash = () => { let x = 5381; for (const c of raw) x = ((x * 33) ^ c.codePointAt(0)) >>> 0; return x.toString(36).slice(0, 6); };
+  if (!full) return raw ? `lora-${hash()}` : 'lora';
+  return full.length > 40 ? `${full.slice(0, 33).replace(/-+$/, '')}-${hash()}` : full;
+};
+/** Item 198: the default trigger word for a slug (editable in the Train tab). */
+export const defaultTrigger = (slug) => String(slug || '').replace(/-/g, '').slice(0, 12) || 'subject';
+/** Item 198: a trigger word typed by hand: letters, digits, - and _ only, 1-24 characters. */
+export const cleanTrigger = (t) => String(t || '').trim().replace(/\s+/g, '').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24);
+/** Item 201 (1): a strength as shown (0.85 stays 0.85, 1 shows 1.0). */
+export const fmtStrength = (n) => { const v = Math.round(Number(n) * 100) / 100; return Number.isInteger(v * 10) ? v.toFixed(1) : v.toFixed(2); };
 
 /** Training steps for a set of pictures: 100 per picture, 1500-3000 (AI Toolkit). */
 export const trainSteps = (n) => Math.max(1500, Math.min(3000, Math.round((Number(n) || 0) * 100 / 50) * 50));
@@ -174,7 +197,7 @@ export function defaultSettings(kind, family, pictures) {
   return { steps: trainSteps(pictures), ...p, resolution: TRAINABLE[family]?.px || 1024, saveEvery: 250, sampleEvery: 250 };
 }
 
-const clampN = (v, [lo, hi], fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
+const clampN = (v, [lo, hi], fallback) => { if (v === '' || v === null || v === undefined || (typeof v === 'string' && !v.trim())) return fallback; /* item 196: empty = the default */ const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
 
 /** Settings from the phone, checked and clamped (unknown keys dropped). */
 export function cleanSettings(s = {}, { kind = 'character', family = 'zimage', pictures = 15 } = {}) {
@@ -243,7 +266,9 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
       'Describe only what changes from picture to picture: pose, clothes if they vary, background, lighting, camera angle.',
       'Leave out what never changes (face, hair colour, the object\'s shape and colours) so it binds to the trigger word.',
     ] },
-    { head: 'Base model', list: [wan
+    { head: 'Base model', list: [family === 'flux3'
+      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the licence note below). About 4 s a step at 1024 px.'
+      : wan
       ? 'Wan 2.2 (video): the LoRA is for the Wan 2.2 video presets. It learns from still pictures at 512 px.'
       : `Z-Image Turbo: the everyday text to image here, and the fastest to train (at ${toolkit ? 1024 : 512} px). The LoRA shows on the Z-Image presets.`] },
     { head: 'Time and the PC', list: [
@@ -275,7 +300,7 @@ export const cleanPrompts = (list) => (Array.isArray(list) ? list : []).map((p) 
  * Z-Image Turbo 8 steps at 1024 about 4 s a picture; Wan 2.2 14B one frame, 20 steps
  * on both models at 512, about 45 s. -> { seconds, rounds }
  */
-export const SAMPLE_SECONDS = { zimage: 4, wan22: 45 };
+export const SAMPLE_SECONDS = { zimage: 4, wan22: 45, flux3: 30 }; // flux3: estimate (25 steps at 1024), not measured
 export function sampleCost(family, settings, prompts = 3) {
   const every = Number(settings?.sampleEvery) || 0, steps = Number(settings?.steps) || 0;
   if (!every || !steps) return { seconds: 0, rounds: 0 };
@@ -323,7 +348,7 @@ export const checkpointRel = (family, slug, step, half = null) => `loras/concept
 export function groupLoras(list) {
   const byKey = new Map();
   for (const file of (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string')) {
-    if (HELPERS.test(file)) continue;
+    if (isHelper(file)) continue;
     const p = parseLoraFile(file);
     const key = `${p.dir ? `${p.dir}/` : ''}${p.base}`;
     let e = byKey.get(key);

@@ -10,6 +10,7 @@
 // from one always makes a new preset.
 // -----------------------------------------------------------------------------
 import { h, toast } from './dom.js';
+import { openLayer } from './layers.js';
 import { detectControls } from '../lib/workflow-detect.js';
 import { SUBGROUPS } from '../lib/presets.js';
 import { SECTIONS } from './workflow-picker.js';
@@ -90,8 +91,9 @@ export class SavePresetSheet {
       h('div.sp-actions', {}, btn('Cancel', 'cancel', '', () => this.close()), ...actions));
     this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); if (e.key === 'Enter' && e.target === name) actions.at(-1).click(); });
     document.body.append(this.scrim, this.el);
+    this.layer = openLayer(() => this.close());
   }
 
   get isOpen() { return !!this.el?.isConnected; }
-  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
+  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; const l = this.layer; this.layer = null; l?.release(); }
 }

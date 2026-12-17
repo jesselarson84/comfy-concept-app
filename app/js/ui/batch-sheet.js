@@ -12,6 +12,7 @@
 // only while the PC is free; a failed job is skipped. The phone can sleep.
 import { h, toast } from './dom.js';
 import { ActionMenu } from './action-menu.js';
+import { openLayer } from './layers.js';
 import * as api from '../api.js';
 
 const timeOf = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -118,12 +119,13 @@ export class BatchSheet {
     this.el = h('div.sheet.batch-sheet', { role: 'dialog', 'aria-label': 'Batch' },
       h('div.sheet-title.pj-title', {}, h('span', {}, 'Batch'), h('span.spacer'), h('button.btn.icon', { type: 'button', 'aria-label': 'Close', onclick: () => this.close() }, h('i.i.i-x'))), this.body);
     document.body.append(this.scrim, this.el);
+    this.layer = openLayer(() => this.close());
     this.picking = false;
     this.paint();
     this.refresh();
   }
 
-  close() { this.menu.close(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; this.drag = null; }
+  close() { this.menu.close(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; this.drag = null; const l = this.layer; this.layer = null; l?.release(); }
 
   async act(fn) { try { this.data = await fn(); } catch (e) { toast(e.message, 6000); } await this.refresh(); }
 

@@ -275,7 +275,7 @@
  },
  "m20": {
   "inputs": {
-   "bg_removal_name": "birefnet.safetensors"
+   "bg_removal_name": "birefnet_v2_dis5k_bf16.safetensors"
   },
   "class_type": "LoadBackgroundRemovalModel",
   "_meta": {
@@ -377,7 +377,7 @@
    "target_face_count": 0,
    "placement_mode": "midpoint",
    "mesh": [
-    "m19:9",
+    "d6",
     0
    ]
   },
@@ -524,6 +524,109 @@
    "title": "Voxel to Mesh",
    "cnr_id": "comfy-core",
    "ver": "0.3.59"
+  }
+ },
+ "d1": {
+  "inputs": {
+   "clip_name": "dino_v3_vit_h_bf16.safetensors"
+  },
+  "class_type": "CLIPVisionLoader",
+  "_meta": {
+   "title": "Direct3D refine: load DINOv3 ViT-H"
+  }
+ },
+ "d2": {
+  "inputs": {
+   "unet_name": "direct3d_v3_1.1_512_bf16.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "Direct3D refine: load Direct3D-V3 1.1 (stage)"
+  }
+ },
+ "d3": {
+  "inputs": {
+   "clip_vision": [
+    "d1",
+    0
+   ],
+   "resolution": "512",
+   "mesh": [
+    "m19:9",
+    0
+   ],
+   "front_image": [
+    "30",
+    0
+   ],
+   "front_mask": [
+    "m21",
+    0
+   ]
+  },
+  "class_type": "Direct3DV3Conditioning",
+  "_meta": {
+   "title": "Direct3D refine: conditioning (coarse mesh + cleaned photo + mask)"
+  }
+ },
+ "d4": {
+  "inputs": {
+   "seed": 0,
+   "steps": 20,
+   "cfg": 1,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "denoise": 0.6,
+   "model": [
+    "d2",
+    0
+   ],
+   "positive": [
+    "d3",
+    0
+   ],
+   "negative": [
+    "d3",
+    1
+   ],
+   "latent_image": [
+    "d3",
+    2
+   ]
+  },
+  "class_type": "KSampler",
+  "_meta": {
+   "title": "Direct3D refine: KSampler"
+  }
+ },
+ "d5": {
+  "inputs": {
+   "samples": [
+    "d4",
+    0
+   ]
+  },
+  "class_type": "Direct3DV3Decode",
+  "_meta": {
+   "title": "Direct3D refine: decode"
+  }
+ },
+ "d6": {
+  "inputs": {
+   "switch": false,
+   "on_false": [
+    "m19:9",
+    0
+   ],
+   "on_true": [
+    "d5",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Refine shape with Direct3D (on / off)"
   }
  }
 }

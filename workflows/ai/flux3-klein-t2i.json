@@ -63,6 +63,12 @@
    "basis": "weights: 6.1 GB Q8 GGUF + 8.9 GB Qwen3-VL 4B bf16 encoder (unloaded after encode) + flux3 VAE",
    "measuredTime": "13 s for 1024x1024 at 15 steps (batch 33 PC test)"
   },
+  "lora": {
+   "family": "flux3",
+   "nodes": [
+    "1"
+   ]
+  },
   "info": {
    "prompt": "Describe the picture: subject, setting, lighting, style. Long, detailed prompts work well.",
    "negative": "FLUX 3 Klein runs at guidance 1, so a negative prompt has no effect."

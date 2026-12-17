@@ -1,0 +1,53 @@
+{
+ "1": {
+  "inputs": {
+   "image": "example.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Picture to vectorize #image"
+  }
+ },
+ "2": {
+  "inputs": {
+   "model_name": "unlimited_svg.safetensors"
+  },
+  "class_type": "UnlimitedSVGLoader",
+  "_meta": {
+   "title": "Load Unlimited SVG"
+  }
+ },
+ "3": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "clip": [
+    "2",
+    0
+   ],
+   "max_length": 30000,
+   "temperature": 0,
+   "seed": 0,
+   "on_max_length": "close"
+  },
+  "class_type": "UnlimitedSVGImageToSVG",
+  "_meta": {
+   "title": "Image to SVG"
+  }
+ },
+ "4": {
+  "inputs": {
+   "svg": [
+    "3",
+    0
+   ],
+   "filename_prefix": "concept-app/svg"
+  },
+  "class_type": "SaveSVGNode",
+  "_meta": {
+   "title": "Save SVG"
+  }
+ }
+}

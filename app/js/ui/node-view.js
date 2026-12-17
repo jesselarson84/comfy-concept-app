@@ -55,7 +55,7 @@ export async function fitGraph(app) {
   const c = app?.canvas, nodes = app?.graph?._nodes || app?.graph?.nodes || [];
   if (!c || !nodes.length) return false;
   // let the canvas take its size first (it was hidden until now)
-  await new Promise((r) => setTimeout(r, 60));
+  await new Promise((r) => setTimeout(r, 20));
   try {
     const cmd = app.extensionManager?.command;
     if (cmd?.commands?.some?.((x) => x.id === 'Comfy.Canvas.FitView') || typeof cmd?.execute === 'function') {
@@ -106,6 +106,9 @@ export class NodeView {
     this.loadedId = null; // preset whose graph the canvas shows
     button.addEventListener('click', () => this.toggle());
     window.addEventListener('popstate', () => { if (this.on && history.state?.nodeView !== true && !history.state?.overlay) this.hide(true); });
+    // Android's Back asks this first (MainActivity.onBackPressed): an open Nodes view closes, whatever the iframe did to history.
+    // A popup layer on top of Nodes (state.layer) is left to the normal history Back.
+    window.__appBack = () => { if (this.on && !history.state?.layer) { this.hide(); return true; } return false; };
   }
 
   toggle() { return this.on ? this.hide() : this.show(); }
@@ -114,11 +117,8 @@ export class NodeView {
     if (this.on) return;
     let replace = false;
     if (this.beforeShow) { await this.beforeShow(); replace = history.state?.history === true; }
-    if (!this.frame) {
-      // allow: ComfyUI's copy / paste of nodes uses the clipboard.
-      this.frame = h('iframe.node-frame', { src: this.src, title: 'ComfyUI node view', allow: 'clipboard-read; clipboard-write; fullscreen' });
-      this.host.append(this.frame);
-    }
+    this.warm();
+    if (!this.ready) this.#loadingNote(true);
     this.on = true;
     this.host.hidden = false;
     document.body.classList.add('node-view-on');
@@ -131,6 +131,20 @@ export class NodeView {
     this.syncGraph();
   }
 
+  /** Create the (hidden) ComfyUI frame ahead of the first tap, so Nodes is ready when opened. Safe to call twice. */
+  warm() {
+    if (this.frame) return;
+    // allow: ComfyUI's copy / paste of nodes uses the clipboard.
+    this.frame = h('iframe.node-frame', { src: this.src, title: 'ComfyUI node view', allow: 'clipboard-read; clipboard-write; fullscreen' });
+    this.host.append(this.frame);
+  }
+
+  /** 'Opening nodes...' over the blank frame until ComfyUI's app is ready. */
+  #loadingNote(on) {
+    this.note?.remove(); this.note = null;
+    if (on) { this.note = h('div.node-loading', { role: 'status' }, 'Opening nodes… the first time takes longer'); this.host.append(this.note); }
+  }
+
   hide(fromPop = false) {
     if (!this.on) return;
     this.on = false;
@@ -138,7 +152,12 @@ export class NodeView {
     document.body.classList.remove('node-view-on');
     this.button.setAttribute('aria-pressed', 'false');
     this.button.classList.remove('on');
-    if (!fromPop && history.state?.nodeView === true) history.back();
+    if (!fromPop && history.state?.nodeView === true) {
+      history.back();
+      // batch 40 (item 222): ComfyUI's iframe can add entries of its own, so that Back may only have stepped the
+      // frame; if our Nodes entry is still the current one a moment later, step once more.
+      setTimeout(() => { if (!this.on && history.state?.nodeView === true) history.back(); }, 350);
+    }
     this.onChange?.(false);
   }
 
@@ -152,7 +171,8 @@ export class NodeView {
     const g = this.graph?.();
     if (!g) return;
     const app = await this.#comfyApp();
-    if (!app) { console.warn('node view: ComfyUI app not found, preset graph not loaded'); return; }
+    if (app) { this.ready = true; this.#loadingNote(false); }
+    if (!app) { this.#loadingNote(false); console.warn('node view: ComfyUI app not found, preset graph not loaded'); return; }
     if (!this.on && this.graph?.()?.id !== g.id) return; // the user moved on meanwhile
     const store = app.extensionManager?.workflow;
     const name = `${g.label}.json`;
@@ -174,7 +194,8 @@ export class NodeView {
       // Tested on the phone (batch 5): on the very first open ComfyUI can still
       // put its last tab back on top after we load. Make ours the active tab.
       for (let i = 0; i < 3 && store; i++) {
-        await new Promise((r) => setTimeout(r, 400));
+        if (!store.activeWorkflow || showing()) break;
+        await new Promise((r) => setTimeout(r, 150));
         if (!store.activeWorkflow || showing()) break;
         await load();
       }
@@ -194,7 +215,7 @@ export class NodeView {
 
   /** ComfyUI's app object inside the iframe, once its frontend has started and restored its tabs (up to ~20 s). */
   async #comfyApp() {
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 200; i++) {
       try {
         const w = this.frame?.contentWindow;
         const app = w?.app || w?.comfyAPI?.app?.app;
@@ -203,7 +224,7 @@ export class NodeView {
         const restored = app?.extensionManager?.workflow?.tabsRestored;
         if (app?.graph && typeof app.loadApiJson === 'function' && restored !== false) return app;
       } catch { return null; } // not same origin
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 100));
     }
     return null;
   }

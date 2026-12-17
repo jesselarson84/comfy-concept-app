@@ -56,7 +56,7 @@ test('1-2. Settings: General and Claude are grouped cards with matching headings
   await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
   assert.equal(await page.$eval('#st-reset', (x) => getComputedStyle(x).outlineStyle), 'none', 'no ring with the keyboard either');
   await page.screenshot({ path: path.join(SHOTS, 'b19-settings.png') });
-  await page.click('.settings-sheet [data-act="close"]');
+  await page.goBack(); // Settings is a page: no X (item 167)
 });
 
 test('3. batch button: greyed out with no "0" badge while there are no batches', async () => {

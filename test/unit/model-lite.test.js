@@ -147,8 +147,8 @@ test('static files go out gzipped when the browser accepts it', async () => {
 
 test('Files: every result in a folder is swipeable (pictures, video, audio, 3D, other)', () => {
   const hv = read('app/js/ui/history-view.js');
-  assert.match(hv, /const all = \[\.\.\.items, \.\.\.files\.map/);
-  assert.match(hv, /this\.browse\(all, items\.length \+ fi\)/);
+  assert.match(hv, /const all = \[\.\.\.viewItems, \.\.\.files\.map/);
+  assert.match(hv, /this\.browse\(all, viewItems\.length \+ fi\)/);
   const main = read('app/js/main.js');
   assert.match(main, /function browse\(list, i/);
   assert.match(main, /browse: \(list, i\) => browse\(list, i\)/);

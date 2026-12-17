@@ -38,7 +38,7 @@ export function assertCutout(g, loadId, label) {
   const rb = g[inv.inputs.mask[0]];
   assert.equal(rb.class_type, 'RemoveBackground');
   assert.deepEqual(rb.inputs.image, [loadId, 0], `${label}: mask is cut from the same uploaded picture`);
-  assert.equal(g[rb.inputs.bg_removal_model[0]].inputs.bg_removal_name, 'birefnet.safetensors');
+  assert.equal(g[rb.inputs.bg_removal_model[0]].inputs.bg_removal_name, 'birefnet_v2_dis5k_bf16.safetensors');
   assert.equal(g[loadId].class_type, 'LoadImage');
 }
 
@@ -73,7 +73,7 @@ test('Hunyuan3D preset reports "needs download" when the BiRefNet model is missi
   oi.LoadBackgroundRemovalModel.input.required.bg_removal_name[1].options = [];
   const r = checkInstalled(p.workflow, { objectInfo: oi, models });
   assert.equal(r.ok, false);
-  assert.match(r.reasons.join(' '), /needs download: birefnet\.safetensors/);
+  assert.match(r.reasons.join(' '), /needs download: birefnet_v2_dis5k_bf16\.safetensors/);
 });
 
 test('Pixal3D / TRELLIS.2 preset already cuts the object out: BiRefNet mask (switch on) -> ImageCropToMask on black -> both conditionings', () => {
@@ -95,12 +95,12 @@ test('Pixal3D / TRELLIS.2 preset already cuts the object out: BiRefNet mask (swi
     const rb = src(sw.inputs.on_true);
     assert.equal(rb.class_type, 'RemoveBackground');
     assert.deepEqual(rb.inputs.image, crop.inputs.images, 'mask is cut from the same uploaded picture');
-    assert.equal(src(rb.inputs.bg_removal_model).inputs.bg_removal_name, 'birefnet.safetensors');
+    assert.equal(src(rb.inputs.bg_removal_model).inputs.bg_removal_name, 'birefnet_v2_dis5k_bf16.safetensors');
   }
   // Batch 3 (item 7, settings audit): "Remove background" is a setting now, On by default.
   const rb = Object.values(p.manifest.params).filter((x) => x.node === '248');
   assert.equal(rb.length, 1); assert.equal(rb[0].input, 'switch'); assert.equal(rb[0].default, true);
   const oi = structuredClone(objectInfo);
   oi.LoadBackgroundRemovalModel.input.required.bg_removal_name[1].options = [];
-  assert.match(checkInstalled(g, { objectInfo: oi, models }).reasons.join(' '), /needs download: (.*, )?birefnet\.safetensors/); // batch 29: the TRELLIS.2 bf16 file may be listed too
+  assert.match(checkInstalled(g, { objectInfo: oi, models }).reasons.join(' '), /needs download: (.*, )?birefnet_v2_dis5k_bf16\.safetensors/); // batch 29: the TRELLIS.2 bf16 file may be listed too
 });

@@ -9,6 +9,7 @@
 // pickerLayout. Rows show only the preset name. Unavailable rows (missing model file or node) are grayed
 // out with no tag; tapping one says what is missing.
 import { h, toast } from './dom.js';
+import { openLayer } from './layers.js';
 import { SUBGROUPS } from '../lib/presets.js';
 import { dropdown } from './dropdown.js';
 import { presetInfoButton, presetCautionButton, closeInfo } from './info-tip.js';
@@ -132,8 +133,8 @@ export class WorkflowPicker {
   }
 
   // Opens on the tab of the current preset.
-  open() { const cur = this.items.find((w) => w.id === this.current); if (cur) this.tab = tabOf(cur); this.render(); this.pop.hidden = false; this.scrim.hidden = false; this.btn.classList.add('open'); this.btn.setAttribute('aria-expanded', 'true'); this.pop.querySelector('.ent.on')?.scrollIntoView({ block: 'nearest' }); }
-  close() { closeInfo(); this.query = ''; this.search.value = ''; this.pop.hidden = true; this.scrim.hidden = true; this.btn.classList.remove('open'); this.btn.setAttribute('aria-expanded', 'false'); this.editing = null; }
+  open() { const cur = this.items.find((w) => w.id === this.current); if (cur) this.tab = tabOf(cur); this.render(); this.pop.hidden = false; this.scrim.hidden = false; this.btn.classList.add('open'); this.btn.setAttribute('aria-expanded', 'true'); this.pop.querySelector('.ent.on')?.scrollIntoView({ block: 'nearest' }); if (!this.layer) this.layer = openLayer(() => this.close()); }
+  close() { const l = this.layer; this.layer = null; l?.release(); closeInfo(); this.query = ''; this.search.value = ''; this.pop.hidden = true; this.scrim.hidden = true; this.btn.classList.remove('open'); this.btn.setAttribute('aria-expanded', 'false'); this.editing = null; }
 
   render() {
     const tabs = h('div.picker-tabs', { role: 'tablist' }, ...TABS.map((t) => h('button.picker-tab', {

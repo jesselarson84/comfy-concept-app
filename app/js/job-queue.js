@@ -187,6 +187,7 @@ export class JobQueue extends EventTarget {
           .then((e) => { it.historyId = e.id; if (['done', 'error', 'cancelled'].includes(it.status)) this.#record(it); })
           .catch(() => {});
       } catch (err) {
+        if (err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(String(err?.message))) err.message = 'ComfyUI is not reachable, start it first';
         it.status = 'error'; it.error = err.message;
         // Same graph will fail the same way - don't spam the rest of the batch.
         for (const rest of created) if (rest.status === 'submitting') { rest.status = 'error'; rest.error = err.message; }

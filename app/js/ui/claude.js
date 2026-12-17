@@ -14,6 +14,8 @@
 import { h, toast } from './dom.js';
 import { speechSupport, listen } from '../lib/speech.js';
 import { viewUrl } from '../comfy-client.js';
+import { openLayer } from './layers.js';
+import { parseMarkdown } from '../lib/markdown.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 export const CLAY = '#D97757';
@@ -127,6 +129,16 @@ export class TalkInput {
   }
 }
 
+/** A reply as DOM nodes (batch 40): basic markdown, built with createElement only (no innerHTML). */
+export function renderMarkdown(text) {
+  const inl = (list) => list.map((n) => (n.t === 'text' ? n.s : n.t === 'code' ? h('code', {}, n.s)
+    : n.t === 'a' ? h('a', { href: n.href, target: '_blank', rel: 'noopener noreferrer' }, n.s)
+      : h(n.t === 'b' ? 'strong' : 'em', {}, inl(n.c))));
+  return parseMarkdown(text).map((b) => (b.t === 'code' ? h('pre.cl-code', {}, h('code', {}, b.text))
+    : b.t === 'ul' || b.t === 'ol' ? h(b.t + '.cl-list', {}, b.items.map((it) => h('li', {}, inl(it))))
+      : h('p.cl-p', {}, inl(b.c))));
+}
+
 /** A bottom sheet with a scrim; Escape and a tap on the scrim close it. */
 class Sheet {
   show(el) {
@@ -135,9 +147,19 @@ class Sheet {
     this.el = el;
     this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
     document.body.append(this.scrim, this.el);
+    // batch 40: Escape on the document (the input loses focus while Claude answers) and Android Back (layer)
+    this.onDocKey = (e) => { if (e.key === 'Escape' && this.isOpen) this.close(); };
+    document.addEventListener('keydown', this.onDocKey);
+    this.layer = openLayer(() => this.close());
+    if (this.el.classList.contains('cl-chat-sheet')) document.body.classList.add('chat-open'); // the toast moves out of the way
   }
   get isOpen() { return !!this.el?.isConnected; }
-  close() { this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
+  close() {
+    this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
+    document.body.classList.remove('chat-open');
+    if (this.onDocKey) { document.removeEventListener('keydown', this.onDocKey); this.onDocKey = null; }
+    const l = this.layer; this.layer = null; l?.release();
+  }
 }
 
 /** Batch 23: the prompt maker's engines: the local model (batch 36: Qwen, free) and Claude's models. */
@@ -220,7 +242,10 @@ export class ChatSheet extends Sheet {
     this.model ||= this.defaultModel();
     if (!MODEL_NAMES[this.model]) this.model = 'opus';
     this.screen = screen;
-    const chat = loadChat();
+    // batch 40 (item 211): the chat array lives on the instance, so a reply that arrives after the
+    // sheet was closed is kept, and a reopened sheet shows the thinking indicator while it waits.
+    if (!this.pending || !this.chat) this.chat = loadChat();
+    const chat = this.chat;
     const log = h('div.cl-chat', { 'aria-live': 'polite' });
     const label = h('span.cl-screen', { dataset: { act: 'chat-screen' }, title: 'What Claude is looking at' });
     const attach = h('div.cl-attach-strip', { dataset: { act: 'chat-attach' } });
@@ -239,40 +264,70 @@ export class ChatSheet extends Sheet {
         ].filter(Boolean).join(' · ')));
     };
     const bubble = (m) => (m.role === 'user' ? h('div.cl-you', {}, m.text)
-      : h('div.cl-said', {}, h('div.cl-text', {}, m.text),
+      : m.role === 'error' ? h('div.cl-error', { role: 'alert' }, h('div', {}, `Not sent: ${m.retry}`), h('div', {}, m.text),
+        h('div.cl-err-btns', {},
+          h('button.link', { type: 'button', dataset: { act: 'chat-retry' }, onclick: () => { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); saveChat(chat); paint(); if (!this.pending) { talk.ta.value = m.retry; talk.paint(); talk.send(); } } }, 'Try again'),
+          h('button.link', { type: 'button', dataset: { act: 'chat-drop' }, onclick: () => { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); saveChat(chat); paint(); } }, 'Remove')))
+      : h('div.cl-said', {}, h('div.cl-text.cl-md', {}, renderMarkdown(m.text)),
         m.changed?.length ? h('div.cl-changed', {}, h('i.i.i-check'), `Changed: ${m.changed.join(', ')}`,
           m.showForm ? h('button.link.cl-goform', { type: 'button', dataset: { act: 'show-form' }, onclick: () => { this.close(); m.showForm(); } }, 'Show the form') : null) : null,
         m.cost ? h('span.cl-cost', {}, m.cost) : null));
-    const paint = (extra = []) => {
+    const waitEl = () => h('div.cl-wait', {}, claudeLogo(14), h('span', {}, this.screen.pictures?.length ? 'Claude is looking…' : 'Claude is thinking…'));
+    // atReply: scroll to the start of the newest reply (a long answer is read from its top)
+    const paint = (extra = [], atReply = false) => {
       log.replaceChildren(...(chat.length || extra.length ? [...chat.map(bubble), ...extra]
         : [h('p.cl-empty.muted', {}, 'Tell Claude what you are trying to do. It sees this screen, can change the prompt, settings and preset, fix a picture, merge looks, make variations and build a workflow. You press Run.')]));
-      log.scrollTop = log.scrollHeight;
+      const last = log.lastElementChild;
+      if (atReply && last?.classList.contains('cl-said')) log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 4; // the START of the new reply
+      else log.scrollTop = log.scrollHeight;
     };
+    const friendly = (e) => (/failed to fetch|networkerror|load failed/i.test(e?.message || '') ? 'Could not reach the PC. Check the connection and try again.' : e?.message || 'Claude could not answer.');
     const talk = new TalkInput({ placeholder: 'Ask or tell Claude what to do…', onSend: async (text) => {
+      if (this.pending) return; // one request at a time, also across a close and reopen
+      this.pending = { text };
       talk.busy = true;
-      const before = chat.map(({ role, text: t, changed }) => ({ role, text: changed?.length ? `${t}\n(Changed: ${changed.join(', ')})` : t }));
+      const before = chat.filter((m) => m.role === 'user' || m.role === 'assistant').map(({ role, text: t, changed }) => ({ role, text: changed?.length ? `${t}\n(Changed: ${changed.join(', ')})` : t }));
       chat.push({ role: 'user', text });
       saveChat(chat);
-      paint([h('div.cl-wait', {}, claudeLogo(14), h('span', {}, this.screen.pictures?.length ? 'Claude is looking…' : 'Claude is thinking…'))]);
+      paint([waitEl()]);
+      // the sheet that is open NOW (the one that sent may have been closed and a new one opened)
+      const live = () => (this.isOpen ? this.view : null);
       try {
         const r = await onAsk(text, this.model, before);
         const { changed = [], screen: next, showForm } = r.actions?.length ? await onApplied(r) : {};
-        if (next) { this.screen = { ...next, pictures: this.screen.pictures, files: this.screen.files }; paintScreen(); }
+        if (next) { this.screen = { ...next, pictures: this.screen.pictures, files: this.screen.files }; live()?.paintScreen(); }
         chat.push({ role: 'assistant', text: r.reply, changed, showForm, cost: `${r.modelName || MODEL_NAMES[r.model] || ''} · ${fmtCost(r.costUsd)}` });
         saveChat(chat);
-        paint();
-      } catch (e) { paint([h('div.cl-error', { role: 'alert' }, e.message)]); }
-      talk.busy = false;
+        this.pending = null;
+        live()?.paint([], true);
+      } catch (e) {
+        // no orphan question: the failed message leaves the chat and comes back as an error with Try again
+        const i = chat.findIndex((m, k) => m.role === 'user' && m.text === text && k === chat.length - 1);
+        if (i >= 0) chat.splice(i, 1);
+        chat.push({ role: 'error', text: friendly(e), retry: text });
+        saveChat(chat);
+        this.pending = null;
+        live()?.paint();
+      }
+      const v = live();
+      if (v) { v.talk.busy = false; v.talk.ta.focus(); }
+      else talk.busy = false;
     } });
+    this.view = { paint, paintScreen, talk };
     const el = h('div.sheet.claude-sheet.cl-chat-sheet', { role: 'dialog', 'aria-label': 'Claude', dataset: { mode: 'chat', screen: screen.id } },
       h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, claudeLogo(18), 'Claude', label), modelSwitch(() => this.model, (k) => { this.model = k; })),
+      h('div.cl-sheet-head', {}, h('span.cl-title', {}, claudeLogo(18), 'Claude', label), modelSwitch(() => this.model, (k) => { this.model = k; }),
+        h('button.link.cl-newchat', { type: 'button', title: 'Start a new chat', 'aria-label': 'New chat', dataset: { act: 'chat-new' }, onclick: () => {
+          if (this.pending) { toast('Wait for Claude to answer first'); return; }
+          chat.length = 0; saveChat(chat); paint(); talk.ta.focus();
+        } }, 'New chat'),
+        h('button.icon-btn.cl-close', { type: 'button', title: 'Close', 'aria-label': 'Close', dataset: { act: 'chat-close' }, onclick: () => this.close() }, h('i.i.i-x'))),
       attach, log, talk.root,
-      h('span.cl-hint', {}, 'ComfyUI and this app only. Never runs, queues or deletes anything. Closing the app clears this chat.'));
+      h('span.cl-hint', {}, 'ComfyUI and this app only. Never runs, queues or deletes anything. Closing the app or tapping New chat clears this chat.'));
     this.show(el);
     this.talk = talk;
     paintScreen();
-    paint();
+    if (this.pending) { talk.busy = true; paint([waitEl()]); } else paint();
     setTimeout(() => talk.ta.focus(), 50);
   }
 }

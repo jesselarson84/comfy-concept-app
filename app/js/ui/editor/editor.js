@@ -16,12 +16,14 @@ import { MediaStore, keyOf } from './media-store.js';
 import { Stage } from './stage.js';
 import { Timeline, clipName } from './timeline.js';
 import { titlePng } from './title-draw.js';
+import { aspectPicker } from './aspect-picker.js';
 
 const WIDE = '(min-width: 900px) and (orientation: landscape)';
 const icon = (n) => h(`i.i.i-${n}`, { 'aria-hidden': 'true' });
 const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const backupKey = (id) => `editBackup:${id}`;
 const readBackup = (id) => { try { return JSON.parse(localStorage.getItem(backupKey(id))); } catch { return null; } };
+const LABELS = { trim: 'trim clip', move: 'move clip' };
 const PICK_KINDS = [['video', 'Video', 'film'], ['audio', 'Audio', 'music'], ['image', 'Images', 'images']];
 
 /** The files of a History entry the editor can use: [{ h, name, kind, ref }]. */
@@ -59,7 +61,7 @@ export class Editor {
       if (!server || backup.rev === server.rev) { doc = backup.doc; rev = backup.rev; dirty = true; } else if (await this.#conflict(backup.doc, server)) { doc = server; } else return false;
     }
     this.picked = [];
-    this.doc = M.sanitize(doc); this.rev = rev; this.dirty = dirty; this.saving = false; this.undoStack = []; this.redoStack = [];
+    this.doc = M.sanitize(doc); this.rev = rev; this.dirty = dirty; this.saving = false; this.undoStack = []; this.redoStack = []; this.undoNames = []; this.redoNames = [];
     this.snapshot = JSON.stringify(this.doc);
     await loadProjects().catch(() => null);
     this.#build();
@@ -73,12 +75,14 @@ export class Editor {
     if (!this.doc) return;
     this.stage.pause();
     this.#save();
+    this.orphan = { id: this.doc.id, doc: this.doc, snapshot: this.snapshot }; // a save still running must finish this edit's last change (batch 40)
     cancelAnimationFrame(this.raf);
     clearInterval(this.exportTimer);
     this.stage.destroy(); this.timeline.stopFling(); this.media.close();
     this.mq.removeEventListener('change', this.onLayout);
     document.removeEventListener('keydown', this.onKey);
     document.removeEventListener('visibilitychange', this.onHide);
+    window.removeEventListener('online', this.onOnline);
     this.swapping = true; this.closeSheet(); this.swapping = false;
     this.full = false;
     this.root.remove();
@@ -88,14 +92,15 @@ export class Editor {
   // ---------- building ----------
   #build() {
     this.media = new MediaStore(() => this.#mediaChanged());
-    this.stage = new Stage(this.media, () => this.#paintPlay());
+    this.stage = new Stage(this.media, () => this.#paintPlay(), () => toast('Add a clip first, then press play', 2500));
     this.timeline = new Timeline(this.media, {
       time: () => this.stage.T,
       onStart: () => { if (this.stage.playing) this.stage.pause(); },
       onScrub: (t) => this.stage.scrub(t),
       onStop: (t) => this.stage.show(t),
       onSelect: () => this.#paintTools(),
-      onChange: () => this.commit(),
+      onChange: (label) => this.commit(LABELS[label] || label),
+      onRetry: () => { toast('Trying that clip again…', 2000); this.media.retry(); },
       onTrans: (id) => this.openTransition(id),
       onText: (id) => this.openText(id),
     });
@@ -112,10 +117,10 @@ export class Editor {
       h('button.btn.ed-export', { type: 'button', dataset: { act: 'export' }, onclick: () => this.openExport() }, icon('download'), h('span', {}, 'Export')));
 
     this.timeEl = h('span.ed-time');
-    this.playBtn = h('button.btn.ed-play', { type: 'button', 'aria-label': 'Play', dataset: { act: 'play' }, onclick: () => { this.timeline.stopFling(); this.stage.toggle(); } }, icon('play'));
+    this.playBtn = h('button.btn.ed-play', { type: 'button', 'aria-label': 'Play', dataset: { act: 'play' }, onclick: () => { this.timeline.stopFling(); this.stage.toggle(); } }, icon('ed-play'));
     this.fullBtn = btn('fullscreen', 'Full screen', 'maximize', () => this.fullscreen());
     const controls = h('div.ed-controls', {}, this.timeEl,
-      h('div.ed-transport', {}, btn('prev', 'Previous clip', 'skip-back', () => this.jump(-1), '.ed-skip'), this.playBtn, btn('next', 'Next clip', 'skip-forward', () => this.jump(1), '.ed-skip')),
+      h('div.ed-transport', {}, btn('prev', 'Previous clip', 'ed-skip-back', () => this.jump(-1), '.ed-skip'), this.playBtn, btn('next', 'Next clip', 'ed-skip-forward', () => this.jump(1), '.ed-skip')),
       h('div.ed-right', {}, h('div.ed-history', {}, this.undoBtn, this.redoBtn), this.fullBtn));
     this.preview = h('div.ed-preview', {}, this.stage.root, controls);
     this.panel = h('div.ed-media');
@@ -124,9 +129,13 @@ export class Editor {
     this.host.append(this.root);
 
     this.mq = window.matchMedia(WIDE);
-    this.onLayout = () => { this.closeSheet(); this.panel.hidden = !this.mq.matches; if (this.mq.matches) this.#buildPicker(this.panel); this.timeline.position(this.stage.T); };
+    // a turn of the screen keeps the open sheet (and what was picked or typed in it); only the
+    // "Add media" sheet goes when the media panel takes over, and the shape menu moves
+    this.onLayout = () => { if (this.mq.matches && this.sheet?.el.classList.contains('ed-media-sheet')) this.closeSheet(); this.sheet?.relayout?.(); this.panel.hidden = !this.mq.matches; if (this.mq.matches) this.#buildPicker(this.panel); this.timeline.position(this.stage.T); };
     this.mq.addEventListener('change', this.onLayout);
     this.onLayout();
+    this.onOnline = () => this.media.retry();
+    window.addEventListener('online', this.onOnline);
     this.onKey = (e) => this.#key(e);
     document.addEventListener('keydown', this.onKey);
     this.onHide = () => { if (document.hidden) { this.stage.pause(); this.#save(); } };
@@ -144,7 +153,7 @@ export class Editor {
   }
 
   #paintPlay() {
-    this.playBtn.replaceChildren(icon(this.stage.playing ? 'pause' : 'play'));
+    this.playBtn.replaceChildren(icon(this.stage.playing ? 'ed-pause' : 'ed-play'));
     this.playBtn.classList.toggle('playing', this.stage.playing);
     this.playBtn.setAttribute('aria-label', this.stage.playing ? 'Pause' : 'Play');
   }
@@ -176,29 +185,34 @@ export class Editor {
 
   // ---------- changes, undo, saving ----------
   /** The doc was changed in place: remember the step before it and save. */
-  commit() {
+  commit(label = 'edit') {
     const before = this.#unseen(JSON.parse(this.snapshot));
     this.doc = M.sanitize(this.doc);
     if (this.#unseen(this.doc) > before) toast('That is past the end of the video, so it will not show or play', 5000);
     const now = JSON.stringify(this.doc);
     if (now === this.snapshot) return this.#apply();
-    this.undoStack.push(this.snapshot);
-    if (this.undoStack.length > 100) this.undoStack.shift();
-    this.redoStack = [];
+    this.undoStack.push(this.snapshot); this.undoNames.push(label);
+    if (this.undoStack.length > 100) { this.undoStack.shift(); this.undoNames.shift(); }
+    this.redoStack = []; this.redoNames = [];
     this.snapshot = now;
     this.#changed();
   }
   #unseen(d) { if (!d.video.length) return 0; const { total } = M.layout(d); return [...d.music, ...d.text].filter((c) => c.start >= total - 0.01).length; }
   #changed() { this.dirty = true; this.#keep(); this.#apply(); this.#saveSoon(); }
-  #restore(from, to) {
+  #restore(from, fromNames, to, toNames, verb, btn) {
     if (!from.length) return;
     to.push(this.snapshot);
     this.snapshot = from.pop();
-    this.doc = JSON.parse(this.snapshot);
+    const name = fromNames.pop() || 'edit';
+    toNames.push(name);
+    this.doc = M.sanitize(JSON.parse(this.snapshot));
     this.#changed();
+    // the button shows it was pressed, and a small note says what happened
+    btn.classList.remove('pressed'); void btn.offsetWidth; btn.classList.add('pressed');
+    toast(`${verb}: ${name}`, 1400);
   }
-  undo() { this.#restore(this.undoStack, this.redoStack); }
-  redo() { this.#restore(this.redoStack, this.undoStack); }
+  undo() { this.#restore(this.undoStack, this.undoNames, this.redoStack, this.redoNames, 'Undid', this.undoBtn); }
+  redo() { this.#restore(this.redoStack, this.redoNames, this.undoStack, this.undoNames, 'Redid', this.redoBtn); }
 
   #keep() { try { localStorage.setItem(backupKey(this.doc.id), JSON.stringify({ rev: this.rev, doc: this.doc })); } catch { /* full: the PC copy still gets it */ } }
   #saveSoon(ms = 1500) { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.#save(), ms); this.#paintSaved(); }
@@ -210,6 +224,7 @@ export class Editor {
     this.saving = (async () => {
       try {
         const r = await api.save(doc.id, doc, this.rev);
+        if (this.doc?.id !== doc.id) return this.#finishClosed(doc, sent, r.rev); // closed while this was on its way
         this.rev = r.rev; this.offline = false;
         if (this.snapshot === sent) localStorage.removeItem(backupKey(doc.id)); else if (this.doc?.id === doc.id) this.#keep();
       } catch (e) {
@@ -218,7 +233,7 @@ export class Editor {
           this.saving = false;
           const load = await this.#conflict(doc, e.current);
           if (this.doc?.id !== doc.id) return;
-          if (load) { this.doc = M.sanitize(e.current); this.rev = e.current.rev; this.snapshot = JSON.stringify(this.doc); this.dirty = false; this.undoStack = []; this.redoStack = []; localStorage.removeItem(backupKey(doc.id)); this.#apply(); } else { localStorage.removeItem(backupKey(doc.id)); this.dirty = false; this.hooks.onClose?.(); }
+          if (load) { this.doc = M.sanitize(e.current); this.rev = e.current.rev; this.snapshot = JSON.stringify(this.doc); this.dirty = false; this.undoStack = []; this.redoStack = []; this.undoNames = []; this.redoNames = []; localStorage.removeItem(backupKey(doc.id)); this.#apply(); } else { localStorage.removeItem(backupKey(doc.id)); this.dirty = false; this.hooks.onClose?.(); }
           return;
         }
         if (e.status === 403) { this.dirty = false; toast(e.message, 8000); return; }
@@ -231,6 +246,16 @@ export class Editor {
     })();
     this.#paintSaved();
     return this.saving;
+  }
+  /** The edit was closed while a save was running: send what changed after it, with the new revision. */
+  async #finishClosed(doc, sent, rev) {
+    const o = this.orphan;
+    if (!o || o.id !== doc.id) return;
+    this.orphan = null;
+    if (o.snapshot === sent) { localStorage.removeItem(backupKey(doc.id)); return; }
+    try { await api.save(doc.id, o.doc, rev); localStorage.removeItem(backupKey(doc.id)); } catch {
+      try { localStorage.setItem(backupKey(doc.id), JSON.stringify({ rev, doc: o.doc })); } catch { /* the PC copy has the first change */ }
+    }
   }
   #paintSaved() {
     const where = projectLabel(this.doc.project, this.doc.folder);
@@ -280,8 +305,9 @@ export class Editor {
       tool('split', 'Split', 'scissors', () => this.split()),
       isSound ? tool('volume', silent ? 'No sound' : 'Volume', 'volume-2', () => this.openSound(sel.id, 'volume'), silent) : null,
       sel.track !== 'text' ? tool('fade', 'Fade in/out', 'fade', () => this.openSound(sel.id, 'fade')) : null,
-      tool('duplicate', 'Duplicate', 'copy', () => { this.timeline.selected = M.duplicate(this.doc, sel.id); this.commit(); }),
-      tool('delete', 'Delete', 'trash-2', () => { M.remove(this.doc, sel.id); this.timeline.selected = null; this.commit(); })].filter(Boolean));
+      tool('duplicate', 'Duplicate', 'copy', () => { this.timeline.selected = M.duplicate(this.doc, sel.id); this.commit('duplicate clip'); }),
+      tool('delete', 'Delete', 'trash-2', () => { M.remove(this.doc, sel.id); this.timeline.selected = null; this.commit('delete clip'); })].filter(Boolean));
+    if (sel.track === 'video' && this.media.get(c.src)?.state === 'error') this.tools.prepend(tool('retry', 'Try again', 'ed-retry', () => { toast('Trying that clip again…', 2000); this.media.retry(); }));
   }
 
   /** The places where two clips of a video track touch: [{ id (the first), at }]. */
@@ -297,7 +323,7 @@ export class Editor {
     let id = this.timeline.selected;
     if (!id) id = this.doc.video[M.clipAt(this.doc, t)]?.id;
     if (!id || !M.split(this.doc, id, t)) return toast('Move the playhead inside the clip first');
-    this.commit();
+    this.commit('split clip');
   }
 
   jump(dir) {
@@ -324,14 +350,16 @@ export class Editor {
   }
 
   #key(e) {
-    if (!this.doc || this.sheet || e.target.closest?.('input, textarea, select') || document.body.classList.contains('viewer-open')) return;
+    if (!this.doc || document.body.classList.contains('viewer-open')) return;
+    if (this.sheet) { if (e.key === 'Escape') { e.preventDefault(); this.closeSheet(); } return; } // Escape shuts the open sheet (desktop)
+    if (e.target.closest?.('input, textarea, select')) return;
     const k = e.key.toLowerCase();
     if (k === ' ') { e.preventDefault(); this.stage.toggle(); }
     else if (k === 'escape' && this.full) this.fullscreen();
     else if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) this.redo(); else this.undo(); }
     else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); this.redo(); }
     else if (k === 's' && !e.ctrlKey) this.split();
-    else if ((k === 'delete' || k === 'backspace') && this.timeline.selected) { M.remove(this.doc, this.timeline.selected); this.timeline.selected = null; this.commit(); }
+    else if ((k === 'delete' || k === 'backspace') && this.timeline.selected) { M.remove(this.doc, this.timeline.selected); this.timeline.selected = null; this.commit('delete clip'); }
   }
 
   // ---------- sheets ----------
@@ -356,7 +384,7 @@ export class Editor {
 
   rename() {
     const input = h('input.sheet-input', { type: 'text', value: this.doc.name, maxlength: 80, 'aria-label': 'Edit name' });
-    const save = () => { const n = input.value.trim(); this.closeSheet(); if (n) { this.doc.name = n; this.commit(); } };
+    const save = () => { const n = input.value.trim(); this.closeSheet(); if (n) { this.doc.name = n; this.commit('rename'); } };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     this.openSheet('Name this edit', [input, h('div.sp-actions', {}, h('button.btn.primary', { type: 'button', dataset: { act: 'save-name' }, onclick: save }, 'Save'))]);
     input.focus(); input.select();
@@ -366,17 +394,18 @@ export class Editor {
     return h('div.htags', {}, ...list.map(([v, label]) => h(`button.htag${v === current ? '.on' : ''}`, { type: 'button', dataset: { v: String(v) }, onclick: (e) => { for (const b of e.currentTarget.parentNode.children) b.classList.toggle('on', b === e.currentTarget); pick(v); } }, label)));
   }
 
-  /** A drop down right under its button. */
+  /** A drop down right under its button: the shape picker (like Create's) and the quality. */
   openShape() {
-    const s = this.openSheet('Frame shape', [
-      this.#choice(Object.keys(M.ASPECTS).map((a) => [a, a]), this.doc.aspect, (v) => { this.doc.aspect = v; this.commit(); }),
-      h('div.hsec', {}, 'Quality'),
-      this.#choice(M.RESOLUTIONS.map((r) => [r, `${r}p`]), this.doc.res, (v) => { this.doc.res = v; this.commit(); }),
-    ], 'ed-drop');
-    const r = this.shapeBtn.getBoundingClientRect();
+    const pick = (c) => { if (c.aspect) this.doc.aspect = c.aspect; if (c.res) this.doc.res = c.res; this.commit(c.aspect ? 'frame shape' : 'quality'); };
+    const s = this.openSheet('Frame shape', aspectPicker(() => this.doc, pick), 'ed-drop');
+    const place = () => {
+      const r = this.shapeBtn.getBoundingClientRect();
+      s.el.style.top = `${Math.round(r.bottom + 4)}px`;
+      s.el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+    };
     s.scrim.classList.add('clear');
-    s.el.style.top = `${Math.round(r.bottom + 4)}px`;
-    s.el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+    s.relayout = place;
+    place();
   }
 
   /** The join after clip id (none: the one nearest the playhead). */
@@ -386,7 +415,7 @@ export class Editor {
     const next = id && clip() && M.nextOnTrack(this.doc.video, clip());
     if (!next) return toast('Put two clips side by side first');
     let type = clip().trans?.type || 'none', d = clip().trans?.d || M.TRANS_D;
-    const set = () => { M.setTransition(this.doc, id, type === 'none' ? null : type, d); this.commit(); };
+    const set = () => { M.setTransition(this.doc, id, type === 'none' ? null : type, d); this.commit('transition'); };
     const out = h('output', {}, `${d.toFixed(1)} s`);
     const range = h('input', { type: 'range', min: 0.2, max: 2, step: 0.1, value: d, disabled: type === 'none', 'aria-label': 'Transition length', oninput: (e) => { d = Number(e.target.value); out.textContent = `${d.toFixed(1)} s`; }, onchange: set });
     const length = h(`div.ed-field${type === 'none' ? '.off' : ''}`, {}, h('span', {}, 'Length'), range, out);
@@ -400,12 +429,24 @@ export class Editor {
     const clip = () => { const t = M.trackOf(this.doc, id); return t && this.doc[t].find((c) => c.id === id); };
     const c = clip();
     if (!c) return;
+    const fade = what === 'fade';
+    // a fade can not be longer than its clip, and fade in plus fade out together not either
+    const room = (key) => { const other = key === 'fi' ? 'fo' : 'fi', x = clip(); return x ? Math.max(0, Math.min(5, Math.floor((x.len - (x[other] || 0)) * 10 + 1e-6) / 10)) : 0; };
+    const inputs = {};
     const slider = (label, key, min, max, step, show) => {
       const out = h('output', {}, show(c[key]));
-      return h('div.ed-field', {}, h('span', {}, label), h('input', { type: 'range', min, max, step, value: c[key], 'aria-label': label, dataset: { key }, oninput: (e) => { out.textContent = show(Number(e.target.value)); }, onchange: (e) => { const x = clip(); if (x) { x[key] = Number(e.target.value); this.commit(); } } }), out);
+      const input = h('input', { type: 'range', min, max: fade ? room(key) : max, step, value: c[key], 'aria-label': label, dataset: { key }, oninput: (e) => { out.textContent = show(Number(e.target.value)); }, onchange: (e) => {
+        const x = clip();
+        if (!x) return;
+        x[key] = Number(e.target.value);
+        this.commit(fade ? 'fade' : 'volume');
+        if (fade) for (const k of ['fi', 'fo']) inputs[k].max = room(k);
+      } });
+      inputs[key] = input;
+      return h('div.ed-field', {}, h('span', {}, label), input, out);
     };
     const secs = (v) => `${v.toFixed(1)} s`;
-    this.openSheet(what === 'fade' ? 'Fade in / out' : 'Volume', what === 'fade'
+    this.openSheet(fade ? 'Fade in / out' : 'Volume', fade
       ? [slider('Fade in', 'fi', 0, 5, 0.1, secs), slider('Fade out', 'fo', 0, 5, 0.1, secs)]
       : [slider('Volume', 'vol', 0, 2, 0.05, (v) => `${Math.round(v * 100)}%`)]);
   }
@@ -428,7 +469,7 @@ export class Editor {
         this.doc.text.push(t);
         this.timeline.selected = t.id;
       }
-      this.commit();
+      this.commit(old ? 'edit title' : 'add title');
     };
     this.openSheet(old ? 'Edit title' : 'Add a title', [input,
       this.#choice([['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']], pos, (v) => { pos = v; }),
@@ -568,7 +609,7 @@ export class Editor {
     }
     if (bad) toast(bad, 6000);
     if (!added) return;
-    this.commit();
+    this.commit(added > 1 ? 'add clips' : 'add clip');
     if (!bad) toast(added > 1 ? `Added ${added}` : 'Added');
   }
 
@@ -581,8 +622,8 @@ export class Editor {
     sheet.onClose = () => clearInterval(this.exportTimer);
     const setup = (error) => body.replaceChildren(...[
       error ? h('p.ed-error', {}, error) : null,
-      h('div.hsec', {}, 'Shape'), this.#choice(Object.keys(M.ASPECTS).map((a) => [a, a]), this.doc.aspect, (v) => { this.doc.aspect = v; this.commit(); }),
-      h('div.hsec', {}, 'Quality'), this.#choice(M.RESOLUTIONS.map((r) => [r, `${r}p`]), this.doc.res, (v) => { this.doc.res = v; this.commit(); }),
+      h('div.hsec', {}, 'Shape'), this.#choice(Object.keys(M.ASPECTS).map((a) => [a, a]), this.doc.aspect, (v) => { this.doc.aspect = v; this.commit('frame shape'); }),
+      h('div.hsec', {}, 'Quality'), this.#choice(M.RESOLUTIONS.map((r) => [r, `${r}p`]), this.doc.res, (v) => { this.doc.res = v; this.commit('quality'); }),
       h('p.muted', {}, `${fmt(M.layout(this.doc).total)} · saved in Files, in ${projectLabel(this.doc.project, this.doc.folder)}`),
       h('div.sp-actions', {}, h('button.btn.primary', { type: 'button', disabled: !this.doc.video.length, dataset: { act: 'start-export' }, onclick: go }, 'Export'))].filter(Boolean));
     const running = () => body.replaceChildren(step, h('div.ed-progress', {}, bar), h('p.muted', {}, 'You can close this: the PC carries on.'),

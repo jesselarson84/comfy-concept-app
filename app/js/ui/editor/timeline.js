@@ -9,6 +9,14 @@ import { keyOf } from './media-store.js';
 
 const ROLL = 650; // ms for the speed to fall to about a third
 const HOLD = 320, SLOP = 8, SNAP_PX = 10, CELL = 96;
+const NARROW = 70; // px: a selected clip narrower than this shows no trim handles
+const MINOR = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60];
+/** The label step of the ruler (seconds) and the minor tick step (0 = none) for a zoom level. */
+export function rulerSteps(pps) {
+  const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => s * pps >= 70) || 120;
+  const minor = MINOR.find((m) => m < step && Math.abs(step / m - Math.round(step / m)) < 1e-6 && m * pps >= 10) || 0;
+  return { step, minor };
+}
 export const clipName = (c) => String(c.src?.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/_+$/, '');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const icon = (n) => h(`i.i.i-${n}`, { 'aria-hidden': 'true' });
@@ -22,6 +30,7 @@ export class Timeline {
     this.media = media; this.hooks = hooks;
     this.doc = null; this.selected = null; this.pps = 60; this.snap = true;
     this.pointers = new Map(); this.drag = null; this.fling = null;
+    this.over = 0; this.width = 0; // over: px pulled past the start (rubber band)
     this.track = h('div.ed-tracks');
     this.view = h('div.ed-tl-view', {}, this.track, h('div.ed-playhead'));
     this.snapBtn = h('button.ed-mini.on', { type: 'button', title: 'Snap', 'aria-label': 'Snap', 'aria-pressed': 'true', dataset: { act: 'snap' }, onclick: () => { this.snap = !this.snap; this.snapBtn.classList.toggle('on', this.snap); this.snapBtn.setAttribute('aria-pressed', String(this.snap)); } }, icon('magnet'));
@@ -30,6 +39,8 @@ export class Timeline {
     this.root = h('div.ed-tl', {},
       h('div.ed-tl-side', {}, h('div.ed-tl-zoom', {}, this.snapBtn, zoom(1 / 1.5, 'Zoom out', 'zoom-out', 'zoom-out'), zoom(1.5, 'Zoom in', 'zoom-in', 'zoom-in')), this.labels),
       this.view);
+    this.playhead = this.view.querySelector('.ed-playhead');
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { this.width = this.view.clientWidth; this.position(this.hooks.time()); }).observe(this.view);
     this.view.addEventListener('pointerdown', (e) => this.#down(e));
     this.view.addEventListener('pointermove', (e) => this.#move(e));
     this.view.addEventListener('pointerup', (e) => this.#up(e));
@@ -48,13 +59,35 @@ export class Timeline {
   get total() { return this.doc ? layout(this.doc).total : 0; }
   #clamp(t) { return Math.max(0, Math.min(this.total, t)); }
   setZoom(pps) { this.pps = Math.max(8, Math.min(400, pps)); this.render(); this.position(this.hooks.time()); }
-  position(t) { this.track.style.transform = `translate3d(${-t * this.pps}px,0,0)`; }
+  /**
+   * The playhead is in the middle, except near the start: 0:00 rests at the left edge of the
+   * rows (so the whole width is used) and the playhead walks in from the edge until it reaches
+   * the middle. `over` is the pull past the start; it springs back.
+   */
+  position(t) {
+    const W = this.width || this.view.clientWidth || 0;
+    const scroll = Math.max(0, t * this.pps - W / 2);
+    this.track.style.transform = `translate3d(${-scroll + this.over}px,0,0)`;
+    this.playhead.style.left = `${t * this.pps - scroll + this.over}px`;
+  }
+  #springBack() {
+    cancelAnimationFrame(this.band);
+    const from = this.over, at = performance.now();
+    if (!from) return;
+    const step = (now) => {
+      const k = Math.min(1, (now - at) / 260);
+      this.over = from * (1 - (1 - (1 - k) ** 3));
+      this.position(this.hooks.time());
+      if (k < 1 && this.over > 0.5) this.band = requestAnimationFrame(step); else { this.over = 0; this.position(this.hooks.time()); }
+    };
+    this.band = requestAnimationFrame(step);
+  }
 
   // ---------- drawing ----------
   /** The rows, top to bottom: video (with an empty one above), text, sound (with an empty one below). */
   #rows(doc) {
     const top = (list) => Math.max(-1, ...list.map((c) => c.track));
-    const v = Math.min(MAX_TRACKS - 1, Math.max(0, top(doc.video)) + 1);
+    const v = doc.video.length ? Math.min(MAX_TRACKS - 1, top(doc.video) + 1) : 0; // an empty edit: one video row
     const m = Math.min(MAX_TRACKS - 1, top(doc.music) + 1);
     const rows = [];
     for (let t = v; t >= 0; t--) rows.push({ kind: 'video', track: t, empty: !doc.video.some((c) => c.track === t) });
@@ -68,17 +101,22 @@ export class Timeline {
     if (!doc) return;
     const { total } = layout(doc), pps = this.pps;
     const px = (s) => `${s * pps}px`;
-    const step = [0.5, 1, 2, 5, 10, 15, 30, 60].find((s) => s * pps >= 70) || 120;
+    const { step, minor } = rulerSteps(pps);
     const last = Math.max(total, ...[...doc.music, ...doc.text].map((c) => c.start + c.len));
     const ruler = h('div.ed-ruler');
-    for (let t = 0; t <= last + step * 4; t += step) ruler.append(h('span', { style: { left: px(t) } }, step < 1 && t % 1 ? '' : fmt(t)));
+    if (minor) ruler.style.backgroundSize = `${minor * pps}px 6px`;
+    ruler.classList.toggle('ticks', !!minor);
+    const count = Math.ceil((last + step * 4) / step);
+    for (let i = 0; i <= count; i++) { const t = i * step; ruler.append(h('span', { style: { left: px(t) } }, step < 1 && t % 1 ? '' : fmt(t))); }
+    // faint lines at each labelled time, down through the rows
+    const grid = h('div.ed-tgrid', { style: { backgroundSize: `${step * pps}px 100%` } });
 
     const box = (c, cls, ...kids) => {
       const sel = c.id === this.selected;
       // a music or title clip that starts after the picture ends is never seen or heard
       const past = doc.video.length && c.start >= total - 0.01;
-      return h(`div.ed-clip.${cls}${sel ? '.sel' : ''}${past ? '.past' : ''}`, { style: { left: px(c.start), width: `${Math.max(6, c.len * pps - 2)}px` }, dataset: { id: c.id } }, ...kids,
-        sel ? h('span.ed-handle.l', { dataset: { edge: 'l' } }) : null, sel ? h('span.ed-handle.r', { dataset: { edge: 'r' } }) : null);
+      return h(`div.ed-clip.${cls}${sel ? '.sel' : ''}${past ? '.past' : ''}`, { style: { left: px(c.start), width: `${Math.max(14, c.len * pps - 2)}px` }, dataset: { id: c.id } }, ...kids,
+        sel && c.len * pps >= NARROW ? h('span.ed-handle.l', { dataset: { edge: 'l' } }) : null, sel && c.len * pps >= NARROW ? h('span.ed-handle.r', { dataset: { edge: 'r' } }) : null);
     };
 
     const videoBox = (c) => {
@@ -96,7 +134,7 @@ export class Timeline {
         }
         strip.append(cell);
       }
-      const state = m?.state === 'ready' ? '' : m?.state === 'missing' ? ' · missing' : m?.state === 'error' ? ' · failed' : ' · getting ready';
+      const state = m?.state === 'ready' ? '' : m?.state === 'missing' ? ' · missing' : m?.state === 'error' ? ' · failed, tap to retry' : ' · getting ready';
       return box(c, `video${state ? '.busy' : ''}`, strip, h('span.ed-clip-name', {}, `${clipName(c)} · ${c.len.toFixed(1)}s${state}`));
     };
 
@@ -122,6 +160,8 @@ export class Timeline {
       const n = nextOnTrack(doc.video, c);
       // no marker on the selected clip's own joins: its trim handles are there
       if (!n || n.start - (c.start + c.len) > 0.02 || c.id === this.selected || n.id === this.selected) return [];
+      // beside a narrow clip the button would steal the tap meant for it (the Transitions tool still reaches it)
+      if (Math.min(c.len, n.len) * pps < 60) return [];
       const tr = transAfter(doc.video, doc.video.indexOf(c));
       return [h(`button.ed-join${tr ? '.on' : ''}`, { type: 'button', style: { left: px(n.start + (tr ? tr.d / 2 : 0)) }, 'aria-label': tr ? 'Change transition' : 'Add transition', dataset: { join: c.id } }, icon(tr ? 'blend' : 'plus'))];
     });
@@ -143,7 +183,7 @@ export class Timeline {
     }));
 
     const endMark = total ? h('div.ed-end', { style: { left: px(total) } }) : null;
-    this.track.replaceChildren(...[ruler, ...rows.map(rowEl), endMark].filter(Boolean));
+    this.track.replaceChildren(...[ruler, grid, ...rows.map(rowEl), endMark].filter(Boolean));
     this.track.style.width = px(last + 30);
   }
 
@@ -152,6 +192,7 @@ export class Timeline {
 
   #down(e) {
     if (e.button > 0) return;
+    cancelAnimationFrame(this.band); this.over = 0;
     const rolling = this.stopFling(); // a finger on a rolling timeline stops it
     this.view.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, e.clientX);
@@ -224,7 +265,8 @@ export class Timeline {
       if (!d.moved) return;
       d.trail.push({ x: e.clientX, at: e.timeStamp });
       while (d.trail.length > 2 && e.timeStamp - d.trail[0].at > 100) d.trail.shift(); // speed over the last 0.1 s
-      const t = this.#clamp(d.t - dt);
+      const raw = d.t - dt, t = this.#clamp(raw);
+      this.over = raw < 0 ? Math.min(140, -raw * this.pps * 0.45) : 0; // pulling past the start stretches, then springs back
       this.hooks.onScrub(t);
       clearTimeout(this.settle);
       this.settle = setTimeout(() => this.hooks.onStop(t), 150); // the finger rests: the real frame
@@ -265,6 +307,7 @@ export class Timeline {
     this.drag = null;
     if (!d) return;
     clearTimeout(d.hold); clearTimeout(this.settle);
+    if (this.over) this.#springBack();
     const cancelled = e.type === 'pointercancel';
     if (d.mode === 'trim') { if (d.changed) this.hooks.onChange('trim'); return; }
     if (d.mode === 'move') {
@@ -277,6 +320,7 @@ export class Timeline {
       if (cancelled || d.rolling) return this.hooks.onStop(this.hooks.time());
       if (d.join !== null) { this.#eatClick(); return this.hooks.onTrans(d.join); }
       if (d.id && d.id === this.selected && this.doc.text.some((t) => t.id === d.id)) { this.#eatClick(); return this.hooks.onText(d.id); }
+      if (d.id && this.media.get(this.#find(d.id)?.src)?.state === 'error') this.hooks.onRetry?.();
       this.selected = d.id; this.render(); this.hooks.onSelect(d.id);
       return;
     }

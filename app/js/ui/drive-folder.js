@@ -5,6 +5,7 @@
 // kind of file (images, 3D, audio, video), else (batch 11) the current project's
 // "__comfy outputs/<kind>" folder, or ACTIVE/__Comfy UI/<kind> with no project.
 import { h, toast } from './dom.js';
+import { openLayer } from './layers.js';
 import * as api from '../api.js';
 import { driveLogo } from './action-menu.js';
 import { getCurrentProject } from './projects.js';
@@ -37,6 +38,7 @@ export class DriveFolderSheet {
       document.body.append(this.scrim, this.el);
       this.keydown = (e) => { if (e.key === 'Escape') this.finish(null); };
       document.addEventListener('keydown', this.keydown);
+      this.layer = openLayer(() => this.close());
       this.load(lastFolder(kind), kind);
     });
   }
@@ -89,6 +91,7 @@ export class DriveFolderSheet {
   close() {
     this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
     if (this.keydown) document.removeEventListener('keydown', this.keydown);
+    const l = this.layer; this.layer = null; l?.release();
     if (this.resolve) { const r = this.resolve; this.resolve = null; r(null); }
   }
 }
