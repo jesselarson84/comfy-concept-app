@@ -35,7 +35,7 @@ test('198: trigger words and names that used to collide', () => {
   const a = slugify('A very long name that goes on and on and on and on A'), b = slugify('A very long name that goes on and on and on and on B');
   assert.notEqual(a, b); assert.ok(a.length <= 40 && /^[a-z0-9][a-z0-9-]*$/.test(a));
   assert.equal(slugify('Keeper (my character)'), 'keeper-my-character');
-  assert.equal(cleanTrigger(' my trig!! '), 'mytrig'); assert.equal(defaultTrigger('keeper-my-character'), 'keepermychar');
+  assert.equal(cleanTrigger(' my trig!! '), 'mytrig'); assert.match(defaultTrigger('keeper-my-character'), /^keeper\dx$/, 'batch 41: a rare made-up token (name + a digit + x)');
 });
 
 test('201: strength shows what is applied', () => {
@@ -161,5 +161,5 @@ test('client source: no full redraw on number edits, queue keeps logs open, one-
 
 test('families keep Qwen and Qwen Edit next to FLUX 3 Klein', () => {
   assert.equal(FAMILIES.qwen, 'Qwen-Image'); assert.equal(FAMILIES['qwen-edit'], 'Qwen Image Edit'); assert.equal(FAMILIES.flux3, 'FLUX 3 Klein');
-  assert.equal(TRAINABLE.flux3.secPerStep, 4.1); // measured on the 5080
+  assert.equal(TRAINABLE.flux3.secPerStep, 3.0); // measured 2026-12-17 on the 5080 (batch 41; was 4.1)
 });

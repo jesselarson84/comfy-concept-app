@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v74'; // batch 40: + multi-picture viewer, chat markdown, Direct3D refine
+const VERSION = 'shell-v76'; // batch 41: + the guided LoRA builder (Build tab), Klein timings, trigger guidance
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -29,6 +29,7 @@ const SHELL = [
   '/js/ui/overlay.js', '/js/ui/model-viewer.js', '/js/ui/audio-player.js', '/js/ui/video-player.js', '/js/ui/file-sheet.js', '/js/ui/output-picker.js', '/js/ui/preset-chooser.js',
   '/js/ui/claude.js', '/js/ui/qwen.js', '/js/ui/comfy-launch.js', '/js/ui/settings-sheet.js', '/js/ui/kid-mode.js', '/js/lib/speech.js',
   '/js/ui/lora-picker.js', '/js/ui/lora-manager.js', '/js/lib/loras.js', // batch 29
+  '/js/ui/lora-builder.js', '/js/lib/lora-build.js', // batch 41
   '/js/ui/swipe-nav.js', '/js/ui/dom.js', '/js/ui/prompt-panel.js', '/js/ui/reference.js', '/js/ui/thumbs.js', '/js/ui/viewer.js', '/js/ui/history-view.js', '/js/ui/projects.js', '/js/ui/pc-card.js', '/js/ui/batch-sheet.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png',
 ];

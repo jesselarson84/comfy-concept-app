@@ -67,7 +67,7 @@ const score10 = (n) => Math.max(1, Math.min(10, Math.round((Number(n) || 1) * 10
 /** A one- or two-word problem for a badge ("eyes", "hands", "text"), or ''. */
 export const problemWord = (s) => String(s || '').toLowerCase().replace(/[^a-z\s-]/g, '').trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 14);
 
-export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, freeVramMB = async () => null, fetchImpl = fetch, log = () => {} }) {
+export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, freeVramMB = async () => null, trainingNow = () => null, fetchImpl = fetch, log = () => {} }) {
   async function status() {
     try {
       const r = await fetchImpl(getOllamaUrl() + '/api/tags', { signal: AbortSignal.timeout(3000) });
@@ -81,6 +81,9 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
 
   /** While ComfyUI is generating, only when there is room for Qwen on the GPU. */
   async function guard() {
+    // Batch 41: while a LoRA trains Qwen stays off the GPU (code busy: callers like kid mode wait and retry)
+    const training = trainingNow();
+    if (training) { unload(); throw err(409, `${training}. Qwen runs when it is done.`, { code: 'busy' }); }
     let q;
     try { q = await (await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(3000) })).json(); } catch { return; } // ComfyUI off: nothing to share with
     if ((q.queue_running?.length || 0) + (q.queue_pending?.length || 0) === 0) return;
@@ -207,9 +210,12 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
    * background) as short comma-separated phrases, never the subject's own features.
    * Style: what is shown, ending with "in <trigger> style". hold: more pictures follow.
    */
-  async function caption({ image, trigger = '', kind = 'character', hold = false }) {
+  async function caption({ image, trigger = '', classWord = '', kind = 'character', hold = false }) {
     const img = await picture(image);
-    const t = String(trigger || '').replace(/[^\w -]/g, '').trim().slice(0, 40) || 'subject';
+    const word = String(trigger || '').replace(/[^\w -]/g, '').trim().slice(0, 40) || 'subject';
+    // Batch 41: the trigger is always used with its class word ("pimbo7x robot"): a bare made-up word does not bind (Klein test)
+    const cw = kind === 'style' ? '' : String(classWord || '').toLowerCase().replace(/[^a-z\s-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    const t = cw ? `${word} ${cw}` : word;
     const style = kind === 'style';
     const system = style
       ? `Write a training caption for a style LoRA. Describe what the picture shows (subjects, setting, composition) as short comma-separated phrases, but NOT its art style, colours or technique, and end with "in ${t} style". Under 30 words. Answer with JSON {"prompt": "..."} only.`

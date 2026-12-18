@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts } from '../app/js/lib/loras.js';
+import { TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts, cleanClassWord } from '../app/js/lib/loras.js';
 
 /** "--flag X" or "--flag=X" from ComfyUI's command line (system_stats argv). */
 export function argvFlag(argv, name) {
@@ -214,8 +214,8 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   const running = () => data.jobs.find((j) => j.state === 'starting' || j.state === 'training') || null;
   const waiting = () => data.jobs.filter((j) => j.state === 'waiting');
   const pub = (j) => {
-    const { family, name, slug, kind, trigger, steps, state, value, startedAt, endedAt, error, files, checkpoints, settings, samplePrompts, pictures, createdAt, id, log: l } = j;
-    return { id, family, name, slug, kind, trigger, steps, state, value, max: steps, createdAt, startedAt, endedAt, error: error || null, files: files || [], checkpoints: checkpoints || [], settings, samplePrompts, pictures, log: l || [], running: state === 'starting' || state === 'training' };
+    const { family, name, slug, kind, trigger, classWord, steps, state, value, startedAt, endedAt, error, files, checkpoints, settings, samplePrompts, pictures, createdAt, id, log: l } = j;
+    return { id, family, name, slug, kind, trigger, classWord: classWord || '', steps, state, value, max: steps, createdAt, startedAt, endedAt, error: error || null, files: files || [], checkpoints: checkpoints || [], settings, samplePrompts, pictures, log: l || [], running: state === 'starting' || state === 'training' };
   };
 
   /** Batch 30's status (the running job, else the last one) plus the queue in short. */
@@ -285,11 +285,11 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     const job = {
       id: `t${now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       family, slug, folder, name: String(body.name || slug).slice(0, 80), kind,
-      trigger: String(body.trigger || '').slice(0, 40), pictures, settings, steps: settings.steps,
+      trigger: String(body.trigger || '').slice(0, 40), classWord: kind === 'style' ? '' : cleanClassWord(body.classWord), pictures, settings, steps: settings.steps,
       samplePrompts: cleanPrompts(body.samplePrompts), state: 'waiting', value: 0, createdAt: now(),
       startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [],
     };
-    meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting' });
+    meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting' });
     if (body.startNow) {
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
       data.jobs.splice(first < 0 ? data.jobs.length : first, 0, job);

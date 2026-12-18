@@ -1,0 +1,103 @@
+// lora-builds.js - batch 41: the guided LoRA builder's saved projects (Build tab, app/js/ui/lora-builder.js).
+// -----------------------------------------------------------------------------
+// One JSON file per project in data/lora-builds/<id>.json (data/ is git-ignored). The app does all the work
+// (it knows the presets and makes the pictures); the server only keeps the projects, so a build can be left
+// and picked up later, also from another device. Like the video editor's projects.
+//   GET    /api/lora-builds        summaries (name, type, step, progress bar, thumbnail)
+//   POST   /api/lora-builds        { project }   new (the server gives the id)
+//   GET    /api/lora-builds/:id    the whole project
+//   PUT    /api/lora-builds/:id    { project }   save
+//   DELETE /api/lora-builds/:id
+// -----------------------------------------------------------------------------
+import fs from 'node:fs';
+import path from 'node:path';
+import { summary, BUILD_TYPES, STEPS, newProject } from '../app/js/lib/lora-build.js';
+
+const ID = /^lb[a-z0-9]{3,24}$/;
+const bad = (status, message) => Object.assign(new Error(message), { status });
+const MAX_BYTES = 2 * 1024 * 1024;
+const text = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+const image = (i) => (i && typeof i === 'object' && i.filename && !/[\\/]|\.\./.test(String(i.filename)) && !/\.\.|:/.test(String(i.subfolder || ''))
+  ? { filename: text(i.filename, 200), subfolder: text(i.subfolder || '', 200), type: ['input', 'output', 'temp'].includes(i.type) ? i.type : 'input' } : null);
+
+/** Preset settings of a variation: short names, numbers and short strings only. */
+const settingsOf = (s) => Object.fromEntries(Object.entries(s && typeof s === 'object' && !Array.isArray(s) ? s : {}).filter(([k, x]) => /^\w{1,24}$/.test(k) && (typeof x === 'number' || typeof x === 'string')).slice(0, 12).map(([k, x]) => [k, typeof x === 'string' ? x.slice(0, 80) : x]));
+
+/** A project from the app, checked: known keys only, sizes capped. */
+export function cleanProject(p, id) {
+  if (!p || typeof p !== 'object') throw bad(400, 'No project');
+  const type = BUILD_TYPES.find((t) => t.id === p.type) || BUILD_TYPES[0];
+  const vars = (Array.isArray(p.vars) ? p.vars : []).slice(0, 400).map((v) => ({
+    id: text(v.id, 24) || 'v' + Math.random().toString(36).slice(2, 9), cat: text(v.cat, 24), label: text(v.label, 80), preset: text(v.preset, 80), prompt: text(v.prompt, 1200),
+    settings: settingsOf(v.settings), lora: /^[\w./\\ -]{0,160}$/.test(v.lora || '') ? v.lora || '' : '',
+    from: Math.max(0, Math.min(50, Math.round(Number(v.from) || 0))), lap: Math.max(0, Math.round(Number(v.lap) || 0)), round: v.round === 2 ? 2 : 1,
+    status: ['waiting', 'making', 'done', 'failed'].includes(v.status) ? v.status : 'waiting', pick: v.pick === 'keep' || v.pick === 'reject' ? v.pick : null, reason: text(v.reason, 40),
+    promptId: text(v.promptId, 80) || null, historyId: text(v.historyId, 80) || null, image: image(v.image), error: text(v.error, 200),
+  }));
+  const counts = {};
+  for (const [k, n] of Object.entries(p.counts && typeof p.counts === 'object' ? p.counts : {})) if (/^\w{1,24}$/.test(k)) counts[k] = Math.max(0, Math.min(40, Math.round(Number(n) || 0)));
+  return {
+    id, name: text(p.name, 60), type: type.id, kind: type.kind, step: STEPS.includes(p.step) ? p.step : 'pictures',
+    starts: (Array.isArray(p.starts) ? p.starts : []).slice(0, 12).map(image).filter(Boolean),
+    trigger: text(p.trigger, 24).replace(/[^\p{L}\p{N}_-]/gu, ''), classWord: text(p.classWord, 24).toLowerCase().replace(/[^a-z\s-]/g, '').trim(),
+    keepNote: text(p.keepNote, 200), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '',
+    createdAt: Number(p.createdAt) || Date.now(), updatedAt: Date.now(),
+  };
+}
+
+export function createLoraBuilds({ dataDir, trainer = null, log = () => {} }) {
+  const dir = path.join(dataDir, 'lora-builds');
+  const file = (id) => path.join(dir, `${id}.json`);
+  const read = (id) => { try { return JSON.parse(fs.readFileSync(file(id), 'utf8')); } catch { return null; } };
+
+  function trainingOf(p) {
+    if (p.step !== 'training' || !p.trainedSlug || !trainer) return null;
+    try {
+      const j = trainer.view?.().jobs?.find((x) => x.slug === p.trainedSlug);
+      return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
+    } catch { return null; }
+  }
+
+  function list() {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { /* none yet */ }
+    const out = [];
+    for (const n of names) {
+      const p = read(n.replace(/\.json$/, ''));
+      if (p) out.push(summary(p, { training: trainingOf(p) }));
+    }
+    return { builds: out.sort((a, b) => b.updatedAt - a.updatedAt) };
+  }
+
+  const get = (id) => { if (!ID.test(id)) throw bad(404, 'Not found'); const p = read(id); if (!p) throw bad(404, 'Not found'); return p; };
+
+  function save(id, body) {
+    const p = cleanProject(body?.project ?? body, id);
+    if (JSON.stringify(p).length > MAX_BYTES) throw bad(413, 'This build is too big to save');
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = file(id) + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(p));
+    fs.renameSync(tmp, file(id));
+    return p;
+  }
+
+  function create(body) {
+    const seed = newProject({ type: body?.project?.type });
+    const id = seed.id;
+    return save(id, { project: { ...seed, ...(body?.project || {}), id } });
+  }
+
+  function put(id, body) {
+    if (!ID.test(id)) throw bad(404, 'Not found');
+    return save(id, body);
+  }
+
+  function remove(id) {
+    if (!ID.test(id) || !read(id)) throw bad(404, 'Not found');
+    fs.rmSync(file(id), { force: true });
+    log(`lora-builds: deleted ${id}`);
+    return { ok: true };
+  }
+
+  return { list, get, create, put, remove };
+}

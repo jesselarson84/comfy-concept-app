@@ -113,8 +113,8 @@ export function injectLoras(workflow, spec, picks) {
 export const TRAINABLE = {
   zimage: { label: 'Z-Image Turbo', px: 1024, secPerStep: 2.7, loadSec: 120, toolkit: true, unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
   wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 4, loadSec: 360, toolkit: true },
-  // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). Previews (SAMPLE_SECONDS) are still an estimate.
-  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 4.1, loadSec: 90, toolkit: true, licence: true }, // measured 2026-12-17 on the 5080: 4.1 s/step at 1024, ~60 s load, peak ~12.8 GB over idle
+  // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). Previews are very slow for Klein (SAMPLE_SECONDS, PREVIEW_ROUND_SECONDS, PREVIEW_SLOWDOWN), off by default.
+  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 3.0, loadSec: 25, toolkit: true, licence: true }, // measured 2026-12-17 on the 5080 with nothing else on the GPU: 3.0 s/step at 1024, ~25 s load, peak ~10.5 GB (nvidia-smi)
 };
 
 /** Item 17: the FLUX Kommunity License note shown when FLUX 3 Klein is picked (not legal advice). */
@@ -131,8 +131,41 @@ export const slugify = (s) => {
   if (!full) return raw ? `lora-${hash()}` : 'lora';
   return full.length > 40 ? `${full.slice(0, 33).replace(/-+$/, '')}-${hash()}` : full;
 };
-/** Item 198: the default trigger word for a slug (editable in the Train tab). */
-export const defaultTrigger = (slug) => String(slug || '').replace(/-/g, '').slice(0, 12) || 'subject';
+/**
+ * Item 198, batch 41 (item 229): the default trigger word for a slug (editable in the Train tab).
+ * A RARE made-up token: up to 6 letters of the name + a digit + "x" ("pimbo" -> "pimbo7x"). The Klein test
+ * (2026-12-17) showed a plain word like "pimbo" is read as a person's name and the LoRA does not bind to it.
+ */
+export const defaultTrigger = (slug) => {
+  const letters = String(slug || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 6);
+  if (!letters) return 'ztok7x';
+  let x = 5381; for (const c of String(slug)) x = ((x * 33) ^ c.codePointAt(0)) >>> 0;
+  return `${letters}${2 + (x % 8)}x`;
+};
+/** Batch 41: the class word ("robot", "woman", "dog"): letters and spaces, up to 24 characters. */
+export const cleanClassWord = (w) => String(w || '').trim().toLowerCase().replace(/[^a-z\s-]/g, '').replace(/\s+/g, ' ').slice(0, 24).trim();
+const COMMON_NAMES = new Set(('james john robert michael william david richard joseph thomas charles chris daniel matthew anthony mark paul steven andrew kevin brian george edward ryan jacob nick jack tom ben sam max leo alex adam luke noah liam ethan mason logan oliver henry harry jake mary patricia jennifer linda elizabeth barbara susan jessica sarah karen lisa nancy betty emma olivia ava mia sophia amy anna emily lily lucy ella grace chloe zoe nora ruby rose alice julia kate katie jane jess maria laura sara eva ivy luna nina mila ada ana bob tim tony dan don jim joe ken ron ted tyler jason eric kyle sean paul kim pam sue amy jen meg beth rick pete peter luis juan carlos jose omar ali ahmed ivan igor sven hans karl otto')
+  .split(/\s+/));
+/**
+ * Batch 41 (item 229): is the trigger word a poor pick? The base model reads a name or a real word as
+ * that thing (a plain man for "pimbo"), so the LoRA does not bind to it.
+ * -> { level: 'ok' | 'note' | 'warn', text, suggestion }
+ */
+export function triggerAdvice(trigger, slug = '') {
+  const t = cleanTrigger(trigger);
+  if (!t) return { level: 'ok', text: '', suggestion: '' };
+  const low = t.toLowerCase();
+  const suggestion = defaultTrigger(slug || low.replace(/[^a-z]/g, ''));
+  if (COMMON_NAMES.has(low.replace(/[^a-z]/g, '')) && !/\d/.test(low)) return { level: 'warn', text: `"${t}" looks like a common first name. The model will draw a person with that name instead of your subject. Use a made-up word with a number, like "${suggestion}".`, suggestion };
+  if (!/\d/.test(low)) return { level: 'note', text: `"${t}" is an ordinary-looking word, so the model may read it as something it already knows. A made-up word with a number binds better, like "${suggestion}".`, suggestion };
+  return { level: 'ok', text: '', suggestion };
+}
+/** Batch 41: how to use a trained LoRA in a prompt (shown on the Train tab, the captions step and the LoRA's page). */
+export function useLine(trigger, classWord = '', kind = 'character') {
+  const t = cleanTrigger(trigger) || 'trigger', c = cleanClassWord(classWord);
+  if (kind === 'style') return `Use it like: <what you want>, in ${t} style`;
+  return `Use it like: ${t} ${c || '<class word, e.g. robot or woman>'}, <what it is doing and where>`;
+}
 /** Item 198: a trigger word typed by hand: letters, digits, - and _ only, 1-24 characters. */
 export const cleanTrigger = (t) => String(t || '').trim().replace(/\s+/g, '').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24);
 /** Item 201 (1): a strength as shown (0.85 stays 0.85, 1 shows 1.0). */
@@ -194,7 +227,8 @@ export const KEEP_CHECKPOINTS = 12;
 /** The defaults of a new job: { steps, rank, learningRate, resolution, captionDropout, saveEvery, sampleEvery }. */
 export function defaultSettings(kind, family, pictures) {
   const p = KIND_PRESETS[kind] || KIND_PRESETS.character;
-  return { steps: trainSteps(pictures), ...p, resolution: TRAINABLE[family]?.px || 1024, saveEvery: 250, sampleEvery: 250 };
+  // Batch 41: Klein previews reload the model and slow every step ~3x, so they start off for it (checkpoints every 250 stay)
+  return { steps: trainSteps(pictures), ...p, resolution: TRAINABLE[family]?.px || 1024, saveEvery: 250, sampleEvery: family === 'flux3' ? 0 : 250 };
 }
 
 const clampN = (v, [lo, hi], fallback) => { if (v === '' || v === null || v === undefined || (typeof v === 'string' && !v.trim())) return fallback; /* item 196: empty = the default */ const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
@@ -267,12 +301,12 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
       'Leave out what never changes (face, hair colour, the object\'s shape and colours) so it binds to the trigger word.',
     ] },
     { head: 'Base model', list: [family === 'flux3'
-      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the licence note below). About 4 s a step at 1024 px.'
+      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the licence note below). About 3 s a step at 1024 px (500 steps = 26 min, 1500 = 82 min). Preview pictures slow it a lot, so they are off by default.'
       : wan
       ? 'Wan 2.2 (video): the LoRA is for the Wan 2.2 video presets. It learns from still pictures at 512 px.'
       : `Z-Image Turbo: the everyday text to image here, and the fastest to train (at ${toolkit ? 1024 : 512} px). The LoRA shows on the Z-Image presets.`] },
     { head: 'Time and the PC', list: [
-      toolkit ? `Training takes ${durationText(minutes)} for ${n} pictures, including loading the model (${Math.round(m.loadSec / 60)} min).` : `Training takes ${durationText(minutes)} for ${n} pictures with ComfyUI's own training node (AI Toolkit is not set up).`,
+      toolkit ? `Training takes ${durationText(minutes)} for ${n} pictures, including loading the model (${m.loadSec < 60 ? 'under a minute' : Math.round(m.loadSec / 60) + ' min'}).` : `Training takes ${durationText(minutes)} for ${n} pictures with ComfyUI's own training node (AI Toolkit is not set up).`,
       'ComfyUI cannot make pictures or video while it trains (one GPU): queue it for a time you are not generating, e.g. overnight.',
     ] },
   ];
@@ -285,8 +319,9 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
 }
 
 /** Simple sample prompts from the trigger word (used when Claude is off; editable). */
-export function samplePromptTemplates(trigger, kind = 'character') {
-  const t = String(trigger || 'subject').trim() || 'subject';
+export function samplePromptTemplates(trigger, kind = 'character', classWord = '') {
+  const base = String(trigger || 'subject').trim() || 'subject';
+  const t = kind === 'style' ? base : `${base} ${cleanClassWord(classWord)}`.trim();
   return kind === 'style'
     ? [`a city street at dusk, in ${t} style`, `a portrait of an old fisherman, in ${t} style`, `a bowl of fruit on a table, in ${t} style`]
     : [`${t}, portrait`, `${t}, full body`, `${t} in a forest, side view`];
@@ -300,12 +335,17 @@ export const cleanPrompts = (list) => (Array.isArray(list) ? list : []).map((p) 
  * Z-Image Turbo 8 steps at 1024 about 4 s a picture; Wan 2.2 14B one frame, 20 steps
  * on both models at 512, about 45 s. -> { seconds, rounds }
  */
-export const SAMPLE_SECONDS = { zimage: 4, wan22: 45, flux3: 30 }; // flux3: estimate (25 steps at 1024), not measured
+export const SAMPLE_SECONDS = { zimage: 4, wan22: 45, flux3: 180 }; // flux3: ~3 min a picture, measured 2026-12-17 on the 5080
+/** Klein only (measured 2026-12-17): each round of previews first reloads the model + text encoder (the first two took ~20 min; 5 min a round is a low estimate). */
+export const PREVIEW_ROUND_SECONDS = { flux3: 300 };
+/** Klein only: with previews on, VRAM sat at ~15 GB and steps ran ~3.3x slower (about 10 s instead of 3 s). */
+export const PREVIEW_SLOWDOWN = { flux3: 3.3 };
+
 export function sampleCost(family, settings, prompts = 3) {
   const every = Number(settings?.sampleEvery) || 0, steps = Number(settings?.steps) || 0;
   if (!every || !steps) return { seconds: 0, rounds: 0 };
   const rounds = Math.floor(steps / every) + 1; // AI Toolkit also samples at the start and the end
-  return { seconds: rounds * Math.max(1, prompts) * (SAMPLE_SECONDS[family] || 30), rounds };
+  return { seconds: rounds * (Math.max(1, prompts) * (SAMPLE_SECONDS[family] || 30) + (PREVIEW_ROUND_SECONDS[family] || 0)), rounds };
 }
 
 /** Minutes for a whole job: training (by resolution) + previews. */
@@ -314,7 +354,8 @@ export function jobMinutes(family, settings, prompts = 3) {
   if (!m) return 0;
   const px = Number(settings?.resolution) || m.px;
   const perStep = (m.secPerStep || 4) * (px / m.px) ** 2; // the step time grows with the picture area
-  const sec = perStep * (Number(settings?.steps) || 0) + (m.loadSec || 180) + sampleCost(family, settings, prompts).seconds;
+  const slow = Number(settings?.sampleEvery) > 0 && PREVIEW_SLOWDOWN[family] ? PREVIEW_SLOWDOWN[family] : 1;
+  const sec = perStep * slow * (Number(settings?.steps) || 0) + (m.loadSec || 180) + sampleCost(family, settings, prompts).seconds;
   return Math.max(5, Math.round(sec / 300) * 5);
 }
 
