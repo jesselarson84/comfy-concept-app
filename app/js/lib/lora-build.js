@@ -28,14 +28,14 @@ export const KLEIN_T2I = 'ai:flux3-klein-t2i';
 
 /** What the user is making. kind = the Train tab's two kinds (Character / object = one subject, many views; Style = many subjects, one look). */
 export const BUILD_TYPES = [
-  { id: 'character', label: 'Character', kind: 'character', hint: 'One character or object, shown from many angles, poses and places.', unit: 'character' },
-  { id: 'style', label: 'Style / rendering look', kind: 'style', hint: 'One look (for example a sketched blueprint) applied to many different subjects.', unit: 'look' },
-  { id: 'theme', label: 'Theme / design language', kind: 'style', hint: 'One design language (for example a primal axe with feathers, vines and carved wood), then new objects in the same look.', unit: 'design' },
-  { id: 'environment', label: 'Environment / location', kind: 'style', hint: 'One place, seen from other viewpoints, times of day and weather.', unit: 'place' },
-  { id: 'architecture', label: 'Architecture', kind: 'style', hint: 'One building style, in new buildings, angles and light.', unit: 'building style' },
-  { id: 'mood', label: 'Mood / lighting', kind: 'style', hint: 'One lighting mood or atmosphere, on many different scenes.', unit: 'mood' },
-  { id: 'asset', label: 'Hard-surface asset collection', kind: 'style', hint: 'A family of props or machines that share one design, with new members of the family.', unit: 'asset family' },
-  { id: 'concept', label: 'Concept (pose, action, effect)', kind: 'style', hint: 'One pose, action or effect, shown on different subjects.', unit: 'concept' },
+  { id: 'character', blurb: "One subject, many angles, outfits and lights", label: 'Character', kind: 'character', hint: 'One character or object, shown from many angles, poses and places.', unit: 'character' },
+  { id: 'style', blurb: "Many different subjects in one look, e.g. sketched blueprint", label: 'Style / rendering look', kind: 'style', hint: 'One look (for example a sketched blueprint) applied to many different subjects.', unit: 'look' },
+  { id: 'theme', blurb: "One kind of object, then more objects in the same look: a primal axe, then a bow", label: 'Theme / design language', kind: 'style', hint: 'One design language (for example a primal axe with feathers, vines and carved wood), then new objects in the same look.', unit: 'design' },
+  { id: 'environment', blurb: "One place from many viewpoints", label: 'Environment / location', kind: 'style', hint: 'One place, seen from other viewpoints, times of day and weather.', unit: 'place' },
+  { id: 'architecture', blurb: "One building or a style of buildings", label: 'Architecture', kind: 'style', hint: 'One building style, in new buildings, angles and light.', unit: 'building style' },
+  { id: 'mood', blurb: "One light or atmosphere on many scenes", label: 'Mood / lighting', kind: 'style', hint: 'One lighting mood or atmosphere, on many different scenes.', unit: 'mood' },
+  { id: 'asset', blurb: "A family of props, vehicles or gear", label: 'Hard-surface asset collection', kind: 'style', hint: 'A family of props or machines that share one design, with new members of the family.', unit: 'asset family' },
+  { id: 'concept', blurb: "One pose or effect on many subjects", label: 'Concept (pose, action, effect)', kind: 'style', hint: 'One pose, action or effect, shown on different subjects.', unit: 'concept' },
 ];
 export const typeOf = (id) => BUILD_TYPES.find((t) => t.id === id) || BUILD_TYPES[0];
 
@@ -83,24 +83,24 @@ const MOODS = ['a quiet street', 'a forest path', 'a kitchen', 'a harbour', 'a d
 export function categoriesFor(type) {
   switch (type) {
     case 'character': return [
-      { id: 'angles', label: 'Angles', how: 'Camera Angles', preset: CAMERA_ANGLES, target: 6, list: ANGLES },
-      { id: 'poses', label: 'Poses and looks', how: 'Klein edit', preset: KLEIN_EDIT, target: 5, list: POSES },
-      { id: 'light', label: 'Light and weather', how: 'Klein edit', preset: KLEIN_EDIT, target: 3, list: LIGHT },
-      { id: 'places', label: 'Places', how: 'Klein edit', preset: KLEIN_EDIT, target: 3, list: PLACES },
+      { id: 'angles', label: 'Angles', icon: 'i-rotate-cw', how: 'Camera Angles: front, side, 3/4, back, from above', preset: CAMERA_ANGLES, target: 6, list: ANGLES },
+      { id: 'poses', label: 'Poses and looks', icon: 'i-sparkles', how: 'FLUX 3 Klein: sitting, walking, crouching, arms crossed', preset: KLEIN_EDIT, target: 5, list: POSES },
+      { id: 'light', label: 'Light and weather', icon: 'i-sliders-horizontal', how: 'Golden hour, overcast, night, neon', preset: KLEIN_EDIT, target: 3, list: LIGHT },
+      { id: 'places', label: 'Places', icon: 'i-image', how: 'Forest, city street, beach, workshop', preset: KLEIN_EDIT, target: 3, list: PLACES },
     ];
-    case 'theme': return [{ id: 'objects', label: 'New objects in the same look', how: 'Klein edit', preset: KLEIN_EDIT, target: 12, list: subjectsFor(THEME_ITEMS, `It must clearly belong to the same design family as the object in the picture: ${KEEP_LOOK}`) }];
-    case 'style': return [{ id: 'subjects', label: 'New subjects in the same style', how: 'Klein edit', preset: KLEIN_EDIT, target: 14, list: subjectsFor(STYLE_SUBJECTS, KEEP_LOOK) }];
-    case 'asset': return [{ id: 'family', label: 'New members of the family', how: 'Klein edit', preset: KLEIN_EDIT, target: 10, list: subjectsFor(ASSET_ITEMS, `Same design language, materials, wear and colours as the picture.`) }];
-    case 'concept': return [{ id: 'subjects', label: 'The concept on other subjects', how: 'Klein edit', preset: KLEIN_EDIT, target: 10, list: subjectsFor(CONCEPT_SUBJECTS, 'Show it doing exactly the same pose, action or effect as in the picture, with the same framing.') }];
+    case 'theme': return [{ id: 'objects', label: 'New objects in the same look', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 12, list: subjectsFor(THEME_ITEMS, `It must clearly belong to the same design family as the object in the picture: ${KEEP_LOOK}`) }];
+    case 'style': return [{ id: 'subjects', label: 'New subjects in the same style', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 14, list: subjectsFor(STYLE_SUBJECTS, KEEP_LOOK) }];
+    case 'asset': return [{ id: 'family', label: 'New members of the family', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 10, list: subjectsFor(ASSET_ITEMS, `Same design language, materials, wear and colours as the picture.`) }];
+    case 'concept': return [{ id: 'subjects', label: 'The concept on other subjects', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 10, list: subjectsFor(CONCEPT_SUBJECTS, 'Show it doing exactly the same pose, action or effect as in the picture, with the same framing.') }];
     case 'environment': return [
-      { id: 'views', label: 'Viewpoints', how: 'Klein edit', preset: KLEIN_EDIT, target: 8, list: VIEWS },
-      { id: 'times', label: 'Time of day and weather', how: 'Klein edit', preset: KLEIN_EDIT, target: 6, list: TIMES },
+      { id: 'views', label: 'Viewpoints', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 8, list: VIEWS },
+      { id: 'times', label: 'Time of day and weather', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 6, list: TIMES },
     ];
     case 'architecture': return [
-      { id: 'buildings', label: 'New buildings in the same style', how: 'Klein edit', preset: KLEIN_EDIT, target: 8, list: BUILDINGS },
-      { id: 'times', label: 'Light and weather', how: 'Klein edit', preset: KLEIN_EDIT, target: 5, list: TIMES },
+      { id: 'buildings', label: 'New buildings in the same style', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 8, list: BUILDINGS },
+      { id: 'times', label: 'Light and weather', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 5, list: TIMES },
     ];
-    case 'mood': return [{ id: 'scenes', label: 'Other scenes in the same mood', how: 'Klein edit', preset: KLEIN_EDIT, target: 14, list: MOODS }];
+    case 'mood': return [{ id: 'scenes', label: 'Other scenes in the same mood', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 14, list: MOODS }];
     default: return categoriesFor('character');
   }
 }
@@ -211,7 +211,7 @@ export const classOf = (p) => (p.kind === 'style' ? '' : cleanClassWord(p.classW
 /** What the list shows for a project (also what the server returns). */
 export function summary(p, opts = {}) {
   const c = counts(p);
-  return { id: p.id, name: p.name || 'Untitled build', type: p.type, typeLabel: typeOf(p.type).label, step: p.step, stepLabel: STEP_LABEL[p.step] || '', progress: progressOf(p, opts), kept: c.keep + (p.starts || []).length, total: c.total, thumb: p.starts?.[0] || null, updatedAt: p.updatedAt || 0 };
+  return { id: p.id, name: p.name || 'Untitled build', type: p.type, typeLabel: typeOf(p.type).label, step: p.step, starts: (p.starts || []).length, round: p.round || 1, stepLabel: STEP_LABEL[p.step] || '', progress: progressOf(p, opts), kept: c.keep + (p.starts || []).length, total: c.total, thumb: p.starts?.[0] || null, updatedAt: p.updatedAt || 0 };
 }
 
 /**

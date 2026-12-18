@@ -33,7 +33,7 @@ before(async () => {
   fs.writeFileSync(pic, solidPng(200, 120, 60));
   s = await startStack({ stepMs: 20, folderWorkflows: false, retired: false, appOptions: { trainer } });
   browser = await launch();
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: Number(process.env.B41_W) || 1280, height: Number(process.env.B41_H) || 800 }, hasTouch: true });
   page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.goto(s.base + '/');
@@ -51,18 +51,20 @@ test('the Build tab sits with Library, Train and Queue, and starts empty with an
 
 test('type -> starting picture (the + sheet) -> name, rare trigger, class word -> plan', async () => {
   await page.click('[data-act="lb-new"]');
-  await page.waitForSelector('select[aria-label="What type of LoRA am I making?"]');
-  const types = await page.$$eval('select[aria-label="What type of LoRA am I making?"] option', (o) => o.map((x) => x.textContent));
+  await page.waitForSelector('.lb-opts');
+  const types = await page.$$eval('.lb-opt b', (o) => o.map((x) => x.textContent));
   assert.deepEqual(types, ['Character', 'Style / rendering look', 'Theme / design language', 'Environment / location', 'Architecture', 'Mood / lighting', 'Hard-surface asset collection', 'Concept (pose, action, effect)']);
   await page.click('[data-act="lb-type-next"]');
   await page.waitForSelector('[data-step="pictures"]');
   assert.equal(await page.isDisabled('[data-act="lb-pictures-next"]'), true, 'at least one picture first');
+  assert.match(await page.textContent('.lb-stepno'), /Step 2 of 6 · Pictures/);
   await page.click('[data-act="lb-plus"]');
   await page.waitForSelector('.lb-plus');
   assert.deepEqual(await page.$$eval('.lb-plus .sheet-row', (r) => r.map((x) => x.querySelector('span').firstChild.textContent)), ['Camera', 'Files on this device', 'Comfy UI']);
   assert.equal(await page.getAttribute('.lb-plus input[data-src="camera"]', 'capture'), 'environment');
   await page.setInputFiles('.lb-plus input[data-src="files"]', pic);
-  await page.waitForSelector('.lb-grid .lt-tile');
+  await page.waitForSelector('.lb-pgrid3 .lb-ptile');
+  assert.equal(await page.textContent('.lb-pgrid3 .lb-badge'), 'Main');
   await page.fill('input[aria-label="Name"]', 'Pimbo');
   assert.match(await page.getAttribute('input[aria-label="Trigger word"]', 'placeholder'), /^pimbo\dx$/);
   await page.fill('input[aria-label="Trigger word"]', 'sarah');
@@ -75,6 +77,8 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
   await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.step === 'plan' || window.conceptApp.loraManager.builder.error, null, { timeout: 15000 }).catch(() => {}); 
   await page.waitForSelector('[data-step="plan"]');
   assert.deepEqual(await page.$$eval('.lb-plan-row .lb-plan-name b', (b) => b.map((x) => x.textContent)), ['Angles', 'Poses and looks', 'Light and weather', 'Places']);
+  assert.match(await page.textContent('.lb-see'), /What I see/);
+  assert.equal(await page.$$eval('.lb-chip', (c) => c.length), 3);
   assert.match(await page.textContent('.lb-total'), /17 new pictures, about 11 min/);
   const starts = await app(() => window.conceptApp.loraManager.builder.p.starts);
   assert.equal(starts.length, 1); assert.match(starts[0].subfolder, /^concept-build\/lb/);
@@ -99,12 +103,13 @@ test('make pictures with the presets: the PC makes them, they arrive, and pickin
   await page.waitForSelector('.lb-big');
   await page.click('[data-act="lb-reject"]');
   await page.waitForSelector('.lb-why');
-  await page.click('.lb-why [data-reason="Blurry or noisy"]');
+  await page.click('.lb-why [data-reason="Wrong look"]');
   assert.deepEqual((await B()).vars.map((v) => v.pick), ['keep', 'reject']);
-  assert.equal(await app(() => window.conceptApp.loraManager.builder.p.vars[1].reason), 'Blurry or noisy');
+  assert.equal(await app(() => window.conceptApp.loraManager.builder.p.vars[1].reason), 'Wrong look');
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-pick.png') });
   await page.click('[data-act="lb-to-gaps"]');
   await page.waitForSelector('[data-step="gaps"] .lb-cov');
+  assert.match(await page.textContent('[data-step="gaps"]'), /What your set covers/);
   assert.match(await page.textContent('[data-step="gaps"]'), /2 pictures kept so far[^]*Training wants at least 15/);
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-gaps.png') });
 });

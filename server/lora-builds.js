@@ -40,7 +40,7 @@ export function cleanProject(p, id) {
     id, name: text(p.name, 60), type: type.id, kind: type.kind, step: STEPS.includes(p.step) ? p.step : 'pictures',
     starts: (Array.isArray(p.starts) ? p.starts : []).slice(0, 12).map(image).filter(Boolean),
     trigger: text(p.trigger, 24).replace(/[^\p{L}\p{N}_-]/gu, ''), classWord: text(p.classWord, 24).toLowerCase().replace(/[^a-z\s-]/g, '').trim(),
-    keepNote: text(p.keepNote, 200), counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '',
+    keepNote: text(p.keepNote, 200), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '',
     createdAt: Number(p.createdAt) || Date.now(), updatedAt: Date.now(),
   };
 }

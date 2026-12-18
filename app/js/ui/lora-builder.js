@@ -24,8 +24,20 @@ import {
   newProject, triggerOf, classOf, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
 } from '../lib/lora-build.js';
 
-const REASONS = ['Not the same character', 'Bad hands or body', 'Wrong style', 'Blurry or noisy', 'Not what I asked'];
-const SHOW = ['pictures', 'plan', 'making', 'pick', 'gaps', 'handoff'];
+const REASONS = ['Face changed', 'Wrong look', 'Odd anatomy', 'Too like another'];
+const STEP6 = ['Type', 'Pictures', 'Plan', 'Make', 'Pick', 'Train'];
+const IDX6 = { pictures: 1, plan: 2, making: 3, pick: 4, gaps: 4, handoff: 5, training: 5, round2: 5, done: 5 };
+const PRESET_NAME = { 'ai:wf-camera-angles': 'Camera Angles', 'ai:flux3-klein-edit': 'FLUX 3 Klein edit', 'ai:flux3-klein-t2i': 'FLUX 3 Klein with your LoRA' };
+const presetName = (id) => PRESET_NAME[id] || String(id || '').replace(/^ai:/, '');
+/** "just now", "5 min ago", "yesterday"... */
+function ago(t) {
+  const s = Math.max(0, (Date.now() - (Number(t) || 0)) / 1000);
+  if (!t || s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 172800) return 'yesterday';
+  return `${Math.round(s / 86400)} days ago`;
+}
 
 export class LoraBuilder {
   /**
@@ -128,7 +140,7 @@ export class LoraBuilder {
         if (this.p !== p) return;
         try {
           const lora = v.lora ? { file: v.lora, strength: 1 } : null;
-          const keepNote = p.keepNote && !lora ? ` Also keep: ${p.keepNote}.` : '';
+          const kt = lora ? '' : this.keepText(); const keepNote = kt ? ` Also keep: ${kt}.` : '';
           const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image: lora ? null : p.starts[v.from] || p.starts[0], lora });
           v.status = 'making'; v.promptId = it.promptId || null; v.historyId = it.historyId || null;
           this.byKey.set(it.key, v.id);
@@ -186,49 +198,68 @@ export class LoraBuilder {
       h('i', { style: { width: `${Math.round(prog.fraction * 100)}%` } }));
   }
 
+  /** The bar at the top of a build: back, name, saved, Switch (the list of builds). */
+  top(title, saved, back) {
+    return h('div.lb-top', {}, h('button.lb-back', { type: 'button', 'aria-label': 'Back to the builds', dataset: { act: 'lb-back' }, onclick: back }, h('i.i.i-chevron-left')),
+      h('b.lb-title', {}, title), h('span.spacer'), h('span.lb-saved', {}, saved), h('button.lb-switch', { type: 'button', dataset: { act: 'lb-switch' }, onclick: back }, 'Switch'));
+  }
+  /** Six segments (Type, Pictures, Plan, Make, Pick, Train); on a phone the labels fold into "Step N of 6". */
+  steps(i) {
+    return [h('div.lb-steps6', { 'aria-label': 'Steps' }, ...STEP6.map((s, k) => h(`div.lb-seg${k <= i ? '.on' : ''}${k === i ? '.now' : ''}`, {}, h('i'), h('span', {}, s)))),
+      h('p.lb-stepno', {}, 'Step ', h('b', {}, String(i + 1)), ` of 6 · ${STEP6[i]}`)];
+  }
+  cta(...btns) { return h('div.lb-cta', {}, ...btns.filter(Boolean)); }
+  noun() { const w = String(this.p?.name || '').trim().split(/\s+/).pop(); return (w || typeOf(this.p?.type).unit).toLowerCase(); }
+
   paintList() {
-    const head = h('div.lm-bar', {}, h('span.lm-count', {}, this.list ? `${this.list.length} ${this.list.length === 1 ? 'build' : 'builds'}` : ''), h('span.spacer'),
-      h('button.btn.primary', { type: 'button', dataset: { act: 'lb-new' }, onclick: () => this.startNew() }, h('i.i.i-plus'), 'New build'));
+    const n = this.list?.length || 0;
+    const head = h('div.lb-listhead', {}, h('span.lm-count', {}, this.list ? `${n} ${n === 1 ? 'build' : 'builds'}` : ''), h('span.spacer'),
+      h('button.btn.primary.lb-new', { type: 'button', dataset: { act: 'lb-new' }, onclick: () => this.startNew() }, h('i.i.i-plus'), 'New build'));
     if (this.listError) return [head, h('p.muted.lm-empty', {}, this.listError)];
     if (!this.list) return [head, h('p.muted.lm-empty', {}, 'Loading…')];
-    if (!this.list.length) return [head, h('div.lb-intro', {},
+    if (!n) return [head, h('div.lb-intro', {},
       h('b', {}, 'Make a LoRA from one good picture'),
       h('p.muted', {}, 'Drop in a picture you like and the app walks you through it: it makes more pictures of the same thing, you keep the good ones, and the kept set goes to training. You decide at every step.'))];
-    return [head, h('div.lm-list.lb-list', {}, ...this.list.map((b) => h('div.lb-row', { dataset: { id: b.id } },
+    const training = this.list.find((b) => b.step === 'training' && b.progress.who === 'pc'), making = this.list.find((b) => b.step === 'making');
+    const note = training && making && training !== making ? `The PC does one thing at a time: ${training.name} is training, so ${making.name} waits for it. You can still pick and plan in any build meanwhile.`
+      : 'The PC does one thing at a time. You can still pick and plan in any build while it works.';
+    return [head,
+      h('p.lb-lead.muted', {}, 'Each build is saved. Leave any time and pick it up later. Only one trains at a time. The thin bar on each picture shows how far along it is: blue while it is waiting for you, amber while the PC is working.'),
+      h('div.lm-list.lb-list', {}, ...this.list.map((b) => this.row(b))),
+      h('p.lb-lead.muted', {}, note)];
+  }
+
+  row(b) {
+    const i6 = IDX6[b.step] ?? 1, pc = b.progress.who === 'pc';
+    const meta = b.step === 'pick' || b.step === 'gaps' ? `Round ${b.round} · ${Math.max(0, b.kept - b.starts)} kept of ${b.total}` : b.step === 'making' ? `making ${b.total} pictures` : b.step === 'training' ? `${b.kept} kept` : `${b.starts} starting ${b.starts === 1 ? 'picture' : 'pictures'}`;
+    const pills = b.step === 'making' && pc ? [h('span.lb-pill.pc', {}, 'Making pictures on the PC')]
+      : b.step === 'training' && pc ? [h('span.lb-pill.pc', {}, 'Training now'), h('span.lb-pill', {}, 'Round 2 ready after')]
+      : [h('span.lb-pill', {}, `Step ${i6 + 1} of 6: ${STEP6[i6]}`)];
+    return h('div.lb-row', { dataset: { id: b.id } },
       h('button.lb-open', { type: 'button', dataset: { act: 'lb-open' }, onclick: () => this.openProject(b.id) },
-        b.thumb ? h('img.lm-thumb', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }) : h('span.lm-thumb.letter', { 'aria-hidden': 'true' }, (b.name || '?').slice(0, 1).toUpperCase()),
-        h('span.lm-text', {}, h('span.lm-name', {}, b.name),
-          h('span.lm-meta', {}, `${b.typeLabel} · ${b.progress.label || b.stepLabel}`),
-          this.bar(b.progress))),
-      h('button.icon-btn', { type: 'button', 'aria-label': `Delete ${b.name}`, dataset: { act: 'lb-delete' }, onclick: () => this.remove(b.id, b.name) }, h('i.i.i-trash-2')))))];
+        h('span.lb-thumb', {}, b.thumb ? h('img', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }) : h('span.letter', { 'aria-hidden': 'true' }, (b.name || '?').slice(0, 1).toUpperCase()), this.bar(b.progress)),
+        h('span.lm-text', {}, h('span.lm-name', {}, b.name), h('span.lm-meta', {}, `${b.typeLabel} · ${meta} · changed ${ago(b.updatedAt)}`), h('span.lb-pills', {}, ...pills)),
+        h('i.i.i-chevron-right.lb-go')));
   }
 
   paintNew() {
-    const t = typeOf(this.newType);
-    const sel = h('select.lt-input', { 'aria-label': 'What type of LoRA am I making?', dataset: { key: 'type' }, onchange: (e) => { this.newType = e.target.value; this.paintLater(); } },
-      ...BUILD_TYPES.map((x) => h('option', { value: x.id, selected: x.id === this.newType }, x.label)));
-    return [this.topBar('New build', () => this.closeNew()), h('div.lm-train.lb-step', { dataset: { step: 'type' } },
-      h('div.lt-label', {}, 'What type of LoRA am I making?'), sel,
-      h('p.lt-note', {}, t.hint),
-      h('p.lt-note', {}, t.kind === 'character' ? 'It is trained as "Character / object": one subject, many views.' : 'It is trained as "Style": many different subjects, one look.'),
+    return [this.top('New build', 'Not saved yet', () => this.closeNew()), ...this.steps(0), h('div.lb-step', { dataset: { step: 'type' } },
+      h('h2.lb-h', {}, 'What are you making a LoRA of?'),
+      h('p.lb-lead.muted', {}, 'The answer changes what pictures the app helps you make.'),
+      h('div.lt-label', {}, 'Kind of LoRA'),
+      h('div.lb-opts', { role: 'radiogroup', 'aria-label': 'What type of LoRA am I making?' }, ...BUILD_TYPES.map((x) => h(`button.lb-opt${x.id === this.newType ? '.on' : ''}`, { type: 'button', role: 'radio', 'aria-checked': String(x.id === this.newType), dataset: { type: x.id }, onclick: () => { this.newType = x.id; this.paintLater(); } }, h('b', {}, x.label), h('span', {}, x.blurb)))),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-type-next' }, onclick: () => this.create() }, 'Next: add pictures'))];
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-type-next' }, onclick: () => this.create() }, 'Next: add pictures')))];
   }
   closeNew() { if (this.layer) { const l = this.layer; this.layer = null; l.release(); } this.view = 'list'; this.paintLater(); }
 
-  topBar(title, back) {
-    return h('div.lm-bar', {}, h('button.icon-btn', { type: 'button', 'aria-label': 'Back', dataset: { act: 'lb-back' }, onclick: back }, h('i.i.i-chevron-left')), h('b.lm-dname', {}, title));
-  }
-
   paintProject() {
-    const p = this.p, prog = progressOf(p, { training: this.training() });
-    const idx = SHOW.indexOf(p.step === 'training' || p.step === 'round2' ? 'handoff' : p.step);
-    const dots = h('div.lb-steps', { 'aria-label': 'Steps' }, ...SHOW.map((s, i) => h(`span.lb-dot${i < idx ? '.past' : i === idx ? '.now' : ''}`, { title: STEP_LABEL[s] }, String(i + 1))));
+    const p = this.p, i6 = IDX6[p.step] ?? 1;
     const body = ({
       pictures: () => this.stepPictures(), plan: () => this.stepPlan(), making: () => this.stepMaking(), pick: () => this.stepPick(), gaps: () => this.stepGaps(),
       handoff: () => this.stepHandoff(), training: () => this.stepTraining(), round2: () => this.stepRound2(), done: () => this.stepDone(),
     }[p.step] || (() => this.stepPictures()))();
-    return [this.topBar(p.name || 'New build', () => this.closeProject()), h('div.lb-head', {}, dots, this.bar(prog), h('span.lb-stage', {}, `${typeOf(p.type).label} · ${STEP_LABEL[p.step] || ''}${prog.who === 'pc' ? ' · the PC is working' : ''}`)), body];
+    return [this.top(p.name || 'New build', p.updatedAt ? `Saved ${ago(p.updatedAt)}` : 'Not saved yet', () => this.closeProject()), ...this.steps(i6), body];
   }
 
   training() {
@@ -238,7 +269,26 @@ export class LoraBuilder {
     return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
   }
 
-  async go(step) { this.p.step = step; this.error = ''; await this.save(); this.#poll(); this.paintLater(); this.m.body.scrollTop = 0; }
+  async go(step) { this.p.step = step; this.error = ''; await this.save(); this.#poll(); this.paintLater(); this.m.body.scrollTop = 0; if (step === 'plan') this.#look(); }
+
+  /** "What I see": Qwen looks at the first starting picture (best effort; the plan works without it). */
+  async #look() {
+    const p = this.p; if (!p || p.look || this.lookTried === p.id || !p.starts.length) return;
+    this.lookTried = p.id;
+    try {
+      const r = await this.req('POST', '/api/qwen/describe', { image: p.starts[0], text: 'Describe this picture for a person in two short sentences: what it shows, its main colours and markings, and the setting. Plain words, no prompt style.' });
+      if (this.p === p && r.prompt) { p.look = String(r.prompt).slice(0, 400); this.saveSoon(); this.paintLater(); }
+    } catch { /* Qwen busy or not installed: the card says what the app will do instead */ }
+  }
+  keepChips() {
+    return this.p.kind === 'character'
+      ? [{ id: 'colours', label: 'Keep colours', phrase: 'the colours' }, { id: 'markings', label: 'Keep markings', phrase: 'the markings' }, { id: 'clothing', label: 'Keep clothing', phrase: 'the clothing' }]
+      : [{ id: 'colours', label: 'Keep colours', phrase: 'the colours' }, { id: 'materials', label: 'Keep materials', phrase: 'the materials and textures' }, { id: 'rendering', label: 'Keep the rendering', phrase: 'the rendering style' }];
+  }
+  keepText() {
+    const p = this.p, on = p.keeps ?? ['colours', 'markings'];
+    return [...this.keepChips().filter((c) => on.includes(c.id)).map((c) => c.phrase), (p.keepNote || '').trim()].filter(Boolean).join(', ');
+  }
 
   // ---- step: pictures ----------------------------------------------------------------------
   stepPictures() {
@@ -258,23 +308,29 @@ export class LoraBuilder {
     const cw = h('input.lt-input', { value: p.classWord || '', placeholder: 'robot', 'aria-label': 'Class word', dataset: { key: 'classWord' }, oninput: (e) => { p.classWord = e.target.value; upd(); this.saveSoon(); } });
     queueMicrotask(upd);
     const total = p.starts.length + this.files.length;
+    const rm = (fn) => h('button.lt-x', { type: 'button', 'aria-label': 'Remove this picture', onclick: fn }, '×');
     const tiles = [
-      ...p.starts.map((s, i) => h('div.lt-pic.lt-tile', {}, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }),
-        h('button.lt-x', { type: 'button', 'aria-label': `Remove starting picture ${i + 1}`, onclick: () => { p.starts.splice(i, 1); this.saveSoon(); this.paintLater(); } }, '×'))),
-      ...this.files.map((f, i) => h('div.lt-pic.lt-tile', {}, h('img', { src: (f._url ||= URL.createObjectURL(f)), alt: `New starting picture ${i + 1}` }),
-        h('button.lt-x', { type: 'button', 'aria-label': `Remove new picture ${i + 1}`, onclick: () => { this.files.splice(i, 1); this.paintLater(); } }, '×'))),
-      total < 6 ? h('button.lt-add', { type: 'button', 'aria-label': 'Add starting pictures', dataset: { act: 'lb-plus' }, onclick: () => this.plusSheet() }, '+') : null,
+      ...p.starts.map((s, i) => h('div.lb-ptile', {}, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }), i === 0 ? h('span.lb-badge', {}, 'Main') : null, rm(() => { p.starts.splice(i, 1); this.saveSoon(); this.paintLater(); }))),
+      ...this.files.map((f, i) => h('div.lb-ptile', {}, h('img', { src: (f._url ||= URL.createObjectURL(f)), alt: `New starting picture ${i + 1}` }), !p.starts.length && i === 0 ? h('span.lb-badge', {}, 'Main') : null, rm(() => { this.files.splice(i, 1); this.paintLater(); }))),
+      total < 6 ? h('button.lb-padd', { type: 'button', 'aria-label': 'Add starting pictures', dataset: { act: 'lb-plus' }, onclick: () => this.plusSheet() }, '+') : null,
     ];
-    return h('div.lm-train.lb-step', { dataset: { step: 'pictures' } },
-      h('div.lt-label', {}, h('span', {}, 'Starting pictures'), h('span', {}, `${total} (at least 1)`)),
-      h('div.lt-grid.lb-grid', {}, ...tiles),
-      h('p.lt-note', {}, p.kind === 'character' ? 'One strong picture is enough: a clear view of the whole character on a plain or simple background works best. More pictures of it help.' : 'Pictures that show the look clearly. One is enough; more of them (different subjects in the same look) help.'),
+    const typeSel = h('select.lt-input', { 'aria-label': 'What kind of LoRA?', dataset: { key: 'type' }, onchange: (e) => { const t = typeOf(e.target.value); p.type = t.id; p.kind = t.kind; p.counts = defaultCounts(t.id, Math.max(1, total)); p.keeps = undefined; this.saveSoon(); this.paintLater(); } },
+      ...BUILD_TYPES.map((x) => h('option', { value: x.id, selected: x.id === p.type }, x.label)));
+    return h('div.lb-step', { dataset: { step: 'pictures' } },
+      h('h2.lb-h', {}, 'Drop in your starting pictures'),
+      h('p.lb-lead.muted', {}, 'At least 1, as many as you like. More than one helps the app see what must stay the same.'),
+      h('div.lt-label', {}, 'What kind of LoRA?'), typeSel,
+      h('div.lt-label', {}, h('span', {}, 'Starting pictures'), h('span', {}, `${total} added`)),
+      h('div.lb-pgrid3', {}, ...tiles),
+      h('p.lb-lead.muted', {}, "Tap + to add from the camera, this device's files (Google Drive too) or Comfy UI."),
       h('div.lt-label', {}, 'Name'), name,
       h('div.lt-label', {}, h('span', {}, 'Trigger word'), h('span', {}, 'optional')), trig, trigAdv,
       p.kind === 'style' ? null : h('div.lt-label', {}, h('span', {}, 'Class word'), h('span', {}, 'what it is, e.g. robot, woman, dog')),
       p.kind === 'style' ? null : cw, useEl,
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-pictures-next' }, disabled: !total, onclick: () => this.picturesNext() }, 'Next: plan'));
+      this.busy ? h('p.lt-note', { role: 'status' }, this.busy) : null,
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-pictures-next' }, disabled: !total || !!this.busy, onclick: () => this.picturesNext() }, 'Next: look at my pictures')),
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-delete' }, onclick: () => this.remove(p.id, p.name || 'this build') }, 'Delete this build'));
   }
 
   /** The + button: Camera, Files on this device (includes Google Drive), Comfy UI. */
@@ -284,11 +340,11 @@ export class LoraBuilder {
     const close = () => { scrim.remove(); el.remove(); const l = lay; lay = null; l?.release(); };
     const input = (attrs) => h('input', { type: 'file', accept: 'image/*', hidden: true, ...attrs, onchange: (e) => { this.addFiles([...e.target.files]); e.target.value = ''; close(); } });
     const cam = input({ capture: 'environment', dataset: { src: 'camera' } }), files = input({ multiple: true, dataset: { src: 'files' } });
-    const row = (icon, title, sub, act, fn) => h('button.sheet-row', { type: 'button', dataset: { act }, onclick: fn }, h(`i.i.${icon}`), h('span', {}, title, h('small.muted', {}, sub)), h('i.i.i-chevron-right'));
-    const el = h('div.sheet.lb-plus', { role: 'dialog', 'aria-label': 'Add pictures' }, h('div.sheet-title', {}, 'Add starting pictures'),
-      row('i-smartphone', 'Camera', 'Take a picture with this tablet or phone', 'lb-src-camera', () => cam.click()),
+    const row = (icon, title, sub, act, fn) => h('button.sheet-row', { type: 'button', dataset: { act }, onclick: fn }, h(`i.i.${icon}`), h('span', {}, title, sub ? h('small.muted', {}, sub) : null), h('i.i.i-chevron-right'));
+    const el = h('div.sheet.lb-plus', { role: 'dialog', 'aria-label': 'Add pictures' }, h('div.sheet-title', {}, 'Add starting pictures from'),
+      row('i-smartphone', 'Camera', '', 'lb-src-camera', () => cam.click()),
       row('i-folder-open', 'Files on this device', 'Includes Google Drive', 'lb-src-files', () => files.click()),
-      this.fromComfy ? row('i-images', 'Comfy UI', 'Pictures you already made in this app', 'lb-src-comfy', () => { close(); this.fromComfy(6 - this.p.starts.length - this.files.length, async (imgs) => { await this.addFromComfy(imgs); }); }) : null,
+      this.fromComfy ? row('i-images', 'Comfy UI', "Pictures already in the app's Files", 'lb-src-comfy', () => { close(); this.fromComfy(6 - this.p.starts.length - this.files.length, async (imgs) => { await this.addFromComfy(imgs); }); }) : null,
       cam, files);
     document.body.append(scrim, el);
     lay = openLayer(() => close());
@@ -327,32 +383,37 @@ export class LoraBuilder {
       p.step = 'plan';
       await this.save();
     } catch (e) { this.error = e.message; } finally { this.busy = ''; }
-    this.paintLater(); this.m.body.scrollTop = 0;
+    this.paintLater(); this.m.body.scrollTop = 0; this.#look();
   }
 
   // ---- step: plan --------------------------------------------------------------------------
   stepPlan() {
-    const p = this.p, cats = categoriesFor(p.type);
+    const p = this.p, cats = categoriesFor(p.type), noun = this.noun(), ch = p.kind === 'character';
     const n = cats.reduce((a, c) => a + (Number(p.counts?.[c.id]) || 0), 0);
     const rows = cats.map((c) => h('div.lb-plan-row', { dataset: { cat: c.id } },
-      h('span.lb-plan-name', {}, h('b', {}, c.label), h('small.muted', {}, c.how)),
+      h('span.lb-ico', {}, h(`i.i.${c.icon || 'i-box'}`)),
+      h('span.lb-plan-name', {}, h('b', {}, c.label), h('small', {}, c.how)),
       h('span.lb-stepper', {},
-        h('button.icon-btn', { type: 'button', 'aria-label': `Fewer ${c.label}`, dataset: { act: 'lb-less' }, onclick: () => this.bump(c.id, -1) }, h('i.i.i-minus')),
+        h('button', { type: 'button', 'aria-label': `Fewer ${c.label}`, dataset: { act: 'lb-less' }, onclick: () => this.bump(c.id, -1) }, h('i.i.i-minus')),
         h('b.lb-count', { 'aria-label': `${c.label} count` }, String(p.counts?.[c.id] ?? 0)),
-        h('button.icon-btn', { type: 'button', 'aria-label': `More ${c.label}`, dataset: { act: 'lb-more' }, onclick: () => this.bump(c.id, 1) }, h('i.i.i-plus')))));
-    const keep = h('textarea.lt-input.lb-keep', { rows: 2, placeholder: p.kind === 'character' ? 'e.g. the single yellow eye and the cracked glaze on the left arm' : 'e.g. the hand-drawn white lines on blue paper', 'aria-label': 'Also keep', dataset: { key: 'keepNote' }, oninput: (e) => { p.keepNote = e.target.value; this.saveSoon(); } });
+        h('button', { type: 'button', 'aria-label': `More ${c.label}`, dataset: { act: 'lb-more' }, onclick: () => this.bump(c.id, 1) }, h('i.i.i-plus')))));
+    const on = p.keeps ?? ['colours', 'markings'];
+    const chips = this.keepChips().map((c) => h(`button.lb-chip${on.includes(c.id) ? '.on' : ''}`, { type: 'button', dataset: { keep: c.id }, 'aria-pressed': String(on.includes(c.id)), onclick: () => { p.keeps = on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id]; this.saveSoon(); this.paintLater(); } }, c.label));
+    const keep = h('textarea.lt-input.lb-keep', { rows: 2, placeholder: ch ? 'e.g. the single yellow eye and the cracked glaze on the left arm' : 'e.g. the hand-drawn white lines on blue paper', 'aria-label': 'Also keep', dataset: { key: 'keepNote' }, oninput: (e) => { p.keepNote = e.target.value; this.saveSoon(); } });
     keep.value = p.keepNote || '';
-    return h('div.lm-train.lb-step', { dataset: { step: 'plan' } },
-      h('p.lb-lead', {}, p.kind === 'character'
-        ? 'The app keeps the character the same (face, body shape, colours, markings, clothing) and changes only what you plan here.'
-        : 'The app keeps the look the same (style, materials, colours) and makes new subjects in it.'),
-      h('div.lt-label', {}, 'New pictures to make'), h('div.lb-plan', {}, ...rows),
-      h('div.lt-label', {}, h('span', {}, 'Anything else it must keep'), h('span', {}, 'optional')), keep,
+    const see = h('div.lb-card.lb-see', {}, h('b', {}, ch ? 'What I see' : 'The look I see'),
+      h('p', {}, p.look || (ch ? `Your ${noun}. I keep it the same and change only what you plan.` : `Your ${noun} look. I keep it the same and make new things in it.`)), h('div.lb-chips', {}, ...chips));
+    const strip = h('div.lb-startstrip', {}, ...p.starts.map((s, i) => h('div.lb-ptile', {}, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }), i === 0 ? h('span.lb-badge', {}, 'Main') : null)));
+    return h('div.lb-step', { dataset: { step: 'plan' } },
+      h('h2.lb-h', {}, `Here is my plan for your ${noun}`),
+      h('p.lb-lead.muted', {}, ch ? `I looked at your ${p.starts.length} picture${p.starts.length === 1 ? '' : 's'}. Change any number, or leave it.` : `A ${typeOf(p.type).label.toLowerCase()} LoRA needs many different things in one look, so I'll make new things in it, not more of the same.`),
+      h('div.lb-cols', {}, h('div.lb-col', {}, see, strip,
+        h('div.lt-label', {}, h('span', {}, 'Anything else it must keep'), h('span', {}, 'optional')), keep),
+        h('div.lb-col', {}, h('div.lb-plan', {}, ...rows))),
       h('p.lt-note.lb-total', {}, `${n} new picture${n === 1 ? '' : 's'}, about ${makeMinutes(n)} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      h('div.lm-go2', {},
-        h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back'),
-        h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-make' }, disabled: !n, onclick: () => this.makeFromPlan() }, `Make ${n} picture${n === 1 ? '' : 's'}`)));
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !n, onclick: () => this.makeFromPlan() }, `Make the first ${n}`)),
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
   bump(cat, d) { const p = this.p; p.counts[cat] = Math.max(0, Math.min(24, (Number(p.counts[cat]) || 0) + d)); this.saveSoon(); this.paintLater(); }
 
@@ -369,46 +430,66 @@ export class LoraBuilder {
   // ---- step: making ------------------------------------------------------------------------
   stepMaking() {
     const p = this.p, c = countsOf(p), cur = p.vars.filter((v) => v.round === (p.round || 1));
+    const nowV = cur.find((v) => v.status === 'making' || v.status === 'waiting');
+    const catLabel = nowV ? categoriesFor(p.type).find((k) => k.id === nowV.cat)?.label || '' : '';
+    const made = c.done + c.failed;
     const tile = (v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id, status: v.status }, title: v.label },
-      v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : h('span.lb-wait', {}, v.status === 'failed' ? '!' : v.status === 'making' ? '…' : ''),
-      h('small', {}, v.label));
-    const failed = c.failed;
-    return h('div.lm-train.lb-step', { dataset: { step: 'making' } },
-      h('p.lb-lead', {}, c.making ? `The PC is making ${c.making} more picture${c.making === 1 ? '' : 's'}. ${c.toPick ? `${c.toPick} ready to pick.` : 'The first ones arrive in a minute or two.'}` : 'All the pictures are made.'),
+      v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : null),
+      v.image ? h('small', {}, v.label) : null);
+    const failed = c.failed, firstErr = p.vars.find((v) => v.status === 'failed')?.error;
+    return h('div.lb-step', { dataset: { step: 'making' } },
+      h('h2.lb-h', {}, 'Making pictures'),
+      h('p.lb-lead.muted', {}, 'You can start picking as they arrive, or close the app.'),
+      h('div.lb-card.lb-making', {}, h('b', {}, c.making ? `Making picture ${Math.min(c.total, made + 1)} of ${c.total} · ${catLabel}` : `All ${c.total} pictures are made`),
+        h('div.lb-bar.you.big', {}, h('i', { style: { width: `${c.total ? Math.round(made / c.total * 100) : 0}%` } })),
+        h('div.lb-row2', {}, h('span.muted', {}, c.making ? `About ${makeMinutes(c.making)} min left on the PC` : 'Done'), h('span.muted', {}, nowV ? presetName(nowV.preset) : ''))),
+      h('div.lt-label', {}, h('span', {}, 'Ready so far'), h('span', {}, `${c.done} of ${c.total}`)),
       h('div.lb-tiles', {}, ...cur.map(tile)),
-      failed ? h('p.lt-warn', { role: 'status' }, `${failed} picture${failed === 1 ? '' : 's'} could not be made${p.vars.find((v) => v.status === 'failed')?.error ? `: ${p.vars.find((v) => v.status === 'failed').error}` : ''}.`) : null,
+      failed ? h('p.lt-warn', { role: 'status' }, `${failed} picture${failed === 1 ? '' : 's'} could not be made${firstErr ? `: ${firstErr}` : ''}.`) : null,
       failed ? h('button.btn', { type: 'button', dataset: { act: 'lb-retry' }, onclick: () => { for (const v of p.vars) if (v.status === 'failed') { v.status = 'waiting'; v.error = ''; } this.submitWaiting(); this.paintLater(); } }, 'Try the failed ones again') : null,
-      h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-to-pick' }, disabled: !c.toPick && !c.keep && !c.reject, onclick: () => this.go('pick') }, c.toPick ? `Start picking (${c.toPick} ready)` : 'Pick'));
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-pick' }, disabled: !c.toPick && !c.keep && !c.reject, onclick: () => this.go('pick') }, h('i.i.i-play'), c.toPick ? `Start picking (${c.toPick} ready)` : 'Pick')));
   }
 
   // ---- step: pick --------------------------------------------------------------------------
-  currentVar() { return this.p.vars.find((v) => v.status === 'done' && !v.pick && v.round === (this.p.round || 1)) || null; }
+  currentVar() {
+    const p = this.p, round = p.round || 1;
+    const f = this.focusId && p.vars.find((v) => v.id === this.focusId && v.status === 'done' && !v.pick && v.round === round);
+    return f || p.vars.find((v) => v.status === 'done' && !v.pick && v.round === round) || null;
+  }
 
   stepPick() {
-    const p = this.p, c = countsOf(p), cur = this.currentVar();
-    const decided = p.vars.filter((v) => v.pick && v.round === (p.round || 1));
-    const strip = h('div.lb-strip', { 'aria-label': 'Earlier picks' }, ...decided.map((v) => h(`button.lb-st.pick-${v.pick}`, { type: 'button', title: `${v.label}: ${v.pick === 'keep' ? 'kept' : 'rejected'}. Tap to decide again.`, dataset: { id: v.id }, onclick: () => { v.pick = null; v.reason = ''; this.lastReject = null; this.saveSoon(); this.paintLater(); } }, h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label }))));
+    const p = this.p, c = countsOf(p), cur = this.currentVar(), round = p.round || 1;
+    const all = p.vars.filter((v) => v.status === 'done' && v.round === round);
+    const grid = h('div.lb-pgrid', { 'aria-label': 'All the pictures' }, ...all.map((v) => h(`button.lb-pt${v.pick ? `.pick-${v.pick}` : ''}${cur && cur.id === v.id ? '.cur' : ''}`, { type: 'button', title: `${v.label}${v.pick ? (v.pick === 'keep' ? ': kept. Tap to decide again.' : ': rejected. Tap to decide again.') : ''}`, dataset: { id: v.id },
+      onclick: () => { if (v.pick) { v.pick = null; v.reason = ''; if (this.lastReject?.v === v) this.lastReject = null; this.saveSoon(); } this.focusId = v.id; this.paintLater(); } },
+      h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label }), v.pick === 'keep' ? h('span.lb-mark', {}, h('i.i.i-check')) : v.pick === 'reject' ? h('span.lb-mark', {}, h('i.i.i-x')) : null)));
     let main;
     if (cur) {
       const img = h('img.lb-big', { src: viewUrl(cur.image), alt: cur.label, draggable: false });
       let x0 = null;
-      const stage = h('div.lb-stage', { dataset: { id: cur.id }, onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (dx > 90) this.decide(cur, 'keep'); else if (dx < -90) this.decide(cur, 'reject'); }, onpointercancel: () => { x0 = null; } }, img);
-      main = [stage, h('p.lb-cap', {}, h('b', {}, cur.label), ` · ${categoriesFor(p.type).find((k) => k.id === cur.cat)?.label || ''}`),
-        h('div.lm-go2.lb-decide', {},
-          h('button.btn.danger.lt-go', { type: 'button', dataset: { act: 'lb-reject' }, onclick: () => this.decide(cur, 'reject') }, h('i.i.i-x'), 'Reject'),
-          h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-keep' }, onclick: () => this.decide(cur, 'keep') }, h('i.i.i-check'), 'Keep')),
-        h('p.lt-note', {}, 'Keep only pictures that clearly show the same ' + (p.kind === 'character' ? 'character' : 'look') + '. Swipe right to keep, left to reject.')];
+      const stage = h('div.lb-stage', { dataset: { id: cur.id }, onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (dx > 90) this.decide(cur, 'keep'); else if (dx < -90) this.decide(cur, 'reject'); }, onpointercancel: () => { x0 = null; } },
+        img, h('span.lb-badges', {}, h('span', {}, cur.label), h('span', {}, presetName(cur.preset))));
+      main = [stage,
+        h('div.lb-decide', {},
+          h('button.btn.lb-rej', { type: 'button', dataset: { act: 'lb-reject' }, onclick: () => this.decide(cur, 'reject') }, h('i.i.i-x'), 'Reject'),
+          h('button.btn.lb-keepbtn', { type: 'button', dataset: { act: 'lb-keep' }, onclick: () => this.decide(cur, 'keep') }, h('i.i.i-check'), 'Keep')),
+        h('p.lb-hint.muted', {}, 'Swipe left to reject, right to keep')];
     } else if (c.making) main = [h('p.lb-lead.lb-waiting', {}, 'Waiting for the next picture from the PC…'), h('button.btn', { type: 'button', dataset: { act: 'lb-back-making' }, onclick: () => this.go('making') }, 'See the progress')];
     else main = [h('p.lb-lead', {}, c.keep + c.reject ? 'That was the last one.' : 'Nothing to pick yet.')];
-    const why = this.lastReject && this.lastReject.v.pick === 'reject' ? h('div.lb-why', {}, h('span.muted', {}, 'Rejected. Why? (optional)'), ...REASONS.map((r) => h(`button.chip${this.lastReject.v.reason === r ? '.on' : ''}`, { type: 'button', dataset: { reason: r }, onclick: () => { this.lastReject.v.reason = r; this.saveSoon(); this.paintLater(); } }, r)),
-      h('button.link', { type: 'button', dataset: { act: 'lb-undo' }, onclick: () => { this.lastReject.v.pick = null; this.lastReject.v.reason = ''; this.lastReject = null; this.saveSoon(); this.paintLater(); } }, 'Undo')) : null;
+    const rj = this.lastReject && this.lastReject.v.pick === 'reject' ? this.lastReject.v : null;
+    const why = h('div.lb-why', {}, ...REASONS.map((r) => h(`button.lb-rchip${rj && rj.reason === r ? '.on' : ''}`, { type: 'button', disabled: !rj, dataset: { reason: r }, onclick: () => { rj.reason = r; this.saveSoon(); this.paintLater(); } }, r)),
+      rj ? h('button.link', { type: 'button', dataset: { act: 'lb-undo' }, onclick: () => { rj.pick = null; rj.reason = ''; this.lastReject = null; this.saveSoon(); this.paintLater(); } }, 'Undo') : null);
+    const pos = cur ? all.indexOf(cur) + 1 : all.length;
     const kept = c.keep + (p.round === 2 ? 0 : p.starts.length);
-    return h('div.lm-train.lb-step', { dataset: { step: 'pick' } }, ...main, why, h('div.lt-label', {}, h('span', {}, 'Your picks'), h('span', {}, `${c.keep} kept · ${c.reject} rejected`)), strip,
-      h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-to-gaps' }, disabled: !!cur, onclick: () => this.go('gaps') }, cur ? `${c.toPick} left to pick` : `Next: what is missing (${kept} kept)`));
+    return h('div.lb-step', { dataset: { step: 'pick' } },
+      h('div.lb-pickcols', {}, h('div.lb-pickmain', {}, ...main),
+        h('div.lb-pickside', {}, h('div.lt-label', {}, h('span', {}, cur ? `Picture ${pos} of ${c.total}` : `${all.length} pictures`), h('span', {}, `${c.keep} kept · ${c.reject} rejected`)),
+          why, h('p.lb-hint.muted.left', {}, 'If you reject, tap why. I use it to avoid that in the next round.'), grid)),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-gaps' }, disabled: !c.keep && !c.reject, onclick: () => this.go('gaps') }, cur ? `Next: what is missing (${kept} kept, ${c.toPick} not picked)` : `Next: what is missing (${kept} kept)`)));
   }
 
   decide(v, pick) {
-    v.pick = pick; v.reason = '';
+    v.pick = pick; v.reason = ''; this.focusId = null;
     this.lastReject = pick === 'reject' ? { v } : null;
     this.saveSoon(); this.paintLater();
   }
@@ -416,20 +497,25 @@ export class LoraBuilder {
   // ---- step: gaps ----------------------------------------------------------------------------
   stepGaps() {
     const p = this.p, cov = coverage(p), set = keptSet(p), c = countsOf(p);
-    const missing = cov.filter((x) => x.missing > 0);
-    const back = p.kind === 'character' && p.type === 'character' ? hasBackView(p) : true;
+    const missing = cov.filter((x) => x.missing > 0), all = missing.reduce((a, x) => a + x.missing, 0);
+    const ch = p.kind === 'character' && p.type === 'character';
+    const backN = (p.vars || []).filter((v) => v.pick === 'keep' && v.cat === 'angles' && /back/i.test(String(v.settings?.azimuth || v.label))).length;
     const rejected = p.vars.filter((v) => v.pick === 'reject' && v.reason);
     const top = rejected.length ? Object.entries(rejected.reduce((a, v) => ((a[v.reason] = (a[v.reason] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1])[0] : null;
-    return h('div.lm-train.lb-step', { dataset: { step: 'gaps' } },
-      h('p.lb-lead', {}, `${set.length} picture${set.length === 1 ? '' : 's'} kept so far (the starting ones count). ${set.length < TRAIN_MIN ? `Training wants at least ${TRAIN_MIN}.` : 'That is enough to train.'}`),
-      h('div.lb-cov', {}, ...cov.map((x) => h('div.lb-cov-row', { dataset: { cat: x.id } }, h('span', {}, x.label), h(`div.lb-bar.${x.missing ? 'pc' : 'you'}`, {}, h('i', { style: { width: `${Math.min(100, Math.round(x.kept / x.target * 100))}%` } })), h('b', {}, `${x.kept} of ${x.target}`)))),
-      !back ? h('p.lt-warn', { role: 'status' }, 'No back view kept yet. Without it the LoRA cannot draw the back of the character.') : null,
+    const shown = set.slice(0, 10);
+    return h('div.lb-step', { dataset: { step: 'gaps' } },
+      h('h2.lb-h', {}, `${c.keep} kept of ${c.total}. What is missing?`),
+      h('p.lb-lead.muted', {}, `${set.length} picture${set.length === 1 ? '' : 's'} kept so far (the starting ones count). ${set.length < TRAIN_MIN ? `Training wants at least ${TRAIN_MIN}.` : missing.length ? 'The set is good, but a few things are thin.' : 'That is enough to train.'}`),
+      h('div.lb-card.lb-cov', {}, h('b', {}, 'What your set covers'), ...cov.map((x) => h('div.lb-cov-row', { dataset: { cat: x.id } }, h('span', {}, x.label), h(`div.lb-bar.big.${x.missing ? 'amber' : 'teal'}`, {}, h('i', { style: { width: `${Math.min(100, Math.round(x.kept / x.target * 100))}%` } })), h('b', {}, `${x.kept}/${x.target}`))),
+        ch ? h('div.lb-cov-row', { dataset: { cat: 'back' } }, h('span', {}, 'Back view'), h(`div.lb-bar.big.${backN ? 'teal' : 'amber'}`, {}, h('i', { style: { width: backN ? '100%' : '0%' } })), h('b', {}, String(backN))) : null),
+      ch && !backN ? h('p.lt-warn', { role: 'status' }, 'No back view kept yet. Without it the LoRA cannot draw the back of the character.') : null,
       top ? h('p.lt-note', {}, `Most rejects: "${top[0]}" (${top[1]}).`) : null,
       c.failed ? h('p.lt-warn', { role: 'status' }, `${c.failed} picture${c.failed === 1 ? '' : 's'} failed to make.`) : null,
+      h('div.lb-pgrid.small', {}, ...shown.map((s) => h('div.lb-pt.pick-keep', {}, h('img', { src: viewUrl(s.image, { thumb: true }), alt: s.label }), h('span.lb-mark', {}, h('i.i.i-check'))))),
+      set.length > shown.length ? h('p.lb-hint.muted.left', {}, `Only ${shown.length} of ${set.length} shown.`) : null,
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      h('div.lm-go2', {},
-        h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-more-gaps' }, disabled: !missing.length && set.length >= TRAIN_MIN, onclick: () => this.makeMore(missing) }, missing.length ? `Make ${missing.reduce((a, x) => a + x.missing, 0)} more for the gaps` : 'Make more'),
-        h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-to-handoff' }, onclick: () => this.go('handoff') }, 'Go to Train')));
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-handoff' }, onclick: () => this.go('handoff') }, 'Good enough: go to Train'),
+        h('button.btn.primary.alt', { type: 'button', dataset: { act: 'lb-more-gaps' }, disabled: !missing.length && set.length >= TRAIN_MIN, onclick: () => this.makeMore(missing) }, h('i.i.i-sparkles'), missing.length ? `Make ${all} more for the gaps` : 'Make more')));
   }
 
   async makeMore(missing) {
@@ -446,21 +532,26 @@ export class LoraBuilder {
     const p = this.p, set = keptSet(p), slug = slugify(p.name || 'build');
     const use = set.slice(0, TRAIN_MAX);
     const final = p.round === 2;
-    return h('div.lm-train.lb-step', { dataset: { step: 'handoff' } },
-      h('p.lb-lead', {}, `${use.length} picture${use.length === 1 ? '' : 's'} go to the Train tab${set.length > TRAIN_MAX ? ` (the first ${TRAIN_MAX} of ${set.length}; Train takes ${TRAIN_MAX})` : ''}. Nothing starts until you tap Add to queue or Start now there.`),
-      h('div.lb-tiles.small', {}, ...use.map((s) => h('div.lb-tile', {}, h('img', { src: viewUrl(s.image, { thumb: true }), alt: s.label })))),
-      h('div.lm-card', {},
-        h('div.lm-kv', {}, h('span', {}, 'Name'), h('b', {}, p.name || slug)),
-        h('div.lm-kv', {}, h('span', {}, 'Type'), h('b', {}, `${typeOf(p.type).label} (trained as ${p.kind === 'style' ? 'Style' : 'Character / object'})`)),
-        h('div.lm-kv', {}, h('span', {}, 'Trigger word'), h('b', {}, triggerOf(p, slug))),
-        p.kind === 'style' ? null : h('div.lm-kv', {}, h('span', {}, 'Class word'), h('b', {}, classOf(p) || 'none')),
-        h('div.lm-kv', {}, h('span', {}, 'Base model'), h('b', {}, 'FLUX 3 Klein'))),
-      h('p.lt-note', {}, h('b', {}, useLine(triggerOf(p, slug), classOf(p), p.kind))),
+    const useEl = h('p.lt-note', {}, h('b', {}, useLine(triggerOf(p, slug), classOf(p), p.kind)));
+    const upd = () => { useEl.firstChild.textContent = useLine(triggerOf(p, slugify(p.name || 'build')), classOf(p), p.kind); };
+    const name = h('input.lt-input', { value: p.name, 'aria-label': 'Name', dataset: { key: 'name' }, oninput: (e) => { p.name = e.target.value; upd(); this.saveSoon(); } });
+    const trig = h('input.lt-input', { value: p.trigger || triggerOf(p, slug), 'aria-label': 'Trigger word', dataset: { key: 'trigger' }, oninput: (e) => { p.trigger = e.target.value; upd(); this.saveSoon(); } });
+    const cw = h('input.lt-input', { value: p.classWord || '', placeholder: 'robot', 'aria-label': 'Class word', dataset: { key: 'classWord' }, oninput: (e) => { p.classWord = e.target.value; upd(); this.saveSoon(); } });
+    return h('div.lb-step', { dataset: { step: 'handoff' } },
+      h('h2.lb-h', {}, 'Ready to train'),
+      h('p.lb-lead.muted', {}, `I filled in the Train tab for you. Nothing starts until you tap Train.${set.length > TRAIN_MAX ? ` Train takes ${TRAIN_MAX}: the first ${TRAIN_MAX} of your ${set.length} go.` : ''}`),
+      h('div.lt-label', {}, h('span', {}, 'Kept pictures'), h('span', {}, `${use.length} of ${TRAIN_MIN}-${TRAIN_MAX}`)),
+      h('div.lb-pgrid.small', {}, ...use.map((s) => h('div.lb-pt', {}, h('img', { src: viewUrl(s.image, { thumb: true }), alt: s.label })))),
+      h('div.lt-label', {}, 'Name'), name,
+      h('div.lt-label', {}, 'Trigger word'), trig,
+      p.kind === 'style' ? null : h('div.lt-label', {}, h('span', {}, 'What it is'), h('span', {}, 'class word')),
+      p.kind === 'style' ? null : cw,
+      h('p.lt-note', {}, `${typeOf(p.type).label}, trained as ${p.kind === 'style' ? 'Style' : 'Character / object'} on FLUX 3 Klein.`), useEl,
       h('p.lt-note', {}, final ? `Final round: ${FINAL_STEPS} steps (about 82 min on the PC).` : `A rough first LoRA: ${ROUGH_STEPS} steps (about 26 min). With it you can make more pictures (round 2) and train the final one. 250 steps is too few.`),
       use.length < TRAIN_MIN ? h('p.lt-warn', { role: 'status' }, `Train needs at least ${TRAIN_MIN} pictures (you have ${use.length}). Go back and make more.`) : null,
-      h('div.lm-go2', {},
-        h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-handoff-back' }, onclick: () => this.go('gaps') }, 'Back'),
-        h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-open-train' }, disabled: use.length < 1, onclick: () => this.openTrain(final ? FINAL_STEPS : ROUGH_STEPS) }, 'Open in Train')));
+      this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-open-train' }, disabled: use.length < 1 || !!this.busy, onclick: () => this.openTrain(final ? FINAL_STEPS : ROUGH_STEPS) }, 'Open in Train')),
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-handoff-back' }, onclick: () => this.go('gaps') }, 'Back to what is missing'));
   }
 
   /** The kept pictures, name, trigger, class word and type go to the Train tab (fetched as files); nothing starts. */
@@ -489,32 +580,44 @@ export class LoraBuilder {
     const p = this.p, t = this.training();
     const state = t?.state;
     const text = !t ? 'Waiting for you to add it to the queue in the Train tab.' : state === 'done' ? 'The rough LoRA is trained.' : state === 'error' || state === 'stopped' || state === 'interrupted' ? `Training ${state === 'error' ? 'failed' : state}. See the Queue tab.` : state === 'waiting' ? 'It is in the queue.' : `Training: step ${Math.round(t.value || 0)} of ${t.max || '?'}.`;
-    return h('div.lm-train.lb-step', { dataset: { step: 'training' } },
+    return h('div.lb-step', { dataset: { step: 'training' } },
+      h('h2.lb-h', {}, 'Training'),
       h('p.lb-lead', {}, text),
-      h('p.lt-note', {}, 'Nothing else uses the graphics card while it trains: no pictures are made and the background tagger waits.'),
-      h('div.lm-go2', {},
-        h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-open-train2' }, onclick: () => { this.m.setTab(t ? 'queue' : 'train'); } }, t ? 'Open the Queue' : 'Open Train'),
-        state === 'done' && p.round !== 2 ? h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-round2' }, onclick: () => this.go('round2') }, 'Round 2: make more with it') : null),
-      state === 'done' ? h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-finish' }, onclick: () => this.go('done') }, 'Finish: use this LoRA') : null,
-      h('button.link', { type: 'button', dataset: { act: 'lb-back-gaps' }, onclick: () => { p.trainedSlug = ''; this.go('gaps'); } }, 'Not training? Back to the pictures'));
+      h('p.lb-lead.muted', {}, 'Nothing else uses the graphics card while it trains: no pictures are made and the background tagger waits.'),
+      this.cta(
+        state === 'done' && p.round !== 2 ? h('button.btn.primary', { type: 'button', dataset: { act: 'lb-round2' }, onclick: () => this.go('round2') }, h('i.i.i-sparkles'), 'Round 2: make more with it') : null,
+        h('button.btn', { type: 'button', dataset: { act: 'lb-open-train2' }, onclick: () => { this.m.setTab(t ? 'queue' : 'train'); } }, t ? 'Open the Queue' : 'Open Train'),
+        state === 'done' ? h('button.btn', { type: 'button', dataset: { act: 'lb-finish' }, onclick: () => this.go('done') }, 'Finish: use this LoRA') : null),
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-back-gaps' }, onclick: () => { p.trainedSlug = ''; this.go('gaps'); } }, 'Not training? Back to the pictures'));
   }
 
   // ---- step: round 2 -------------------------------------------------------------------------
   stepRound2() {
-    const p = this.p, c = countsOf(p), cur2 = p.vars.filter((v) => v.round === 2);
+    const p = this.p, c = countsOf(p), cur2 = p.vars.filter((v) => v.round === 2), r1 = p.vars.filter((v) => v.round !== 2);
     const n = this.r2n ?? 12;
+    const slug = p.trainedSlug || slugify(p.name || 'build');
+    const item = (num, title, sub, state) => h(`div.lb-tl${state ? `.${state}` : ''}`, {}, h('span.lb-tlno', {}, state === 'done' ? h('i.i.i-check') : String(num)), h('span', {}, h('b', {}, title), h('small', {}, sub)));
+    const timeline = h('div.lb-card.lb-timeline', {},
+      item(1, 'Round 1', `${r1.length} made, ${r1.filter((v) => v.pick === 'keep').length} kept`, 'done'),
+      item(2, `Rough LoRA "${p.name}"`, `Trained ${ROUGH_STEPS} steps`, 'done'),
+      item(3, 'Round 2: new pictures with the LoRA', `New places, poses and moods, using the trigger word ${triggerOf(p, slug)}. About ${n} pictures.`, 'now'),
+      item(4, 'Pick again, train the final LoRA', 'Older rejects stay out. Mixed with your round 1 keeps.', ''));
     if (!cur2.length) {
-      return h('div.lm-train.lb-step', { dataset: { step: 'round2' } },
-        h('p.lb-lead', {}, 'Make more pictures with the rough LoRA, keep the good ones, then train the final one on the bigger set.'),
-        h('div.lb-plan-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'Pictures to make'), h('small.muted', {}, 'FLUX 3 Klein with your LoRA')),
-          h('span.lb-stepper', {}, h('button.icon-btn', { type: 'button', 'aria-label': 'Fewer', onclick: () => { this.r2n = Math.max(2, n - 2); this.paintLater(); } }, h('i.i.i-minus')), h('b.lb-count', {}, String(n)), h('button.icon-btn', { type: 'button', 'aria-label': 'More', onclick: () => { this.r2n = Math.min(30, n + 2); this.paintLater(); } }, h('i.i.i-plus')))),
-        h('p.lt-note', {}, `About ${makeMinutes(n)} min on the PC.`),
-        h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-r2-make' }, onclick: () => this.makeRound2(n) }, `Make ${n} pictures`));
+      return h('div.lb-step', { dataset: { step: 'round2' } },
+        h('h2.lb-h', {}, `Round 2: let your ${this.noun()} make its own pictures`),
+        h('p.lb-lead.muted', {}, 'The rough LoRA already knows your ' + this.noun() + '. Use it to make many more, pick the best, and train a stronger one.'),
+        timeline,
+        h('div.lb-plan-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'Pictures to make'), h('small', {}, `FLUX 3 Klein with your LoRA · about ${makeMinutes(n)} min`)),
+          h('span.lb-stepper', {}, h('button', { type: 'button', 'aria-label': 'Fewer', onclick: () => { this.r2n = Math.max(2, n - 2); this.paintLater(); } }, h('i.i.i-minus')), h('b.lb-count', {}, String(n)), h('button', { type: 'button', 'aria-label': 'More', onclick: () => { this.r2n = Math.min(30, n + 2); this.paintLater(); } }, h('i.i.i-plus')))),
+        this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-r2-make' }, onclick: () => this.makeRound2(n) }, h('i.i.i-sparkles'), `Make ${n} with my LoRA`),
+          h('button.btn', { type: 'button', dataset: { act: 'lb-finish' }, onclick: () => this.go('done') }, "Not now, I'm done")));
     }
-    return h('div.lm-train.lb-step', { dataset: { step: 'round2' } },
-      h('p.lb-lead', {}, c.making ? `The PC is making ${c.making} picture${c.making === 1 ? '' : 's'} with your LoRA.` : 'The pictures are made.'),
-      h('div.lb-tiles', {}, ...cur2.map((v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id } }, v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label }) : h('span.lb-wait', {}, v.status === 'failed' ? '!' : '…'), h('small', {}, v.label)))),
-      h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lb-r2-pick' }, disabled: !cur2.some((v) => v.status === 'done'), onclick: () => { p.round = 2; this.go('pick'); } }, 'Pick the good ones'));
+    return h('div.lb-step', { dataset: { step: 'round2' } },
+      h('h2.lb-h', {}, `Round 2: let your ${this.noun()} make its own pictures`),
+      h('p.lb-lead.muted', {}, c.making ? `The PC is making ${c.making} picture${c.making === 1 ? '' : 's'} with your LoRA.` : 'The pictures are made.'),
+      h('div.lb-tiles', {}, ...cur2.map((v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id } }, v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : null), v.image ? h('span.lb-badge', {}, 'New') : null))),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-r2-pick' }, disabled: !cur2.some((v) => v.status === 'done'), onclick: () => { p.round = 2; this.go('pick'); } }, 'Pick the good ones'),
+        h('button.btn', { type: 'button', dataset: { act: 'lb-finish' }, onclick: () => this.go('done') }, "Not now, I'm done")));
   }
 
   async makeRound2(n) {
@@ -526,11 +629,13 @@ export class LoraBuilder {
 
   stepDone() {
     const p = this.p, slug = p.trainedSlug || slugify(p.name || 'build');
-    return h('div.lm-train.lb-step', { dataset: { step: 'done' } },
-      h('p.lb-lead', {}, `"${p.name}" is ready. It is in the Library and in the LoRA picker for FLUX 3 Klein.`),
+    return h('div.lb-step', { dataset: { step: 'done' } },
+      h('h2.lb-h', {}, `"${p.name}" is ready`),
+      h('p.lb-lead', {}, 'It is in the Library and in the LoRA picker for FLUX 3 Klein.'),
       h('p.lt-note', {}, h('b', {}, useLine(triggerOf(p, slug), classOf(p), p.kind))),
-      h('p.lt-note', {}, 'Use the step checkpoints in the Library (Keep this one) to pick the best step.'),
-      h('div.lm-go2', {}, h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-to-library' }, onclick: () => this.m.setTab('library') }, 'Open the Library'),
-        h('button.btn.lt-go', { type: 'button', dataset: { act: 'lb-all-builds' }, onclick: () => this.closeProject() }, 'All builds')));
+      h('p.lb-lead.muted', {}, 'Use the step checkpoints in the Library (Keep this one) to pick the best step.'),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-library' }, onclick: () => this.m.setTab('library') }, 'Open the Library'),
+        h('button.btn', { type: 'button', dataset: { act: 'lb-all-builds' }, onclick: () => this.closeProject() }, 'All builds')),
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-delete' }, onclick: () => this.remove(p.id, p.name || 'this build') }, 'Delete this build'));
   }
 }
