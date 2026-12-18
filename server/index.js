@@ -21,6 +21,7 @@
 //   Batch 31 - the LoRA Manager: /api/train/queue GET; POST /api/train/jobs (queue one), /remove {id},
 //                   /order {ids}, /schedule {at|null}, /start (now), /clear; /api/loras GET, /check, /delete,
 //                   /import (raw .safetensors), /keep {key, step}, /samples/<slug>/<file> (server/lora-library.js)
+//   Batch 41 - the guided LoRA builder: /api/lora-builds GET (list), POST; /api/lora-builds/:id GET, PUT, DELETE (server/lora-builds.js)
 //   /api/qwen       GET status; /api/qwen/{write,describe,variations,rank,review,revise,caption} POST (batch 36, server/qwen.js; was Gemma)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
@@ -71,6 +72,7 @@ import { createTagger } from './tagger.js';
 import { createQwen } from './qwen.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
+import { createLoraBuilds } from './lora-builds.js';
 import { createLoraLibrary, LoraMeta } from './lora-library.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
@@ -129,18 +131,22 @@ export function createApp(cfg, opts = {}) {
   const hardware = createHardware({ getComfyUrl: () => cfg.comfyUrl, ...(runSmi ? { runSmi } : {}), ...(os ? { os } : {}) });
   const memory = createMemory({ cfg, hardware, ollama, getComfyUrl: () => cfg.comfyUrl, ...(env ? { env } : {}) });
   const comfyInfo = createComfyInfo({ getComfyUrl: () => cfg.comfyUrl });
+  // Batch 41: set once the trainer exists (below); the tagger and Qwen ask it before touching the GPU
+  let trainingReason = () => null;
   // Batch 9: History tags in the background, only while the GPU is quiet (no game, no ComfyUI job).
   // Batch 23: the tagger also writes a one-line caption. Batch 36: on Qwen 4, like every behind-the-scenes job.
-  const tagger = createTagger({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, getOllamaUrl: () => cfg.ollamaUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), log, model: cfg.qwenModel, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.tagger || {}) });
+  const tagger = createTagger({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, getOllamaUrl: () => cfg.ollamaUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), blocked: () => trainingReason(), log, model: cfg.qwenModel, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.tagger || {}) });
   // Batch 24: Launch ComfyUI from the phone (starts Comfy Desktop on this PC).
   const launcher = createComfyLauncher({ cfg, probe: () => probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500), log, ...(opts.launchComfy ? { start: opts.launchComfy, exists: () => true } : {}) });
   // Batch 36: Qwen 4 (local, Ollama) behind the scenes: prompt help, auto-check, video review, captions.
-  const qwen = createQwen({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.qwenModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  const qwen = createQwen({ getOllamaUrl: () => cfg.ollamaUrl, getComfyUrl: () => cfg.comfyUrl, model: cfg.qwenModel, log, freeVramMB: async () => (await hardware.detect({ fresh: true })).gpu?.freeMB ?? null, trainingNow: () => trainingReason(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
   // Batch 30: Train a LoRA runs AI Toolkit on this PC (server/trainer.js).
   // Batch 31: a queue that lives through a restart (data/training/queue.json), and the
   // LoRA Manager's Library (server/lora-library.js; what the app knows: data/loras.json).
   const loraMeta = new LoraMeta(cfg.dataDir);
   const trainer = opts.trainer || createTrainer({ cfg, getComfyUrl: () => cfg.comfyUrl, ollama, meta: loraMeta, log, ...(env ? { env } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.trainerOptions || {}) });
+  const loraBuilds = createLoraBuilds({ dataDir: cfg.dataDir, trainer, log });
+  trainingReason = () => { const s = trainer.status(); return s.running ? `a LoRA ("${s.name}") is training` : null; };
   const loraLibrary = createLoraLibrary({ cfg, getComfyUrl: () => cfg.comfyUrl, meta: loraMeta, trainer, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), unlink: opts.unlink, wait: opts.wait });
   const presets = new PresetStore(path.join(cfg.workflowsDir, 'ai'));
   const graphPresets = new GraphPresetStore(cfg.dataDir); // saved from the node view (Save as preset)
@@ -542,6 +548,20 @@ export function createApp(cfg, opts = {}) {
         try { return json(res, 200, await qwen[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       }
     }
+    // ---- Batch 41: the guided LoRA builder's saved projects (server/lora-builds.js)
+    if (p === '/api/lora-builds' || p.startsWith('/api/lora-builds/')) {
+      let body = {};
+      if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      const bm = /^\/api\/lora-builds\/([\w-]+)$/.exec(p);
+      try {
+        if (p === '/api/lora-builds' && req.method === 'GET') return json(res, 200, loraBuilds.list());
+        if (p === '/api/lora-builds' && req.method === 'POST') return json(res, 201, loraBuilds.create(body));
+        if (bm && req.method === 'GET') return json(res, 200, loraBuilds.get(bm[1]));
+        if (bm && req.method === 'PUT') return json(res, 200, loraBuilds.put(bm[1], body));
+        if (bm && req.method === 'DELETE') return json(res, 200, loraBuilds.remove(bm[1]));
+      } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      return json(res, 404, { error: 'Unknown API route' });
+    }
     // ---- Batch 30: LoRA training (AI Toolkit); batch 31: a queue with a start time ----
     if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, trainer.status());
     if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, trainer.view());
@@ -812,7 +832,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, modelLite, editor };
+  return { server, loraBuilds, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, modelLite, editor };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat

@@ -310,6 +310,8 @@ const loraManager = new LoraManager({
   claudeOn: () => claudeOn(),
   // batch 32: training pictures from ComfyUI's results (several at once)
   fromComfy: (max, onPickMany) => outputPicker.open({ session: sessionImages, multi: true, max, onPickMany }),
+  // batch 41: the guided builder makes its pictures with the presets and the queue (see builderGenerate)
+  generate: (job) => builderGenerate(job), queue, comfy,
 });
 /** Open the LoRA Manager (switching over from Files or the node view takes over their Back entry). */
 async function openLoras(o = {}) {
@@ -1674,6 +1676,46 @@ async function addVariations(a, r) {
     onOpenBatch: () => batchSheet.open(),
   });
   return added;
+}
+
+/**
+ * Batch 41: one picture request for the LoRA builder (Build tab), made exactly like Run: the preset, the picture in
+ * its first slot, the prompt and settings, and optionally a LoRA. The form is put back afterwards, as for Claude's
+ * variations. One at a time (they share the form). -> the queue item { key, promptId, historyId }.
+ */
+let builderChain = Promise.resolve();
+const builderKeys = new Set(); // queue items made for the builder: they do not count as "a run is going"
+function builderGenerate(job) {
+  const run = builderChain.then(() => builderGenerateNow(job));
+  builderChain = run.catch(() => {});
+  return run;
+}
+async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
+  if (lock.locked() || queue.active.some((i) => !builderKeys.has(i.key))) throw new Error('A run is going on the Run screen. Wait until it is done.');
+  const wf = workflows.find((w) => w.id === preset);
+  if (!wf) throw new Error('The preset for this picture is not available.');
+  if (wf.availability?.status === 'unavailable') throw new Error(`${wf.short || wf.label} is unavailable: ${wf.availability.reason}`);
+  const keep = { preset: current?.id, panel: panel.snapshot(), family: loraRow.family, picks: loraRow.family ? loraRow.picks : null };
+  try {
+    selectPreset(preset, { remember: false });
+    if (image) {
+      const slot = refs.slots[0];
+      if (!slot) throw new Error('This preset takes no picture.');
+      if (!(await refs.useImage(slot.node, image))) throw new Error('The starting picture could not be loaded.');
+    }
+    panel.applyChanges({ prompt: prompt ?? '', batch: 1, seed: 'random' }, settings || null);
+    if (lora && loraRow.family) loraRow.picks = [{ file: lora.file, strength: lora.strength ?? 1 }];
+    const r = await buildRun();
+    if (!r?.jobs?.length) throw new Error('The picture request could not be built.');
+    await beforeComfyQueue(r.workflowId);
+    const items = await queue.submit(withMemoryOptions(r.workflowId, r.jobs));
+    builderKeys.add(items[0].key);
+    return items[0];
+  } finally {
+    if (keep.preset && keep.preset !== current?.id && workflows.some((w) => w.id === keep.preset)) selectPreset(keep.preset, { remember: false });
+    panel.restore(keep.panel);
+    if (lora && keep.picks && loraRow.family === keep.family) loraRow.picks = keep.picks;
+  }
 }
 
 // ---- start ---------------------------------------------------------------

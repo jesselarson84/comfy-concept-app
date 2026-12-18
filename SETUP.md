@@ -530,6 +530,8 @@ The **LoRA Manager** (the LoRA button in the top bar, three stacked slabs, or *+
 
 Nothing else to set up for batch 31's queue, checkpoints and preview pictures: the queue lives in the app's `data/training/queue.json`, LoRA records in `data/loras.json` (both git-ignored), checkpoints go next to the LoRA in `output/loras/concept/<model>/`, and preview pictures in `data/training/<name>/samples/`. Preview pictures add time to a run (the Train tab shows how much). Captions are written by Qwen (*Caption all with Qwen*, see *Qwen, the free local helper* above); without Qwen you type them yourself.
 
+**Build tab (batch 41):** nothing extra to install beyond the presets it uses: *FLUX 3 Klein Edit* (poses, light, places) and *Concept › Camera Angles* (angles; needs `qwen-image-edit-2511-multiple-angles-lora.safetensors`). Projects are saved in `data/lora-builds/` (git-ignored). While a LoRA trains the app server pauses the Qwen tagger and unloads Ollama so the graphics card is free; for FLUX 3 Klein expect about 3 s a step with previews off.
+
 AI Toolkit uses the model files ComfyUI already has (it reads ComfyUI's models folder). The first Z-Image run downloads the Z-Image training adapter and text encoder files; the first Wan 2.2 run downloads Wan's 4-bit helper and text encoder (several GB). If ComfyUI's folders are not found, set `"comfyInputDir"`, `"comfyOutputDir"` and `"comfyModelsDir"` in `config.local.json`.
 
 While a LoRA trains, ComfyUI cannot make pictures (one graphics card): the app shows a banner and Run says so; queued jobs wait for ComfyUI to finish before training starts. The finished LoRA is saved to ComfyUI's `output/loras/concept/<model>/` and shows up in the LoRA picker.

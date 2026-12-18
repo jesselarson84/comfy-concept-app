@@ -119,7 +119,7 @@ export async function readGpuUtil(run) {
   try { const n = Number(String(await run()).split(/\r?\n/)[0].trim()); return Number.isFinite(n) ? n : null; } catch { return null; }
 }
 
-export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuUtil, model = 'qwen4:35b-a3b', intervalMs = 20000, quietMs = 180000, busyPercent = 30, keepAlive = 0, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
+export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuUtil, model = 'qwen4:35b-a3b', intervalMs = 20000, quietMs = 180000, busyPercent = 30, blocked = () => null, keepAlive = 0, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
   const settingsFile = path.join(dataDir, 'tagger.json');
   const previewsDir = path.join(dataDir, 'previews');
   let enabled = true;
@@ -202,6 +202,9 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
       if (!enabled) { state.status = 'off'; state.reason = ''; return status(); }
       const item = next();
       if (!item) { state.status = 'done'; state.reason = ''; return status(); }
+      // Batch 41: a LoRA is training: Qwen must stay off the GPU (it slowed Klein training 3x). Unload it if it came back.
+      const why = blocked();
+      if (why) { unload(); state.status = 'paused'; state.reason = why; state.quietSince = null; return status(); }
       if (await comfyBusy()) { state.status = 'paused'; state.reason = 'ComfyUI is working'; state.quietSince = null; return status(); }
       const util = await gpuUtil();
       if (util !== null && util > busyPercent) {
