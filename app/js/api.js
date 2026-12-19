@@ -1,14 +1,21 @@
 // api.js - calls to THIS app's server (/api/*): presets, history, config.
 // (Calls to ComfyUI itself are in comfy-client.js.)
-async function req(method, url, body) {
+async function req(method, url, body, { timeoutMs = 0 } = {}) {
   const opts = { method, headers: {} };
+  // Batch 42: a call that must not hang forever (Files' list) gives up after timeoutMs.
+  if (timeoutMs && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) opts.signal = AbortSignal.timeout(timeoutMs);
   if (body instanceof FormData) opts.body = body;
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
-  const r = await fetch(url, opts);
+  let r;
+  try { r = await fetch(url, opts); } catch (e) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new Error('The PC did not answer in time. Check that it is awake, then open Files again.');
+    throw e;
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `${method} ${url} failed (${r.status})`);
   return data;
 }
+export const HISTORY_TIMEOUT_MS = 20000; // batch 42
 export const getConfig = () => req('GET', '/api/config');
 // Kid mode (server/kidsafe.js): this device's state; PIN; this device on/off; parent controls (PIN each time).
 export const getKidSafe = () => req('GET', '/api/kidsafe');
@@ -30,7 +37,7 @@ export function importWorkflow(file) {
   fd.append('file', file, file.name);
   return req('POST', '/api/workflows', fd);
 }
-export const getHistory = (favoritesOnly, folder) => req('GET', '/api/history' + (folder ? `?folder=${encodeURIComponent(folder)}` : favoritesOnly ? '?favorites=1' : '')).then((d) => d.sessions);
+export const getHistory = (favoritesOnly, folder) => req('GET', '/api/history' + (folder ? `?folder=${encodeURIComponent(folder)}` : favoritesOnly ? '?favorites=1' : ''), undefined, { timeoutMs: HISTORY_TIMEOUT_MS }).then((d) => d.sessions);
 // History multi-select (batch 3): delete from the PC, folders (labels only).
 export const deleteHistory = (ids) => req('POST', '/api/history/delete', { ids });
 export const getFolders = () => req('GET', '/api/folders');

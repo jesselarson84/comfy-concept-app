@@ -23,6 +23,15 @@ const OPEN_KEY = 'conceptSettingsOpen';
 const pct = (v, min, max) => `${max > min ? Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100)) : 0}%`;
 const decimals = (st) => (st >= 1 ? 0 : String(st).split('.')[1]?.length || 2);
 
+/** Batch 42: the nearest ancestor that scrolls (else the document scroller). */
+export function scroller(el) {
+  for (let n = el?.parentElement; n; n = n.parentElement) {
+    const oy = getComputedStyle(n).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight) return n;
+  }
+  return document.scrollingElement || null;
+}
+
 export class PromptPanel {
   constructor() {
     // Batch 15: resolution uses the app's own dropdown (stays open after a pick).
@@ -53,30 +62,30 @@ export class PromptPanel {
   save() { localStorage.setItem(STORE, JSON.stringify(this.state)); }
 
   #wire() {
-    const e = this.el, s = this.state;
-    e.prompt.addEventListener('input', () => { s.prompt = e.prompt.value; this.fit(e.prompt); this.save(); });
-    e.negative.addEventListener('input', () => { s.negative = e.negative.value; this.fit(e.negative); this.save(); });
+    const e = this.el; // Batch 42: handlers read this.state at call time (restore() used to swap the object)
+    e.prompt.addEventListener('input', () => { this.state.prompt = e.prompt.value; this.fit(e.prompt); this.save(); });
+    e.negative.addEventListener('input', () => { this.state.negative = e.negative.value; this.fit(e.negative); this.save(); });
     // Batch 17: "+ Negative prompt" turns it on (and puts the cursor in it); its ⋮ Remove turns it off.
     e.negAdd.addEventListener('click', () => { this.setNegOn(true); e.negative.focus(); });
-    window.addEventListener('resize', () => this.fitAll());
-    e.strength.addEventListener('input', () => { s.strength = Number(e.strength.value); e.strengthOut.textContent = s.strength.toFixed(2); this.save(); });
+    let lastW = innerWidth; // Batch 42: only a width change needs a re-fit (the keyboard changes the height)
+    window.addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; this.fitAll(); } });
+    e.strength.addEventListener('input', () => { this.state.strength = Number(e.strength.value); e.strengthOut.textContent = this.state.strength.toFixed(2); this.save(); });
     // Batch 8: the ratio button opens a grid of every ratio in both orientations
     // (9:16 and 16:9 side by side) with a preview of the shape and its size.
     e.aspectBtn.addEventListener('click', () => (e.aspectPop.hidden ? this.openAspect() : this.closeAspect()));
     // Batch 15: a tap outside lands on a see-through scrim, so it only closes the grid.
     this.aspectScrim = tapOutScrim(() => this.closeAspect(), 'dd-scrim.ar-scrim');
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !e.aspectPop.hidden) this.closeAspect(); });
-    e.res.addEventListener('change', () => { s.res = normRes(e.res.value); this.#paintAspect(); this.save(); });
-    const setBatch = (n) => { s.batch = Math.max(1, Math.min(this.maxBatch(), n || 1)); e.batch.value = s.batch; this.save(); };
-    this.setBatch = setBatch;
-    e.batch.addEventListener('change', () => setBatch(Number(e.batch.value)));
-    e.batchMinus.addEventListener('click', () => setBatch(s.batch - 1));
-    e.batchPlus.addEventListener('click', () => setBatch(s.batch + 1));
-    e.seedLock.addEventListener('change', () => { s.seedMode = e.seedLock.checked ? 'locked' : 'random'; this.#paintSeed(); this.save(); });
-    e.seed.addEventListener('input', () => { s.seed = clampSeed(e.seed.value); this.save(); });
+    e.res.addEventListener('change', () => { this.state.res = normRes(e.res.value); this.#paintAspect(); this.save(); });
+    e.batch.addEventListener('change', () => this.#stepBatch(Number(e.batch.value)));
+    e.batchMinus.addEventListener('click', () => this.#stepBatch(this.state.batch - 1));
+    e.batchPlus.addEventListener('click', () => this.#stepBatch(this.state.batch + 1));
+    e.seedLock.addEventListener('change', () => { this.state.seedMode = e.seedLock.checked ? 'locked' : 'random'; this.#paintSeed(); this.save(); });
+    e.seed.addEventListener('input', () => { this.state.seed = clampSeed(e.seed.value); this.save(); });
     // Batch 40: when the field is left, show the value that will really be used.
-    e.seed.addEventListener('change', () => { s.seed = clampSeed(e.seed.value); e.seed.value = s.seed; this.save(); });
-    e.seedDice.addEventListener('click', () => { s.seed = randomSeed(); s.seedMode = 'locked'; this.#paint(); this.save(); });
+    e.seed.addEventListener('change', () => { this.state.seed = clampSeed(e.seed.value); e.seed.value = this.state.seed; this.save(); });
+    // Batch 42: the dice only touches the seed (a full #paint() re-fitted the boxes and jumped the page).
+    e.seedDice.addEventListener('click', () => { this.state.seed = randomSeed(); this.state.seedMode = 'locked'; this.#paintSeed(); this.save(); });
     // The Settings twirl-down: collapsed by default, open state remembered on this device.
     e.settings.open = localStorage.getItem(OPEN_KEY) === '1';
     e.settings.addEventListener('toggle', () => localStorage.setItem(OPEN_KEY, e.settings.open ? '1' : '0'));
@@ -223,7 +232,8 @@ export class PromptPanel {
     show(e.aspectField, !!(c?.width.length && c?.height.length));
     this.#paintAspect();
     show(e.seedField, !!c?.seed.length);
-    if (s.batch > this.maxBatch()) { s.batch = this.maxBatch(); e.batch.value = s.batch; }
+    // Batch 42: only what is shown/sent is clamped (values() does); the saved batch is kept when switching presets.
+    e.batch.value = Math.min(s.batch, this.maxBatch());
     e.batch.max = this.maxBatch();
     // Batch stays visible but grayed for presets that make one result per run.
     const one = this.maxBatch() <= 1;
@@ -255,11 +265,15 @@ export class PromptPanel {
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
     const wide = matchMedia('(min-width: 700px)').matches;
     const [minL, maxL] = ta === this.el.prompt ? [3, wide ? 15 : 6] : [2, 4];
+    // Batch 42: 'auto' briefly shrinks the page and the browser clamps the scroll; remember and restore it.
+    const sc = scroller(ta), top = sc ? sc.scrollTop : 0;
     ta.style.height = 'auto';
     const full = ta.scrollHeight + parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
     const height = Math.min(Math.max(full, minL * line + pad), maxL * line + pad);
-    ta.style.height = `${Math.ceil(height)}px`;
+    const next = `${Math.ceil(height)}px`;
+    ta.style.height = next;
     ta.style.overflowY = full > height + 1 ? 'auto' : 'hidden';
+    if (sc && sc.scrollTop !== top) sc.scrollTop = top;
   }
   fitAll() { this.fit(this.el.prompt); this.fit(this.el.negative); }
 
@@ -446,11 +460,12 @@ export class PromptPanel {
   }
 
   /** "Reuse" from the viewer: same prompt, locked to the same seed. */
-  reuse(meta) {
+  reuse(meta, opts = {}) {
     const s = this.state;
     if (meta.prompt !== undefined) s.prompt = meta.prompt;
-    if (meta.negative) { s.negative = meta.negative; s.negOn = true; }
-    if (meta.seed !== undefined && meta.seed !== null) { s.seed = meta.seed; s.seedMode = 'locked'; }
+    // Batch 42: no negative in the old picture -> no negative now (it used to keep the current one).
+    if (meta.negative) { s.negative = meta.negative; s.negOn = true; } else { s.negative = ''; s.negOn = false; }
+    if (meta.seed !== undefined && meta.seed !== null && !opts.keepRandom) { s.seed = meta.seed; s.seedMode = 'locked'; }
     if (meta.aspect) s.aspect = aspectKey(parseAspect(meta.aspect));
     if (meta.res) s.res = normRes(meta.res);
     if (meta.strength !== undefined && meta.strength !== null) s.strength = meta.strength;
@@ -490,9 +505,17 @@ export class PromptPanel {
   }
 
   /** Batch 13 (Edit a batch job): how many runs, and a copy of / back to the whole form state. */
-  setBatch(n) { this.state.batch = Math.max(1, Math.min(this.maxBatch(), Number(n) || 1)); this.#paint(); this.save(); if (this.wf) this.setWorkflow(this.wf); }
+  setBatch(n) { this.state.batch = Math.max(1, Math.min(this.maxBatch(), Number(n) || 1)); this.el.batch.value = this.state.batch; this.#paint(); this.save(); }
+  /** Batch 42: the +/- / box handlers: same clamp, no full repaint. */
+  #stepBatch(n) { this.state.batch = Math.max(1, Math.min(this.maxBatch(), n || 1)); this.el.batch.value = this.state.batch; this.save(); }
   snapshot() { return JSON.parse(JSON.stringify(this.state)); }
-  restore(state) { if (!state) return; this.state = JSON.parse(JSON.stringify(state)); this.#paint(); this.save(); if (this.wf) this.setWorkflow(this.wf); }
+  restore(state) {
+    if (!state) return;
+    // Batch 42: copy INTO the one state object (handlers and values() must never see two).
+    const next = JSON.parse(JSON.stringify(state));
+    for (const k of Object.keys(this.state)) delete this.state[k];
+    Object.assign(this.state, next);
+    this.#paint(); this.save(); if (this.wf) this.setWorkflow(this.wf); }
 
   /** Seed = number locks it, undefined = random (batch jobs loaded into the form). */
   setSeed(seed) {

@@ -87,14 +87,14 @@ export function joinGraph(doc, segments, titles, music) {
 }
 
 /**
- * ffmpeg arguments for the join. With `script` (a file path) the filter graph is read
+ * ffmpeg arguments for the join (Batch 42: -filter_complex_script, works on ffmpeg < 7 too; -/filter_complex needs 7+). With `script` (a file path) the filter graph is read
  * from that file (written by the caller from joinGraph()): about 590 characters per clip
  * would otherwise overrun the command line limit (32,767 on Windows) at about 90 clips.
  * Without it the graph is inline (the tests).
  */
 export function joinArgs(doc, segments, titles, music, out, nvenc, script = null) {
   const { inputs, graph, total } = joinGraph(doc, segments, titles, music);
-  return ['-v', 'error', '-y', ...inputs, ...(script ? ['-/filter_complex', script] : ['-filter_complex', graph]), '-map', '[vout]', '-map', '[aout]', '-t', f3(total),
+  return ['-v', 'error', '-y', ...inputs, ...(script ? ['-filter_complex_script', script] : ['-filter_complex', graph]), '-map', '[vout]', '-map', '[aout]', '-t', f3(total),
     ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19']),
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out];
 }

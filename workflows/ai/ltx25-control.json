@@ -174,7 +174,7 @@
   "info": {
    "prompt": "Describe what the new clip shows and what you hear: who or what moves, where, the lighting. The movement comes from your video, so you do not have to describe it. The sound is basic, like a phone recording (the model makes little above 9 kHz); it is set to an even level.",
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
-   "video": "The video whose movement is copied: a person moving for Pose, any shot for Depth or Edges. Pick a size with the same shape (landscape / portrait): it is cropped to fit."
+   "video": "The video whose movement is copied: a person moving for Pose, any shot for Depth or Edges. Pick a size with the same shape (landscape / portrait): it is cropped to fit. The Pose and Depth helpers (DWPose, Depth Anything V2) download their own small model files the first time they run, so the first Pose or Depth run is slower."
   },
   "heavy": true,
   "pruneSwitches": true,

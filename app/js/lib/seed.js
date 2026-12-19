@@ -18,8 +18,9 @@ export function clampSeed(v) {
   return Math.max(0, Math.min(MAX_SEED, n));
 }
 
-export function batchSeeds(count, mode, lockedSeed) {
-  const n = Math.max(1, Math.min(20, Math.floor(count) || 1));
+/** max: the plain Batch box stays at 20; the variants sheet (up to 48 prompts, one seed each) asks for more (Batch 42). */
+export function batchSeeds(count, mode, lockedSeed, max = 20) {
+  const n = Math.max(1, Math.min(max, Math.floor(count) || 1));
   if (mode === 'locked') {
     const base = clampSeed(lockedSeed);
     return Array.from({ length: n }, (_, i) => (base + i) % MAX_SEED);

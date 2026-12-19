@@ -116,7 +116,7 @@ test('Hunyuan3D 2.1 + Direct3D Refine: coarse mesh + front picture + BiRefNet ma
   assert.equal(g[save[0][1].inputs.mesh[0]].class_type, 'DecimateMesh');
   assert.deepEqual(g[save[0][1].inputs.mesh[0]].inputs.mesh, [dec[0], 0]);
   assert.equal(p.manifest.output, '3d'); assert.equal(p.manifest.group, '3D');
-  assert.equal(p.manifest.files.length, 4);
+  assert.equal(p.manifest.files.length, 6); // Batch 42: includes the 2.1 checkpoint and BiRefNet (they were missing from the manifest)
   assert.deepEqual(graphErrors(g), []);
   // the Refine detail setting picks the grid and the model of the same size together
   for (const r of ['512', '1024', '1536']) {

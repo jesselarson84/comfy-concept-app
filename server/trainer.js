@@ -339,12 +339,20 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       if (!next) { data.active = false; waitReason = ''; save(); return; }
       if (await comfyBusy()) { waitReason = 'ComfyUI is still making something; training starts when it is done'; return; }
       waitReason = '';
-      await launch(next);
+      try { await launch(next); } catch (e) {
+        // Batch 42: a launch that throws must not leave the job 'starting' / waiting and block the queue.
+        log(`train: could not start ${next.slug}: ${e.message}`);
+        next.state = 'error'; next.error = `Could not start: ${e.message}`; next.endedAt = now(); save();
+        try { meta?.update(next.family, next.slug, { state: 'error' }); } catch {}
+        setTimeout(() => pumpSafe(), 500);
+      }
     } finally { pumping = false; }
   }
+  // Batch 42: pump from a timer / fire-and-forget: a rejection must be logged, never unhandled.
+  function pumpSafe() { return pump().catch((e) => log(`train: ${e.message}`)); }
 
   async function launch(job) {
-    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); meta?.update(job.family, job.slug, { state: 'error' }); setTimeout(() => pump(), 500); };
+    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); meta?.update(job.family, job.slug, { state: 'error' }); setTimeout(() => pumpSafe(), 500); };
     const py = python();
     if (!py) return fail('AI Toolkit is not set up on the PC.');
     let d;
@@ -362,7 +370,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     meta?.update(job.family, job.slug, { state: 'training' });
     // the GPU to itself: ComfyUI drops its models, Ollama its model
     try { await fetchImpl(getComfyUrl() + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(8000) }); } catch { /* not fatal */ }
-    try { await ollama?.unloadAll?.(); } catch { /* not fatal */ }
+    try { await Promise.race([ollama?.unloadAll?.(), new Promise((res) => { const t = setTimeout(res, 10000); t.unref?.(); })]); } catch { /* not fatal */ } // Batch 42: a hung Ollama must not leave the job 'starting' forever
     if (job.state !== 'starting') return; // item 197: Stop was pressed while waiting for /free and Ollama: do not spawn
 
     let tail = '';
@@ -409,7 +417,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       }
       save();
       meta?.update(job.family, job.slug, { state: job.state, files: job.files, checkpoints: job.checkpoints, endedAt: job.endedAt, startedAt: job.startedAt });
-      setTimeout(() => pump(), 1000);
+      setTimeout(() => pumpSafe(), 1000);
     });
   }
 
@@ -483,7 +491,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     if (!waiting().length) throw err(400, 'The queue is empty');
     data.startAt = t; data.active = false;
     save();
-    pump();
+    pumpSafe();
     return view();
   }
 

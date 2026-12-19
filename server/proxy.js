@@ -108,10 +108,15 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
   }
 
   function upgrade(req, socket, head) {
+    // Batch 42: the client socket needs an 'error' listener from the start (a reset before ComfyUI's 101 killed node).
+    socket.on('error', () => socket.destroy());
     const { target, options } = buildOptions(req, true);
     const lib = target.protocol === 'https:' ? https : http;
     const up = lib.request(options);
+    socket.on('close', () => up.destroy());
     up.on('upgrade', (upRes, upSocket, upHead) => {
+      upSocket.on('error', () => upSocket.destroy());
+      if (socket.destroyed) return upSocket.destroy();
       // Relay ComfyUI's 101 response line + headers verbatim to the browser.
       let head101 = `HTTP/1.1 ${upRes.statusCode} ${upRes.statusMessage}\r\n`;
       for (let i = 0; i < upRes.rawHeaders.length; i += 2) head101 += `${upRes.rawHeaders[i]}: ${upRes.rawHeaders[i + 1]}\r\n`;
@@ -127,7 +132,7 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
       // ComfyUI refused the upgrade (e.g. 403). Pass the status on and close.
       socket.end(`HTTP/1.1 ${upRes.statusCode} ${upRes.statusMessage}\r\nConnection: close\r\n\r\n`);
     });
-    up.on('error', () => socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'));
+    up.on('error', () => socket.destroyed || socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'));
     up.end();
   }
 

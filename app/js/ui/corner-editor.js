@@ -55,9 +55,9 @@ export class CornerEditor {
     this.ov.show();
     this.pts = parseCorners(value) || START.map((p) => [...p]);
     if (this.source !== sourceRef) {
-      this.source = sourceRef;
       await new Promise((res, rej) => { this.img.onload = res; this.img.onerror = () => rej(new Error('Could not load the picture')); this.img.src = inputViewUrl(sourceRef); })
         .catch((e) => { toast(e.message); this.ov.close(); throw e; });
+      this.source = sourceRef; // Batch 42: only after the picture loaded, so a failed load can be retried
     }
     this.w = this.img.naturalWidth; this.h = this.img.naturalHeight;
     this.fit();

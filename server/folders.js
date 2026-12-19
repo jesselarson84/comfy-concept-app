@@ -19,7 +19,7 @@ export class FolderStore {
 
   #save() {
     const json = JSON.stringify(this.data, null, 1);
-    this.writing = this.writing.then(async () => { const tmp = this.file + '.tmp'; await fs.promises.writeFile(tmp, json); await fs.promises.rename(tmp, this.file); });
+    this.writing = this.writing.catch(() => {}).then(async () => { const tmp = this.file + '.tmp'; await fs.promises.writeFile(tmp, json); await fs.promises.rename(tmp, this.file); });
     return this.writing;
   }
 

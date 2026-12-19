@@ -20,7 +20,8 @@ import { aspectPicker } from './aspect-picker.js';
 
 const WIDE = '(min-width: 900px) and (orientation: landscape)';
 const icon = (n) => h(`i.i.i-${n}`, { 'aria-hidden': 'true' });
-const fmt = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+// Batch 42: round to tenths first, then split: 59.96 s is 1:00.0, not 0:60.0
+const fmt = (s) => { const t = Math.max(0, Math.round((Number(s) || 0) * 10)); return `${Math.floor(t / 600)}:${((t % 600) / 10).toFixed(1).padStart(4, '0')}`; };
 const backupKey = (id) => `editBackup:${id}`;
 const readBackup = (id) => { try { return JSON.parse(localStorage.getItem(backupKey(id))); } catch { return null; } };
 const LABELS = { trim: 'trim clip', move: 'move clip' };
@@ -225,7 +226,7 @@ export class Editor {
       try {
         const r = await api.save(doc.id, doc, this.rev);
         if (this.doc?.id !== doc.id) return this.#finishClosed(doc, sent, r.rev); // closed while this was on its way
-        this.rev = r.rev; this.offline = false;
+        this.rev = r.rev; this.offline = false; this.permanentError = '';
         if (this.snapshot === sent) localStorage.removeItem(backupKey(doc.id)); else if (this.doc?.id === doc.id) this.#keep();
       } catch (e) {
         this.dirty = true;
@@ -237,6 +238,8 @@ export class Editor {
           return;
         }
         if (e.status === 403) { this.dirty = false; toast(e.message, 8000); return; }
+        // Batch 42: any other 4xx (404 gone, 400 refused, 413 too big) will never work on a retry: stop and say why
+        if (e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) { this.offline = false; this.#keep(); this.permanentError = e.message; toast(`Not saved: ${e.message}`, 10000); return; }
         this.offline = true;
         if (this.doc?.id === doc.id) { this.#keep(); this.saveTimer = setTimeout(() => this.#save(), 5000); }
       } finally {
@@ -259,7 +262,7 @@ export class Editor {
   }
   #paintSaved() {
     const where = projectLabel(this.doc.project, this.doc.folder);
-    this.savedEl.textContent = `${this.offline ? 'Kept on this device (PC not reachable)' : this.dirty || this.saving ? 'Saving…' : 'Saved'} · ${where}`;
+    this.savedEl.textContent = this.permanentError ? `Not saved: ${this.permanentError}` : `${this.offline ? 'Kept on this device (PC not reachable)' : this.dirty || this.saving ? 'Saving…' : 'Saved'} · ${where}`;
   }
 
   /** Changed elsewhere. true = load the PC's; false = mine was saved as a copy. */

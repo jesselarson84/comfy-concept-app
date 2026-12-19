@@ -218,14 +218,12 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.click('.ed-head [data-act="back"]');
   await page.waitForSelector('.ed-card');
   await shot('edit-tab');
-  // Files shows the edit among its project's tiles
+  // Batch 42: Files never shows edit projects (they only show on the Edit page)
   await page.click('#btn-history');
   await page.waitForSelector('.history');
   await expandFiles(page);
-  await page.waitForSelector('.thumb.is-edit');
+  assert.equal(await page.locator('.thumb.is-edit').count(), 0);
   await shot('files');
-  await page.click('.thumb.is-edit');
-  await page.waitForSelector('.ed-row.video .ed-clip');
   await page.goBack();
   await page.waitForSelector('.ed-card');
   await page.click('#btn-edit');

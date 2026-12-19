@@ -43,8 +43,9 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   /** jobs: [{ graph, meta, seeds, randomSeed, label }] built by the app exactly like Run. */
   function add(jobs) {
     if (!Array.isArray(jobs) || !jobs.length) throw err(400, 'Nothing to add');
+    // Batch 42: validate ALL jobs first, then push: no half-applied batch.
+    for (const j of jobs) if (!j?.graph || typeof j.graph !== 'object' || Array.isArray(j.graph)) throw err(400, 'Bad job');
     for (const j of jobs) {
-      if (!j?.graph || typeof j.graph !== 'object' || Array.isArray(j.graph)) throw err(400, 'Bad job');
       data.jobs.push({
         id: 'b_' + crypto.randomUUID().slice(0, 8), label: String(j.label || j.meta?.workflow || 'Job').slice(0, 120), graph: j.graph,
         meta: j.meta && typeof j.meta === 'object' ? j.meta : {}, seeds: Array.isArray(j.seeds) ? j.seeds.filter((s) => s && typeof s.node === 'string' && typeof s.input === 'string') : [],
@@ -66,6 +67,8 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     const old = data.jobs.filter((j) => want.has(j.id));
     if (!old.length) throw err(404, 'Not found');
     if (old.some((j) => j.status !== 'waiting')) throw err(409, 'That job already started');
+    if (!Array.isArray(jobs) || !jobs.length) throw err(400, 'Nothing to add');
+    for (const j of jobs) if (!j?.graph || typeof j.graph !== 'object' || Array.isArray(j.graph)) throw err(400, 'Bad job'); // Batch 42: nothing removed if a job is bad
     const at = data.jobs.indexOf(old[0]);
     const before = data.jobs.length;
     add(jobs); // validates and appends
@@ -167,7 +170,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     if (!r.prompt_id) return finish(j, 'failed', 'ComfyUI did not take the job');
     j.promptId = r.prompt_id;
     try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
-    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule' });
+    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule' }, { trusted: true }); // Batch 42: origin is server-only
     j.historyId = e.id;
     save();
   }

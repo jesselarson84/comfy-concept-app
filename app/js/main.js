@@ -222,7 +222,7 @@ async function leaveHistory() {
 
 const viewer = new Viewer({
   onFavorite: (it) => (it.historyId ? api.patchHistory(it.historyId, { favorite: it.favorite }).then((r) => { historyView.syncFavorite?.(it.historyId, it.favorite); return r; }) : Promise.reject(new Error('not saved yet'))),
-  onReuse: (it) => {
+  onReuse: (it, opts = {}) => {
     if (isLocked()) return busy(); // Reuse rewrites the form: wait for the run to end
     // Batch 12: a job made in desktop ComfyUI: open its own workflow (kept by the server).
     if (String(it.meta?.workflow || '').startsWith('desktop:') && it.meta?.promptId) return openPcJob(it.meta.promptId, { follow: false });
@@ -239,8 +239,8 @@ const viewer = new Viewer({
     }
     if (typeof it.meta?.mask === 'string' && current?.ai?.mask) { maskSlot.value = it.meta.mask; paintMask(); }
     if (typeof it.meta?.corners === 'string' && current?.ai?.corners) { cornerSlot.value = it.meta.corners; paintCorners(); }
-    panel.reuse(it.meta || {});
-    if (Array.isArray(it.meta?.loras)) loraRow.restore(it.meta.loras); // batch 29; batch 40 (item 201): missing LoRA files are dropped
+    panel.reuse(it.meta || {}, opts); // Batch 42: a re-roll keeps the seed mode (opts.keepRandom)
+    loraRow.restore(it.meta?.loras || []); // batch 29; batch 40 (item 201): missing LoRA files are dropped; Batch 42: none saved = none now
     toast(`Prompt + seed ${it.meta?.seed ?? ''} loaded`);
   },
   onUseAsReference: (it) => useAsReference(it.image, it.historyId),
@@ -436,11 +436,15 @@ function browse(list, i, { replace = false, dir = 0 } = {}) {
     while (a > 0 && list[a - 1].image) a--;
     while (b < list.length - 1 && list[b + 1].image) b++;
     const run = list.slice(a, b + 1);
-    const edge = { can: (d) => !!list[d < 0 ? a - 1 : b + 1], go: (d) => to(d < 0 ? a - 1 : b + 1, d) };
+    // Batch 42: entries deleted since the list was made are skipped.
+    const alive = (x) => x && !x.deleted && !x.item?.deleted;
+    const next = (d) => { let j = d < 0 ? a - 1 : b + 1; while (list[j] && !alive(list[j])) j += d < 0 ? -1 : 1; return alive(list[j]) ? j : -1; };
+    const edge = { can: (d) => next(d) >= 0, go: (d) => to(next(d), d) };
     viewer.open(() => run, i - a, { edge, replace, dir });
     return;
   }
-  openFile(it.file, it.meta, { nav: { can: (d) => !!list[i + d], go: (d) => to(i + d, d) }, replace, dir });
+  const step = (d) => { let j = i + d; while (list[j] && (list[j].deleted || list[j].item?.deleted)) j += d; return list[j] ? j : -1; }; // Batch 42: skip deleted
+  openFile(it.file, it.meta, { nav: { can: (d) => step(d) >= 0, go: (d) => to(step(d), d) }, replace, dir });
 }
 
 // ---- batch 12: desktop ComfyUI on the phone, and batches ---------------------
@@ -571,7 +575,7 @@ const PRESETS_BANNER = 'App server not reachable - tap to retry';
 let presetsRetry = 0;
 async function loadWorkflows(keepId, { fresh = false, remember = false } = {}) {
   // Batch 16: one-off presets Claude built stay until the app closes.
-  try { workflows = [...(await api.getWorkflows({ fresh })), ...workflows.filter((w) => w.claude)]; } catch (e) {
+  try { workflows = [...(await api.getWorkflows({ fresh })), ...workflows.filter((w) => w.claude || w.pc)]; } catch (e) {
     // Batch 40: the app opened while the server was unreachable -> say so, and keep retrying until it answers.
     if (!presetsRetry) toast('Could not load presets: ' + e.message);
     banner(PRESETS_BANNER);
@@ -655,7 +659,8 @@ async function beforeComfyQueue(workflowId) {
 async function generate({ prompts = null, reroll = false } = {}) {
   if (isLocked()) return busy();
   if (await trainingBlocksRun()) return; // batch 31: a LoRA has the graphics card
-  const r = await buildRun({ prompts, reroll });
+  let r;
+  try { r = await buildRun({ prompts, reroll }); } catch (e) { console.error(e); return toast(`Could not build the run: ${e?.message || e}`, 8000); } // Batch 42: not silent
   if (r?.jobs) await startRun(r.workflowId, r.jobs);
 }
 
@@ -672,6 +677,7 @@ async function saveToBatch() {
   try {
     const jobs = await batchJobs();
     if (jobs) await batchSheet.add(jobs);
+  } catch (e) { console.error(e); toast(`Could not save to the batch: ${e?.message || e}`, 8000); // Batch 42: not silent
   } finally { savingToBatch = false; if (btn) btn.disabled = false; }
 }
 
@@ -699,7 +705,7 @@ function startEdit(row) {
   if (isLocked()) return busy();
   if (editing) endEdit(true);
   const j = row.jobs[0], meta = j.meta || {};
-  editing = { ids: row.ids, index: row.index, label: row.label, prev: { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value } };
+  editing = { ids: row.ids, index: row.index, label: row.label, prev: { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value, loras: loraRow.family ? [...loraRow.picks] : null } }; // Batch 42: + the LoRA picks
   const wid = resolvePresetId(meta.workflow, workflows);
   if (wid && wid !== current?.id && workflows.some((w) => w.id === wid)) selectPreset(wid, { remember: false });
   if (meta.reference && typeof meta.reference === 'object') {
@@ -710,7 +716,7 @@ function startEdit(row) {
   if (typeof meta.mask === 'string' && current?.ai?.mask) { maskSlot.value = meta.mask; paintMask(); }
   if (typeof meta.corners === 'string' && current?.ai?.corners) { cornerSlot.value = meta.corners; cornerSlot.preview = null; paintCorners(); }
   panel.reuse(meta);
-  if (Array.isArray(meta.loras)) loraRow.restore(meta.loras); // batch 29; batch 40: checks the files exist
+  loraRow.restore(meta.loras || []); // batch 29; batch 40: checks the files exist; Batch 42: none saved = none now
   panel.setSeed(j.randomSeed ? undefined : meta.seed);
   panel.setBatch(row.jobs.length);
   paintEdit();
@@ -735,6 +741,7 @@ function endEdit(restore) {
     panel.restore(e.prev.panel);
     for (const [node, ref] of Object.entries(e.prev.refs)) if (ref) refs.set(node, ref);
     maskSlot.value = e.prev.mask ?? null; cornerSlot.value = e.prev.corners ?? null; paintMask();
+    if (e.prev.loras && loraRow.family) loraRow.picks = e.prev.loras; // Batch 42
   }
   paintEdit();
 }
@@ -804,8 +811,10 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
     if (r.notes.length) toast(r.notes.join('; '), 6000);
   }
   if (reroll) batch = 1;
+  // Batch 42: no seed node = every job would be the same graph: one run (variants by prompt still make one each).
+  if (!c.seed.length && !prompts?.length) batch = 1;
   const prompt = ai ? formatPrompt(ai, v.prompt) : v.prompt;
-  const seeds = c.seed.length ? (reroll ? [randomSeed()] : batchSeeds(batch, v.seedMode, v.seed)) : Array.from({ length: batch }, () => undefined);
+  const seeds = c.seed.length ? (reroll ? [randomSeed()] : batchSeeds(batch, v.seedMode, v.seed, prompts?.length ? 200 : 20)) : Array.from({ length: batch }, () => undefined);
   const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
   const jobs = seeds.map((seed, i) => {
@@ -1420,7 +1429,7 @@ async function reroll(it) {
   if (isLocked()) return busy();
   if (it.rank) it.rank.kept = true;
   if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
-  viewer.hooks.onReuse(it);
+  viewer.hooks.onReuse(it, { keepRandom: true }); // Batch 42: do not lock the form to the old seed
   await generate({ reroll: true });
 }
 
@@ -1640,9 +1649,15 @@ async function applyClaude(r) {
   return { changed };
 }
 
+/** Batch 42: put the picture slots, mask and corners back after the form was borrowed (builder / variations). */
+function restoreSlots(keep) {
+  for (const [node, ref] of Object.entries(keep.refs || {})) if (ref && refs.values[node] !== ref) refs.set(node, ref);
+  maskSlot.value = keep.mask ?? null; cornerSlot.value = keep.corners ?? null; paintMask();
+}
+
 /** N variations -> N batch jobs (built like + Batch), added NOT started; the Variations sheet. */
 async function addVariations(a, r) {
-  const keep = { preset: current?.id, panel: panel.snapshot() };
+  const keep = { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value }; // Batch 42: + pictures, mask, corners
   if (a.preset && a.preset !== current?.id && workflows.some((w) => w.id === a.preset)) selectPreset(a.preset, { remember: false });
   const base = panel.snapshot();
   const all = [];
@@ -1657,6 +1672,7 @@ async function addVariations(a, r) {
   } finally {
     if (keep.preset && keep.preset !== current?.id && workflows.some((w) => w.id === keep.preset)) selectPreset(keep.preset, { remember: false });
     panel.restore(keep.panel);
+    restoreSlots(keep);
   }
   let before, data;
   try { before = new Set((await api.getSchedule()).jobs.map((j) => j.id)); data = await api.addToSchedule(all); } catch (e) { toast(e.message, 6000); return []; }
@@ -1695,7 +1711,7 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
   const wf = workflows.find((w) => w.id === preset);
   if (!wf) throw new Error('The preset for this picture is not available.');
   if (wf.availability?.status === 'unavailable') throw new Error(`${wf.short || wf.label} is unavailable: ${wf.availability.reason}`);
-  const keep = { preset: current?.id, panel: panel.snapshot(), family: loraRow.family, picks: loraRow.family ? loraRow.picks : null };
+  const keep = { preset: current?.id, panel: panel.snapshot(), family: loraRow.family, picks: loraRow.family ? loraRow.picks : null, refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value }; // Batch 42: + pictures, mask, corners
   try {
     selectPreset(preset, { remember: false });
     if (image) {
@@ -1714,6 +1730,7 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
   } finally {
     if (keep.preset && keep.preset !== current?.id && workflows.some((w) => w.id === keep.preset)) selectPreset(keep.preset, { remember: false });
     panel.restore(keep.panel);
+    restoreSlots(keep);
     if (lora && keep.picks && loraRow.family === keep.family) loraRow.picks = keep.picks;
   }
 }
@@ -1744,7 +1761,7 @@ async function start() {
   window.addEventListener('online', () => { resume(); if (presetsRetry) loadWorkflows(current?.id); });
   $('#banner')?.addEventListener('click', () => { if ($('#banner').textContent === PRESETS_BANNER) loadWorkflows(current?.id); });
   // Restored jobs belong to the old page's websocket client: poll /history for them.
-  setInterval(() => { if (!document.hidden && queue.active.some((i) => i.restored)) queue.resync(); }, 4000);
+  setInterval(() => { if (!document.hidden && queue.active.length) queue.resync(); }, 4000); // Batch 42: any active job, not only restored ones (a fast job can finish before its POST reply)
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 start();

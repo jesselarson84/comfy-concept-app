@@ -24,7 +24,8 @@ const TYPES = {
 
 export function serveStatic(root, req, res) {
   const url = new URL(req.url, 'http://x');
-  let rel = decodeURIComponent(url.pathname);
+  let rel;
+  try { rel = decodeURIComponent(url.pathname); } catch { res.writeHead(400, { 'Content-Type': 'application/json' }).end('{"error":"Bad URL"}'); return true; } // Batch 42
   if (rel === '/' || rel === '') rel = '/index.html';
   const file = path.resolve(root, '.' + rel);
   if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return true; }
@@ -43,6 +44,6 @@ export function serveStatic(root, req, res) {
   });
   if (req.method === 'HEAD') { res.end(); return true; }
   if (gz) { res.end(gz); return true; }
-  fs.createReadStream(file).pipe(res);
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res); // Batch 42
   return true;
 }

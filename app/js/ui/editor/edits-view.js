@@ -13,7 +13,7 @@ import { MediaStore } from './media-store.js';
 import { Editor, editableFiles } from './editor.js';
 
 const icon = (n) => h(`i.i.i-${n}`, { 'aria-hidden': 'true' });
-export const editLength = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+export const editLength = (s) => { const t = Math.max(0, Math.round(Number(s) || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }; // Batch 42: round first: 59.6 s is 1:00, not 0:60
 
 /** The strip of pictures on an edit's card. refOf(src) -> the file ref, or null. */
 export function editStrip(edit, refOf) {

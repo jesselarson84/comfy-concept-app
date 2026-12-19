@@ -36,7 +36,10 @@ export function injectParams(wf, controls, v = {}) {
   // AND Flux2Scheduler). Both must match, so every target gets the value.
   set(controls.width, v.width);
   set(controls.height, v.height);
-  set(controls.strength, v.strength === undefined ? undefined : Number(v.strength));
+  // Batch 42: the slider drives the main sampler (the FIRST denoise) only; a second sampler (e.g. an outpaint's
+  // refine pass) keeps its own value. Nodes the author tagged #strength are all written.
+  const tagged = controls.strength.filter((t) => /#strength/i.test(out[t.node]?._meta?.title || ''));
+  set(tagged.length ? controls.strength : controls.strength.slice(0, 1), v.strength === undefined ? undefined : Number(v.strength));
   // Batch inside one job stays at 1: the app runs N separate jobs instead,
   // so each image arrives (and can be viewed) as soon as it is done.
   set(controls.batch, v.batchSize);
