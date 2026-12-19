@@ -224,7 +224,8 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await expandFiles(page);
   assert.equal(await page.locator('.thumb.is-edit').count(), 0);
   await shot('files');
-  await page.goBack();
+  // Files took over the Edit tab's Back entry (sections swap, they don't stack), so tap Edit to go back to it
+  await page.click('#btn-edit');
   await page.waitForSelector('.ed-card');
   await page.click('#btn-edit');
   await page.waitForFunction(() => !document.body.classList.contains('edit-on'));

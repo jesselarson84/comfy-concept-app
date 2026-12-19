@@ -34,9 +34,12 @@ test('progress, output files and ComfyUI folders', () => {
   assert.deepEqual(loraTargets('wan22', 'keeper', ['d/keeper_high_noise.safetensors', 'd/keeper_low_noise.safetensors', 'd/optimizer.pt']).map((t) => t.rel),
     ['loras/concept/wan22/keeper_high_noise.safetensors', 'loras/concept/wan22/keeper_low_noise.safetensors']);
   assert.deepEqual(loraTargets('zimage', 'keeper', ['d/keeper.safetensors', 'd/keeper_000000500.safetensors']).map((t) => t.rel), ['loras/concept/zimage/keeper.safetensors']);
-  const d = comfyDirs(['main.py', '--input-directory', 'C:\\S\\input', '--output-directory', 'C:\\S\\output']);
-  assert.equal(d.input, 'C:\\S\\input');
-  assert.equal(d.models, path.join('C:\\S', 'models'), 'Comfy Desktop: models next to input');
+  // this OS's own paths (C:\\S\\input on Windows, /S/input elsewhere): comfyDirs uses the platform's path module
+  const S = path.join(path.parse(process.cwd()).root, 'S');
+  const d = comfyDirs(['main.py', '--input-directory', path.join(S, 'input'), '--output-directory', path.join(S, 'output')]);
+  assert.equal(d.input, path.join(S, 'input'));
+  assert.equal(d.output, path.join(S, 'output'));
+  assert.equal(d.models, path.join(S, 'models'), 'Comfy Desktop: models next to input');
   assert.equal(comfyDirs(['main.py', '--base-directory=/b']).output, path.join('/b', 'output'));
 });
 
