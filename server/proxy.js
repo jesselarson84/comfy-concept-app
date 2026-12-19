@@ -31,6 +31,7 @@
 // untouched, so no websocket library is needed.
 // -----------------------------------------------------------------------------
 import http from 'node:http';
+import { Transform } from 'node:stream';
 import https from 'node:https';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
@@ -107,7 +108,7 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
     req.pipe(up);
   }
 
-  function upgrade(req, socket, head) {
+  function upgrade(req, socket, head, { dropBinary = false } = {}) {
     // Batch 42: the client socket needs an 'error' listener from the start (a reset before ComfyUI's 101 killed node).
     socket.on('error', () => socket.destroy());
     const { target, options } = buildOptions(req, true);
@@ -123,7 +124,9 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
       socket.write(head101 + '\r\n');
       if (upHead?.length) socket.write(upHead);
       if (head?.length) upSocket.write(head);
-      upSocket.pipe(socket).pipe(upSocket);
+      // Kid devices: ComfyUI's live preview frames (binary) are pictures nobody has checked, so they are not relayed.
+      (dropBinary ? upSocket.pipe(binaryFrameDropper()) : upSocket).pipe(socket);
+      socket.pipe(upSocket);
       const done = () => { socket.destroy(); upSocket.destroy(); };
       upSocket.on('error', done); socket.on('error', done);
       upSocket.on('close', done); socket.on('close', done);
@@ -137,6 +140,33 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
   }
 
   return { web, upgrade };
+}
+
+/** Transform for server->client websocket data: drops binary messages (opcode 2 and their continuation frames), keeps text, ping, close. */
+export function binaryFrameDropper() {
+  let buf = Buffer.alloc(0);
+  let dropping = false; // inside a fragmented binary message
+  return new Transform({
+    transform(chunk, _enc, cb) {
+      buf = Buffer.concat([buf, chunk]);
+      const out = [];
+      for (;;) {
+        if (buf.length < 2) break;
+        const fin = !!(buf[0] & 0x80); const op = buf[0] & 0x0f;
+        let len = buf[1] & 0x7f; let off = 2;
+        if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); off = 4; }
+        else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+        if (buf[1] & 0x80) off += 4; // server frames are unmasked; be safe
+        if (buf.length < off + len) break;
+        const frame = buf.subarray(0, off + len);
+        buf = buf.subarray(off + len);
+        const binary = op === 2 || (op === 0 && dropping);
+        if (op === 2) dropping = !fin; else if (op === 0 && dropping && fin) dropping = false;
+        if (!binary) out.push(frame);
+      }
+      cb(null, out.length ? Buffer.concat(out) : undefined);
+    },
+  });
 }
 
 /** "/", "/index.html" (with or without a query): ComfyUI's one HTML page. */

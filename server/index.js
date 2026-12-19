@@ -556,7 +556,11 @@ export function createApp(cfg, opts = {}) {
         if (p === '/api/claude' && req.method === 'POST') { claude.settings.set(body); return json(res, 200, claude.status()); }
         if (p === '/api/claude/key' && req.method === 'POST') { claude.keys.set(body.key); return json(res, 200, claude.status()); }
         if (p === '/api/claude/key' && req.method === 'DELETE') { claude.keys.remove(); return json(res, 200, claude.status()); }
-        if (p === '/api/claude/ask' && req.method === 'POST') return json(res, 200, await claude.ask(body));
+        if (p === '/api/claude/ask' && req.method === 'POST') {
+          // Kid devices: Claude may only look at pictures the kid picture check lets through.
+          const ctx = kidsafe.isKid(req.deviceId) ? { viewOk: async (img) => (await kidsafe.viewAllowed(new URLSearchParams({ filename: img.filename || '', subfolder: img.subfolder || '', type: img.type || 'output' }), req.deviceId)).ok } : {};
+          return json(res, 200, await claude.ask(body, ctx));
+        }
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
@@ -836,7 +840,12 @@ export function createApp(cfg, opts = {}) {
     socket.on('error', () => socket.destroy());
     if (crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
     upgraded.add(socket); socket.on('close', () => upgraded.delete(socket));
-    if (req.url.startsWith('/comfy/')) proxy.upgrade(req, socket, head);
+    if (req.url.startsWith('/comfy/')) {
+      // Kid devices get no live preview frames (unchecked pictures); the app ignores them anyway.
+      const devId = readCookie(req);
+      const kid = devId ? !!kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
+      proxy.upgrade(req, socket, head, { dropBinary: kid });
+    }
     else socket.destroy();
   });
   const close = server.close.bind(server);
