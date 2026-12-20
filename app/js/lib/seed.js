@@ -25,7 +25,8 @@ export function batchSeeds(count, mode, lockedSeed, max = 20) {
   const n = Math.max(1, Math.min(max, Math.floor(count) || 1));
   if (mode === 'locked') {
     const base = clampSeed(lockedSeed);
-    return Array.from({ length: n }, (_, i) => (base + i) % MAX_SEED);
+    // Batch 43: 0..MAX_SEED is MAX_SEED + 1 seeds, so job 0 stays the locked seed even at the very top (it wrapped to 0).
+    return Array.from({ length: n }, (_, i) => (base + i) % (MAX_SEED + 1));
   }
   return Array.from({ length: n }, () => randomSeed());
 }

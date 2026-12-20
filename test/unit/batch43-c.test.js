@@ -248,3 +248,9 @@ test('292: a LoRA interrupted by a server restart frees its name', async () => {
   await assert.doesNotReject(s2.t.add(job('nova', { family: 'wan22', folder: 'concept-train/nova' })).catch((e) => { if (/already a LoRA/.test(e.message)) throw e; }));
   s2.t.close();
 });
+
+test('batch 43: a locked batch at the very top keeps the locked seed first, then wraps', async () => {
+  const { batchSeeds, MAX_SEED } = await import('../../app/js/lib/seed.js');
+  assert.deepEqual(batchSeeds(3, 'locked', MAX_SEED), [MAX_SEED, 0, 1]);
+  assert.deepEqual(batchSeeds(2, 'locked', MAX_SEED - 1), [MAX_SEED - 1, MAX_SEED]);
+});
