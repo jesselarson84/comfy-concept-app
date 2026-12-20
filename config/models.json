@@ -345,7 +345,8 @@
     "hunyuan3d-21",
     "pixal3d-trellis2",
     "wf-photo-to-3d",
-    "hunyuan3d-refine"
+    "hunyuan3d-refine",
+    "wf-texture-model"
    ],
    "required": false,
    "group": "3D",
@@ -1057,6 +1058,72 @@
     "wf-smooth-seams"
    ],
    "group": "Audio"
+  },
+  {
+   "file": "flux-2-klein-base-9b_int8_convrot.safetensors",
+   "folder": "diffusion_models",
+   "url": "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors",
+   "presets": [
+    "wf-texture-model"
+   ],
+   "required": false,
+   "group": "3D",
+   "license": "FLUX Non-Commercial (UltraTex / FLUX.2 klein)"
+  },
+  {
+   "file": "ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors",
+   "presets": [
+    "wf-texture-model"
+   ],
+   "required": false,
+   "group": "3D",
+   "license": "FLUX Non-Commercial (UltraTex / FLUX.2 klein)"
+  },
+  {
+   "file": "ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors",
+   "presets": [
+    "wf-texture-model"
+   ],
+   "required": false,
+   "group": "3D",
+   "license": "FLUX Non-Commercial (UltraTex / FLUX.2 klein)"
+  },
+  {
+   "file": "flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors",
+   "folder": "loras",
+   "url": "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors",
+   "presets": [
+    "wf-texture-model"
+   ],
+   "required": false,
+   "group": "3D",
+   "license": "FLUX Non-Commercial (UltraTex / FLUX.2 klein)"
+  },
+  {
+   "file": "flux-2-klein-9b_empty_prompt.safetensors",
+   "folder": "embeddings",
+   "url": "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors",
+   "presets": [
+    "wf-texture-model"
+   ],
+   "required": false,
+   "group": "3D",
+   "license": "FLUX Non-Commercial (UltraTex / FLUX.2 klein)"
+  },
+  {
+   "file": "ultratex_flux2_vae_fp32.safetensors",
+   "folder": "vae",
+   "url": "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors",
+   "presets": [
+    "wf-texture-model"
+   ],
+   "required": false,
+   "group": "3D",
+   "license": "FLUX Non-Commercial (UltraTex / FLUX.2 klein)"
   }
  ]
 }

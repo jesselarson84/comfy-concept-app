@@ -234,7 +234,7 @@ test('225: the Build tab is wired (tab, hand-off to Train, generation through th
   assert.match(main, /async function builderGenerateNow\(/);
   assert.match(b, /Camera/); assert.match(b, /Files on this device/); assert.match(b, /'Comfy UI'/);
   assert.match(sw, /\/js\/ui\/lora-builder\.js/); assert.match(sw, /\/js\/lib\/lora-build\.js/);
-  assert.match(sw, /shell-v76/);
+  assert.match(sw, /shell-v7[67]/); // batch 44 bumped it to v77
   const css = read('app/styles.css');
   assert.match(css, /\.lb-bar i \{[^}]*background: #5b8def/); assert.match(css, /\.lb-bar\.pc i \{ background: #c9a14a/);
 });

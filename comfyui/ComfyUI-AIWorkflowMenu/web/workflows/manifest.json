@@ -320,6 +320,13 @@
     },
     {
       "menu": "workflows",
+      "path": "3D Assets/Texture a Model",
+      "file": "api/wf-texture-model.json",
+      "format": "api",
+      "preset": "ai:wf-texture-model"
+    },
+    {
+      "menu": "workflows",
       "path": "Sound/Change My Voice",
       "file": "api/wf-change-my-voice.json",
       "format": "api",

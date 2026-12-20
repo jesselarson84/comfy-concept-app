@@ -84,6 +84,7 @@ export function presetHint(w) {
   if (imgs.length) return need === imgs.length ? `Needs ${plural(imgs.length, 'image', 'images')}` : need ? `${need}-${imgs.length} images` : `Up to ${plural(imgs.length, 'image', 'images')}`;
   const files = (m.inputs || []).filter((s) => !s.optional && !s.defaultAvailable);
   const audio = files.filter((s) => s.kind === 'audio').length, video = files.filter((s) => s.kind === 'video').length;
+  if (files.some((s) => s.kind === '3d')) return 'Needs a 3D model';
   if (video) return video === 1 ? 'Needs a video' : `Needs ${video} videos`;
   if (audio) return audio === 1 ? 'Needs a recording' : `Needs ${audio} recordings`;
   if (c.prompt?.length || m.promptDefault) return 'Uses your prompt';

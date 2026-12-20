@@ -120,3 +120,7 @@ export async function askQwen(task, body) {
 export const launchComfy = () => req('POST', '/api/comfy/launch', {});
 /** Batch 25: { comfyRunning, desktopRunning } - is Comfy Desktop open but not starting ComfyUI? */
 export const launchStatus = () => req('GET', '/api/comfy/launch');
+// Batch 44: cover art for audio (server/covers.js)
+export const getCoverStatus = () => req('GET', '/api/cover/status');
+export const setCoverAuto = (auto) => req('POST', '/api/cover/settings', { auto });
+export const coverAction = (file, action, from) => req('POST', '/api/cover', { filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output', action, ...(from ? { from: { filename: from.filename, subfolder: from.subfolder || '', type: from.type || 'output' } } : {}) });

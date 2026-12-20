@@ -121,7 +121,7 @@ git --version    # any version
 | **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 | **TTS Audio Suite** (diodiogod, `tts_audio_suite`) | Change My Voice (batch 32): its Qwen3-TTS engine and Voice Designer. The *Voice Design - 1.7B VoiceDesign* model downloads itself on first use. Batch 39: its *Noise or Vocal Removal* node (MelBand RoFormer) gives Split into Stems its vocals and instrumental. |
 
-- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Batch 37 adds a third, *Pattern Tile (whole repeats)*, for Make Seamless's Auto and Pattern methods: install it again and restart ComfyUI. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
+- [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Batch 37 adds a third, *Pattern Tile (whole repeats)*, for Make Seamless's Auto and Pattern methods: install it again and restart ComfyUI. Batch 44 adds two more (*Fill Unseen Texture* and *Mesh Has Usable UVs*, they need scipy, which ComfyUI Desktop has) that **Texture a Model needs**: run the command below and restart ComfyUI (not just reload the page) so the new nodes load. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
 
   ```powershell
   cd <app-folder>
@@ -235,7 +235,7 @@ PBR Maps (not CHORD) needs no model.
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
 | Optional | `hunyuan_3d_v2.1.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | Hunyuan3D 2.1, Photo to 3D Model |
-| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine (DINOv3 licence: check the terms for commercial use) |
+| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine, Texture a Model (DINOv3 licence: check the terms for commercial use) |
 | Optional | `dino_v3_vit_h_bf16.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine |
 | Optional | `direct3d_v3_1.1_512_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
 | Optional | `direct3d_v3_1.1_1024_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
@@ -246,6 +246,12 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `trellis_2_shape_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors) | Pixal3D |
 | Optional | `trellis_2_texture_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors) | Pixal3D |
 | Optional | `dino_v3_L_naf_fp32.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors) | Pixal3D |
+| Optional | `flux-2-klein-base-9b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `flux-2-klein-9b_empty_prompt.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `ultratex_flux2_vae_fp32.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
 
 ### Optional: Video
 
@@ -555,6 +561,16 @@ The PC makes a small poster for every picture, video and audio result (Files and
 Nothing to install beyond `npm install` (it adds glTF-Transform and meshoptimizer, both plain JavaScript) and the same ffmpeg. After updating, run `npm install` in the app folder, then restart the app: it makes a light copy of every 3D result already in History (1 to 2 s each), then of each new one as it is recorded.
 
 **Done when** the server log shows lines like `model-lite: pixal3d_00001.glb 16.1 MB -> 4.4 MB` and `data/model-lite/` holds one `.glb.gz` per 3D result. A model that cannot be converted still opens (the original, as before).
+
+## Cover art for audio (batch 44)
+
+After a song or voice clip is made, the PC makes a square cover for it. Nothing new to download for it if you already use Z-Image Turbo and Qwen:
+
+- Qwen 4 (section 10) writes the picture prompt, Z-Image Turbo paints it (it is a ComfyUI job that only previews, so no extra picture lands in Files).
+- A clip with no saved prompt (an upload) is listened to on the CPU in ComfyUI's own Python: **Whisper large-v3-turbo** (`openai/whisper-large-v3-turbo`) for any words, **CLAP** (`laion/larger_clap_music_and_speech`) for genre, mood and instruments. Both are Hugging Face models that download once into ComfyUI's Hugging Face cache (`%USERPROFILE%\.cache\huggingface`) the first time you run them there, then run offline. It needs `transformers`, `torch` and `librosa` in that Python (ComfyUI Desktop has them). Only clips made after the setting was first on are covered automatically; use the player's **Cover** button for older ones.
+- ffmpeg (same as Fast thumbnails above) writes the cover into a copy of the file for **Download** and **Share**.
+
+**Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off.
 
 ## 12. Kid mode
 

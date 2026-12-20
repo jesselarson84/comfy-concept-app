@@ -44,7 +44,7 @@ const BATCH35 = ['wf-camera-angles', 'wf-render-to-photo', 'sa3-small-music', 's
 // LoRA update (no batch): LTX-2.5 Video Control (Union Control IC-LoRA)
 const LORAS_1 = ['ltx25-control'];
 // COMFY-169 (batch 40): ACE Music V1 Flash, Image to SVG (Unlimited SVG), Hunyuan3D 2.1 + Direct3D Refine
-const BATCH40_169 = ['ace-music-flash', 'unlimited-svg', 'hunyuan3d-refine'];
+const BATCH40_169 = ['ace-music-flash', 'unlimited-svg', 'hunyuan3d-refine', 'wf-texture-model']; // batch 44: Texture a Model
 const RETIRED_33 = ['flux2-dev-t2i', 'flux1-kontext', 'tts-vibevoice', 'tts-chatterbox'];
 // batch 38 (Notion): merged or doubled, deleted outright (no retired copy)
 const REMOVED_38 = ['wf-texture-upscale', 'wf-voice-line-swap', 'wf-sfx-set'];

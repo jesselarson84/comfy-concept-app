@@ -465,6 +465,15 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     inflight.set(key, p);
     return p;
   }
+  /** Batch 44: the picture check for a picture file on the PC itself (an audio cover). key: what makes it unique (name + mtime). */
+  async function scanLocal(file, key) {
+    const k = `local|${key}`;
+    if (scans[k]) return scans[k];
+    try {
+      const j = judgeScores(await classifier.scores([file]), false, threshold);
+      const v = { ...j, at: now() }; scans[k] = v; saveScansSoon(); return v;
+    } catch (e) { return { ok: false, reason: e.message }; }
+  }
   /** Gate for GET /comfy/view on a kid device. query: URLSearchParams of the request. */
   async function viewAllowed(query, devId) {
     const v = await scanFile({ filename: query.get('filename'), subfolder: query.get('subfolder'), type: query.get('type') });
@@ -510,7 +519,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   return {
     device, isKid, status,
     /** A device with no id yet (first request): a kid one when the parent said new devices are. */
-    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, scanFile, viewAllowed, track, watch,
+    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, scanFile, scanLocal, viewAllowed, track, watch,
     /** The filer waits for kid jobs that are not checked yet. */
     holds: (promptId) => !!(promptId && jobs.has(promptId)),
     pending: () => [...jobs.keys()],

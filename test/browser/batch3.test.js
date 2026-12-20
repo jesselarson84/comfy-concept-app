@@ -251,8 +251,9 @@ test('Settings: open row is Aspect | Batch, then Seed full row; everything else 
   assert.equal((await page.textContent('#settings > summary')).trim(), 'Settings');
   const quick = await page.$$eval('.quick > .ctl:not([hidden])', (els) => els.map((e) => [e.id, Math.round(e.getBoundingClientRect().width)]));
   assert.deepEqual(quick.map((x) => x[0]), ['aspect-field', 'batch-field', 'seed-field']);
-  // batch 5: Aspect (+ orientation + resolution) is the full row; Batch and Seed share the next one
-  assert.ok(quick[0][1] > quick[2][1] * 1.3 && quick[2][1] > quick[1][1], 'Aspect full row, Seed wider than Batch');
+  // batch 44 (COMFY-343): on a phone (480 px and under) Aspect, Batch and Seed each get a full row, so a 16-digit seed is never cut off
+  // (before: Batch and Seed shared a row on the 412 px test phone)
+  assert.ok(Math.abs(quick[0][1] - quick[2][1]) <= 2 && Math.abs(quick[1][1] - quick[2][1]) <= 2, 'Aspect, Batch and Seed are all full rows on a phone');
   await shot('settings-collapsed');
   await page.click('#settings > summary');
   await page.waitForFunction(() => localStorage.getItem('conceptSettingsOpen') === '1');

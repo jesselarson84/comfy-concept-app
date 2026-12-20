@@ -110,11 +110,17 @@
   "vram": {
    "estMB": 11000,
    "basis": "as FLUX 3 Klein Text to Image, plus the reference latents",
-   "measuredTime": "15 s with one picture, 29 s with two (batch 33 PC test)"
+   "measuredTime": "15 s with one picture, 29 s with two (batch 33 PC test); about 19 s with a LoRA (batch 44)"
+  },
+  "lora": {
+   "family": "flux3",
+   "nodes": [
+    "1"
+   ]
   },
   "info": {
    "prompt": "The edit instruction: say what to change and what to keep (\"make the jacket red, keep the face\"). With two pictures, say what to take from each (\"put the hat from picture 2 on the person\").",
-   "image": "The picture to edit. The result keeps its shape (scaled to the Size setting). The second picture is optional."
+   "image": "The picture to edit. The result keeps its shape (scaled to the Size setting). The second picture is optional. With a character LoRA, put one of its training pictures in the second slot and write \"Add the <trigger> from the second picture ...\": that keeps small details such as the yellow arm."
   }
  },
  "workflow": {

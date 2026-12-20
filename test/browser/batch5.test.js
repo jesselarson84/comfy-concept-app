@@ -96,7 +96,7 @@ test('resolution 1K / 2K / 4K locks the ratio to the long side; Aspect, orientat
   const mid = (b) => b.top + b.height / 2;
   assert.ok(Math.abs(mid(geo.ratio) - mid(geo.res)) < 4, JSON.stringify(geo));
   assert.ok(geo.ratio.right <= geo.res.left);
-  assert.ok(Math.abs(geo.batch.top - geo.seed.top) < 4 && geo.batch.right <= geo.seed.left, 'Batch and Seed on one row');
+  assert.ok(geo.batch.bottom <= geo.seed.top + 1 && geo.seed.right <= geo.vw, 'batch 44: Batch and Seed each get a row on a phone, so a long seed is never cut off');
   assert.ok(geo.seed.right <= geo.vw, 'no overflow');
   await shot('form-4k');
   // not shown where it does not apply (picture-in edit preset has no size block)

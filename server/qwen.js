@@ -34,7 +34,7 @@ export const QWEN_MODEL = 'qwen4:35b-a3b';
 /** Free VRAM Qwen needs to run next to a ComfyUI job (its active experts + room for the picture). */
 export const QWEN_FREE_MB = 10000;
 /** Thinking per job (false = off). */
-export const THINK = { write: false, route: 'high', describe: false, variations: false, rank: 'low', review: 'low', revise: false, caption: false, tags: 'low' };
+export const THINK = { cover: false, write: false, route: 'high', describe: false, variations: false, rank: 'low', review: 'low', revise: false, caption: false, tags: 'low' };
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const clip = (s, n) => String(s ?? '').trim().slice(0, n);
 
@@ -362,5 +362,24 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     return { ok: o.ok === true, category: clip(o.category, 40), reason: clip(o.reason, 200) };
   }
 
-  return { status, write, describe, variations, rank, review, revise, caption, moderate, unload, model };
+  /**
+   * Batch 44: the picture prompt for an audio clip's cover art (server/covers.js).
+   * text: what the clip is (style tags, lyrics or spoken words, a rough sound description). -> { prompt }
+   */
+  async function cover({ text }) {
+    const t = clip(text, 4000);
+    if (!t) throw err(400, 'Nothing is known about this clip');
+    const system = [
+      'You write a prompt for an AI image generator that paints the square cover art for an audio clip (a song or a spoken recording).',
+      PROMPT_RULES,
+      'No text, letters, words, numbers, logos or watermarks in the picture, and nothing that carries writing (no signs, neon signs, billboards, posters, books or screens), and no real people or celebrities.',
+      'Songs: one striking scene or symbol that fits the mood, genre and lyrics, like an album sleeve. Speech: a calm illustration of what is talked about, or a soft abstract picture that fits the voice and topic.',
+      'Answer with JSON {"prompt": "..."} only.',
+    ].join('\n');
+    const p = cleanPrompt((await ask({ system, user: t, format: SCHEMA_PROMPT, temperature: 0.7, think: THINK.cover })).prompt, 900);
+    if (!p) throw err(502, 'Qwen wrote an empty prompt. Try again.');
+    return { prompt: p };
+  }
+
+  return { status, write, describe, variations, rank, review, revise, caption, moderate, cover, unload, model };
 }

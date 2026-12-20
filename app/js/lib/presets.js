@@ -87,6 +87,7 @@ export function validatePreset(id, file) {
           if (!p.options.map(String).includes(opt)) return fail(`param ${key}: set names unknown option ${opt}`);
           for (const t of Array.isArray(list) ? list : [null]) {
             const n = wf[t?.node];
+            if (t?.remove === true) { if (!n) return fail(`param ${key}: set ${opt}: node ${t.node} not in workflow`); continue; } // batch 44: the choice drops an output node
             if (!n || !(t.input in n.inputs) || Array.isArray(n.inputs[t.input])) return fail(`param ${key}: set ${opt}: ${t?.node}.${t?.input} is not a value on a node`);
           }
         }
@@ -113,6 +114,8 @@ export function validatePreset(id, file) {
     const gone = [String(o.node), ...(o.with || []).map(String)];
     for (const w of o.with || []) if (!wf[w]) return fail(`optional slot ${o.node}: node ${w} not in workflow`);
     for (const d of o.drop || []) if (!wf[d.node] || !Array.isArray(wf[d.node].inputs[d.input]) || !gone.includes(String(wf[d.node].inputs[d.input][0]))) return fail(`optional slot ${o.node}: ${d.node}.${d.input} is not linked to it`);
+    // batch 44: flag = a true/false input (a switch) that is true while the slot has a file (Texture a Model: my own reference picture, else Qwen paints one)
+    if (o.flag && (!wf[o.flag.node] || typeof wf[o.flag.node].inputs[o.flag.input] !== 'boolean')) return fail(`optional slot ${o.node}: flag ${o.flag.node}.${o.flag.input} must be a true/false value on a node`);
   }
   if (m.size) {
     const s = m.size;
@@ -146,7 +149,7 @@ export function validatePreset(id, file) {
       output: m.output, description: String(m.description || ''), params, size: m.size || null,
       inputs: (m.inputs || []).map((x) => ({ ...x, node: String(x.node) })), promptFormat: m.promptFormat || null,
       maxBatch: Number.isFinite(m.maxBatch) ? m.maxBatch : 20, vram: { estMB: 0, ...(m.vram || {}) }, files: m.files || [],
-      optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [], with: (o.with || []).map(String) })),
+      optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [], with: (o.with || []).map(String), ...(o.flag ? { flag: { node: String(o.flag.node), input: o.flag.input } } : {}) })),
       mask: m.mask ? { node: String(m.mask.node), input: 'image', image: String(m.mask.image) } : null,
       corners: m.corners ? { node: String(m.corners.node), input: m.corners.input, image: String(m.corners.image) } : null,
       info: { ...(m.info || {}) },
@@ -230,10 +233,11 @@ export function formatParam(p, v, values = {}) {
 /** Drop the optional slots (manifest "optional") that were left empty. */
 export function dropEmptyOptional(manifest, workflow, filled = new Set()) {
   for (const o of manifest.optional || []) {
+    if (o.flag && workflow[o.flag.node]) workflow[o.flag.node].inputs[o.flag.input] = filled.has(o.node);
     if (filled.has(o.node)) continue;
     delete workflow[o.node];
     for (const w of o.with || []) delete workflow[w];
-    for (const d of o.drop) if (workflow[d.node]) delete workflow[d.node].inputs[d.input];
+    for (const d of o.drop || []) if (workflow[d.node]) delete workflow[d.node].inputs[d.input];
   }
   return workflow;
 }
@@ -296,8 +300,10 @@ export function resolveAutoKey(options, text = '', seed = 0) {
 }
 
 /** Write clamped params into a copy of the graph (divideBy applied). */
-export function applyPresetParams(manifest, workflow, params) {
+export function applyPresetParams(manifest, workflow, params, filled = null) {
   const out = structuredClone(workflow);
+  // batch 44: an optional slot's flag (a switch) is set first, so pruneSwitches keeps only the branch that is used
+  if (filled) for (const o of manifest.optional || []) if (o.flag && out[o.flag.node]) out[o.flag.node].inputs[o.flag.input] = filled.has(o.node);
   for (const [key, p] of Object.entries(manifest.params)) {
     let v = params[key] ?? p.default;
     if (!paramActive(p, params, manifest.params) && 'offValue' in p) v = p.offValue;
@@ -306,7 +312,7 @@ export function applyPresetParams(manifest, workflow, params) {
     if (p.multiplyBy) v = Math.round(v * p.multiplyBy);
     if (p.divideBy) v = Number((v / p.divideBy).toFixed(4));
     for (const t of [p, ...(p.also || [])]) if (out[t.node]) out[t.node].inputs[t.input] = v;
-    for (const t of p.set?.[String(v)] || []) if (out[t.node]) out[t.node].inputs[t.input] = t.value;
+    for (const t of p.set?.[String(v)] || []) { if (t.remove === true) delete out[t.node]; else if (out[t.node]) out[t.node].inputs[t.input] = t.value; }
   }
   return manifest.pruneSwitches ? pruneGraph(out) : out;
 }

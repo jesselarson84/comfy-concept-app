@@ -96,6 +96,7 @@ import { createScheduler } from './scheduler.js';
 import { createSam } from './sam.js';
 import { createClaude } from './claude.js';
 import { createPosters } from './posters.js';
+import { createCovers } from './covers.js';
 import { createModelLite } from './model-lite.js';
 import { createEditor } from './editor/routes.js';
 
@@ -169,7 +170,9 @@ export function createApp(cfg, opts = {}) {
   const posters = opts.posters || createPosters({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.postersOptions || {}) });
   // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
   const modelLite = opts.modelLite || createModelLite({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.modelLiteOptions || {}) });
-  history.onChange = () => { posters.kick(); modelLite.kick(); };
+  // Batch 44: cover art for audio (server/covers.js): made when new audio is recorded, kept next to the posters.
+  const covers = opts.covers || createCovers({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), python: findPython(cfg, env || process.env), outputDirOf, history, qwen, getComfyUrl: () => cfg.comfyUrl, copyOf: (f) => driveCopyOf(history, filer, f), kid: kidsafe, log, enabled: cfg.audioCovers !== false, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.coversOptions || {}) });
+  history.onChange = () => { posters.kick(); modelLite.kick(); covers.kick(); };
   // The video editor: edit projects, preview copies, export.
   const editor = createEditor({ cfg, ffmpeg: findFfmpeg(cfg, env || process.env), history, filer, projects, outputDirOf, kidsafe, log });
   const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
@@ -312,15 +315,58 @@ export function createApp(cfg, opts = {}) {
       const sessions = history.list({ favoritesOnly: url.searchParams.get('favorites') === '1', only: folder ? new Set(folder.items) : null });
       // preview: the tagger already has a still for this 3D model / video (batch 9)
       for (const s of sessions) s.entries = s.entries.map((e) => (tagger.hasPreview(e.id) ? { ...e, preview: true, ...(tagger.hasClip(e.id) ? { clip: true } : {}) } : e)); // batch 36: clip = a frame grid
+      // Batch 44: an audio file with a cover gets a new cache key (v), so its tile and player show the cover instead of the waveform
+      const AUD = /\.(mp3|flac|wav|ogg|opus|m4a)$/i;
+      for (const ss of sessions) {
+        ss.entries = await Promise.all(ss.entries.map(async (e) => {
+          if (!(e.files || []).some((f) => AUD.test(f.filename || ''))) return e;
+          return { ...e, files: await Promise.all(e.files.map(async (f) => { const c = AUD.test(f.filename || '') ? await covers.find(f).catch(() => null) : null; return c ? { ...f, cover: true, v: `${f.v ?? e.promptId ?? e.id}c${Math.round(c.coverAt)}` } : f; })) };
+        }));
+      }
       // lqip: a 24 px blur of its first result, shown while the tile's poster loads (not on kid devices)
       if (!req.kid) for (const s of sessions) s.entries = s.entries.map((e) => { const lq = posters.lqip(e.images?.[0] || e.files?.[0]); return lq ? { ...e, lqip: lq } : e; });
       return json(res, 200, { sessions });
+    }
+    // ---- Batch 44: cover art for audio ----
+    if (p === '/api/cover' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const q = url.searchParams;
+      const ok = await covers.serve(req, res, { filename: q.get('filename'), subfolder: q.get('subfolder'), type: q.get('type') }, { size: q.get('size') === 'lg' ? 'lg' : 'sm', kidDevice: !!req.kid, cacheable: !req.kid, hidden: (r) => { r.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' }); r.end(HIDDEN_SVG); } });
+      if (ok) return;
+      res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
+    }
+    if (p === '/api/cover/status' && req.method === 'GET') return json(res, 200, covers.status());
+    if (p === '/api/cover/audio' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const q = url.searchParams, ref = { filename: q.get('filename') || '', subfolder: q.get('subfolder') || '', type: q.get('type') || 'output' };
+      if (req.kid) { const v = await kidsafe.viewAllowed(q, req.deviceId); if (!v.ok) return json(res, 403, { error: 'Closed in Kid mode' }); }
+      let t = null; try { t = await covers.tagged(ref, { kidDevice: !!req.kid }); } catch (e) { log(`covers: tagging ${ref.filename}: ${String(e.stderr || e.message).split('\n')[0]}`); }
+      if (!t) { res.writeHead(302, { Location: `/comfy/view?${new URLSearchParams(ref)}`, 'Cache-Control': 'no-store' }); return res.end(); }
+      const st = fs.statSync(t.path);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="${t.name.replace(/"/g, '')}"`, 'Cache-Control': 'no-store' });
+      return req.method === 'HEAD' ? res.end() : fs.createReadStream(t.path).pipe(res);
+    }
+    if (p === '/api/cover/settings' && req.method === 'POST') {
+      if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
+      let body; try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      return json(res, 200, covers.setAuto(body.auto !== false));
+    }
+    if (p === '/api/cover' && req.method === 'POST') {
+      if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
+      let body; try { body = JSON.parse((await readBody(req, 8192)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try {
+        if (body.action === 'remove') return json(res, 200, await covers.remove(body));
+        if (body.action === 'use') return json(res, 200, await covers.use(body, body.from));
+        return json(res, 200, await covers.make(body));
+      } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
     }
     if (p === '/api/poster' && (req.method === 'GET' || req.method === 'HEAD')) {
       // Kid devices: the same picture check as /view; a poster they may see is not kept by the phone's app cache.
       if (req.kid) {
         const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId);
         if (!v.ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' }); return res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG); }
+      }
+      if (/\.(mp3|flac|wav|ogg|opus|m4a)$/i.test(url.searchParams.get('filename') || '')) { // batch 44: an audio tile shows its cover when it has one
+        const q = url.searchParams;
+        if (await covers.serve(req, res, { filename: q.get('filename'), subfolder: q.get('subfolder'), type: q.get('type') }, { size: 'sm', kidDevice: !!req.kid, cacheable: !req.kid, hidden: (r) => { r.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' }); r.end(HIDDEN_SVG); } })) return;
       }
       return posters.serve(req, res, url, { cacheable: !req.kid });
     }
@@ -821,7 +867,7 @@ export function createApp(cfg, opts = {}) {
     clearInterval(pcTimer);
     clearInterval(pruneTimer);
     kidsafe.close();
-    posters.close();
+    posters.close(); covers.close();
     modelLite.close();
     editor.stop();
     for (const r of sseClients) r.end();
@@ -832,7 +878,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, loraBuilds, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, modelLite, editor };
+  return { server, loraBuilds, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, covers, modelLite, editor };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
