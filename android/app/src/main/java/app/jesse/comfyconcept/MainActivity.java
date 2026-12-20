@@ -102,6 +102,9 @@ public class MainActivity extends Activity {
     private boolean runActive;             // a run is going (the WebView is not paused)
     private SpeechInput speech;            // batch 16: Android SpeechRecognizer for the Claude box
     private String pendingSpeechLang;      // startSpeech waiting for RECORD_AUDIO
+    private View customView;               // batch 43: a video in full screen (WebChromeClient.onShowCustomView)
+    private WebChromeClient.CustomViewCallback customViewCallback;
+    private android.app.Dialog popupDialog; // batch 43: a target=_blank link, shown over the app
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -204,6 +207,7 @@ public class MainActivity extends Activity {
             fileCallback = null;
         }
         runActive = false;
+        closePopup();
         if (speech != null) speech.destroy();
         destroyWebView();
         io.shutdown();
@@ -213,6 +217,11 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        // Batch 43: a video in full screen leaves full screen first.
+        if (customView != null) {
+            hideCustomView();
+            return;
+        }
         // Batch 40 (item 222): the Nodes view first (ComfyUI's own iframe history entries must not eat Back).
         if (web != null && web.canGoBack()) {
             hideError();
@@ -295,6 +304,9 @@ public class MainActivity extends Activity {
                     main.post(new Runnable() {
                         @Override
                         public void run() {
+                            // Batch 43: the shared picture's page replaces the app's history, so Back
+                            // does not reload the page that was open before the share.
+                            clearHistoryOnFinish = true;
                             loadServerUrl(ShareUploader.target(srv, location));
                         }
                     });
@@ -303,6 +315,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             toast(getString(R.string.share_failed, Net.describe(e)));
+                            clearHistoryOnFinish = true;
                             loadHome();
                         }
                     });
@@ -323,9 +336,13 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setSupportMultipleWindows(false);
+        // Batch 43: target=_blank links (LoRA samples) ask for a new window (onCreateWindow) and open
+        // over the app instead of replacing it; scripts still cannot open windows on their own.
+        s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
-        s.setMediaPlaybackRequiresUserGesture(true);
+        // Batch 43: the video editor starts the next clip's video at a cut, outside a tap: with a
+        // gesture required that play() was refused and playback froze at the cut.
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setSafeBrowsingEnabled(false); // tailnet-only app; no URL lookups at Google
         s.setUserAgentString(s.getUserAgentString() + " ComfyConceptAndroid/1.0");
 
@@ -418,8 +435,10 @@ public class MainActivity extends Activity {
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
             // The bridge only works while the top-level page is on the server.
             bridge.allowed = ServerConfig.isServerUrl(url, server);
-            // A new page decides again whether the screen must stay on.
+            // A new page decides again whether the screen must stay on, and whether a run is going
+            // (batch 43: a reload during a run left the WebView unpaused in the background for good).
             setKeepAwake(false);
+            runActive = false;
         }
 
         @Override
@@ -474,6 +493,35 @@ public class MainActivity extends Activity {
     }
 
     private final class Chrome extends WebChromeClient {
+        /** Batch 43: a video's full screen button. The video is shown over everything until Back or its own button. */
+        @Override
+        public void onShowCustomView(View view, CustomViewCallback callback) {
+            if (customView != null) {
+                callback.onCustomViewHidden();
+                return;
+            }
+            customView = view;
+            customViewCallback = callback;
+            view.setBackgroundColor(0xFF000000);
+            ((FrameLayout) getWindow().getDecorView()).addView(view,
+                    new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setSystemBarsHidden(true);
+        }
+
+        @Override
+        public void onHideCustomView() {
+            hideCustomView();
+        }
+
+        /** Batch 43: a target=_blank link (a LoRA sample) opens over the app; Back closes it. */
+        @Override
+        public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, android.os.Message resultMsg) {
+            if (!isUserGesture || resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) return false;
+            ((WebView.WebViewTransport) resultMsg.obj).setWebView(openPopup());
+            resultMsg.sendToTarget();
+            return true;
+        }
+
         @Override
         public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
             if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -516,6 +564,121 @@ public class MainActivity extends Activity {
         public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
             if (pendingMicRequest == request) pendingMicRequest = null;
         }
+    }
+
+    // ---------------------------------------------------------------- full screen video, popups (batch 43)
+
+    private void hideCustomView() {
+        if (customView == null) return;
+        View v = customView;
+        WebChromeClient.CustomViewCallback cb = customViewCallback;
+        customView = null;
+        customViewCallback = null;
+        ((FrameLayout) getWindow().getDecorView()).removeView(v);
+        setSystemBarsHidden(false);
+        if (cb != null) cb.onCustomViewHidden();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setSystemBarsHidden(boolean hidden) {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            android.view.WindowInsetsController c = w.getInsetsController();
+            if (c == null) return;
+            if (hidden) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            } else {
+                c.show(WindowInsets.Type.systemBars());
+            }
+        } else {
+            int base = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            w.getDecorView().setSystemUiVisibility(hidden
+                    ? base | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    : base);
+        }
+    }
+
+    /**
+     * A WebView for a new-window link, full screen over the app. It shows only the server's
+     * own pages (with the app's cookies, so Kid mode still applies); any other address opens
+     * in the browser. No scripts. Back (or a download) closes it.
+     */
+    private WebView openPopup() {
+        closePopup();
+        final WebView p = new WebView(this);
+        WebSettings s = p.getSettings();
+        s.setJavaScriptEnabled(false);
+        s.setDomStorageEnabled(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setSupportMultipleWindows(false);
+        s.setSafeBrowsingEnabled(false);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setBuiltInZoomControls(true); // pinch to zoom into a sample picture
+        s.setDisplayZoomControls(false);
+        p.setBackgroundColor(0xFF000000);
+        p.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                if (ServerConfig.isServerUrl(request.getUrl().toString(), server)) return false;
+                if (request.isForMainFrame()) {
+                    openExternal(request.getUrl());
+                    closePopup();
+                }
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                // The first page of a new window may not pass shouldOverrideUrlLoading.
+                if (url == null || url.equals("about:blank") || ServerConfig.isServerUrl(url, server)) return;
+                v.stopLoading();
+                openExternal(Uri.parse(url));
+                closePopup();
+            }
+
+            @Override
+            public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError error) {
+                handler.cancel();
+            }
+        });
+        p.setDownloadListener(new DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimetype, long contentLength) {
+                onDownload(url, contentDisposition, mimetype);
+                closePopup();
+            }
+        });
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        d.setContentView(p);
+        d.setCancelable(true); // Back closes it
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface di) {
+                if (popupDialog == d) popupDialog = null;
+                // after the current callback: never destroy a WebView from inside its own callback
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        ViewGroup parent = (ViewGroup) p.getParent();
+                        if (parent != null) parent.removeView(p);
+                        p.destroy();
+                    }
+                });
+            }
+        });
+        popupDialog = d;
+        d.show();
+        return p;
+    }
+
+    private void closePopup() {
+        android.app.Dialog d = popupDialog;
+        popupDialog = null;
+        if (d != null && d.isShowing()) d.dismiss();
     }
 
     // ---------------------------------------------------------------- error screen
@@ -926,6 +1089,7 @@ public class MainActivity extends Activity {
     /** Several files: download each into the share cache, then one ACTION_SEND_MULTIPLE. */
     void shareOutMany(final String json) {
         final java.util.ArrayList<String[]> list = new java.util.ArrayList<>();
+        final java.util.Set<String> used = new java.util.HashSet<>();
         try {
             org.json.JSONArray a = new org.json.JSONArray(json);
             for (int i = 0; i < a.length() && i < 50; i++) {
@@ -935,7 +1099,7 @@ public class MainActivity extends Activity {
                     toast(getString(R.string.save_blocked));
                     return;
                 }
-                list.add(new String[] { url, name });
+                list.add(new String[] { url, uniqueName(name, used) });
             }
         } catch (org.json.JSONException e) {
             return;
@@ -960,6 +1124,23 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    /**
+     * Batch 43: two shared files with the same name would land on one cache file (sent twice):
+     * "a.png", "a.png" -> "a.png", "a (2).png".
+     */
+    static String uniqueName(String name, java.util.Set<String> used) {
+        String clean = MediaSaver.fileName(name, null);
+        String base = clean, ext = "";
+        int dot = clean.lastIndexOf('.');
+        if (dot > 0) {
+            base = clean.substring(0, dot);
+            ext = clean.substring(dot);
+        }
+        String n = clean;
+        for (int k = 2; !used.add(n.toLowerCase(Locale.ROOT)); k++) n = base + " (" + k + ")" + ext;
+        return n;
     }
 
     private void startShareIntentMany(java.util.List<File> files) {

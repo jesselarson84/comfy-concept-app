@@ -20,6 +20,7 @@ export const lastFolder = (kind) => lastFolders()[kind];
 export const PHONE = Symbol('phone');
 
 export class DriveFolderSheet {
+  seq = 0; // batch 43: the newest load()
   /** Resolves with the chosen folder ("Comfy UI/Images", '' = My Drive), null when cancelled,
    *  or PHONE (with { phone: true }: the "Save to this phone instead" link at the bottom). */
   choose(kind = 'image', { phone = false } = {}) {
@@ -44,16 +45,22 @@ export class DriveFolderSheet {
   }
 
   async load(path, kind) {
+    // Batch 43: Save here waits for the folder being opened (before, it saved into the one shown
+    // before it: the parent); a slower answer for an earlier tap never replaces a newer one.
+    const my = ++this.seq;
+    this.saveBtn.disabled = true;
     this.list.replaceChildren(h('div.muted.df-msg', {}, 'Loading…'));
     let r;
     // Drive not there (Drive for desktop not running ...): say so and close.
     try { r = await api.getDriveFolders(path ?? '', getCurrentProject()); } catch (e) {
+      if (my !== this.seq || !this.el) return;
       toast(e.message, 8000);
       // With the phone option the sheet stays: saving to the phone still works.
       if (this.phone) { this.saveBtn.disabled = true; this.list.replaceChildren(h('div.muted.df-msg', {}, e.message)); return; }
       this.finish(null); return;
     }
     // First time for this kind: start in its default folder (Comfy UI/Images ...).
+    if (my !== this.seq || !this.el) return;
     if (path === undefined && kind && r.defaults?.[kind]) return this.load(r.defaults[kind]);
     // Batch 11: the folder used last is gone (e.g. the old My Drive/Comfy UI): start in the default instead.
     if (path && !r.path && kind && r.defaults?.[kind]) return this.load(r.defaults[kind]);

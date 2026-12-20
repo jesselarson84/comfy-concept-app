@@ -1705,3 +1705,11 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-tlno { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #34353a; display: grid; place-items: center; font-weight: 600; }
 .lb-tl.done .lb-tlno { background: #14c2a3; color: #06201b; }
 .lb-tl.now .lb-tlno { background: #0e8af0; color: #fff; }
+
+/* Batch 43: Browse ACTIVE's path row. In the project picker's grid list (a scroll container full of
+   rows) an auto row holding a scroll container (the crumbs scroll sideways) shrank to its 6 px
+   padding: it keeps the height of one crumb. */
+.df-crumbs { flex: none; min-height: 42px; }
+/* Batch 43: a project standing alone (not in a grouping folder's card) gets the card's side margins
+   for its pictures, instead of running edge to edge. */
+.history-list > .history-session[data-project] > .thumbs.grid { padding: 0 8px 8px; }

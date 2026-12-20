@@ -192,8 +192,9 @@ export class EditsView {
           doc.video.push(videoClip(it));
           if (!id && m.height > m.width) doc.aspect = '9:16';
         }
-        await api.save(doc.id, doc, doc.rev);
-        toast(`Added to "${doc.name}" (${editLength(layout(doc).total)})`);
+        // Batch 43: the length comes from the saved (cleaned) edit: the new clip's start is only set there
+        const saved = await api.save(doc.id, doc, doc.rev);
+        toast(`Added to "${saved.name}" (${editLength(layout(saved).total)})`);
       } catch (e) { toast(e.message, 6000); } finally { media.close(); }
     };
     sheet.open('Send to editor', [

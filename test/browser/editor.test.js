@@ -264,6 +264,14 @@ test('a result sends into the editor', { skip: !hasFfmpeg && 'no ffmpeg', timeou
   await page.click('.amenu [data-act="editor"]');
   await page.click('[data-act="send-new"]');
   await page.waitForFunction(async (n) => (await (await fetch('/api/editor/edits')).json()).edits.length > n, made, { timeout: 60000 });
+  await page.waitForFunction(() => /^Added to ".*" \(0:05\)$/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 10000 });
+  // batch 43: added to an edit that has a clip: the new length (it used to show the old one)
+  const id = (await (await fetch(`${s.base}/api/editor/edits`)).json()).edits.find((e) => e.name === 'street.mp4')?.id;
+  assert.ok(id);
+  await page.click('[data-act="more"] >> visible=true');
+  await page.click('.amenu [data-act="editor"]');
+  await page.click(`[data-send="${id}"]`);
+  await page.waitForFunction(() => /^Added to ".*" \(0:10\)$/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 30000 });
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -281,6 +289,36 @@ test('leaving an open edit for Files and coming back shows the edits, not a blan
   await page.waitForSelector('.ed-head');
   await page.goBack();
   await page.waitForSelector('.ed-card', { timeout: 10000 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('phone: the frame shape menu is all on screen; Back closes a sheet that replaced another in one press', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60000 }, async () => {
+  // batch 43
+  const viewport = { width: 360, height: 780 };
+  const { ctx, page, errors } = await open(viewport);
+  await page.click('#btn-edit');
+  await page.click('.ed-card-open >> nth=0');
+  await page.waitForSelector('.ed-head');
+  await page.click('.ed-head [data-act="shape"]');
+  await page.waitForSelector('.ed-drop .ar-opt');
+  const opts = await page.$$eval('.ed-drop .ar-opt', (bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, l: r.left, r: r.right, b: r.bottom }; }));
+  assert.equal(opts.length, 8);
+  for (const o of opts) assert.ok(o.l >= 0 && o.r <= viewport.width && o.b <= viewport.height, `${o.t} on screen ${JSON.stringify(o)}`);
+  await page.goBack();
+  await page.waitForSelector('.ed-drop', { state: 'detached' });
+  // the name sheet, then the shape menu straight over it (one sheet replaces the other)
+  await page.click('.ed-head [data-act="rename"]');
+  await page.waitForSelector('.sheet .sheet-input');
+  await page.evaluate(() => document.querySelector('.ed-head [data-act="shape"]').click());
+  await page.waitForSelector('.ed-drop .ar-opt');
+  assert.equal(await page.locator('.sheet').count(), 1);
+  await page.goBack();
+  await page.waitForSelector('.sheet', { state: 'detached', timeout: 3000 });
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.ed-head').count(), 1, 'the editor stays open');
+  await page.goBack(); // the next Back leaves the editor
+  await page.waitForSelector('.ed-card', { timeout: 5000 });
   assert.deepEqual(errors, []);
   await ctx.close();
 });

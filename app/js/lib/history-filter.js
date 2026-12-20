@@ -154,3 +154,17 @@ export const timeLabel = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour
 export const TYPE_COLORS = { image: '#12C2AA', '3d': '#8F939C', video: '#9B7CF0', audio: '#E6A33A' };
 /** The key's order: Images, 3D, Video, Audio. */
 export const TYPE_KEY = ['image', '3d', 'video', 'audio'];
+
+/**
+ * Batch 43: is `next` the same search as `prev` (so the groups the user closed in it stay closed)?
+ * Same Favorites / types / models / date / tags, and search text that only grew or shrank from the
+ * same start (typing on, or a backspace). Anything else is a new search: every group opens again.
+ */
+export function sameSearch(prev, next) {
+  if (!prev || !next) return false;
+  const set = (a, b) => (a?.size || 0) === (b?.size || 0) && [...(a || [])].every((x) => b.has(x));
+  const date = (a, b) => (a?.key || '') === (b?.key || '') && (a?.from || '') === (b?.from || '') && (a?.to || '') === (b?.to || '');
+  if (!!prev.fav !== !!next.fav || !set(prev.types, next.types) || !set(prev.models, next.models) || !set(prev.tags, next.tags) || !date(prev.date, next.date)) return false;
+  const p = String(prev.q || '').trim().toLowerCase(), n = String(next.q || '').trim().toLowerCase();
+  return !p || !n ? p === n : n.startsWith(p) || p.startsWith(n);
+}

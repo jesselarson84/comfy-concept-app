@@ -201,7 +201,11 @@ export class Timeline {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       clearTimeout(this.drag?.hold);
-      if (this.drag?.mode === 'trim' && this.drag.changed) this.hooks.onChange('trim'); // Batch 42: a second finger must not drop a trim in progress
+      const was = this.drag;
+      if (was?.mode === 'trim' && was.changed) this.hooks.onChange('trim'); // Batch 42: a second finger must not drop a trim in progress
+      // Batch 43: nor a text clip's move (its start is changed as it goes): keep it; a video / audio move was only shown, so put it back
+      else if (was?.mode === 'move' && was.kind === 'text' && was.changed) this.hooks.onChange('move');
+      else if (was?.mode === 'move') this.render();
       this.drag = { mode: 'pinch', span: Math.abs(a - b) || 1, pps: this.pps };
       return;
     }

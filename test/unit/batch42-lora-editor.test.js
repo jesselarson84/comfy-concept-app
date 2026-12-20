@@ -148,7 +148,7 @@ test('video editor: 4xx other than 403/409 stop the autosave retry loop and show
 
 test('video editor timeline: a second finger commits a trim in progress; a tap shows the real frame', () => {
   const src = read('app/js/ui/editor/timeline.js');
-  assert.match(src, /this\.drag\?\.mode === 'trim' && this\.drag\.changed\) this\.hooks\.onChange\('trim'\)/);
+  assert.match(src, /was\?\.mode === 'trim' && was\.changed\) this\.hooks\.onChange\('trim'\)/); // batch 43: was = this.drag
   assert.match(src, /this\.hooks\.onSelect\(d\.id\);\s*this\.hooks\.onStop\(this\.hooks\.time\(\)\)/);
 });
 

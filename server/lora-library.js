@@ -153,7 +153,7 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
       if (!e) { refused.push({ key, reason: 'Not found' }); continue; }
       if (e.mine && busy.has(e.slug)) { refused.push({ key, reason: 'It is in the training queue. Remove it there first.' }); continue; }
       const rec = meta.get(e.family, e.slug);
-      const t = deleteTargets(e, { inputDir: d.input, dataDir: cfg.dataDir, trained: e.mine && rec?.source !== 'imported' });
+      const t = deleteTargets(e, { inputDir: d.input, dataDir: cfg.dataDir, trained: e.mine && !!rec && rec.source !== 'imported' }); // batch 43: no record = not app-trained, keep its folders
       let ok = true;
       for (const rel of t.files) {
         let r;
@@ -186,13 +186,15 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
     fs.mkdirSync(dir, { recursive: true });
     const dropDir = () => { if (madeDir) { try { fs.rmdirSync(dir); } catch { /* not empty */ } } };
     const tmp = `${to}.part`;
-    let size = 0, head = Buffer.alloc(0);
+    let size = 0, head = Buffer.alloc(0), over = false;
     await new Promise((resolve, reject) => {
       const out = fs.createWriteStream(tmp);
       req.on('data', (c) => {
         size += c.length;
         if (head.length < 16) head = Buffer.concat([head, c]).subarray(0, 16);
-        if (size > maxBytes) { req.destroy(); out.destroy(); reject(err(413, 'That file is too big')); }
+        // Batch 43: the rest is read and dropped instead of destroying the request: a destroy (or "Connection: close"
+        // with the body still coming) reset the connection on Windows, so the phone saw a network error, not the 413.
+        if (size > maxBytes && !over) { over = true; req.unpipe(out); out.destroy(); req.resume(); reject(err(413, 'That file is too big')); }
       });
       req.on('error', reject);
       out.on('error', reject);
@@ -215,13 +217,22 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
     const c = e.checkpoints.find((x) => x.step === Number(step));
     if (!c) throw err(404, 'No checkpoint at that step');
     const refused = [];
+    // Batch 43: copy every half to <main>.part first and rename only when all copies worked,
+    // so a Wan high/low pair is never left half old, half new.
+    const done = [];
     for (const rel of c.files) {
       const f = onDisk(rel, d);
       if (!f) { refused.push({ file: rel, reason: 'Missing' }); continue; }
       const half = /_(high|low)_noise\.safetensors$/i.exec(rel)?.[1];
       const main = path.join(path.dirname(f.full), `${e.slug}${half ? `_${half.toLowerCase()}_noise` : ''}.safetensors`);
-      try { fs.copyFileSync(f.full, main); } catch (x) { refused.push({ file: rel, reason: /EBUSY|EPERM/.test(x.code || '') ? 'The LoRA file is in use (ComfyUI may have it loaded), try again' : x.message }); }
+      try { fs.copyFileSync(f.full, main + '.part'); done.push(main); } catch (x) { refused.push({ file: rel, reason: x.message }); }
     }
+    if (!refused.length) {
+      for (const main of done) {
+        try { fs.renameSync(main + '.part', main); } catch (x) { refused.push({ file: path.basename(main), reason: /EBUSY|EPERM/.test(x.code || '') ? 'The LoRA file is in use (ComfyUI may have it loaded), try again' : x.message }); break; }
+      }
+    }
+    for (const main of done) { try { fs.rmSync(main + '.part', { force: true }); } catch { /* gone */ } }
     if (refused.length) return { kept: null, refused };
     for (const other of e.checkpoints) for (const rel of other.files) {
       const r = await removeFile(rel, d).catch((x) => ({ ok: false, reason: x.message }));

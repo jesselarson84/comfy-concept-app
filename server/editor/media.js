@@ -65,6 +65,7 @@ export function createEditorMedia({ dataDir, ffmpeg = 'ffmpeg', history, filer, 
   const ffprobe = probeOf(ffmpeg);
   const jobs = new Map(); // key -> Promise
   const failed = new Map(); // key -> message
+  const refs = new Map(); // Batch 43: key -> the result file it was made from (Kid mode checks it before serving a copy)
   let chain = Promise.resolve(); // one copy made at a time: the card may be busy generating
 
   const exists = (p) => { try { return fs.statSync(p).size > 0; } catch { return false; } };
@@ -83,7 +84,10 @@ export function createEditorMedia({ dataDir, ffmpeg = 'ffmpeg', history, filer, 
       if (!st.isFile()) continue;
       const k = fileKind(ref);
       const kind = k === 'video' && !/\.gif$/i.test(ref.filename) ? 'video' : k === 'audio' ? 'audio' : /\.(png|jpe?g|webp|bmp)$/i.test(ref.filename) ? 'image' : null;
-      return kind ? { ref, src, kind, key: posterKey(ref, st.mtimeMs) } : null;
+      if (!kind) return null;
+      const key = posterKey(ref, st.mtimeMs);
+      refs.set(key, ref); if (refs.size > 5000) refs.delete(refs.keys().next().value);
+      return { ref, src, kind, key };
     }
     return null;
   }
@@ -157,6 +161,8 @@ export function createEditorMedia({ dataDir, ffmpeg = 'ffmpeg', history, filer, 
       if (!s) return null;
       return { ...s, info: readInfo(s.key) || (await start(s)) };
     },
+    /** Batch 43: the result a copy was made from (known once its item was asked for since the start), or null. */
+    refOf: (key) => refs.get(key) || null,
     /** Path of a cached file, or null. */
     file(key, name) {
       if (!/^[a-f0-9]{20}-[a-z0-9]+$/.test(key) || !FILES[name]) return null;

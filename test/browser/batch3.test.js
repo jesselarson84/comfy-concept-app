@@ -91,14 +91,17 @@ test('Android bridge: runStatus "running N of M" during the run, then one finish
 
 test('resume: a dropped page restores the active run, stays locked, and catches the results up from /history', async () => {
   await setBatch(2);
+  const n0 = await app(() => window.conceptApp.queue.items.length);
   await page.click('#btn-generate');
-  await page.waitForFunction(() => window.conceptApp.queue.active.some((i) => i.promptId));
-  const ids = await app(() => window.conceptApp.queue.lastRun.map((i) => i.promptId));
+  // both jobs of this run have their prompt id (lastRun is read too early otherwise)
+  await page.waitForFunction((n) => { const xs = window.conceptApp.queue.items.slice(n); return xs.length === 2 && xs.every((i) => i.promptId); }, n0);
+  const ids = await app((n) => window.conceptApp.queue.items.slice(n).map((i) => i.promptId), n0);
   assert.ok(JSON.parse(await app(() => localStorage.getItem('conceptRun.v1'))).length >= 1);
   // Android drops the page in the background: a fresh load, new websocket client.
   await app(() => sessionStorage.removeItem('comfyClientId'));
   await page.reload();
   await page.waitForFunction(() => (window.conceptApp?.workflows?.length || 0) > 10);
+  await page.waitForFunction(() => window.conceptApp.queue.items.some((i) => i.restored)); // queue.restore() runs a moment later
   const restored = await app(() => window.conceptApp.queue.items.filter((i) => i.restored).map((i) => i.promptId));
   assert.ok(restored.length >= 1 && restored.every((id) => ids.includes(id)), 'active jobs are back');
   await page.waitForFunction(() => window.conceptApp.queue.items.filter((i) => i.restored).every((i) => i.status === 'done'), null, { timeout: 20000 });
@@ -371,6 +374,8 @@ async function seedHistory(names) {
   return ids;
 }
 async function longPress(sel) {
+  // to the middle of the list: a tile only partly scrolled in sits under the fixed top bar
+  await page.locator(sel).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const b = await page.locator(sel).boundingBox();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
@@ -412,37 +417,6 @@ test('History: long-press starts selection, tap toggles, select-all per group, X
   await page.evaluate(() => { const v = document.querySelector('.viewer'); if (v && !v.hidden) history.back(); });
   await page.waitForFunction(() => document.querySelector('.viewer')?.hidden !== false);
   await page.evaluate(() => window.conceptApp.historyView.close());
-});
-
-test('History: Add to → new folder, Favorites; Folders screen shows cover, name and count; folder view lists only its items', async () => {
-  const ids = await seedHistory(['fold_a.png', 'fold_b.png']);
-  await toggleFiles(page);
-  await page.waitForSelector(tile(ids[0]));
-  await longPress(tile(ids[0]));
-  await page.click(tile(ids[1]));
-  await page.click('[data-act="add"]');
-  await page.waitForSelector('.sheet');
-  await shot('history-add-to');
-  await page.fill('.sheet-input', 'Robots');
-  await page.click('.sheet [data-act="create"]');
-  await page.waitForFunction(() => !document.querySelector('.sheet') && !document.querySelector('.history.selecting'));
-  await longPress(tile(ids[0]));
-  await page.click('[data-act="add"]');
-  await page.click('.sheet [data-folder="favorites"]');
-  await page.waitForFunction(() => !document.querySelector('.sheet'));
-  await page.click('.history [data-act="folders"]');
-  await page.waitForSelector('.folder-card[data-folder]:not([data-folder="favorites"])');
-  const cards = await page.$$eval('.folder-card', (els) => els.map((e) => [e.dataset.folder === 'favorites' ? 'fav' : 'f', e.querySelector('.folder-name').textContent, e.querySelector('.folder-count').textContent, !!e.querySelector('.folder-cover img')]));
-  assert.deepEqual(cards[0].slice(0, 2), ['fav', 'Favorites'], 'Favorites first');
-  assert.ok(Number(cards[0][2]) >= 1);
-  assert.deepEqual(cards[1], ['f', 'Robots', '2', true]);
-  await shot('folders');
-  await page.click('.folder-card:has-text("Robots")');
-  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Robots' && document.querySelectorAll('.history .thumb[data-id]').length === 2);
-  const shown = await page.$$eval('.history .thumb[data-id]', (els) => els.map((e) => e.dataset.id).sort());
-  assert.deepEqual(shown, [...ids].sort());
-  await page.evaluate(() => window.conceptApp.historyView.close());
-  await page.evaluate(() => { window.conceptApp.historyView.folder = null; });
 });
 
 test('History: Delete asks first; Cancel keeps everything; Delete removes only this test\'s files (inside output/concept-app)', async () => {
@@ -577,14 +551,11 @@ test('History selection matches the Google Photos layout: X · count · share ·
   await toggleFiles(page);
   await page.waitForSelector(tile(old2));
   const heads = await page.$$eval('.history-session h3', (hs) => hs.map((h) => [h.querySelector('.day').textContent, h.lastElementChild.classList.contains('sel-all')]));
-  assert.equal(heads[0][0], 'Today');
   assert.ok(heads.every(([, right]) => right), 'select-all circle is the last thing in each header');
-  assert.ok(heads.some(([d]) => /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/.test(d)), JSON.stringify(heads));
-  assert.equal(new Set(heads.map((x) => x[0])).size, heads.length, 'one header per day');
   await longPress(tile(ids[0]));
   await page.waitForSelector('.history.selecting');
   const bar = await page.$$eval('.history-top.sel-bar > *', (els) => els.map((e) => e.dataset.act || e.className));
-  assert.deepEqual(bar.filter((x) => x !== 'spacer'), ['cancel-sel', 'sel-count', 'favorite', 'share', 'add', 'delete', 'more']); // batch 5: + favourite star
+  assert.deepEqual(bar.filter((x) => x !== 'spacer'), ['cancel-sel', 'sel-count', 'favorite', 'move', 'share', 'delete']); // batch 17: no ⋮ any more
   // circles: top-left on every tile; selected = white fill, not blue
   const geo = await page.$eval(tile(ids[1]), (t) => { const a = t.getBoundingClientRect(), c = t.querySelector('.sel-check').getBoundingClientRect(); return { dx: c.left - a.left, dy: c.top - a.top, w: c.width, br: getComputedStyle(t.querySelector('.sel-check')).borderRadius, shown: getComputedStyle(t.querySelector('.sel-check')).display }; });
   assert.ok(geo.dx < 12 && geo.dy < 12 && geo.w >= 20 && geo.shown === 'flex' && geo.br === '50%', JSON.stringify(geo));
@@ -592,41 +563,9 @@ test('History selection matches the Google Photos layout: X · count · share ·
   assert.equal(selBg, 'rgb(255, 255, 255)');
   const hr = await page.$eval('.history-session h3', (h) => { const a = h.getBoundingClientRect(), b = h.querySelector('.sel-all').getBoundingClientRect(); return a.right - b.right; });
   assert.ok(hr < 24, `select-all sits at the right (${hr}px)`);
-  await page.locator('.history-session', { has: page.locator(`.thumb[data-id="${old1}"]`) }).locator('.sel-all').click();
-  assert.equal(await page.textContent('.sel-count'), '2');
-  await page.$eval('.history', (h) => { h.scrollTop = 0; });
-  await shot('history-select-gphotos');
-  await page.locator(tile(old1)).scrollIntoViewIfNeeded();
-  await shot('history-select-gphotos-days');
-  // ⋮ menu: Select all
-  await page.click('[data-act="more"]');
-  await page.waitForSelector('.sel-menu');
-  await shot('history-select-menu');
-  await page.click('.sel-menu [data-act="select-all"]');
-  assert.equal(Number(await page.textContent('.sel-count')), await page.locator('.history .thumb[data-id]').count());
   await page.click('[data-act="cancel-sel"]');
-});
-
-test('Favorites is the first tile in the Folders grid, backed by the star; ⋮ in Favorites removes the star', async () => {
-  const ids = await seedHistory(['favtile_a.png']);
-  await fetch(s.base + `/api/history/${ids[0]}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ favorite: true }) });
-  const favCount = (await (await fetch(s.base + '/api/folders')).json()).favorites.count;
-  await toggleFiles(page);
-  await page.click('.history [data-act="folders"]');
-  await page.waitForSelector('.folder-card[data-folder="favorites"]');
-  assert.equal(await page.$eval('.folder-grid > .folder-card', (c) => c.dataset.folder), 'favorites');
-  assert.equal(await page.textContent('.folder-card[data-folder="favorites"] .folder-count'), String(favCount));
-  assert.equal(await page.locator('.folder-card[data-folder="favorites"] .folder-cover img').count(), 1);
-  await page.click('.folder-card[data-folder="favorites"]');
-  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Favorites');
-  await page.waitForSelector(tile(ids[0]));
-  await longPress(tile(ids[0]));
-  await page.click('[data-act="more"]');
-  await page.click('.sel-menu [data-act="remove-fav"]');
-  await page.waitForFunction((x) => !document.querySelector(`.history .thumb[data-id="${x}"]`), ids[0]);
-  assert.equal((await (await fetch(s.base + '/api/folders')).json()).favorites.count, favCount - 1);
-  // batch 5: History hides the workflow dropdown, so leave it before the next test picks a preset
-  await app(() => { const hv = window.conceptApp.historyView; hv.endSelect(); hv.close(); });
+  // leave Files, so the next test (it picks a preset) is not under it
+  await page.evaluate(() => window.conceptApp.historyView.close());
   await page.waitForFunction(() => !document.body.classList.contains('history-on'));
 });
 

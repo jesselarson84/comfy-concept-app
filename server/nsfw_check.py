@@ -19,7 +19,7 @@ import json
 import sys
 
 MODEL = "Falconsai/nsfw_image_detection"
-MAX_FRAMES = 12
+MAX_FRAMES = 16
 
 
 def say(obj):
@@ -27,18 +27,25 @@ def say(obj):
     sys.stdout.flush()
 
 
-def frames_of(path, Image, ImageSequence):
+def frame_indexes(n, most=None):
+    """Batch 43: which frames of an n-frame animation are checked: all of a short one, else
+    `most` spread evenly over the WHOLE clip, first and last frame included (it used to stop
+    after the first 12 sampled frames, so the end of a long GIF / WebP was never looked at)."""
+    most = most or MAX_FRAMES
+    if n <= most:
+        return list(range(n))
+    return sorted({round(i * (n - 1) / (most - 1)) for i in range(most)})
+
+
+def frames_of(path, Image, ImageSequence=None):
     im = Image.open(path)
     n = getattr(im, "n_frames", 1) or 1
     if n <= 1:
         return [im.convert("RGB")]
-    step = max(1, n // MAX_FRAMES)
     out = []
-    for i, frame in enumerate(ImageSequence.Iterator(im)):
-        if i % step == 0:
-            out.append(frame.convert("RGB"))
-        if len(out) >= MAX_FRAMES:
-            break
+    for i in frame_indexes(n):
+        im.seek(i)
+        out.append(im.convert("RGB"))
     return out
 
 

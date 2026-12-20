@@ -25,7 +25,8 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
       const s = await media.source(it);
       if (!s) return true;
       const q = new URLSearchParams({ filename: s.ref.filename, subfolder: s.ref.subfolder || '', type: 'output' });
-      return (await kidsafe.viewAllowed(q, req.deviceId)).ok;
+      // Batch 43: sourceAllowed: a result ComfyUI no longer has (the copy would come from Drive) could not be checked: hidden.
+      return (await kidsafe.sourceAllowed(q, req.deviceId)).ok;
     }));
   };
   const checkText = async (req, doc) => {
@@ -45,9 +46,15 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
       if (fm && (req.method === 'GET' || req.method === 'HEAD')) {
         const file = media.file(fm[1], fm[2]);
         if (!file) return json(res, 404, { error: 'Not found' }), true;
+        // Batch 43: kid devices: the copy's result passes the picture check first (unknown result = not served), not kept.
+        if (req.kid) {
+          const ref = media.refOf(fm[1]);
+          const q = ref && new URLSearchParams({ filename: ref.filename, subfolder: ref.subfolder || '', type: 'output' });
+          if (!q || !(await kidsafe.sourceAllowed(q, req.deviceId)).ok) return json(res, 403, { error: 'Closed in Kid mode' }), true;
+        }
         // the key holds the source's date, so a copy never changes
         const writeHead = res.writeHead.bind(res);
-        res.writeHead = (status, head) => writeHead(status, { ...head, 'Cache-Control': 'private, max-age=31536000, immutable' });
+        res.writeHead = (status, head) => writeHead(status, { ...head, 'Cache-Control': req.kid ? 'no-store' : 'private, max-age=31536000, immutable' });
         serveCopy(req, res, file);
         return true;
       }

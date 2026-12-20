@@ -11,7 +11,6 @@ import { ComfyClient } from './comfy-client.js';
 import { JobQueue } from './job-queue.js';
 import { injectParams } from './lib/workflow-inject.js';
 import { viewUrl, inputViewUrl } from './comfy-client.js';
-import { sizeFor } from './lib/aspect.js';
 import { batchSeeds, randomSeed } from './lib/seed.js';
 import { PromptPanel } from './ui/prompt-panel.js';
 import { ReferenceSlots } from './ui/reference.js';
@@ -29,7 +28,7 @@ import { FileInputs } from './ui/file-inputs.js';
 import { MaskSlot } from './ui/mask-editor.js';
 import { CornerSlot } from './ui/corner-editor.js';
 import { fileKind } from './lib/outputs.js';
-import { deleteThumb, thumbKey } from './lib/thumb-cache.js';
+import { deleteThumb, thumbKey, clearKidCaches } from './lib/thumb-cache.js';
 import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
 import { FileSheet } from './ui/file-sheet.js';
@@ -222,26 +221,24 @@ async function leaveHistory() {
 
 const viewer = new Viewer({
   onFavorite: (it) => (it.historyId ? api.patchHistory(it.historyId, { favorite: it.favorite }).then((r) => { historyView.syncFavorite?.(it.historyId, it.favorite); return r; }) : Promise.reject(new Error('not saved yet'))),
-  onReuse: (it, opts = {}) => {
+  // Batch 43: async, so Change it / Re-roll wait for a PC job's workflow to load before they change the form.
+  onReuse: async (it, opts = {}) => {
     if (isLocked()) return busy(); // Reuse rewrites the form: wait for the run to end
     // Batch 12: a job made in desktop ComfyUI: open its own workflow (kept by the server).
-    if (String(it.meta?.workflow || '').startsWith('desktop:') && it.meta?.promptId) return openPcJob(it.meta.promptId, { follow: false });
+    if (String(it.meta?.workflow || '').startsWith('desktop:') && it.meta?.promptId) return await openPcJob(it.meta.promptId, { follow: false });
     // Switch back to the preset that made it (if it still exists). Results made
     // with the retired Fast concept / From reference image presets map to the
     // Klein 4B presets (lib/legacy-presets.js; history.json is not rewritten).
     const wid = resolvePresetId(it.meta?.legacyWorkflow || it.meta?.workflow, workflows);
     if (wid && wid !== current?.id && workflows.some((w) => w.id === wid)) { if (isLocked()) return busy(); selectPreset(wid); }
-    if (it.meta?.reference && typeof it.meta.reference === 'object') {
-      const slots = current?.ok ? current.controls?.images || [] : [];
-      // Old reference node ids (e.g. "10") point at the new preset's image slot.
-      const refMap = slots.length ? remapReference(it.meta.reference, slots) : {};
-      for (const [node, ref] of Object.entries(refMap)) refs.set(node, ref);
-    }
+    // Old reference node ids (e.g. "10") point at the new preset's image slot.
+    if (it.meta?.reference && typeof it.meta.reference === 'object') loadReference(it.meta.reference);
     if (typeof it.meta?.mask === 'string' && current?.ai?.mask) { maskSlot.value = it.meta.mask; paintMask(); }
     if (typeof it.meta?.corners === 'string' && current?.ai?.corners) { cornerSlot.value = it.meta.corners; paintCorners(); }
     panel.reuse(it.meta || {}, opts); // Batch 42: a re-roll keeps the seed mode (opts.keepRandom)
     loraRow.restore(it.meta?.loras || []); // batch 29; batch 40 (item 201): missing LoRA files are dropped; Batch 42: none saved = none now
-    toast(`Prompt + seed ${it.meta?.seed ?? ''} loaded`);
+      // Batch 43: a re-roll does not keep the old seed, so it does not name it.
+    if (!opts.keepRandom) toast(it.meta?.seed !== undefined && it.meta?.seed !== null ? `Prompt + seed ${it.meta.seed} loaded` : 'Prompt loaded');
   },
   onUseAsReference: (it) => useAsReference(it.image, it.historyId),
   onMove: async (it) => { const ok = await moveToProject([it.historyId]); if (ok) historyDirty = true; return ok; },
@@ -289,6 +286,8 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   labelOf: (id) => labelOf(id),
   // Batch 11: selection bar "Move to project".
   onMove: (ids, target) => moveToProject(ids, target),
+  // Batch 43: a deleted project / folder: the chip must not keep saying "Saves to <deleted>"
+  onScopeDeleted: () => loadProjects().catch(() => {}).then(() => projectChip.paint()),
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
 $('#btn-history').addEventListener('click', async () => {
@@ -364,7 +363,7 @@ async function pollTraining() {
     const left = t.value > 5 && t.startedAt ? Math.round((Date.now() - t.startedAt) / t.value * (t.max - t.value) / 60000) : null;
     trainBanner.replaceChildren(h('i.i.i-lora-stack', { 'aria-hidden': 'true' }),
       h('span.tb-text', {}, h('b', {}, `Training "${t.name}" on the PC`), h('small', {}, `${t.value ? `Step ${t.value} of ${t.max}` : 'Loading the model'}${left !== null ? ` · about ${Math.max(1, left)} min left` : ''}. ComfyUI can't make pictures until it is done.`)),
-      loraManager.on ? null : h('button.btn', { type: 'button', dataset: { act: 'open-queue' }, onclick: () => openLoras({ tab: 'queue' }) }, 'Queue'));
+      ...(loraManager.on ? [] : [h('button.btn', { type: 'button', dataset: { act: 'open-queue' }, onclick: () => openLoras({ tab: 'queue' }) }, 'Queue')])); // Batch 43: no "null" text when the LoRA screen is open
   }
   return training;
 }
@@ -708,11 +707,7 @@ function startEdit(row) {
   editing = { ids: row.ids, index: row.index, label: row.label, prev: { preset: current?.id, panel: panel.snapshot(), refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value, loras: loraRow.family ? [...loraRow.picks] : null } }; // Batch 42: + the LoRA picks
   const wid = resolvePresetId(meta.workflow, workflows);
   if (wid && wid !== current?.id && workflows.some((w) => w.id === wid)) selectPreset(wid, { remember: false });
-  if (meta.reference && typeof meta.reference === 'object') {
-    const slots = current?.ok ? current.controls?.images || [] : [];
-    const refMap = slots.length ? remapReference(meta.reference, slots) : {};
-    for (const [node, ref] of Object.entries(refMap)) refs.set(node, ref);
-  }
+  if (meta.reference && typeof meta.reference === 'object') loadReference(meta.reference); // Batch 43: empty slots stay empty
   if (typeof meta.mask === 'string' && current?.ai?.mask) { maskSlot.value = meta.mask; paintMask(); }
   if (typeof meta.corners === 'string' && current?.ai?.corners) { cornerSlot.value = meta.corners; cornerSlot.preview = null; paintCorners(); }
   panel.reuse(meta);
@@ -739,8 +734,7 @@ function endEdit(restore) {
   if (e && restore) {
     if (e.prev.preset && e.prev.preset !== current?.id && workflows.some((w) => w.id === e.prev.preset)) selectPreset(e.prev.preset, { remember: false });
     panel.restore(e.prev.panel);
-    for (const [node, ref] of Object.entries(e.prev.refs)) if (ref) refs.set(node, ref);
-    maskSlot.value = e.prev.mask ?? null; cornerSlot.value = e.prev.corners ?? null; paintMask();
+    restoreSlots({ refs: e.prev.refs, mask: e.prev.mask, corners: e.prev.corners }); // Batch 43: slots that were empty are emptied again
     if (e.prev.loras && loraRow.family) loraRow.picks = e.prev.loras; // Batch 42
   }
   paintEdit();
@@ -792,7 +786,8 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
   if (c.prompt.length && !v.prompt.trim() && !ai?.promptDefault) return toast('Type a prompt');
   // Text-to-image presets: the 1K / 2K / 4K picker sets the size (lib/resolution.js);
   // others keep the preset's pixel count.
-  let size = c.width.length && c.height.length ? (v.res ? panel.renderSize() : sizeFor(v.aspect, ...(ai?.size ? ai.size.base : [c.defaults.width || 1024, c.defaults.height || 1024]), ai?.size?.multiple || 16)) : {};
+  // Batch 43: the size the form shows (clamped to the preset's range), so a run does not toast a size change every time.
+  let size = c.width.length && c.height.length ? panel.renderSize() : {};
   // 4K = 2K render + 2x upscale in the same graph; needs an installed upscale model.
   const upscale = v.res ? RESOLUTIONS[v.res].upscale : 1;
   let upscaleModel = null;
@@ -814,7 +809,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
   // Batch 42: no seed node = every job would be the same graph: one run (variants by prompt still make one each).
   if (!c.seed.length && !prompts?.length) batch = 1;
   const prompt = ai ? formatPrompt(ai, v.prompt) : v.prompt;
-  const seeds = c.seed.length ? (reroll ? [randomSeed()] : batchSeeds(batch, v.seedMode, v.seed, prompts?.length ? 200 : 20)) : Array.from({ length: batch }, () => undefined);
+  const seeds = c.seed.length ? (reroll ? [randomSeed()] : batchSeeds(batch, v.seedMode, v.seed, prompts?.length ? prompts.length : 20)) : Array.from({ length: batch }, () => undefined);
   const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
   const jobs = seeds.map((seed, i) => {
@@ -960,13 +955,16 @@ queue.addEventListener('change', () => {
 // Download a non-image result (the Download button in the 3D viewer, audio
 // player and file sheet; the Android app's download handler puts it in
 // Download/Comfy UI).
-function downloadFile(f) {
+async function downloadFile(f) {
+  // Batch 43: a kid device never saves a file kid mode hides (backstop; the PC checks too).
+  if (await api.kidHides([viewUrl(f)])) { toast('Hidden by Kid mode, so it can\'t be saved'); return; }
   const a = document.createElement('a');
   a.href = viewUrl(f); a.download = f.filename; document.body.append(a); a.click(); a.remove();
 }
 
 /** Share a 3D / video / audio result: the Android share sheet in the app, else the Web Share API. */
 async function shareFile(f) {
+  if (await api.kidHides([viewUrl(f)])) { toast('Hidden by Kid mode, so it can\'t be shared'); return; }
   if (hasNative('shareImage')) {
     try { nativeBridge().shareImage(absoluteUrl(viewUrl(f)), f.filename); } catch (e) { toast('Share failed: ' + e.message); }
     return;
@@ -1055,7 +1053,8 @@ let claudeStatus = null;
 const claudeOn = () => !!claudeStatus?.enabled;
 // Kid mode (server/kidsafe.js): body.kid-mode hides the node view button; the PC does the blocking.
 // A Kid mode device keeps no premade posters (sw.js): ones kept before it became a kid device go.
-const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) globalThis.caches?.delete('posters-v1').catch(() => {}); };
+// Batch 43: turning Kid mode on forgets every picture this device kept from before (posters, 3D, editor clips, stills).
+const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) clearKidCaches().catch(() => {}); };
 // Until the PC answers, the Nodes button stays hidden (body.kid-pending); if the answer never
 // comes it stays hidden (the PC closes the page for kid devices anyway).
 document.body.classList.add('kid-pending');
@@ -1429,7 +1428,8 @@ async function reroll(it) {
   if (isLocked()) return busy();
   if (it.rank) it.rank.kept = true;
   if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
-  viewer.hooks.onReuse(it, { keepRandom: true }); // Batch 42: do not lock the form to the old seed
+  await viewer.hooks.onReuse(it, { keepRandom: true }); // Batch 42: do not lock the form to the old seed
+  if (isLocked()) return; // Batch 43: busy (it said so)
   await generate({ reroll: true });
 }
 
@@ -1487,7 +1487,7 @@ function openChangeIt(it) {
       if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
       if (historyView.on) { historyView.close(); await afterBack(); }
       if (nodeView.on) nodeView.hide();
-      viewer.hooks.onReuse(it); // that result's preset, seed and settings
+      await viewer.hooks.onReuse(it); // that result's preset, seed and settings (Batch 43: a PC job loads first)
       await applyClaude(r);   // + the new prompt (marked)
       toast('New prompt from your notes: press Run');
     },
@@ -1650,9 +1650,21 @@ async function applyClaude(r) {
 }
 
 /** Batch 42: put the picture slots, mask and corners back after the form was borrowed (builder / variations). */
+// Batch 43: exactly as they were: a slot that was empty is emptied again (it used to keep the borrowed picture).
 function restoreSlots(keep) {
-  for (const [node, ref] of Object.entries(keep.refs || {})) if (ref && refs.values[node] !== ref) refs.set(node, ref);
+  const want = keep.refs || {};
+  for (const node of Object.keys(refs.values)) if (!want[node]) delete refs.values[node];
+  for (const [node, ref] of Object.entries(want)) if (ref) refs.values[node] = ref;
+  refs.render(refs.slots);
   maskSlot.value = keep.mask ?? null; cornerSlot.value = keep.corners ?? null; paintMask();
+}
+/** Batch 43: a result's pictures -> the form's slots; slots the result left empty are emptied (Reuse, Re-roll, Edit). */
+function loadReference(reference) {
+  const slots = current?.ok ? current.controls?.images || [] : [];
+  const refMap = slots.length ? remapReference(reference, slots) : {};
+  refs.values = {};
+  for (const [node, ref] of Object.entries(refMap)) if (ref) refs.values[node] = ref;
+  refs.render(refs.slots);
 }
 
 /** N variations -> N batch jobs (built like + Batch), added NOT started; the Variations sheet. */
@@ -1712,14 +1724,20 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
   if (!wf) throw new Error('The preset for this picture is not available.');
   if (wf.availability?.status === 'unavailable') throw new Error(`${wf.short || wf.label} is unavailable: ${wf.availability.reason}`);
   const keep = { preset: current?.id, panel: panel.snapshot(), family: loraRow.family, picks: loraRow.family ? loraRow.picks : null, refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value }; // Batch 42: + pictures, mask, corners
+  let fam = null, prevPicks = null;
   try {
     selectPreset(preset, { remember: false });
+    // Batch 43: the LoRA picks of the builder's family (e.g. FLUX 3 Klein) are put back below even when the
+    // form was on another family, and the form's own pictures (a second slot) never go into a builder picture.
+    fam = loraRow.family; prevPicks = fam ? [...loraRow.picks] : null;
+    refs.values = {}; refs.render(refs.slots);
     if (image) {
       const slot = refs.slots[0];
       if (!slot) throw new Error('This preset takes no picture.');
       if (!(await refs.useImage(slot.node, image))) throw new Error('The starting picture could not be loaded.');
     }
-    panel.applyChanges({ prompt: prompt ?? '', batch: 1, seed: 'random' }, settings || null);
+    // Batch 43: a builder picture is square at 1K with no negative, whatever the form was set to (4K could fail).
+    panel.applyChanges({ prompt: prompt ?? '', negative: '', aspect: '1:1', res: '1k', batch: 1, seed: 'random' }, settings || null);
     if (lora && loraRow.family) loraRow.picks = [{ file: lora.file, strength: lora.strength ?? 1 }];
     const r = await buildRun();
     if (!r?.jobs?.length) throw new Error('The picture request could not be built.');
@@ -1728,6 +1746,7 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
     builderKeys.add(items[0].key);
     return items[0];
   } finally {
+    if (lora && fam && loraRow.family === fam) loraRow.picks = prevPicks; // Batch 43: before switching back
     if (keep.preset && keep.preset !== current?.id && workflows.some((w) => w.id === keep.preset)) selectPreset(keep.preset, { remember: false });
     panel.restore(keep.panel);
     restoreSlots(keep);

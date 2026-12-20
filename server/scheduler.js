@@ -20,6 +20,13 @@ import crypto from 'node:crypto';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 
 const MAX_SEED = 2 ** 50;
+/** Batch 43: a job as another device's kid device sees it in the batch list (no prompt text, no label). */
+export function redactJob(j) {
+  const meta = j.meta && typeof j.meta === 'object' ? j.meta : {};
+  const keep = {};
+  for (const k of ['workflow', 'seed', 'width', 'height', 'steps', 'aspect', 'resolution']) if (meta[k] !== undefined && typeof meta[k] !== 'object') keep[k] = typeof meta[k] === 'string' ? meta[k].slice(0, 80) : meta[k];
+  return { ...j, label: 'Another device\u2019s job', meta: keep, other: true };
+}
 const err = (status, message) => Object.assign(new Error(message), { status });
 
 export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, onQueued = () => {}, clientId = 'concept-scheduler' } = {}) {
@@ -36,8 +43,14 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     const state = !data.start ? 'idle' : running() ? 'running' : !waiting().length ? 'idle' : data.start.at > now() ? 'scheduled' : 'waiting';
     return {
       start: data.start, state, waitReason: state === 'waiting' ? waitReason : '',
-      jobs: data.jobs.map(({ graph, seeds, kid, ...j }) => j),
+      // Batch 43: the adding device's id never leaves the PC (kidView uses it).
+      jobs: data.jobs.map(({ graph, seeds, kid, device, ...j }) => j),
     };
+  }
+  /** Batch 43: the batch as a kid device sees it: other devices' jobs keep no prompt text or label. */
+  function kidView(devId, v = view()) {
+    const owner = new Map(data.jobs.map((j) => [j.id, j.device]));
+    return { ...v, jobs: v.jobs.map((j) => (owner.get(j.id) && owner.get(j.id) === devId ? j : redactJob(j))) };
   }
 
   /** jobs: [{ graph, meta, seeds, randomSeed, label }] built by the app exactly like Run. */
@@ -52,6 +65,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
         randomSeed: !!j.randomSeed, status: 'waiting', addedAt: now(),
         group: typeof j.group === 'string' && j.group ? j.group.slice(0, 40) : undefined, // the jobs of one "Save to batch" (Batch 4 = 4 jobs)
         kid: typeof j.kid === 'string' && j.kid ? j.kid : undefined, // Kid mode: added on a kid device (its output is checked)
+        device: typeof j.device === 'string' && j.device ? j.device : undefined, // Batch 43: the device that added it (set by the server, never the client)
       });
     }
     save();
@@ -152,15 +166,21 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     onFinished(j);
   }
 
+  /** Batch 43: still the job to run now? (it may have been removed, replaced or the batch stopped during a wait) */
+  const stillDue = (j) => data.jobs.includes(j) && j.status === 'waiting' && !!data.start && data.start.at <= now() && !running();
+
   async function launch(j) {
     const graph = JSON.parse(JSON.stringify(j.graph));
+    let seed;
     if (j.randomSeed && j.seeds.length) {
-      const seed = Math.floor(Math.random() * MAX_SEED);
-      for (const t of j.seeds) if (graph[t.node]?.inputs) graph[t.node].inputs[t.input] = seed;
-      j.meta = { ...j.meta, seed };
+      seed = Math.floor(Math.random() * MAX_SEED);
+      // Batch 43: only a number is replaced (a seed); a crafted target can never overwrite a text such as the safety negative.
+      for (const t of j.seeds) if (graph[t.node]?.inputs && typeof graph[t.node].inputs[t.input] === 'number') graph[t.node].inputs[t.input] = seed;
     }
     let mem = null;
     try { mem = await beforeQueue(j.meta?.workflow || 'default'); } catch { /* memory step is best-effort */ }
+    if (!stillDue(j)) return; // Batch 43: removed / replaced / stopped while the memory step ran
+    if (seed !== undefined) j.meta = { ...j.meta, seed };
     if (mem?.ramShort) return finish(j, 'failed', mem.ramShort.message);
     j.status = 'running'; j.startedAt = now(); save();
     let r;
@@ -170,7 +190,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     if (!r.prompt_id) return finish(j, 'failed', 'ComfyUI did not take the job');
     j.promptId = r.prompt_id;
     try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
-    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule' }, { trusted: true }); // Batch 42: origin is server-only
+    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule', device: j.device }, { trusted: true }); // Batch 42: origin is server-only
     j.historyId = e.id;
     save();
   }
@@ -185,6 +205,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
       const next = waiting()[0];
       if (!next) { data.start = null; save(); return view(); }
       if (!(await pcFree())) return view();
+      if (!stillDue(next)) return view(); // Batch 43: removed / replaced / stopped while ComfyUI was asked
       await launch(next);
     } catch (e) { log(`scheduler: ${e.message}`); } finally { busy = false; }
     return view();
@@ -193,7 +214,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   function kick() { if (timer) setTimeout(() => tick().catch(() => {}), 50); }
 
   return {
-    view, add, replace, remove, order, start, stop, clearFinished, tick, kick,
+    view, kidView, add, replace, remove, order, start, stop, clearFinished, tick, kick,
     /** Prompt ids the scheduler queued (they are not "desktop" jobs). */
     has: (promptId) => data.jobs.some((j) => j.promptId === promptId),
     start_() { if (!timer) { timer = setInterval(() => tick().catch(() => {}), 10000); kick(); } },

@@ -79,7 +79,7 @@ test('History tiles have no times; the full-screen view: ✕ count ⋮ on top, p
 test('⋮ menu: Favorite / Keep & send (Save…, Share) / Make more (Use as reference, Reuse settings) / Delete - no Discuss', async () => {
   await page.click('.viewer [data-act="more"]');
   await page.waitForSelector('.amenu');
-  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['favorite', 'save', 'share', 'reference', 'reuse', 'delete']);
+  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['favorite', 'save', 'share', 'editor', 'move', 'reference', 'reuse', 'change-it', 'delete']);
   assert.deepEqual(await page.$$eval('.amenu .amenu-title', (r) => r.map((x) => x.textContent)), ['Keep & send', 'Make more']);
   assert.equal(await page.$$eval('.amenu .amenu-sep', (r) => r.length), 3);
   assert.equal(await page.isVisible('.amenu [data-act="save"] .drive-logo'), true, 'Drive logo on Save');
@@ -110,8 +110,8 @@ test('Details: full prompt + Copy, Made / Model / Size / Seed / Steps / File, al
   await page.click('.viewer [data-act="details"]');
   await page.waitForSelector('.viewer-details');
   assert.match(await page.textContent('.vd-prompt'), /Realistic render\.$/);
-  const grid = await page.$$eval('.vd-grid span', (s) => s.map((x) => x.textContent));
-  const kv = Object.fromEntries(grid.reduce((a, v, i) => (i % 2 ? a[a.length - 1].push(v) : a.push([v]), a), []));
+  // batch 12: the facts are .vd-fact rows (.vd-k / .vd-v)
+  const kv = Object.fromEntries(await page.$$eval('.vd-facts .vd-fact', (fs) => fs.map((f) => [f.querySelector('.vd-k')?.textContent, f.querySelector('.vd-v')?.textContent])));
   assert.match(kv.Made, /, \d{4} · 9:41 AM$/);
   assert.equal(kv.Model, 'Z-Image Turbo');
   assert.equal(kv.Size, '1024 × 1024');
@@ -119,7 +119,7 @@ test('Details: full prompt + Copy, Made / Model / Size / Seed / Steps / File, al
   assert.equal(kv.Steps, '8');
   assert.equal(kv.File, 'n1.png');
   assert.ok((await page.$$eval('.vd-tags .vtag', (t) => t.map((x) => x.textContent))).includes('3d-render'));
-  assert.equal(await page.isVisible('.vd-copy'), true);
+  assert.equal(await page.isVisible('.vd-btn[data-act="copy"]'), true);
   assert.doesNotMatch(await page.textContent('.viewer-details'), /null|undefined/);
   await page.screenshot({ path: path.join(SHOTS, 'b10-details.png') });
   await page.goBack();

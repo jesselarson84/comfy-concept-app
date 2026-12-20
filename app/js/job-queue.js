@@ -156,7 +156,7 @@ export class JobQueue extends EventTarget {
           const interrupted = (h.status.messages || []).some((m) => m?.[0] === 'execution_interrupted');
           it.status = interrupted ? 'cancelled' : 'error'; if (!interrupted) it.error = 'Failed (see ComfyUI)';
           this.#record(it); this.#changed(it);
-        } else if (!h && it.restored) {
+        } else if (!h && (it.restored || Date.now() - (it.at || 0) > 10000)) { // Batch 43: any job that vanished (ComfyUI restarted)
           queue ||= await this.comfy.queueState?.().catch(() => null);
           if (queue && !queue.has(it.promptId)) {
             // not queued: look once more (it may have finished in between)
@@ -248,8 +248,9 @@ export class JobQueue extends EventTarget {
     for (const it of active) if (it.status === 'submitting') it.status = 'cancelled';
     const queued = active.filter((i) => i.status === 'queued').map((i) => i.promptId);
     const running = active.filter((i) => i.status === 'running');
-    await this.comfy.deleteQueued(queued);
-    for (const r of running) await this.comfy.interrupt(r.promptId);
+    // Batch 43: ComfyUI not answering must not stop Cancel (the run would stay locked).
+    await this.comfy.deleteQueued(queued).catch(() => {});
+    for (const r of running) await this.comfy.interrupt(r.promptId).catch(() => {});
     // Batch 42: a job that started between our read of the queue and the delete is still running on the PC:
     // read the queue again and interrupt any of ours that is still in it, so Run does not unlock while it renders.
     const ours = active.filter((i) => i.promptId && i.status !== 'running').map((i) => i.promptId);
@@ -258,6 +259,18 @@ export class JobQueue extends EventTarget {
       if (left) for (const id of ours) if (left.has(id)) await this.comfy.interrupt(id).catch(() => {});
     }
     for (const it of active) if (it.status === 'queued') { it.status = 'cancelled'; this.#record(it); }
+    // Batch 43: a "running" job ComfyUI no longer has (it crashed or restarted) sends no interrupted message:
+    // finish it from /history if it got there, else mark it cancelled, so Run unlocks.
+    const still = active.filter((i) => i.status === 'running' && i.promptId);
+    if (still.length) {
+      const q = this.comfy.queueState ? await this.comfy.queueState().catch(() => null) : null;
+      for (const it of still) {
+        if (q?.has(it.promptId)) continue; // really still running: its interrupted message unlocks it
+        const h = await this.comfy.history(it.promptId).catch(() => null);
+        if (h?.status?.completed || Object.keys(h?.outputs || {}).length) await this.#finish(it);
+        else if (it.status === 'running') { it.status = 'cancelled'; this.#record(it); }
+      }
+    }
     this.#changed();
   }
 

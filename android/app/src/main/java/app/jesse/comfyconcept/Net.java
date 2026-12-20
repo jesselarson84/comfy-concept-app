@@ -21,7 +21,20 @@ final class Net {
         c.setReadTimeout(readTimeoutMs);
         c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);
+        // Batch 43: send the WebView's cookies (the device id cookie), so the server knows this device
+        // and applies its Kid mode checks to native saves, shares and uploads too.
+        String ck = webViewCookies(url);
+        if (ck != null && !ck.isEmpty()) c.setRequestProperty("Cookie", ck);
         return c;
+    }
+
+    /** The WebView's cookies for url (null when there are none or the WebView is not available). */
+    static String webViewCookies(String url) {
+        try {
+            return android.webkit.CookieManager.getInstance().getCookie(url);
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     /** "image/png; charset=x" -> "image/png"; null if empty. */

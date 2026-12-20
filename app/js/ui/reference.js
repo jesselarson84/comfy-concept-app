@@ -33,6 +33,8 @@ export class ReferenceSlots {
 
   render(slots) {
     this.slots = slots;
+    // Batch 43: a slot of the last preset no longer takes a paste (it went to the wrong slot, or nowhere).
+    if (this.active && !slots.some((s) => s.node === this.active)) this.active = null;
     this.container.replaceChildren();
     this.container.hidden = !slots.length;
     for (const slot of slots) {

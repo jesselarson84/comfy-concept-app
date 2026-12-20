@@ -343,9 +343,11 @@ export const PREVIEW_SLOWDOWN = { flux3: 3.3 };
 
 export function sampleCost(family, settings, prompts = 3) {
   const every = Number(settings?.sampleEvery) || 0, steps = Number(settings?.steps) || 0;
-  if (!every || !steps) return { seconds: 0, rounds: 0 };
+  // Batch 43: no preview prompts = no previews (server/trainer.js turns sampling off), so nothing to count
+  const n = Math.max(0, Math.floor(Number(prompts) || 0));
+  if (!every || !steps || !n) return { seconds: 0, rounds: 0 };
   const rounds = Math.floor(steps / every) + 1; // AI Toolkit also samples at the start and the end
-  return { seconds: rounds * (Math.max(1, prompts) * (SAMPLE_SECONDS[family] || 30) + (PREVIEW_ROUND_SECONDS[family] || 0)), rounds };
+  return { seconds: rounds * (n * (SAMPLE_SECONDS[family] || 30) + (PREVIEW_ROUND_SECONDS[family] || 0)), rounds };
 }
 
 /** Minutes for a whole job: training (by resolution) + previews. */
@@ -354,7 +356,7 @@ export function jobMinutes(family, settings, prompts = 3) {
   if (!m) return 0;
   const px = Number(settings?.resolution) || m.px;
   const perStep = (m.secPerStep || 4) * (px / m.px) ** 2; // the step time grows with the picture area
-  const slow = Number(settings?.sampleEvery) > 0 && PREVIEW_SLOWDOWN[family] ? PREVIEW_SLOWDOWN[family] : 1;
+  const slow = Number(settings?.sampleEvery) > 0 && Number(prompts) > 0 && PREVIEW_SLOWDOWN[family] ? PREVIEW_SLOWDOWN[family] : 1; // Batch 43: no prompts, no previews
   const sec = perStep * slow * (Number(settings?.steps) || 0) + (m.loadSec || 180) + sampleCost(family, settings, prompts).seconds;
   return Math.max(5, Math.round(sec / 300) * 5);
 }

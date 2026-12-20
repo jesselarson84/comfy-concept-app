@@ -40,7 +40,7 @@ export function cleanProject(p, id) {
     id, name: text(p.name, 60), type: type.id, kind: type.kind, step: STEPS.includes(p.step) ? p.step : 'pictures',
     starts: (Array.isArray(p.starts) ? p.starts : []).slice(0, 12).map(image).filter(Boolean),
     trigger: text(p.trigger, 24).replace(/[^\p{L}\p{N}_-]/gu, ''), classWord: text(p.classWord, 24).toLowerCase().replace(/[^a-z\s-]/g, '').trim(),
-    keepNote: text(p.keepNote, 200), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '',
+    keepNote: text(p.keepNote, 200), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '', trainAfter: Math.max(0, Number(p.trainAfter) || 0),
     createdAt: Number(p.createdAt) || Date.now(), updatedAt: Date.now(),
   };
 }
@@ -54,7 +54,8 @@ export function createLoraBuilds({ dataDir, trainer = null, log = () => {} }) {
     if (p.step !== 'training' || !p.trainedSlug || !trainer) return null;
     try {
       // Batch 42: round 2 trains the final LoRA under the same slug: prefer a running/waiting job, else the newest one
-      const all = (trainer.view?.().jobs || []).filter((x) => x.slug === p.trainedSlug);
+      // Batch 43: only jobs queued after this build's last Open in Train (trainAfter, the PC's clock)
+      const all = (trainer.view?.().jobs || []).filter((x) => x.slug === p.trainedSlug && (!p.trainAfter || (Number(x.createdAt) || 0) > p.trainAfter));
       const j = all.find((x) => x.running) || all.find((x) => x.state === 'waiting') || all[all.length - 1];
       return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
     } catch { return null; }

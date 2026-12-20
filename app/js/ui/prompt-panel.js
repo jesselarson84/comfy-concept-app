@@ -17,6 +17,7 @@ import { controlFor, formatParam, paramRange, paramActive } from '../lib/presets
 import { infoFor } from '../lib/setting-info.js';
 import { infoButton } from './info-tip.js';
 import { dropdown, tapOutScrim } from './dropdown.js';
+import { openLayer } from './layers.js';
 
 const STORE = 'conceptPanel.v1';
 const OPEN_KEY = 'conceptSettingsOpen';
@@ -78,12 +79,15 @@ export class PromptPanel {
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !e.aspectPop.hidden) this.closeAspect(); });
     e.res.addEventListener('change', () => { this.state.res = normRes(e.res.value); this.#paintAspect(); this.save(); });
     e.batch.addEventListener('change', () => this.#stepBatch(Number(e.batch.value)));
-    e.batchMinus.addEventListener('click', () => this.#stepBatch(this.state.batch - 1));
-    e.batchPlus.addEventListener('click', () => this.#stepBatch(this.state.batch + 1));
+    // Batch 43: step from the shown (clamped) batch, so the first minus after a switch to a smaller preset counts.
+    e.batchMinus.addEventListener('click', () => this.#stepBatch(Math.min(this.state.batch, this.maxBatch()) - 1));
+    e.batchPlus.addEventListener('click', () => this.#stepBatch(Math.min(this.state.batch, this.maxBatch()) + 1));
     e.seedLock.addEventListener('change', () => { this.state.seedMode = e.seedLock.checked ? 'locked' : 'random'; this.#paintSeed(); this.save(); });
-    e.seed.addEventListener('input', () => { this.state.seed = clampSeed(e.seed.value); this.save(); });
+    // Batch 43: an emptied (or half-typed) box keeps the last real seed instead of saving 0.
+    const typed = () => (e.seed.value.trim() === '' || !Number.isFinite(Number(e.seed.value)) ? null : clampSeed(e.seed.value));
+    e.seed.addEventListener('input', () => { const n = typed(); if (n === null) return; this.state.seed = n; this.save(); });
     // Batch 40: when the field is left, show the value that will really be used.
-    e.seed.addEventListener('change', () => { this.state.seed = clampSeed(e.seed.value); e.seed.value = this.state.seed; this.save(); });
+    e.seed.addEventListener('change', () => { const n = typed(); if (n !== null) this.state.seed = n; e.seed.value = this.state.seed; this.save(); });
     // Batch 42: the dice only touches the seed (a full #paint() re-fitted the boxes and jumped the page).
     e.seedDice.addEventListener('click', () => { this.state.seed = randomSeed(); this.state.seedMode = 'locked'; this.#paintSeed(); this.save(); });
     // The Settings twirl-down: collapsed by default, open state remembered on this device.
@@ -143,6 +147,9 @@ export class PromptPanel {
     e.aspectPop.replaceChildren(h('div.ar-head', {}, h('div.ar-box', {}, shape), h('div.ar-info', {}, name, size)), grid);
     e.aspectPop.hidden = false;
     document.body.append(this.aspectScrim);
+    // Batch 43: Android Back closes the grid (and only the grid).
+    this.aspectLayer?.release();
+    this.aspectLayer = openLayer(() => { this.aspectLayer = null; this.closeAspect(); });
     // Fixed position (the form scrolls and the Run bar covers its bottom): below the
     // button when it fits, else above it.
     const r = e.aspectBtn.getBoundingClientRect(), pop = e.aspectPop, ph = pop.offsetHeight, pw = pop.offsetWidth;
@@ -152,7 +159,10 @@ export class PromptPanel {
     e.aspectBtn.setAttribute('aria-expanded', 'true'); e.aspectBtn.classList.add('open');
   }
 
-  closeAspect() { const e = this.el; this.aspectScrim?.remove(); e.aspectPop.hidden = true; e.aspectBtn.setAttribute('aria-expanded', 'false'); e.aspectBtn.classList.remove('open'); }
+  closeAspect() {
+    const e = this.el, l = this.aspectLayer;
+    this.aspectLayer = null; l?.release();
+    this.aspectScrim?.remove(); e.aspectPop.hidden = true; e.aspectBtn.setAttribute('aria-expanded', 'false'); e.aspectBtn.classList.remove('open'); }
 
   #paintAspect() {
     const a = parseAspect(this.state.aspect), e = this.el;
@@ -193,7 +203,7 @@ export class PromptPanel {
   #paint() {
     const e = this.el, s = this.state;
     e.prompt.value = s.prompt; e.negative.value = s.negative;
-    e.batch.value = s.batch;
+    e.batch.value = Math.min(s.batch, this.maxBatch()); // Batch 43: the count that will really run
     this.fitAll();
     this.#paintAspect();
     this.#paintSeed();
@@ -309,7 +319,9 @@ export class PromptPanel {
     const ps = wf?.ok ? wf.ai?.params || {} : {};
     const stored = s.params[wf?.id] || {};
     const out = {};
-    for (const [k, p] of Object.entries(ps)) if (!p.modes) out[k] = stored[k] ?? p.default;
+    // Batch 43: a saved choice that is no longer offered (a model that was removed) falls back to the default.
+    const ok = (k, p) => stored[k] !== undefined && stored[k] !== null && (p.type !== 'enum' || !Array.isArray(p.options) || p.options.some((o) => String(o) === String(stored[k])));
+    for (const [k, p] of Object.entries(ps)) if (!p.modes) out[k] = ok(k, p) ? stored[k] : p.default;
     for (const [k, p] of Object.entries(ps)) if (p.modes) { const r = paramRange(p, out); out[k] = Math.min(r.max, Math.max(r.min, stored[k] ?? r.default)); }
     return out;
   }
@@ -362,7 +374,8 @@ export class PromptPanel {
       let el;
       const info = infoFor('expose', { input: x.input, label: x.label });
       if (x.type === 'boolean') el = this.#seg({ label: x.label, info, options: [false, true], labels: { false: 'Off', true: 'On' }, value: !!val, onChange: set });
-      else if (x.type === 'number') el = this.#stepper({ label: x.label, info, min: -1e9, max: 1e9, step: Number.isInteger(val) ? 1 : 0.01, value: val, onChange: set });
+      // Batch 43: a decimal setting (0.75, 3.5) keeps its decimals (int: false), whole numbers stay whole.
+      else if (x.type === 'number') { const whole = Number.isInteger(Number(x.value)) && Number.isInteger(Number(val)); el = this.#stepper({ label: x.label, info, min: -1e9, max: 1e9, step: whole ? 1 : 0.01, value: val, onChange: set, int: whole }); }
       else el = h('label.ctl.span2', {}, this.#label(x.label, undefined, info), h('input', { type: 'text', value: val, 'aria-label': x.label, oninput: (ev) => set(ev.target.value) }));
       add(el);
     }
@@ -405,6 +418,7 @@ export class PromptPanel {
     const clamp = (n) => {
       let x = Math.min(max, Math.max(min, Number.isFinite(n) ? n : min));
       x = Math.round((x - min) / step) * step + min;
+      if (x > max + 1e-9) x -= step; // Batch 43: a max off the step grid must not round past it
       return Number(x.toFixed(int ? 0 : dec));
     };
     const input = h('input.num', { type: 'number', min, max, step, value: Number(value).toFixed(int ? 0 : dec), inputmode: int ? 'numeric' : 'decimal', 'aria-label': label });
@@ -465,11 +479,14 @@ export class PromptPanel {
     if (meta.prompt !== undefined) s.prompt = meta.prompt;
     // Batch 42: no negative in the old picture -> no negative now (it used to keep the current one).
     if (meta.negative) { s.negative = meta.negative; s.negOn = true; } else { s.negative = ''; s.negOn = false; }
-    if (meta.seed !== undefined && meta.seed !== null && !opts.keepRandom) { s.seed = meta.seed; s.seedMode = 'locked'; }
+    if (meta.seed !== undefined && meta.seed !== null && !opts.keepRandom && Number.isFinite(Number(meta.seed))) { s.seed = clampSeed(meta.seed); s.seedMode = 'locked'; }
     if (meta.aspect) s.aspect = aspectKey(parseAspect(meta.aspect));
     if (meta.res) s.res = normRes(meta.res);
     if (meta.strength !== undefined && meta.strength !== null) s.strength = meta.strength;
     if (meta.params && this.wf && meta.workflow === this.wf.id) s.params[this.wf.id] = { ...meta.params };
+    // Batch 43: the steps it was made with (imported / PC presets keep steps outside params).
+    const st = Math.round(Number(meta.steps));
+    if (this.wf?.controls?.steps?.length && !this.wf.ai?.params?.steps && Number.isFinite(st) && st >= 1 && (!meta.workflow || meta.workflow === this.wf.id)) s.steps[this.wf.id] = Math.min(200, st);
     this.#paint(); this.save();
     if (this.wf) this.setWorkflow(this.wf);
   }
@@ -491,7 +508,8 @@ export class PromptPanel {
     if (changes.batch !== undefined && set('batch', Math.max(1, Math.min(this.maxBatch(), Number(changes.batch) || 1)))) done.push('batch');
     if (changes.seed !== undefined) {
       const before = `${s.seedMode}:${s.seed}`;
-      if (changes.seed === 'random') s.seedMode = 'random'; else { s.seed = Number(changes.seed); s.seedMode = 'locked'; }
+      // Batch 43: a seed that is not a number is ignored; a number is clamped like the Seed box.
+      if (changes.seed === 'random') s.seedMode = 'random'; else if (changes.seed !== null && changes.seed !== '' && Number.isFinite(Number(changes.seed))) { s.seed = clampSeed(changes.seed); s.seedMode = 'locked'; }
       if (`${s.seedMode}:${s.seed}` !== before) done.push('seed');
     }
     if (settings && this.wf?.ai) {
@@ -520,7 +538,7 @@ export class PromptPanel {
   /** Seed = number locks it, undefined = random (batch jobs loaded into the form). */
   setSeed(seed) {
     if (seed === undefined || seed === null) this.state.seedMode = 'random';
-    else { this.state.seed = Number(seed); this.state.seedMode = 'locked'; }
+    else if (Number.isFinite(Number(seed))) { this.state.seed = clampSeed(seed); this.state.seedMode = 'locked'; } // Batch 43: clamped
     this.#paint(); this.save();
   }
 }

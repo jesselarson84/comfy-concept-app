@@ -222,7 +222,7 @@ const files = {};
       },
       model: { node: um, input: 'model_name', type: 'enum', ...UPSCALERS, default: '4x-UltraSharp.safetensors', label: 'Model', control: 'select', info: 'Which upscale model. UltraSharp (the default) is clean and crisp; ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder; Remacri can invent scratch strokes and wipe fine grain.' },
     },
-    maxBatch: 4, pruneSwitches: true, vram: { estMB: 1800, basis: '67 MB upscale model; tiled 4x activations on a 1K input' },
+    maxBatch: 1, pruneSwitches: true, vram: { estMB: 1800, basis: '67 MB upscale model; tiled 4x activations on a 1K input' },
     info: { image: 'The picture, texture or logo to enlarge. Nothing is repainted, so it stays faithful to the original.' },
   }, workflow: g };
 }
@@ -364,7 +364,7 @@ const files = {};
       frames: { ...p.frames, min: 33, default: 81, info: 'Length of the clip the frames are picked from. Longer clips show more of the motion (a whole puff of smoke) but take longer to make.' },
       steps: p.steps, cfg: p.cfg, shift: p.shift,
     },
-    maxBatch: 1, vram: w.preset.vram, optional: w.preset.optional,
+    maxBatch: 1, vram: { ...w.preset.vram, ramMB: 20000, measuredMB: 15050, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '285 s for 121 frames at 1024x1024, 64-cell 512 px sheet (4096x4096)' }, optional: w.preset.optional,
     info: { prompt: 'The effect: "thick white smoke puff rising and dissipating", "campfire flames", "dust burst". Black background and a still camera are added for you.', image: 'Optional first frame, e.g. a still of the effect to animate.' },
   }, workflow: wf };
 }
@@ -510,7 +510,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
       roughness: { node: rough, input: 'factor', type: 'number', min: 0.4, max: 1.6, step: 0.05, default: 1, label: 'Roughness', control: 'slider', info: 'Overall roughness: lower is shinier, higher is duller. The pattern comes from the picture (darker crevices rougher).' },
       green: { node: green, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Normal for', control: 'seg', labels: { false: 'OpenGL', true: 'Unreal (DirectX)' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
     },
-    maxBatch: 4, vram: { estMB: 600, basis: 'image math only, no model' },
+    maxBatch: 1, vram: { estMB: 600, basis: 'image math only, no model' },
     info: { image: 'A flat, evenly lit texture or albedo (front-on). Run Remove Lighting or Photo to Texture first if it has shadows: baked lighting would turn into fake bumps.' },
   }, workflow: g };
 }
@@ -544,7 +544,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
     params: {
       green: { node: green, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Normal for', control: 'seg', labels: { false: 'OpenGL', true: 'Unreal (DirectX)' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
     },
-    maxBatch: 4, vram: { estMB: 7000, basis: 'CHORD (Stable Diffusion 2.1 based) at 1024 x 1024' },
+    maxBatch: 1, vram: { estMB: 7000, basis: 'CHORD (Stable Diffusion 2.1 based) at 1024 x 1024' },
     info: { image: 'A texture or photo of a surface, front-on. CHORD works at 1024 x 1024 and resizes back to the picture\'s size.' },
   }, workflow: g };
 }
@@ -566,7 +566,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
       detail: { node: geo, input: 'resolution_level', also: [], type: 'int', min: 0, max: 9, default: 9, label: 'Detail', control: 'stepper', info: 'How much detail MoGe resolves: 9 is the most (and slowest), 0 the fastest.' },
       convention: { node: normal, input: 'output', type: 'enum', options: ['normal_directx', 'normal_opengl'], default: 'normal_directx', label: 'Normal for', control: 'seg', labels: { normal_directx: 'Unreal (DirectX)', normal_opengl: 'OpenGL' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
     },
-    maxBatch: 4, vram: { estMB: 2500, basis: 'MoGe-2 ViT-L fp16 (0.6 GB) at full detail' },
+    maxBatch: 1, vram: { estMB: 2500, basis: 'MoGe-2 ViT-L fp16 (0.6 GB) at full detail' },
     info: { image: 'A photo or concept art of a scene or object. MoGe estimates its 3D shape: depth is white near, black far.' },
   }, workflow: g };
 }
@@ -621,7 +621,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
       lightning: p.lightning, steps: p.steps,
     },
     corners: { node: persp, input: 'corners', image: '6' },
-    maxBatch: 2, vram: { estMB: 22000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit' }, files: q.preset.files, gguf: q.preset.gguf,
+    maxBatch: 2, vram: { estMB: 15000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit; the old 22 GB figure was a guess from before the 5080 tests', measuredMB: 15070, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '35 s for a 4096 px tile with Lightning 4' }, files: q.preset.files, gguf: q.preset.gguf,
     info: { corners: 'Optional, for photos taken at an angle: drag the four dots onto the corners of the surface (any rectangle on it, such as a group of whole bricks). The photo is straightened to look straight-on before the texture is made, so the rows come out level instead of tilted or fanning. Skip it for straight-on photos: the lines are levelled after the edit anyway.', image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
   }, workflow: wf };
 }
@@ -746,7 +746,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       ...refineParams,
     },
     pruneSwitches: true,
-    maxBatch: 1, vram: { estMB: 16000, basis: 'Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)' }, gguf: q.preset.gguf,
+    maxBatch: 1, vram: { estMB: 16000, basis: 'Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)', ramMB: 18000, measuredMB: 14900, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '70 s at detail 384, 520k faces' }, gguf: q.preset.gguf,
     info: { image: 'A photo of one object, as much of it in view as possible (a three-quarter view shows the most shape). Take it with the + button or the Camera button.', prompt: 'Optional notes for the clean-up: what to keep or fix, e.g. "remove the hand holding it", "keep the sticker on the side". Leave empty to keep the object as it is.' },
   }, workflow: wf };
   if (!files['wf-photo-to-3d'].preset.params.lightning) delete files['wf-photo-to-3d'].preset.params.lightning;
@@ -861,7 +861,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     source: 'Batch 32: the Concept Looks presets in one. Z-Image Turbo + Z-Image-Turbo-Fun-Controlnet-Union 2.1 (edges, MoGe depth, DWPose); FLUX.1 Dev + Shakker Labs ControlNet Union Pro 2.0 (Depth Anything 3, DWPose). Qwen-Image taken out 2026-12-07 (it ignored the guide).', output: 'image',
     description: 'Keeps the camera and layout of a greybox, render, depth pass or photo of a person and changes the look from your prompt.',
     params, maxBatch: 8, pruneSwitches: true, branches: { param: 'model' },
-    vram: { estMB: 20500, basis: 'the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM' },
+    vram: { estMB: 20500, basis: 'the bigger of the two: Z-Image Turbo bf16 12.3 GB + ControlNet patch 6.7 GB; ComfyUI keeps what does not fit on the GPU in system RAM', ramMB: 10000, measuredMB: 15030, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '23 s with Z-Image or Flux' },
     gguf: src.fx.preset.gguf ? { ...src.fx.preset.gguf, node: ids.fx(src.fx.preset.gguf.node) } : undefined,
     info: { image: 'A frame from Cinema 4D (greybox or rough Redshift lighting), a depth pass (white near, black far), or a photo of a person for Pose. Its shape (fitted to about 1 MP) is the shape of the result.', prompt: 'The look: materials, lighting and mood, e.g. "broadcast studio set, brushed steel, warm LED strips, glossy black floor, haze". Ten variations of one camera angle: raise Batch.' },
   }, workflow: g };
@@ -975,7 +975,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const hp = moveParams(hy.preset.params, id);
   delete hp.removeBg;
   // the refined mesh is dense (512: ~0.9 M triangles, 1024: ~3.5 M on a teapot), so Max faces starts at 500k and goes up to 1 M
-  hp.faces = { ...hp.faces, max: 1000000, step: 50000, default: 500000, info: 'Upper limit on the number of triangles; the refined mesh is simplified down to this (a 1024 refine makes about 3.5 million). At the top of the slider (Full) nothing is removed, which gives very large files.' };
+  hp.faces = { ...hp.faces, max: 1000000, step: 20000, default: 500000, info: 'Upper limit on the number of triangles; the refined mesh is simplified down to this (a 1024 refine makes about 3.5 million). At the top of the slider (Full) nothing is removed, which gives very large files.' };
   const DM = (r) => `direct3d_v3_1.1_${r}_bf16.safetensors`;
   const stageSet = (r) => [{ node: 'r3', input: 'resolution', value: String(r) }, { node: 'r2', input: 'unet_name', value: DM(r) }];
   files['hunyuan3d-refine'] = { preset: {
@@ -988,7 +988,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       refineSteps: { node: 'r4', input: 'steps', type: 'int', min: 8, max: 50, default: 20, label: 'Refine steps', control: 'stepper', info: 'Refinement passes of the Direct3D-V3 stage.' },
       ...hp,
     },
-    files: [{ folder: 'clip_vision', file: 'dino_v3_vit_h_bf16.safetensors' }, { folder: 'diffusion_models', file: DM(512) }, { folder: 'diffusion_models', file: DM(1024) }, { folder: 'diffusion_models', file: DM(1536) }],
+    files: [{ folder: 'checkpoints', file: 'hunyuan_3d_v2.1.safetensors' }, { folder: 'background_removal', file: 'birefnet_v2_dis5k_bf16.safetensors' }, { folder: 'clip_vision', file: 'dino_v3_vit_h_bf16.safetensors' }, { folder: 'diffusion_models', file: DM(512) }, { folder: 'diffusion_models', file: DM(1024) }, { folder: 'diffusion_models', file: DM(1536) }],
     maxBatch: 1, vram: { estMB: 11000, basis: 'COMFY-169: Hunyuan3D 2.1 (~9 GB, offloaded first) then Direct3D-V3 1.1 bf16 (3 GB) + DINOv3 ViT-H (1.7 GB)', measuredMB: 11700, measuredOn: 'RTX 5080 16 GB, ComfyUI 0.49.1 (Dec 2026, second server, Desktop ComfyUI also loaded)', measuredTime: '44 s at 512 (first run, models loading), 32 s at 1024 (warm), 20 steps' },
     info: { image: 'A photo or render of one object, seen from the front. The background is cut out first (BiRefNet v2). Clay renders or normal-map style pictures give the most surface detail; detail only painted in a colour photo is mostly lost.' },
   }, workflow: wf };

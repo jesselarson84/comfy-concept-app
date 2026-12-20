@@ -130,7 +130,7 @@ test('5: batchSeeds keeps 20 for the Batch box and lets variants ask for more', 
   assert.equal(batchSeeds(48, 'random').length, 20);
   assert.equal(batchSeeds(48, 'random', 0, 200).length, 48);
   assert.deepEqual(batchSeeds(30, 'locked', 10, 200).slice(-1), [39]);
-  assert.match(read('app/js/main.js'), /batchSeeds\(batch, v\.seedMode, v\.seed, prompts\?\.length \? 200 : 20\)/);
+  assert.match(read('app/js/main.js'), /batchSeeds\(batch, v\.seedMode, v\.seed, prompts\?\.length \? prompts\.length : 20\)/); // Batch 43: as many as the variants ask for
 });
 
 // ---- 7: strength ---------------------------------------------------------------------------------------

@@ -20,8 +20,8 @@ android {
         applicationId = 'app.jesse.comfyconcept'
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = '9' // batch 40: Back closes popups first, press Back again to exit
+        versionCode = 10
+        versionName = '10' // batch 43: Kid mode on native saves (cookies), new-window links over the app, video full screen
         // Your server address, built in so Android's Clear data does not lose it.
         // Set comfy.serverUrl=https://... in android/local.properties (git-ignored).
         buildConfigField 'String', 'SERVER_URL', "\"${localServerUrl()}\""

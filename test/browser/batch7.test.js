@@ -41,18 +41,22 @@ const setFile = async (which, name, mimeType, buffer) => {
 };
 
 test('+ in the prompt box (batch 8): the sheet offers photo, video, recording, files, paste and From Comfy UI', async () => {
+  // Batch 13: the + shows only for presets that take a picture, video or audio (z-image-turbo is text only)
   await app(() => window.conceptApp.selectPreset('ai:z-image-turbo'));
+  assert.equal(await page.isVisible('#btn-attach'), false);
+  await app(() => window.conceptApp.selectPreset('ai:klein-4b-edit'));
   assert.equal(await page.isVisible('#btn-attach'), true);
   assert.equal(await page.locator('#btn-import-media').count(), 0, 'the top bar button is gone');
   assert.equal(await page.locator('.prompt-box #btn-attach').count(), 1);
   await page.click('#btn-attach');
   await page.waitForSelector('.import-sheet');
-  assert.deepEqual(await page.$$eval('.import-sheet .sheet-row', (r) => r.map((x) => x.dataset.act)), ['photo', 'video', 'record', 'device', 'audio-file', 'paste', 'comfy']);
+  assert.deepEqual(await page.$$eval('.import-sheet .sheet-row', (r) => r.map((x) => x.dataset.act)), ['photo', 'device', 'paste', 'comfy']); // a picture preset: only the picture rows
   // capture inputs: camera for photo / video, gallery for both kinds
-  assert.deepEqual(await app(() => { const i = window.conceptApp.importSheet.inputs; return [i.photo.accept, i.photo.getAttribute('capture'), i.video.accept, i.video.getAttribute('capture'), i.device.accept]; }), ['image/*', 'environment', 'video/*', 'environment', 'image/*,video/*']);
+  assert.deepEqual(await app(() => { const i = window.conceptApp.importSheet.inputs; return [i.photo.accept, i.photo.getAttribute('capture'), i.video.accept, i.video.getAttribute('capture'), i.device.accept]; }), ['image/*', 'environment', 'video/*', 'environment', 'image/*']);
   await shot('sheet');
   await page.click('.sheet-scrim');
   await page.waitForSelector('.import-sheet', { state: 'detached' });
+  await app(() => window.conceptApp.selectPreset('ai:z-image-turbo'));
 });
 
 test('a photo: uploaded, "What next?" lists only presets that take a picture; picking one fills its slot', async () => {

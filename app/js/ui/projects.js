@@ -22,8 +22,36 @@ let cache = null; // last /api/projects answer
 // app starts on No project (null); moving things never changes it.
 let current = null, currentFolder = '';
 export const getCurrentProject = () => (current && projectById(current) ? current : null);
-/** Batch 32: the folder inside the current project new outputs go to ('' = the project itself). */
-export const getCurrentFolder = () => (getCurrentProject() ? currentFolder : '');
+/**
+ * Batch 32: the folder inside the current project new outputs go to ('' = the project itself).
+ * Batch 43: a folder that is gone (deleted in Files) is not sent again, or the next Run made it again.
+ * A folder picked from Drive that the app does not know yet is kept (the PC learns it on the first Run);
+ * one the app knew (it was in the project's folders) and that has left them was deleted: back to ''.
+ */
+export const getCurrentFolder = () => {
+  const id = getCurrentProject();
+  if (!id || !currentFolder) return '';
+  if (knownFolder(projectById(id), currentFolder)) folderSeen = true;
+  else if (folderSeen) { currentFolder = ''; folderSeen = false; }
+  return currentFolder;
+};
+let folderSeen = false; // batch 43: the current folder was among its project's folders at some point
+/** Batch 43: is folder (or a folder inside it) one of the project's folders? Case does not matter. */
+export function knownFolder(p, folder) {
+  const low = String(folder || '').toLowerCase();
+  return !!low && (p?.folders || []).some((f) => { const x = String(f).toLowerCase(); return x === low || x.startsWith(low + '/'); });
+}
+/**
+ * Batch 43: Files deleted a project / folder ({ project, folder } or { group }): when new outputs went
+ * there, they go to the project itself (a folder) or to No project (the project) from now on.
+ */
+export function scopeDeleted(scope = {}) {
+  if (!current || !scope.project || scope.project !== current) return;
+  const low = String(scope.folder || '').toLowerCase();
+  if (!low) { current = null; currentFolder = ''; folderSeen = false; return; }
+  const cur = currentFolder.toLowerCase();
+  if (cur === low || cur.startsWith(low + '/')) { currentFolder = ''; folderSeen = false; }
+}
 export async function loadProjects() { cache = await api.getProjects(); return cache; }
 export const projectsCache = () => cache;
 export function projectById(id) { return id ? cache?.projects.find((p) => p.id === id) || null : null; }
@@ -266,7 +294,7 @@ export class ProjectChip {
     const d = projectsCache();
     const p = projectById(getCurrentProject());
     // batch 32: in a folder the name is the folder, the crumb the project (and folders) above it
-    const fp = p ? fparts(currentFolder) : [];
+    const fp = p ? fparts(getCurrentFolder()) : []; // batch 43: a deleted folder is not shown
     const above = p ? [...p.group, ...(fp.length ? [p.name, ...fp.slice(0, -1)] : [])] : [];
     this.crumb.textContent = above.length ? `${above.join(' › ')} ›` : '';
     this.name.textContent = p ? fp.at(-1) || p.name : 'No project';
@@ -280,7 +308,7 @@ export class ProjectChip {
   async open() {
     const to = await this.sheet.pick({ title: 'Project', anchor: this.btn }); // batch 19: a dropdown under the button
     if (to === undefined) return;
-    current = to.project || null; currentFolder = current ? to.folder || '' : '';
+    current = to.project || null; currentFolder = current ? to.folder || '' : ''; folderSeen = false;
     await this.refresh();
     toast(current ? `Project: ${projectLabel(current, currentFolder)}` : 'No project: outputs go to Unsorted');
   }

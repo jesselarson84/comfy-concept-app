@@ -45,6 +45,8 @@ export function createEditStore({ projects, dataDir, now = Date.now }) {
     let ents; try { ents = fs.readdirSync(dir); } catch { return []; }
     return ents.filter((n) => n.endsWith(EXT) && okId(n.slice(0, -EXT.length))).map((n) => ({ project: projectId, file: path.join(dir, n) }));
   }
+  /** Batch 43: how many edits the projects hold (null = the no-project folder), for the delete confirm. */
+  const countIn = (ids) => (projects.available() ? ids.reduce((n, id) => n + filesIn(id).length, 0) : 0);
   const allFiles = () => [null, ...projects.list().filter((p) => !p.missing).map((p) => p.id)].flatMap(filesIn);
   function find(id) {
     need();
@@ -68,6 +70,7 @@ export function createEditStore({ projects, dataDir, now = Date.now }) {
 
   return {
     available: () => projects.available(),
+    countIn,
     /** Every edit, newest first (light: what the list and Files need). */
     list() {
       if (!projects.available()) return [];
