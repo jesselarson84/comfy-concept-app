@@ -230,7 +230,7 @@ test('Files: no Claude button in the selection bar; the Claude button sees the s
   await page.waitForSelector('.history .thumb[data-id]');
   const ids = await page.$$eval('.history .thumb[data-id]', (b) => b.map((x) => x.dataset.id));
   assert.ok(ids.length >= 2);
-  await app((x) => { const hv = window.conceptApp.historyView; hv.startSelect(x[1]); hv.toggle(x[0]); }, ids);
+  await app((x) => { const hv = window.conceptApp.historyView; hv.startSelect(x[1]); hv.toggleSelect(x[0]); }, ids);
   assert.equal(await page.locator('.sel-bar [data-act="ask-claude"]').count(), 0, 'batch 31: gone from the selection bar');
   assert.equal(await page.locator('.sel-bar [data-act="more"]').count(), 0, 'batch 17: no ⋮ in the selection bar');
   await app(() => sessionStorage.removeItem('claudeChat.v1'));
