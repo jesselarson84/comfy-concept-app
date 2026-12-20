@@ -769,6 +769,11 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/drive/save' && req.method === 'POST') {
       let body;
       try { body = parseJsonBody((await readBody(req, 64 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      // Batch 43: kid devices: the same picture check as /view (a file ComfyUI no longer has could not be checked: hidden).
+      if (req.kid) {
+        const q = new URLSearchParams({ filename: String(body.filename || ''), subfolder: String(body.subfolder || ''), type: 'output' });
+        if (!(await kidsafe.sourceAllowed(q, req.deviceId)).ok) return json(res, 403, { error: 'Hidden by Kid mode, so it can\'t be saved', kidMode: true });
+      }
       const historyFiles = new Set(historyOutputs(history).map((f) => `${f.subfolder}/${f.filename}`));
       try { return json(res, 200, await saveToDrive(body, { driveDir: cfg.driveDir, comfyUrl: cfg.comfyUrl, outputSubfolder: cfg.outputSubfolder, historyFiles, defaults: saveDefaults(body.project) })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }

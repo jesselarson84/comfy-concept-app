@@ -310,3 +310,13 @@ test('wiring: Drive-only results are closed to kids where the copy is served; fi
   assert.match(fs.readFileSync(path.join(ROOT, 'server/filer.js'), 'utf8'), /if \(!now \|\| !outputsOf\(now\)\.some/);
   assert.ok(!/req\.destroy\(\)/.test(fs.readFileSync(path.join(ROOT, 'server/lora-library.js'), 'utf8')));
 });
+
+test('batch 43: Save to Drive and the video player honour Kid mode', () => {
+  const idx = fs.readFileSync(path.join(ROOT, 'server/index.js'), 'utf8');
+  const drive = idx.slice(idx.indexOf("p === '/api/drive/save'"));
+  assert.match(drive.slice(0, 900), /req\.kid[\s\S]*kidsafe\.sourceAllowed\(q, req\.deviceId\)[\s\S]*403/);
+  const main = fs.readFileSync(path.join(ROOT, 'app/js/main.js'), 'utf8');
+  const save = main.slice(main.indexOf('async function saveToDrive('));
+  assert.ok(save.indexOf('api.kidHides') > 0 && save.indexOf('api.kidHides') < save.indexOf('driveSheet.choose'), 'checked before the Save sheet opens');
+  assert.match(fs.readFileSync(path.join(ROOT, 'app/js/ui/video-player.js'), 'utf8'), /X-Kid-Mode[\s\S]{0,80}Hidden by Kid mode/);
+});

@@ -44,7 +44,7 @@ export class VideoPlayer {
       this.status.textContent = 'This video cannot be played here. Download it instead.';
       // Gone from the PC and from Drive (/view answers 404): say so, not "download it".
       const src = v.getAttribute('src');
-      fetch(src, { method: 'HEAD' }).then((r) => { if (r.status === 404 && v.getAttribute('src') === src) { this.status.textContent = 'This video was removed from the PC. Close Files and open it again to clear it from the list.'; } }).catch(() => {});
+      fetch(src, { method: 'HEAD' }).then((r) => { if (r.headers.get('X-Kid-Mode') && v.getAttribute('src') === src) { this.status.textContent = 'Hidden by Kid mode'; return; } if (r.status === 404 && v.getAttribute('src') === src) { this.status.textContent = 'This video was removed from the PC. Close Files and open it again to clear it from the list.'; } }).catch(() => {});
     });
     // Swipe sideways to the folder's next / previous result (Files).
     this.swipe = swipeNav({ root: this.ov.root, surface: this.stage, visual: v });

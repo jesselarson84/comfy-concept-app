@@ -481,6 +481,8 @@ const driveSheet = new DriveFolderSheet();
 async function saveToDrive(f, kind, { phone } = {}) {
   const k = kind || fileKind(f);
   const driveKind = ['3d', 'audio', 'video'].includes(k) ? k : 'image';
+  // Batch 43: Kid mode: a hidden file is refused before the Save sheet opens (the PC refuses it too).
+  if (await api.kidHides([viewUrl(f)])) { toast('Hidden by Kid mode, so it can\'t be saved'); return null; }
   const folder = await driveSheet.choose(driveKind, { phone: !!phone });
   if (folder === PHONE) { phone(); return null; }
   if (folder === null) return null;
