@@ -994,5 +994,115 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   }, workflow: wf };
 }
 
+
+// ---- 3D Assets / Texture a Model (batch 44, COMFY-18) ---------------------------------
+// A 3D model in (a GLB from the app, a 3D app or an earlier result), a textured GLB out:
+// base colour, roughness / metallic, ambient occlusion and a normal map, all inside one file
+// (glTF: occlusion + roughness + metallic packed as ORM). One ComfyUI graph:
+//   1. Load the model. When its own UVs cannot carry a texture (none, outside 0..1, or several
+//      materials stacked on one square) it is simplified to 40,000 faces and unwrapped, and the
+//      original stays as the high-detail copy for the normal map and occlusion. (Has Usable UVs,
+//      our add-on node, picks the branch; ComfyUI only runs the one that is used.)
+//   2. A reference picture: yours, else Qwen Image Edit 2511 paints the front view from the description.
+//   3. UltraTex (FLUX.2 Klein base 9B + the UltraTex LoRAs, ComfyUI's official template) paints six
+//      views twice: colour, then metal / roughness. Both are baked onto the UVs.
+//   4. Fill Unseen Texture (our add-on node) fills the spots no camera saw head-on (the streaks).
+//   5. Normal map + occlusion baked from the high-detail model, one GLB saved.
+// Tested 2026-12-20 on the RTX 5080: about 80 s per model with a reference picture; 2.5 to 4 min when
+// Qwen paints it. Licence: FLUX.2 Klein base 9B and the UltraTex LoRAs are FLUX Non-Commercial.
+{
+  const q = read('qwen-edit-2511.json').workflow;
+  const wf = {};
+  const add = (id, class_type, inputs, title) => { wf[id] = { inputs, class_type, _meta: { title: title || class_type } }; return id; };
+  const RES = 2048, V = 1024;
+  add('ld', 'Load3DAdvanced', { model_file: '3d/example.glb', viewport_state: {}, width: 1024, height: 1024 }, '3D model #3d');
+  add('hi', 'Get3DComponents', { model_3d: L('ld', 0) }, 'High-detail mesh (the model as it came)');
+  add('uvok', 'ConceptMeshHasUsableUVs', { mesh: L('hi') }, 'Does it have UVs the paint can go on?');
+  add('dec', 'DecimateMesh', { mesh: L('hi'), target_face_count: 40000, placement_mode: 'midpoint' }, 'Simplify (only when it needs new UVs)');
+  add('uvm', 'UnwrapMesh', { mesh: L('dec'), segmenter: 'pec', resolution: RES, padding: 4, weld_distance: 0 }, 'Unwrap (only when it needs new UVs)');
+  add('lo', 'ComfySwitchNode', { switch: L('uvok'), on_false: L('uvm'), on_true: L('hi') }, 'Mesh to paint: its own UVs, or the unwrapped copy');
+  add('cam', 'CreateCameraOrbit', { camera_info: L('lo'), count: 4, yaw: 360, pitch: 0, poles: 'top and bottom' }, 'Six cameras');
+  add('rn', 'RenderMesh', { mesh: L('lo'), mode: 'world normal', width: V, height: V, background: '#ffffff', camera_info: L('cam') }, 'Render the six shape views');
+  add('seed', 'PrimitiveInt', { value: 5 }, 'Seed #seed');
+  // the reference: my picture, or Qwen paints the front view from the description
+  for (const id of ['1', '2', '4', '5']) wf['q' + id] = structuredClone(q[id]);
+  wf.q2.inputs.model = ['q1', 0];
+  add('q3', 'ModelSamplingAuraFlow', { shift: 3.1, sampling: 'flow', model: L('q2') }, 'ModelSamplingAuraFlow');
+  add('q13', 'CFGNorm', { strength: 1, model: L('q3') }, 'CFGNorm');
+  add('rs', 'RenderMesh', { mesh: L('lo'), mode: 'solid', width: V, height: V, background: '#ffffff', camera_info: L('cam') }, 'Render the grey model');
+  add('front', 'ImageFromBatch', { image: L('rs'), batch_index: 0, length: 1 }, 'Front view');
+  add('p', 'TextEncodeQwenImageEditPlus', { prompt: 'a finished object', clip: L('q4'), image1: L('front') }, 'Describe the object #prompt');
+  add('n', 'TextEncodeQwenImageEditPlus', { prompt: '', clip: L('q4'), image1: L('front') }, 'Negative');
+  add('lat', 'VAEEncode', { pixels: L('front'), vae: L('q5') }, 'Front view latent');
+  add('pr', 'ReferenceLatent', { conditioning: L('p'), latent: L('lat') }, 'Reference latent (positive)');
+  add('nr', 'ReferenceLatent', { conditioning: L('n'), latent: L('lat') }, 'Reference latent (negative)');
+  add('pm', 'FluxKontextMultiReferenceLatentMethod', { conditioning: L('pr'), reference_latents_method: 'index_timestep_zero' }, 'Reference method (positive)');
+  add('nm', 'FluxKontextMultiReferenceLatentMethod', { conditioning: L('nr'), reference_latents_method: 'index_timestep_zero' }, 'Reference method (negative)');
+  add('qk', 'KSampler', { seed: L('seed'), steps: 4, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: L('q13'), positive: L('pm'), negative: L('nm'), latent_image: L('lat') }, 'Paint the front view');
+  add('qd', 'VAEDecode', { samples: L('qk'), vae: L('q5') }, 'Painted front view');
+  add('refimg', 'LoadImage', { image: 'example.png' }, 'My reference picture #image');
+  add('refsw', 'ComfySwitchNode', { switch: false, on_false: L('qd'), on_true: L('refimg') }, 'Reference: painted by Qwen, or my picture');
+  add('refsz', 'ResizeAndPadImage', { image: L('refsw'), target_width: V, target_height: V, padding_color: 'white', interpolation: 'area' }, 'Reference, square');
+  add('bgm', 'LoadBackgroundRemovalModel', { bg_removal_name: 'birefnet_v2_dis5k_bf16.safetensors' }, 'Load BiRefNet');
+  add('refm', 'RemoveBackground', { bg_removal_model: L('bgm'), image: L('refsz') }, 'Cut the reference out');
+  // UltraTex
+  add('u', 'UNETLoader', { unet_name: 'flux-2-klein-base-9b_int8_convrot.safetensors', weight_dtype: 'default' }, 'Load FLUX.2 Klein base 9B (int8)');
+  add('bsa', 'BlockSparseAttention', { model: L('u'), selection: 'sla', 'selection.keep_percent': 20, start_percent: 0, end_percent: 1, dense_blocks: '', min_tokens: 12288, extra_tokens: 256, sink_conditioning: 'exact_kv_and_rows', verbose: false }, 'Sparse attention');
+  add('dl', 'LoraLoaderModelOnly', { model: L('bsa'), lora_name: 'flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors', strength_model: 0.5 }, 'Distill LoRA');
+  add('ma', 'LoraLoaderModelOnly', { model: L('dl'), lora_name: 'ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors', strength_model: 1 }, 'UltraTex colour LoRA');
+  add('mm', 'LoraLoaderModelOnly', { model: L('bsa'), lora_name: 'ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors', strength_model: 1 }, 'UltraTex metal / roughness LoRA');
+  add('ce', 'ConditioningLoader', { conditioning_name: 'flux-2-klein-9b_empty_prompt.safetensors' }, 'Empty prompt');
+  add('vae', 'VAELoader', { vae_name: 'ultratex_flux2_vae_fp32.safetensors' }, 'UltraTex VAE');
+  add('uc', 'UltraTexConditioning', { conditioning: L('ce'), vae: L('vae'), normals: L('rn'), masks: L('rn', 1), reference: L('refsz'), reference_mask: L('refm'), extra_views: 'off' }, 'UltraTex conditioning');
+  add('el', 'EmptyFlux2LatentImage', { width: V, height: V, batch_size: 6 }, 'Six empty views');
+  add('ka', 'KSampler', { seed: L('seed'), steps: 4, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: L('ma'), positive: L('uc'), negative: L('uc'), latent_image: L('el') }, 'Paint the colour of six views');
+  add('km', 'KSampler', { seed: L('seed'), steps: 8, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: L('mm'), positive: L('uc'), negative: L('uc'), latent_image: L('el') }, 'Paint metal / roughness of six views');
+  add('da', 'VAEDecode', { samples: L('ka'), vae: L('vae') }, 'Colour views');
+  add('dm', 'VAEDecode', { samples: L('km'), vae: L('vae') }, 'Metal / roughness views');
+  add('ba', 'BakeTextureFromViews', { mesh: L('lo'), images: L('da'), camera_info: L('cam'), resolution: RES, blend_exponent: 4, fill_unseen: true }, 'Bake the colour onto the UVs');
+  add('bm', 'BakeTextureFromViews', { mesh: L('lo'), images: L('dm'), camera_info: L('cam'), resolution: RES, blend_exponent: 4, fill_unseen: true }, 'Bake metal / roughness onto the UVs');
+  add('fa', 'ConceptFillUnseenTexture', { mesh: L('lo'), image: L('ba'), confidence: L('ba', 1), camera_info: L('cam'), low: 0.1, high: 0.25 }, 'Fill the spots no camera saw (colour)');
+  add('fm', 'ConceptFillUnseenTexture', { mesh: L('lo'), image: L('bm'), confidence: L('ba', 1), camera_info: L('cam'), low: 0.1, high: 0.25 }, 'Fill the spots no camera saw (metal / roughness)');
+  add('split', 'SplitImageChannels', { image: L('fm') }, 'Roughness (green) and metallic (blue)');
+  add('nm2', 'BakeNormalMapFromMesh', { low_poly: L('lo'), high_poly: L('hi'), resolution: RES, cage_distance: 0.02, ignore_backfaces: true }, 'Bake the normal map');
+  add('ao', 'BakeAmbientOcclusion', { low_poly: L('lo'), high_poly: L('hi'), resolution: RES, samples: 64, max_distance: 0.25, strength: 1, bias: 0.002 }, 'Bake the occlusion');
+  add('apply', 'ApplyTextureToMesh', { mesh: L('lo'), base_color: L('fa'), metallic: L('split', 2), roughness: L('split', 1), occlusion: L('ao'), normal_map: L('nm2') }, 'Put all maps on the model');
+  add('glb', 'SaveGLB', { mesh: L('apply'), filename_prefix: 'concept-app/texture_model' }, 'Save 3D Model');
+  add('s1', 'SaveImage', { images: L('fa'), filename_prefix: 'concept-app/texture_model_basecolor' }, 'Save base colour map');
+  add('s2', 'SaveImage', { images: L('nm2'), filename_prefix: 'concept-app/texture_model_normal' }, 'Save normal map');
+  add('s3', 'SaveImage', { images: L('ao'), filename_prefix: 'concept-app/texture_model_occlusion' }, 'Save occlusion map');
+  add('s4', 'SaveImage', { images: L('split', 1), filename_prefix: 'concept-app/texture_model_roughness' }, 'Save roughness map');
+  add('s5', 'SaveImage', { images: L('split', 2), filename_prefix: 'concept-app/texture_model_metallic' }, 'Save metallic map');
+  const SAVES = ['s1', 's2', 's3', 's4', 's5'];
+  files['wf-texture-model'] = { preset: {
+    kind: 'workflow', group: '3D Assets', label: 'Texture a Model', menuPath: '3D Assets/Texture a Model', menuOrder: 2,
+    source: 'Batch 44 (COMFY-18, Proposal v2): ComfyUI UltraTex (FLUX.2 Klein base 9B + UltraTex colour and metal/roughness LoRAs), baked onto the UVs, our Fill Unseen Texture node for spots no camera saw, normal + occlusion baked from the high-detail mesh, one GLB. Qwen Image Edit 2511 paints the reference when none is given.',
+    output: '3d',
+    description: 'Paints a 3D model: base colour, roughness, metallic, ambient occlusion and a normal map, saved inside one GLB. Give a reference picture, or describe the object and Qwen paints one first. A model without usable UVs is simplified to 40,000 faces and unwrapped (your original stays as the high-detail copy). FLUX.2 Klein base 9B and the UltraTex LoRAs are free for personal use (non-commercial licence).',
+    promptDefault: 'natural, realistic materials in believable colours',
+    promptFormat: { template: 'Picture 1 is an untextured grey 3D model on a white background. Paint it as a finished, fully textured object: {text}. Keep its exact silhouette, size and position. Soft even studio lighting, no cast shadows. Keep the background pure white.' },
+    pruneSwitches: true,
+    inputs: [{ kind: '3d', node: 'ld', input: 'model_file', label: '3D model' }],
+    optional: [{ node: 'refimg', flag: { node: 'refsw', input: 'switch' } }],
+    params: {
+      texture: { node: 'ba', input: 'resolution', also: [{ node: 'bm', input: 'resolution' }, { node: 'nm2', input: 'resolution' }, { node: 'ao', input: 'resolution' }, { node: 'uvm', input: 'resolution' }], type: 'enum', options: [1024, 2048], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, span2: true, info: 'Size of every map (base colour, roughness, metallic, occlusion, normal) in pixels. 2K (2048) is the tested default; 1K is quicker and uses less memory.' },
+      faces: { node: 'dec', input: 'target_face_count', type: 'int', min: 10000, max: 100000, step: 5000, default: 40000, label: 'Faces when unwrapping', control: 'stepper', info: 'Only used when the model has no UVs the paint can go on: it is simplified to about this many faces and unwrapped. The original stays as the high-detail copy for the normal map and occlusion. A model with its own good UVs keeps its mesh as it is.' },
+      maps: { node: 's1', input: 'filename_prefix', type: 'enum', options: ['off', 'on'], default: 'off', label: 'Also save maps as pictures', control: 'seg', labels: { off: 'Off', on: 'On' }, span2: true, set: { off: SAVES.map((n) => ({ node: n, remove: true })) }, info: 'On: base colour, normal, occlusion, roughness and metallic are also saved as separate pictures, next to the GLB. Off: they stay inside the GLB only.' },
+    },
+    files: [
+      { folder: 'diffusion_models', file: 'flux-2-klein-base-9b_int8_convrot.safetensors' }, { folder: 'loras', file: 'flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors' },
+      { folder: 'loras', file: 'ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors' }, { folder: 'loras', file: 'ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors' },
+      { folder: 'embeddings', file: 'flux-2-klein-9b_empty_prompt.safetensors' }, { folder: 'vae', file: 'ultratex_flux2_vae_fp32.safetensors' }, { folder: 'background_removal', file: 'birefnet_v2_dis5k_bf16.safetensors' },
+    ],
+    maxBatch: 1,
+    vram: { estMB: 15500, basis: 'UltraTex: FLUX.2 Klein base 9B int8 + 2 LoRAs with sparse attention; Qwen Image Edit 2511 (fp8) runs first when no reference picture is given and is offloaded before it', measuredMB: 15500, measuredOn: 'RTX 5080 16 GB, 2026-12-20 (includes the desktop)', measuredTime: 'about 80 s per model with a reference picture; 2.5 to 4 minutes when Qwen paints it' },
+    info: {
+      '3d': 'The model to paint: a GLB, GLTF, OBJ or FBX from a 3D app, or one of your earlier results ("From Comfy UI"). Several materials are merged into one texture. A model with usable UVs keeps them; otherwise it is unwrapped again.',
+      image: 'Optional: a picture of how the finished object should look (colours, materials), seen from the front. Leave it empty and Qwen paints one from your description.',
+      prompt: 'What the object is made of and looks like ("a weathered brass robot with a red lens"). Used only when you give no reference picture. Leave it empty for natural, realistic materials.',
+    },
+  }, workflow: wf };
+}
+
 for (const [id, f] of Object.entries(files)) fs.writeFileSync(path.join(OUT, `${id}.json`), JSON.stringify(f, null, 1) + '\n');
 console.log(Object.keys(files).join('\n'));

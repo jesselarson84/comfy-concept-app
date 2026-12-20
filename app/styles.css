@@ -1706,6 +1706,18 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-tl.done .lb-tlno { background: #14c2a3; color: #06201b; }
 .lb-tl.now .lb-tlno { background: #0e8af0; color: #fff; }
 
+/* Batch 44 (COMFY-343): on a phone Batch and Seed get their own rows so a 16-digit seed (up to 2^50) is never cut off. */
+@media (max-width: 480px) {
+  .quick { grid-template-columns: minmax(0, 1fr); }
+  .quick > #batch-field .stepper.fill { width: 100%; }
+  .seed.full .seed-val { padding: 0 8px; }
+}
+
+/* Batch 44 (COMFY-140): audio cover art in the player; the tile shows it through the poster. */
+.ap-cover { display: block; width: min(100%, 360px); max-height: 38vh; aspect-ratio: 1; object-fit: cover; border-radius: 14px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+.ap-body.has-cover .ap-icon { display: none; }
+.thumb.is-audio img { object-fit: cover; }
+
 /* Batch 43: Browse ACTIVE's path row. In the project picker's grid list (a scroll container full of
    rows) an auto row holding a scroll container (the crumbs scroll sideways) shrank to its 6 px
    padding: it keeps the height of one crumb. */

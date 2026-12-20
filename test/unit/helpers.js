@@ -64,7 +64,7 @@ export async function startStack({ stepMs = 20, comfyDown = false, ollamaDown = 
   let claudeMock = null, claudeBase = null;
   if (claude) { claudeMock = createMockClaude(); claudeBase = `http://127.0.0.1:${await listen(claudeMock.server)}`; }
   const claudeOpts = claude ? { claude: { ...(await testClaudeOptions(claudeBase)), ...(appOptions.claude || {}) } } : {};
-  const app = createApp(cfg, { runSmi, os: fakeOs, env, ...appOptions, ...claudeOpts });
+  const app = createApp(cfg, { runSmi, os: fakeOs, env, coversOptions: { enabled: false }, ...appOptions, ...claudeOpts }) // batch 44: no automatic cover art in tests unless a test turns it on;
   const port = await listen(app.server);
   const base = `http://127.0.0.1:${port}`;
   return {

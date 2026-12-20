@@ -4,7 +4,7 @@
 // pages as you scroll. Tiles are ComfyUI's small webp previews (lazy loaded);
 // the picked picture itself is loaded at full resolution by reference.js.
 import { h, toast } from './dom.js';
-import { viewUrl } from '../comfy-client.js';
+import { viewUrl, posterUrl } from '../comfy-client.js';
 import { getOutputs } from '../api.js';
 import { Overlay, overlayTop } from './overlay.js';
 
@@ -28,8 +28,8 @@ export class OutputPicker {
 
   /** session: () => [{ filename, subfolder, type }] newest first; onPick(img).
    *  Batch 32: multi: true -> tap to select up to max, then Add calls onPickMany([img, ...]). */
-  open({ session = () => [], onPick, multi = false, max = 100, onPickMany }) {
-    this.onPick = onPick;
+  open({ session = () => [], onPick, multi = false, max = 100, onPickMany, kind = 'image' }) {
+    this.onPick = onPick; this.kind = kind; // batch 44: kind '3d' lists 3D models (tiles are their premade stills)
     Object.assign(this, { multi, max, onPickMany, picked: new Map() });
     this.bar.hidden = !multi;
     this.#count();
@@ -61,7 +61,7 @@ export class OutputPicker {
         tile.classList.toggle('picked', this.picked.has(k)); tile.setAttribute('aria-pressed', String(this.picked.has(k)));
         this.#count();
       } },
-        h('img', { src: viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' }));
+        h('img', { src: this.kind === '3d' ? posterUrl(img, { v: f.v }) : viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' }), this.kind === '3d' ? h('span.thumb-label', {}, f.filename.replace(/\.[^.]+$/, '').slice(-14)) : null);
       this.grid.append(tile);
     }
     this.more.textContent = this.grid.children.length || this.loading ? '' : 'Nothing generated yet.';
@@ -81,7 +81,7 @@ export class OutputPicker {
     this.loading = true;
     const token = this.token;
     try {
-      const r = await getOutputs({ kind: 'image', offset: this.offset, limit: PAGE });
+      const r = await getOutputs({ kind: this.kind || 'image', offset: this.offset, limit: PAGE });
       if (token !== this.token) return;
       this.offset += r.items.length;
       this.done = !r.items.length || this.offset >= r.total;

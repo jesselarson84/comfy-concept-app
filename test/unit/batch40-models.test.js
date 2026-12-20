@@ -71,7 +71,7 @@ test('BiRefNet v2: every 3D preset cuts the object out with birefnet_v2_dis5k_bf
   }
   const m = models.find((x) => x.file === BIREF);
   assert.equal(m.folder, 'background_removal');
-  assert.deepEqual([...m.presets].sort(), ['hunyuan3d-21', 'hunyuan3d-refine', 'pixal3d-trellis2', 'wf-photo-to-3d']);
+  assert.deepEqual([...m.presets].sort(), ['hunyuan3d-21', 'hunyuan3d-refine', 'pixal3d-trellis2', 'wf-photo-to-3d', 'wf-texture-model']); // batch 44: Texture a Model cuts the reference out the same way
   assert.ok(!models.some((x) => x.file === 'birefnet.safetensors'), 'the first BiRefNet is no longer used by any preset');
 });
 

@@ -49,7 +49,7 @@ export class SettingsSheet {
     this.opening = true;
     try {
       let kid;
-      try { [this.st, kid] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
+      try { [this.st, kid, this.covers] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null), api.getCoverStatus().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
       const replace = !this.el && await this.leave?.();
       this.kid = kid; this.kidUi = {};
       this.pendingEnable = askKey && !this.st.hasKey;
@@ -132,6 +132,11 @@ export class SettingsSheet {
     this.body.replaceChildren(
       group(h('span.st-section', {}, h('i.i.i-settings'), 'General'),
         h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), reset)),
+      // Batch 44: cover art for audio (server/covers.js)
+      this.covers && !kidOn ? group(h('span.st-section', {}, h('i.i.i-image'), 'Audio'),
+        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Cover new audio automatically'), h('small', {}, 'After a song or voice clip is made, Qwen writes a picture prompt from what it was made from and Z-Image Turbo paints a square cover. It shows on the tile and in the player, and goes inside the file when you Download or Share. Turn it off to make covers only with the Cover button in the player.')),
+          h('input', { type: 'checkbox', role: 'switch', id: 'st-covers', checked: !!this.covers.auto, 'aria-label': 'Cover new audio automatically',
+            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } }))) : '',
       kidCard(this),
       kidOn ? '' : group(h('span.st-section', {}, claudeLogo(18), 'Claude'),
       h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), sw),

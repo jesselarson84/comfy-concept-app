@@ -2,10 +2,11 @@
 // ACE-Step): play/pause, scrub bar, waveform, duration, Download and Save to
 // Drive. Playback streams from ComfyUI's /view with a plain <audio> element;
 // the waveform is drawn from the decoded file (Web Audio decodeAudioData).
-import { h } from './dom.js';
-import { viewUrl } from '../comfy-client.js';
+import { h, toast } from './dom.js';
+import { viewUrl, posterUrl } from '../comfy-client.js';
+import * as api from '../api.js';
 import { Overlay, overlayTop } from './overlay.js';
-import { fileMoreButton } from './action-menu.js';
+import { fileMoreButton, ActionMenu } from './action-menu.js';
 import { swipeNav, slideIn } from './swipe-nav.js';
 
 /** "m:ss" (or "h:mm:ss"). */
@@ -45,9 +46,10 @@ export class AudioPlayer {
     this.time = h('span.ap-time', {}, '0:00 / 0:00');
     this.err = h('p.ap-error', { role: 'alert', hidden: true }, 'This audio cannot be played here');
     this.caption = h('div.ap-caption');
-    this.top = overlayTop('', () => this.close(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
+    this.top = overlayTop('', () => this.close(), this.coverBtn = this.#coverButton(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.ov.root.append(this.top,
       (this.body = h('div.ap-body', {},
+        (this.coverImg = h('img.ap-cover', { alt: '', hidden: true })),
         h('div.ap-icon', {}, h('i.i.i-volume-2')),
         this.caption,
         this.err,
@@ -82,6 +84,7 @@ export class AudioPlayer {
     this.top.setTitle(file.filename);
     this.caption.textContent = meta.prompt || '';
     this.err.hidden = true; this.playBtn.disabled = false;
+    this.#showCover();
     this.peaks = null; this.decodedDuration = 0; this.waveState = 'loading';
     this.audio.src = viewUrl(file);
     this.audio.load();
@@ -90,6 +93,44 @@ export class AudioPlayer {
     slideIn(this.body, dir); // only the content moves: the player stays solid, so Files never shows through
     this.#paint();
     this.#loadWave(file);
+  }
+
+  /** Batch 44: the cover (file.cover is set by the PC when it has one) above the wave. */
+  #showCover() {
+    const f = this.file, on = !!f?.cover && (f.type || 'output') === 'output';
+    this.coverImg.hidden = !on;
+    this.body.classList.toggle('has-cover', on);
+    if (on) { this.coverImg.onerror = () => { this.coverImg.hidden = true; this.body.classList.remove('has-cover'); }; this.coverImg.src = `/api/cover?${new URLSearchParams({ filename: f.filename, subfolder: f.subfolder || '', type: f.type || 'output', size: 'lg', v: f.v ?? '' })}`; }
+    else this.coverImg.removeAttribute('src');
+  }
+
+  /** The "Cover" button: a new cover, one of the app's pictures, or none. */
+  #coverButton() {
+    const menu = new ActionMenu();
+    const btn = h('button.icon-btn.more-btn.cover-btn', { type: 'button', title: 'Cover', 'aria-label': 'Cover', 'aria-haspopup': 'menu', dataset: { act: 'cover' },
+      onclick: () => {
+        const f = this.file; if (!f || (f.type || 'output') !== 'output') return;
+        menu.open(btn, [{ title: 'Cover art', items: [
+          { act: 'cover-make', icon: 'i-image', label: f.cover ? 'New cover' : 'Make a cover', sub: 'Qwen writes a prompt, Z-Image Turbo paints it', fn: () => this.#coverDo('make') },
+          { act: 'cover-pick', icon: 'i-images', label: 'Use a picture from Files', fn: () => this.hooks.onPickCover?.(f, async (pic) => { await this.#coverDo('use', pic); }) , hidden: !this.hooks.onPickCover },
+          { act: 'cover-remove', icon: 'i-trash-2', label: 'Remove the cover', danger: true, hidden: !f.cover, fn: () => this.#coverDo('remove') },
+        ] }]);
+      } }, h('i.i.i-image'));
+    return btn;
+  }
+
+  async #coverDo(action, pic) {
+    const f = this.file; if (!f) return;
+    if (action === 'make') toast('Painting the cover… this can take a minute or two', 120000);
+    this.coverBtn.disabled = true;
+    try {
+      await api.coverAction(f, action, pic);
+      f.cover = action !== 'remove';
+      f.v = `${String(f.v ?? '').replace(/c\d+$/, '')}c${Date.now()}`;
+      this.#showCover();
+      this.hooks.onCoverChange?.(f);
+      toast(action === 'remove' ? 'Cover removed' : 'Cover ready');
+    } catch (e) { toast(e.message, 6000); } finally { this.coverBtn.disabled = false; }
   }
 
   toggle() { if (this.audio.paused) this.audio.play().catch(() => {}); else this.audio.pause(); }

@@ -581,6 +581,15 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     inflight.set(key, p);
     return p;
   }
+  /** Batch 44: the picture check for a picture file on the PC itself (an audio cover). key: what makes it unique (name + mtime). */
+  async function scanLocal(file, key) {
+    const k = `local|${key}`;
+    if (scans[k]) return scans[k];
+    try {
+      const j = judgeScores(await classifier.scores([file]), false, threshold);
+      const v = { ...j, at: now() }; scans[k] = v; saveScansSoon(); return v;
+    } catch (e) { return { ok: false, reason: e.message }; }
+  }
   /** Gate for GET /comfy/view on a kid device. query: URLSearchParams of the request. */
   async function viewAllowed(query, devId) {
     const v = await scanFile({ filename: query.get('filename'), subfolder: query.get('subfolder'), type: query.get('type') });
@@ -663,7 +672,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   return {
     device, isKid, status,
     /** A device with no id yet (first request): a kid one when the parent said new devices are. */
-    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
+    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, scanLocal, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
     /** Batch 43: the word list alone (instant): the first listed word in text, or null. */
     textHit: (text) => wordHit(text, wordList()),
     /** Batch 43: the device that queued a kid job (null: not a kid job this server queued). */

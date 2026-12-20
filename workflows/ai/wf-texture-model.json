@@ -1,0 +1,1124 @@
+{
+ "preset": {
+  "kind": "workflow",
+  "group": "3D Assets",
+  "label": "Texture a Model",
+  "menuPath": "3D Assets/Texture a Model",
+  "menuOrder": 2,
+  "source": "Batch 44 (COMFY-18, Proposal v2): ComfyUI UltraTex (FLUX.2 Klein base 9B + UltraTex colour and metal/roughness LoRAs), baked onto the UVs, our Fill Unseen Texture node for spots no camera saw, normal + occlusion baked from the high-detail mesh, one GLB. Qwen Image Edit 2511 paints the reference when none is given.",
+  "output": "3d",
+  "description": "Paints a 3D model: base colour, roughness, metallic, ambient occlusion and a normal map, saved inside one GLB. Give a reference picture, or describe the object and Qwen paints one first. A model without usable UVs is simplified to 40,000 faces and unwrapped (your original stays as the high-detail copy). FLUX.2 Klein base 9B and the UltraTex LoRAs are free for personal use (non-commercial licence).",
+  "promptDefault": "natural, realistic materials in believable colours",
+  "promptFormat": {
+   "template": "Picture 1 is an untextured grey 3D model on a white background. Paint it as a finished, fully textured object: {text}. Keep its exact silhouette, size and position. Soft even studio lighting, no cast shadows. Keep the background pure white."
+  },
+  "pruneSwitches": true,
+  "inputs": [
+   {
+    "kind": "3d",
+    "node": "ld",
+    "input": "model_file",
+    "label": "3D model"
+   }
+  ],
+  "optional": [
+   {
+    "node": "refimg",
+    "flag": {
+     "node": "refsw",
+     "input": "switch"
+    }
+   }
+  ],
+  "params": {
+   "texture": {
+    "node": "ba",
+    "input": "resolution",
+    "also": [
+     {
+      "node": "bm",
+      "input": "resolution"
+     },
+     {
+      "node": "nm2",
+      "input": "resolution"
+     },
+     {
+      "node": "ao",
+      "input": "resolution"
+     },
+     {
+      "node": "uvm",
+      "input": "resolution"
+     }
+    ],
+    "type": "enum",
+    "options": [
+     1024,
+     2048
+    ],
+    "default": 2048,
+    "label": "Texture size",
+    "control": "seg",
+    "labels": {
+     "1024": "1K",
+     "2048": "2K"
+    },
+    "span2": true,
+    "info": "Size of every map (base colour, roughness, metallic, occlusion, normal) in pixels. 2K (2048) is the tested default; 1K is quicker and uses less memory."
+   },
+   "faces": {
+    "node": "dec",
+    "input": "target_face_count",
+    "type": "int",
+    "min": 10000,
+    "max": 100000,
+    "step": 5000,
+    "default": 40000,
+    "label": "Faces when unwrapping",
+    "control": "stepper",
+    "info": "Only used when the model has no UVs the paint can go on: it is simplified to about this many faces and unwrapped. The original stays as the high-detail copy for the normal map and occlusion. A model with its own good UVs keeps its mesh as it is."
+   },
+   "maps": {
+    "node": "s1",
+    "input": "filename_prefix",
+    "type": "enum",
+    "options": [
+     "off",
+     "on"
+    ],
+    "default": "off",
+    "label": "Also save maps as pictures",
+    "control": "seg",
+    "labels": {
+     "off": "Off",
+     "on": "On"
+    },
+    "span2": true,
+    "set": {
+     "off": [
+      {
+       "node": "s1",
+       "remove": true
+      },
+      {
+       "node": "s2",
+       "remove": true
+      },
+      {
+       "node": "s3",
+       "remove": true
+      },
+      {
+       "node": "s4",
+       "remove": true
+      },
+      {
+       "node": "s5",
+       "remove": true
+      }
+     ]
+    },
+    "info": "On: base colour, normal, occlusion, roughness and metallic are also saved as separate pictures, next to the GLB. Off: they stay inside the GLB only."
+   }
+  },
+  "files": [
+   {
+    "folder": "diffusion_models",
+    "file": "flux-2-klein-base-9b_int8_convrot.safetensors"
+   },
+   {
+    "folder": "loras",
+    "file": "flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors"
+   },
+   {
+    "folder": "loras",
+    "file": "ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors"
+   },
+   {
+    "folder": "loras",
+    "file": "ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors"
+   },
+   {
+    "folder": "embeddings",
+    "file": "flux-2-klein-9b_empty_prompt.safetensors"
+   },
+   {
+    "folder": "vae",
+    "file": "ultratex_flux2_vae_fp32.safetensors"
+   },
+   {
+    "folder": "background_removal",
+    "file": "birefnet_v2_dis5k_bf16.safetensors"
+   }
+  ],
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 15500,
+   "basis": "UltraTex: FLUX.2 Klein base 9B int8 + 2 LoRAs with sparse attention; Qwen Image Edit 2511 (fp8) runs first when no reference picture is given and is offloaded before it",
+   "measuredMB": 15500,
+   "measuredOn": "RTX 5080 16 GB, 2026-12-20 (includes the desktop)",
+   "measuredTime": "about 80 s per model with a reference picture; 2.5 to 4 minutes when Qwen paints it"
+  },
+  "info": {
+   "3d": "The model to paint: a GLB, GLTF, OBJ or FBX from a 3D app, or one of your earlier results (\"From Comfy UI\"). Several materials are merged into one texture. A model with usable UVs keeps them; otherwise it is unwrapped again.",
+   "image": "Optional: a picture of how the finished object should look (colours, materials), seen from the front. Leave it empty and Qwen paints one from your description.",
+   "prompt": "What the object is made of and looks like (\"a weathered brass robot with a red lens\"). Used only when you give no reference picture. Leave it empty for natural, realistic materials."
+  }
+ },
+ "workflow": {
+  "ld": {
+   "inputs": {
+    "model_file": "3d/example.glb",
+    "viewport_state": {},
+    "width": 1024,
+    "height": 1024
+   },
+   "class_type": "Load3DAdvanced",
+   "_meta": {
+    "title": "3D model #3d"
+   }
+  },
+  "hi": {
+   "inputs": {
+    "model_3d": [
+     "ld",
+     0
+    ]
+   },
+   "class_type": "Get3DComponents",
+   "_meta": {
+    "title": "High-detail mesh (the model as it came)"
+   }
+  },
+  "uvok": {
+   "inputs": {
+    "mesh": [
+     "hi",
+     0
+    ]
+   },
+   "class_type": "ConceptMeshHasUsableUVs",
+   "_meta": {
+    "title": "Does it have UVs the paint can go on?"
+   }
+  },
+  "dec": {
+   "inputs": {
+    "mesh": [
+     "hi",
+     0
+    ],
+    "target_face_count": 40000,
+    "placement_mode": "midpoint"
+   },
+   "class_type": "DecimateMesh",
+   "_meta": {
+    "title": "Simplify (only when it needs new UVs)"
+   }
+  },
+  "uvm": {
+   "inputs": {
+    "mesh": [
+     "dec",
+     0
+    ],
+    "segmenter": "pec",
+    "resolution": 2048,
+    "padding": 4,
+    "weld_distance": 0
+   },
+   "class_type": "UnwrapMesh",
+   "_meta": {
+    "title": "Unwrap (only when it needs new UVs)"
+   }
+  },
+  "lo": {
+   "inputs": {
+    "switch": [
+     "uvok",
+     0
+    ],
+    "on_false": [
+     "uvm",
+     0
+    ],
+    "on_true": [
+     "hi",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mesh to paint: its own UVs, or the unwrapped copy"
+   }
+  },
+  "cam": {
+   "inputs": {
+    "camera_info": [
+     "lo",
+     0
+    ],
+    "count": 4,
+    "yaw": 360,
+    "pitch": 0,
+    "poles": "top and bottom"
+   },
+   "class_type": "CreateCameraOrbit",
+   "_meta": {
+    "title": "Six cameras"
+   }
+  },
+  "rn": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "mode": "world normal",
+    "width": 1024,
+    "height": 1024,
+    "background": "#ffffff",
+    "camera_info": [
+     "cam",
+     0
+    ]
+   },
+   "class_type": "RenderMesh",
+   "_meta": {
+    "title": "Render the six shape views"
+   }
+  },
+  "seed": {
+   "inputs": {
+    "value": 5
+   },
+   "class_type": "PrimitiveInt",
+   "_meta": {
+    "title": "Seed #seed"
+   }
+  },
+  "q1": {
+   "inputs": {
+    "unet_name": "qwen_image_edit_2511_fp8mixed.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load Diffusion Model (fp8)"
+   }
+  },
+  "q2": {
+   "inputs": {
+    "lora_name": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+    "strength_model": 1,
+    "model": [
+     "q1",
+     0
+    ]
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "Lightning LoRA (2511)"
+   }
+  },
+  "q4": {
+   "inputs": {
+    "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+    "type": "qwen_image",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load CLIP"
+   }
+  },
+  "q5": {
+   "inputs": {
+    "vae_name": "qwen_image_vae.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "q3": {
+   "inputs": {
+    "shift": 3.1,
+    "sampling": "flow",
+    "model": [
+     "q2",
+     0
+    ]
+   },
+   "class_type": "ModelSamplingAuraFlow",
+   "_meta": {
+    "title": "ModelSamplingAuraFlow"
+   }
+  },
+  "q13": {
+   "inputs": {
+    "strength": 1,
+    "model": [
+     "q3",
+     0
+    ]
+   },
+   "class_type": "CFGNorm",
+   "_meta": {
+    "title": "CFGNorm"
+   }
+  },
+  "rs": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "mode": "solid",
+    "width": 1024,
+    "height": 1024,
+    "background": "#ffffff",
+    "camera_info": [
+     "cam",
+     0
+    ]
+   },
+   "class_type": "RenderMesh",
+   "_meta": {
+    "title": "Render the grey model"
+   }
+  },
+  "front": {
+   "inputs": {
+    "image": [
+     "rs",
+     0
+    ],
+    "batch_index": 0,
+    "length": 1
+   },
+   "class_type": "ImageFromBatch",
+   "_meta": {
+    "title": "Front view"
+   }
+  },
+  "p": {
+   "inputs": {
+    "prompt": "a finished object",
+    "clip": [
+     "q4",
+     0
+    ],
+    "image1": [
+     "front",
+     0
+    ]
+   },
+   "class_type": "TextEncodeQwenImageEditPlus",
+   "_meta": {
+    "title": "Describe the object #prompt"
+   }
+  },
+  "n": {
+   "inputs": {
+    "prompt": "",
+    "clip": [
+     "q4",
+     0
+    ],
+    "image1": [
+     "front",
+     0
+    ]
+   },
+   "class_type": "TextEncodeQwenImageEditPlus",
+   "_meta": {
+    "title": "Negative"
+   }
+  },
+  "lat": {
+   "inputs": {
+    "pixels": [
+     "front",
+     0
+    ],
+    "vae": [
+     "q5",
+     0
+    ]
+   },
+   "class_type": "VAEEncode",
+   "_meta": {
+    "title": "Front view latent"
+   }
+  },
+  "pr": {
+   "inputs": {
+    "conditioning": [
+     "p",
+     0
+    ],
+    "latent": [
+     "lat",
+     0
+    ]
+   },
+   "class_type": "ReferenceLatent",
+   "_meta": {
+    "title": "Reference latent (positive)"
+   }
+  },
+  "nr": {
+   "inputs": {
+    "conditioning": [
+     "n",
+     0
+    ],
+    "latent": [
+     "lat",
+     0
+    ]
+   },
+   "class_type": "ReferenceLatent",
+   "_meta": {
+    "title": "Reference latent (negative)"
+   }
+  },
+  "pm": {
+   "inputs": {
+    "conditioning": [
+     "pr",
+     0
+    ],
+    "reference_latents_method": "index_timestep_zero"
+   },
+   "class_type": "FluxKontextMultiReferenceLatentMethod",
+   "_meta": {
+    "title": "Reference method (positive)"
+   }
+  },
+  "nm": {
+   "inputs": {
+    "conditioning": [
+     "nr",
+     0
+    ],
+    "reference_latents_method": "index_timestep_zero"
+   },
+   "class_type": "FluxKontextMultiReferenceLatentMethod",
+   "_meta": {
+    "title": "Reference method (negative)"
+   }
+  },
+  "qk": {
+   "inputs": {
+    "seed": [
+     "seed",
+     0
+    ],
+    "steps": 4,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "q13",
+     0
+    ],
+    "positive": [
+     "pm",
+     0
+    ],
+    "negative": [
+     "nm",
+     0
+    ],
+    "latent_image": [
+     "lat",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "Paint the front view"
+   }
+  },
+  "qd": {
+   "inputs": {
+    "samples": [
+     "qk",
+     0
+    ],
+    "vae": [
+     "q5",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "Painted front view"
+   }
+  },
+  "refimg": {
+   "inputs": {
+    "image": "example.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "My reference picture #image"
+   }
+  },
+  "refsw": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "qd",
+     0
+    ],
+    "on_true": [
+     "refimg",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Reference: painted by Qwen, or my picture"
+   }
+  },
+  "refsz": {
+   "inputs": {
+    "image": [
+     "refsw",
+     0
+    ],
+    "target_width": 1024,
+    "target_height": 1024,
+    "padding_color": "white",
+    "interpolation": "area"
+   },
+   "class_type": "ResizeAndPadImage",
+   "_meta": {
+    "title": "Reference, square"
+   }
+  },
+  "bgm": {
+   "inputs": {
+    "bg_removal_name": "birefnet_v2_dis5k_bf16.safetensors"
+   },
+   "class_type": "LoadBackgroundRemovalModel",
+   "_meta": {
+    "title": "Load BiRefNet"
+   }
+  },
+  "refm": {
+   "inputs": {
+    "bg_removal_model": [
+     "bgm",
+     0
+    ],
+    "image": [
+     "refsz",
+     0
+    ]
+   },
+   "class_type": "RemoveBackground",
+   "_meta": {
+    "title": "Cut the reference out"
+   }
+  },
+  "u": {
+   "inputs": {
+    "unet_name": "flux-2-klein-base-9b_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load FLUX.2 Klein base 9B (int8)"
+   }
+  },
+  "bsa": {
+   "inputs": {
+    "model": [
+     "u",
+     0
+    ],
+    "selection": "sla",
+    "selection.keep_percent": 20,
+    "start_percent": 0,
+    "end_percent": 1,
+    "dense_blocks": "",
+    "min_tokens": 12288,
+    "extra_tokens": 256,
+    "sink_conditioning": "exact_kv_and_rows",
+    "verbose": false
+   },
+   "class_type": "BlockSparseAttention",
+   "_meta": {
+    "title": "Sparse attention"
+   }
+  },
+  "dl": {
+   "inputs": {
+    "model": [
+     "bsa",
+     0
+    ],
+    "lora_name": "flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors",
+    "strength_model": 0.5
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "Distill LoRA"
+   }
+  },
+  "ma": {
+   "inputs": {
+    "model": [
+     "dl",
+     0
+    ],
+    "lora_name": "ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors",
+    "strength_model": 1
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "UltraTex colour LoRA"
+   }
+  },
+  "mm": {
+   "inputs": {
+    "model": [
+     "bsa",
+     0
+    ],
+    "lora_name": "ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors",
+    "strength_model": 1
+   },
+   "class_type": "LoraLoaderModelOnly",
+   "_meta": {
+    "title": "UltraTex metal / roughness LoRA"
+   }
+  },
+  "ce": {
+   "inputs": {
+    "conditioning_name": "flux-2-klein-9b_empty_prompt.safetensors"
+   },
+   "class_type": "ConditioningLoader",
+   "_meta": {
+    "title": "Empty prompt"
+   }
+  },
+  "vae": {
+   "inputs": {
+    "vae_name": "ultratex_flux2_vae_fp32.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "UltraTex VAE"
+   }
+  },
+  "uc": {
+   "inputs": {
+    "conditioning": [
+     "ce",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ],
+    "normals": [
+     "rn",
+     0
+    ],
+    "masks": [
+     "rn",
+     1
+    ],
+    "reference": [
+     "refsz",
+     0
+    ],
+    "reference_mask": [
+     "refm",
+     0
+    ],
+    "extra_views": "off"
+   },
+   "class_type": "UltraTexConditioning",
+   "_meta": {
+    "title": "UltraTex conditioning"
+   }
+  },
+  "el": {
+   "inputs": {
+    "width": 1024,
+    "height": 1024,
+    "batch_size": 6
+   },
+   "class_type": "EmptyFlux2LatentImage",
+   "_meta": {
+    "title": "Six empty views"
+   }
+  },
+  "ka": {
+   "inputs": {
+    "seed": [
+     "seed",
+     0
+    ],
+    "steps": 4,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "ma",
+     0
+    ],
+    "positive": [
+     "uc",
+     0
+    ],
+    "negative": [
+     "uc",
+     0
+    ],
+    "latent_image": [
+     "el",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "Paint the colour of six views"
+   }
+  },
+  "km": {
+   "inputs": {
+    "seed": [
+     "seed",
+     0
+    ],
+    "steps": 8,
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "mm",
+     0
+    ],
+    "positive": [
+     "uc",
+     0
+    ],
+    "negative": [
+     "uc",
+     0
+    ],
+    "latent_image": [
+     "el",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "Paint metal / roughness of six views"
+   }
+  },
+  "da": {
+   "inputs": {
+    "samples": [
+     "ka",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "Colour views"
+   }
+  },
+  "dm": {
+   "inputs": {
+    "samples": [
+     "km",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "Metal / roughness views"
+   }
+  },
+  "ba": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "images": [
+     "da",
+     0
+    ],
+    "camera_info": [
+     "cam",
+     0
+    ],
+    "resolution": 2048,
+    "blend_exponent": 4,
+    "fill_unseen": true
+   },
+   "class_type": "BakeTextureFromViews",
+   "_meta": {
+    "title": "Bake the colour onto the UVs"
+   }
+  },
+  "bm": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "images": [
+     "dm",
+     0
+    ],
+    "camera_info": [
+     "cam",
+     0
+    ],
+    "resolution": 2048,
+    "blend_exponent": 4,
+    "fill_unseen": true
+   },
+   "class_type": "BakeTextureFromViews",
+   "_meta": {
+    "title": "Bake metal / roughness onto the UVs"
+   }
+  },
+  "fa": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "image": [
+     "ba",
+     0
+    ],
+    "confidence": [
+     "ba",
+     1
+    ],
+    "camera_info": [
+     "cam",
+     0
+    ],
+    "low": 0.1,
+    "high": 0.25
+   },
+   "class_type": "ConceptFillUnseenTexture",
+   "_meta": {
+    "title": "Fill the spots no camera saw (colour)"
+   }
+  },
+  "fm": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "image": [
+     "bm",
+     0
+    ],
+    "confidence": [
+     "ba",
+     1
+    ],
+    "camera_info": [
+     "cam",
+     0
+    ],
+    "low": 0.1,
+    "high": 0.25
+   },
+   "class_type": "ConceptFillUnseenTexture",
+   "_meta": {
+    "title": "Fill the spots no camera saw (metal / roughness)"
+   }
+  },
+  "split": {
+   "inputs": {
+    "image": [
+     "fm",
+     0
+    ]
+   },
+   "class_type": "SplitImageChannels",
+   "_meta": {
+    "title": "Roughness (green) and metallic (blue)"
+   }
+  },
+  "nm2": {
+   "inputs": {
+    "low_poly": [
+     "lo",
+     0
+    ],
+    "high_poly": [
+     "hi",
+     0
+    ],
+    "resolution": 2048,
+    "cage_distance": 0.02,
+    "ignore_backfaces": true
+   },
+   "class_type": "BakeNormalMapFromMesh",
+   "_meta": {
+    "title": "Bake the normal map"
+   }
+  },
+  "ao": {
+   "inputs": {
+    "low_poly": [
+     "lo",
+     0
+    ],
+    "high_poly": [
+     "hi",
+     0
+    ],
+    "resolution": 2048,
+    "samples": 64,
+    "max_distance": 0.25,
+    "strength": 1,
+    "bias": 0.002
+   },
+   "class_type": "BakeAmbientOcclusion",
+   "_meta": {
+    "title": "Bake the occlusion"
+   }
+  },
+  "apply": {
+   "inputs": {
+    "mesh": [
+     "lo",
+     0
+    ],
+    "base_color": [
+     "fa",
+     0
+    ],
+    "metallic": [
+     "split",
+     2
+    ],
+    "roughness": [
+     "split",
+     1
+    ],
+    "occlusion": [
+     "ao",
+     0
+    ],
+    "normal_map": [
+     "nm2",
+     0
+    ]
+   },
+   "class_type": "ApplyTextureToMesh",
+   "_meta": {
+    "title": "Put all maps on the model"
+   }
+  },
+  "glb": {
+   "inputs": {
+    "mesh": [
+     "apply",
+     0
+    ],
+    "filename_prefix": "concept-app/texture_model"
+   },
+   "class_type": "SaveGLB",
+   "_meta": {
+    "title": "Save 3D Model"
+   }
+  },
+  "s1": {
+   "inputs": {
+    "images": [
+     "fa",
+     0
+    ],
+    "filename_prefix": "concept-app/texture_model_basecolor"
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save base colour map"
+   }
+  },
+  "s2": {
+   "inputs": {
+    "images": [
+     "nm2",
+     0
+    ],
+    "filename_prefix": "concept-app/texture_model_normal"
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save normal map"
+   }
+  },
+  "s3": {
+   "inputs": {
+    "images": [
+     "ao",
+     0
+    ],
+    "filename_prefix": "concept-app/texture_model_occlusion"
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save occlusion map"
+   }
+  },
+  "s4": {
+   "inputs": {
+    "images": [
+     "split",
+     1
+    ],
+    "filename_prefix": "concept-app/texture_model_roughness"
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save roughness map"
+   }
+  },
+  "s5": {
+   "inputs": {
+    "images": [
+     "split",
+     2
+    ],
+    "filename_prefix": "concept-app/texture_model_metallic"
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save metallic map"
+   }
+  }
+ }
+}

@@ -60,6 +60,13 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS.update(_AUD_NAMES)
 except Exception as e:
     print("[ComfyUI-AIWorkflowMenu] audio nodes not loaded:", e)
+# Batch 44: Texture a Model (texture_model.py): fill spots no camera saw, and a usable-UVs check
+try:
+    from .texture_model import NODE_CLASS_MAPPINGS as _TM_NODES, NODE_DISPLAY_NAME_MAPPINGS as _TM_NAMES
+    NODE_CLASS_MAPPINGS.update(_TM_NODES)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_TM_NAMES)
+except Exception as e:
+    print("[ComfyUI-AIWorkflowMenu] texture model nodes not loaded:", e)
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
 

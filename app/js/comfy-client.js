@@ -143,12 +143,13 @@ export class ComfyClient extends EventTarget {
     if (!r.ok) throw new Error(`ComfyUI refused to stop the job (${r.status})`);
   }
 
-  async uploadImage(file, filename) {
+  async uploadImage(file, filename, { subfolder = '' } = {}) {
     const send = (body) => {
       const fd = new FormData();
       fd.append('image', body, filename || file.name || 'reference.png');
       fd.append('type', 'input');
       fd.append('overwrite', 'false');
+      if (subfolder) fd.append('subfolder', subfolder); // batch 44: 3D models go to input/3d
       return fetch(`${BASE}/upload/image`, { method: 'POST', body: fd });
     };
     let r;

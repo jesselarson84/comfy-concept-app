@@ -87,7 +87,15 @@ const panel = new PromptPanel();
 // Batch 29: LoRAs (picker under the prompt). Batch 31: "Train new" opens the LoRA Manager's Train tab.
 const loraRow = new LoraRow({ root: $('#lora-row'), onTrain: () => openLoras({ tab: 'train', family: loraRow.family }) });
 const refs = new ReferenceSlots($('#refs'), comfy);
-const fileInputs = new FileInputs($('#file-inputs'), comfy);
+const fileInputs = new FileInputs($('#file-inputs'), comfy, {
+  // Batch 44: a 3D slot's "From Comfy UI": a model the app made (or any in Files) is copied into ComfyUI's input/3d
+  fromComfy: (slot, upload) => outputPicker.open({ kind: '3d', onPick: async (m) => {
+    try {
+      const r = await fetch(viewUrl(m)); if (!r.ok) throw new Error(`Could not load ${m.filename} (${r.status})`);
+      await upload(new File([await r.blob()], m.filename, { type: 'model/gltf-binary' }));
+    } catch (e) { toast(e.message, 6000); }
+  } }),
+});
 // Inpaint presets (manifest.mask): the painted mask for the picture in mask.image.
 const maskSlot = new MaskSlot($('#mask-slot'), comfy);
 // Batch 39: Photo to Texture (manifest.corners): four corners marked on the picture.
@@ -387,7 +395,9 @@ function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(
 // Batch 10: the 3D / video / audio / file viewers' ⋮ menu: Save… (Drive or this phone) and Share.
 // Delete: audio, video, 3D and other results can be deleted from where they open, like pictures
 // (before, only Files' long-press selection could, which was hard to find on a phone).
-const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta) };
+const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta),
+  // Batch 44: audio cover art: pick one of the app's pictures as the cover; Files / tiles refresh after a change
+  onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); } };
 async function deleteFileResult(f, meta) {
   const what = { audio: 'audio', video: 'video', '3d': '3D model' }[fileKind(f)] || 'file';
   if (!(await confirmDialog(`Delete this ${what} from the PC? Its Drive copy goes to the Drive trash.`, 'Delete'))) return false;
@@ -818,9 +828,10 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
     const values = { ...v, prompt: promptOf(i), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
-      workflow = applyPresetParams(ai, workflow, params); fileInputs.apply(workflow); maskSlot.apply(workflow); cornerSlot.apply(workflow);
+      const filled = new Set([...Object.keys(refs.values).filter((n) => refs.values[n]), ...fileInputs.filled()]);
+      workflow = applyPresetParams(ai, workflow, params, filled); fileInputs.apply(workflow); maskSlot.apply(workflow); cornerSlot.apply(workflow);
       if (ai.lora && loraRow.picks.length) workflow = injectLoras(workflow, ai.lora, loraRow.picks); // batch 29
-      dropEmptyOptional(ai, workflow, new Set([...Object.keys(refs.values).filter((n) => refs.values[n]), ...fileInputs.filled()]));
+      dropEmptyOptional(ai, workflow, filled);
     }
     if (upscaleModel) workflow = withUpscale(workflow, upscaleModel, upscale);
     return {
@@ -957,25 +968,27 @@ queue.addEventListener('change', () => {
 // Download a non-image result (the Download button in the 3D viewer, audio
 // player and file sheet; the Android app's download handler puts it in
 // Download/Comfy UI).
+// Batch 44: an audio file with a cover comes with the cover inside (the PC adds it; GET /api/cover/audio).
+const fileUrl = (f) => (f.cover && fileKind(f) === 'audio' ? `/api/cover/audio?${new URLSearchParams({ filename: f.filename, subfolder: f.subfolder || '', type: f.type || 'output' })}` : viewUrl(f));
 async function downloadFile(f) {
   // Batch 43: a kid device never saves a file kid mode hides (backstop; the PC checks too).
   if (await api.kidHides([viewUrl(f)])) { toast('Hidden by Kid mode, so it can\'t be saved'); return; }
   const a = document.createElement('a');
-  a.href = viewUrl(f); a.download = f.filename; document.body.append(a); a.click(); a.remove();
+  a.href = fileUrl(f); a.download = f.filename; document.body.append(a); a.click(); a.remove();
 }
 
 /** Share a 3D / video / audio result: the Android share sheet in the app, else the Web Share API. */
 async function shareFile(f) {
   if (await api.kidHides([viewUrl(f)])) { toast('Hidden by Kid mode, so it can\'t be shared'); return; }
   if (hasNative('shareImage')) {
-    try { nativeBridge().shareImage(absoluteUrl(viewUrl(f)), f.filename); } catch (e) { toast('Share failed: ' + e.message); }
+    try { nativeBridge().shareImage(absoluteUrl(fileUrl(f)), f.filename); } catch (e) { toast('Share failed: ' + e.message); }
     return;
   }
   try {
-    const blob = await (await fetch(viewUrl(f))).blob();
+    const blob = await (await fetch(fileUrl(f))).blob();
     const file = new File([blob], f.filename, { type: blob.type || 'application/octet-stream' });
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
-    else if (navigator.share) await navigator.share({ url: new URL(viewUrl(f), location.href).href });
+    else if (navigator.share) await navigator.share({ url: new URL(fileUrl(f), location.href).href });
     else toast('Sharing is not supported in this browser');
   } catch (e) { if (e.name !== 'AbortError') toast('Share failed: ' + e.message); }
 }

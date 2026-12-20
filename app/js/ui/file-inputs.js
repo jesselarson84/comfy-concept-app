@@ -6,10 +6,11 @@ import { h, toast } from './dom.js';
 import { infoButton } from './info-tip.js';
 import { startRecording } from '../lib/recorder.js';
 
-const ACCEPT = { video: 'video/*', audio: 'audio/*' };
+const ACCEPT = { video: 'video/*', audio: 'audio/*', '3d': '.glb,.gltf,.obj,.stl,.ply,.fbx,.usdz' };
+const NAME = { '3d': '3D model' };
 
 export class FileInputs {
-  constructor(container, comfy) { this.container = container; this.comfy = comfy; this.values = {}; this.slots = []; }
+  constructor(container, comfy, { fromComfy = null } = {}) { this.container = container; this.comfy = comfy; this.fromComfy = fromComfy; this.values = {}; this.slots = []; }
 
   key(s) { return `${s.node}.${s.input}`; }
 
@@ -26,7 +27,8 @@ export class FileInputs {
         h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, s.label || s.kind), infoButton(s.label || s.kind, s.info)), set ? h('button.link', { onclick: () => { delete this.values[k]; this.render(this.slots); } }, 'clear') : null),
         h('div.ref-body', {}, h('span.ref-empty', {}, set ? set : s.defaultAvailable ? `Using ${s.default}` : '')),
         // audio slots (batch 7, voice swap): record straight from the microphone too
-        h(`div.ref-buttons${s.kind === 'audio' || camIn ? '' : '.one'}`, {}, h('button.btn', { onclick: () => fileIn.click() }, `Pick ${s.kind}`),
+        h(`div.ref-buttons${s.kind === 'audio' || s.kind === '3d' || camIn ? '' : '.one'}`, {}, h('button.btn', { onclick: () => fileIn.click() }, `Pick ${NAME[s.kind] || s.kind}`),
+          s.kind === '3d' && this.fromComfy ? h('button.btn', { type: 'button', dataset: { act: 'from-comfy' }, onclick: () => this.fromComfy(s, (file) => this.upload(s, file)) }, 'From Comfy UI') : null,
           s.kind === 'audio' ? h('button.btn.rec-btn', { type: 'button', dataset: { act: 'record' }, onclick: (e) => this.toggleRecord(s, e.currentTarget) }, this.recording?.slot === k ? 'Stop ●' : 'Record') : null,
           camIn ? h('button.btn', { type: 'button', dataset: { act: 'record-video' }, onclick: () => camIn.click() }, 'Record video') : null),
         fileIn, camIn));
@@ -36,7 +38,7 @@ export class FileInputs {
   async upload(slot, file) {
     const box = this.container.querySelector(`[data-input="${this.key(slot)}"]`);
     box?.classList.add('busy');
-    try { this.values[this.key(slot)] = (await this.comfy.uploadImage(file)).ref; this.render(this.slots); } catch (e) { toast(e.message); } finally { box?.classList.remove('busy'); }
+    try { this.values[this.key(slot)] = (await this.comfy.uploadImage(file, undefined, slot.kind === '3d' ? { subfolder: '3d' } : {})).ref; this.render(this.slots); } catch (e) { toast(e.message); } finally { box?.classList.remove('busy'); }
   }
 
   /** Record into an audio slot: first tap starts, second tap stops and uploads. */
