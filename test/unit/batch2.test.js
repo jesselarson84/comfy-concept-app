@@ -12,7 +12,7 @@ import { openUnique, driveKind, DRIVE_FOLDERS } from '../../server/drive.js';
 import { makeGlb, makeWav } from '../fixtures/media.js';
 
 const j = (r) => r.json();
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n'); // batch 43: a Windows checkout has CRLF
 const save = (s, body) => fetch(s.base + '/api/drive/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const put = (s, key, buf) => s.mock.files.set(key, buf);
 
@@ -181,6 +181,6 @@ test('hint sweep: no recommendations / upgrade notes / tags / More settings / me
   assert.match(strings, /<string name="address_invalid">Enter the PC address with https:\/\/ and no path \(not the example\)<\/string>/);
   assert.match(read('android/app/src/main/java/app/jesse/comfyconcept/MainActivity.java'), /String hint = getString\(R\.string\.err_hint\);\n\s+errorDetail\.setText\(detail == null \|\| detail\.isEmpty\(\) \? hint : detail \+ "\\n\\n" \+ hint\);/);
   // kept: field labels and the Run button
-  assert.match(html, /<details id="settings" class="settings" hidden>\s*<summary><i class="i i-sliders-horizontal" aria-hidden="true"><\/i><span>Settings<\/span>/);
+  assert.match(html, /<details id="settings" class="settings" hidden>\s*<summary><i class="i i-settings" aria-hidden="true"><\/i><span>Settings<\/span>/);
   assert.match(html, /id="btn-generate" class="btn primary run"[^>]*><i class="i i-play"><\/i><span id="run-label">Run<\/span>/);
 });

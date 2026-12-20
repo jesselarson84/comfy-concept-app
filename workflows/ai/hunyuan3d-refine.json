@@ -161,7 +161,7 @@
     "type": "int",
     "min": 20000,
     "max": 1000000,
-    "step": 50000,
+    "step": 20000,
     "default": 500000,
     "label": "Max faces",
     "control": "slider",
@@ -171,6 +171,14 @@
    }
   },
   "files": [
+   {
+    "folder": "checkpoints",
+    "file": "hunyuan_3d_v2.1.safetensors"
+   },
+   {
+    "folder": "background_removal",
+    "file": "birefnet_v2_dis5k_bf16.safetensors"
+   },
    {
     "folder": "clip_vision",
     "file": "dino_v3_vit_h_bf16.safetensors"

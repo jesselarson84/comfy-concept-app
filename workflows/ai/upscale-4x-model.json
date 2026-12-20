@@ -119,7 +119,7 @@
     "info": "Which upscale model. UltraSharp (the default) is clean and crisp; ClearReality and NMKD-Siax suit photos and scans; RealESRGAN is an all-rounder; Remacri can invent scratch strokes and wipe fine grain."
    }
   },
-  "maxBatch": 4,
+  "maxBatch": 1,
   "pruneSwitches": true,
   "vram": {
    "estMB": 1800,

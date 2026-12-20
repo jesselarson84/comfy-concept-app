@@ -16,7 +16,8 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
       el = h('button.thumb', { dataset: { key: it.key }, onclick: () => onOpen(it) },
         h('img', { alt: '', loading: 'lazy' }), h('span.thumb-bar', {}, h('span.thumb-fill')), h('span.thumb-label'));
     }
-    el.className = `thumb s-${it.status}${it.files?.length && !it.image ? ' is-file' : ''}`;
+    // Batch 42: toggle, never reassign className: model-thumbs.js adds is-3d / is-video / ph-* / has-still to the tile.
+    setStatusClasses(el, it);
     el.title = it.error || (it.rank?.note ? `${it.rank.score}/10 · ${it.rank.note}` : '') || (it.review?.note || ''); // batch 33: no prompt tooltip (it popped up on long-press)
     // batch 36: Qwen's auto-check marks the best picture and flags the ones with a problem (Keep hides
     // the flag); a video take Qwen reviewed shows its score (best teal, problem amber)
@@ -40,6 +41,13 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
     if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
   });
   for (const [k, el] of existing) if (!keep.has(k)) el.remove();
+}
+
+/** Batch 42: the tile's status / file classes, leaving every other class (3D / video marks) alone. */
+export function setStatusClasses(el, it) {
+  for (const c of [...el.classList]) if (c.startsWith('s-')) el.classList.remove(c);
+  el.classList.add('thumb', `s-${it.status}`);
+  el.classList.toggle('is-file', !!(it.files?.length && !it.image));
 }
 
 /** A finished tile's corner label: Qwen's verdict first, then favorite, then the file kind. */

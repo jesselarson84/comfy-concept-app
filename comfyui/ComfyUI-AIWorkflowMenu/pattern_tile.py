@@ -419,6 +419,21 @@ def cut_tile(img, direction="both"):
     return _rescale_tiling(t, max(H, W), tx, ty).permute(1, 2, 0)
 
 
+def same_size(tiles):
+    """Batch 43: tiles of a batch come out in different sizes (whole repeats); a batch needs one
+    size, so the others are resized to the first one's (they used to be dropped)."""
+    h, w = tiles[0].shape[0], tiles[0].shape[1]
+    out = []
+    for t in tiles:
+        if t.shape[0] != h or t.shape[1] != w:
+            t = F.interpolate(t.permute(2, 0, 1).unsqueeze(0).float(), size=(h, w), mode="bilinear", align_corners=False).squeeze(0).permute(1, 2, 0)
+        if t.shape[2] != tiles[0].shape[2]:  # channel count (RGB / RGBA) as the first tile
+            c = tiles[0].shape[2]
+            t = t[..., :c] if t.shape[2] > c else torch.cat([t, torch.ones_like(t[..., :1]).expand(-1, -1, c - t.shape[2])], 2)
+        out.append(t.to(device=tiles[0].device, dtype=tiles[0].dtype))
+    return out
+
+
 class ConceptPatternTile:
     @classmethod
     def INPUT_TYPES(cls):
@@ -440,16 +455,16 @@ class ConceptPatternTile:
         for i in range(image.shape[0]):
             t, report = (None, "cut join") if mode == "cut" else pattern_tile(image[i], direction, mode)
             if t is None:
-                if fallback is not None:
-                    print(f"[Pattern tile] {report} -> fallback")
-                    return (fallback,)
-                t = cut_tile(image[i], direction)
-                report += " -> cut join"
+                if fallback is not None and fallback.shape[0] > 0:
+                    # batch 43: only this picture takes the fallback (it used to replace the whole batch)
+                    t = fallback[min(i, fallback.shape[0] - 1)]
+                    report += " -> fallback"
+                else:
+                    t = cut_tile(image[i], direction)
+                    report += " -> cut join"
             print(f"[Pattern tile] {report}")
             outs.append(t)
-        if any(o.shape != outs[0].shape for o in outs):
-            outs = [outs[0]]
-        return (torch.stack(outs).to(image.dtype),)
+        return (torch.stack(same_size(outs)).to(image.dtype),)
 
 
 NODE_CLASS_MAPPINGS = {"ConceptPatternTile": ConceptPatternTile}

@@ -77,7 +77,7 @@ export class VariationsSheet extends Sheet {
           for (const p of got) if (boxes.length < count) boxes.push(box(p));
           paintList();
         }
-      } catch (e) { hint.textContent = e.message; writing = false; return; }
+      } catch (e) { writing = false; paint(); hint.textContent = e.message; return; } // Batch 43: the buttons work again
       writing = false; paint();
     };
     const values = () => boxes.map((b) => b.value.trim()).filter(Boolean);
@@ -101,19 +101,21 @@ const fmtMin = (sec) => (sec < 90 ? `${Math.max(1, Math.round(sec))} s` : sec < 
 export class ChangeSheet extends Sheet {
   open({ item, onAsk, onDone }) {
     const out = h('div.cl-out', { hidden: true });
+    let sheet = null; // Batch 43: this sheet; a reply after it was closed (Back, scrim) is dropped
     const talk = new TalkInput({ placeholder: 'What should change? e.g. "more moody, less clutter"', onSend: async (text) => {
       talk.busy = true;
       out.hidden = false;
       out.replaceChildren(h('div.cl-wait', {}, qwenIcon(), h('span', {}, 'Qwen is rewriting the prompt…')));
       try {
         const r = await onAsk(text);
+        if (this.el !== sheet || !sheet?.isConnected) return; // backed out while Qwen was writing
         this.close();
         await onDone(r);
         return;
-      } catch (e) { out.replaceChildren(h('div.cl-error', { role: 'alert' }, e.message)); }
+      } catch (e) { if (this.el !== sheet) return; out.replaceChildren(h('div.cl-error', { role: 'alert' }, e.message)); }
       talk.busy = false;
     } });
-    this.show(h('div.sheet.claude-sheet.gm-change', { role: 'dialog', 'aria-label': 'Change it' },
+    this.show(sheet = h('div.sheet.claude-sheet.gm-change', { role: 'dialog', 'aria-label': 'Change it' },
       h('div.cl-grab', { 'aria-hidden': 'true' }),
       h('div.cl-sheet-head', {}, h('span.cl-title', {}, qwenIcon(), 'Change it'), h('span.cl-badge', {}, 'Qwen · free')),
       h('div.cl-attach', {}, h('img', { src: viewUrl(item.image, { thumb: true }), alt: '' }),

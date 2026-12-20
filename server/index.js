@@ -62,7 +62,7 @@ import { loadConfig, probeComfy, ROOT } from './config.js';
 import crypto from 'node:crypto';
 import { createComfyProxy, isViewPath } from './proxy.js';
 import { kidOddRawPath, kidApiClosedFor } from './kidsafe.js';
-import { createKidSafe, createClassifier, findPython, findFfmpeg, readCookie, graphTexts, COOKIE, HIDDEN_SVG, CLOSED_HTML } from './kidsafe.js';
+import { createKidSafe, createClassifier, findPython, findFfmpeg, readCookie, graphTexts, graphFiles, COOKIE, HIDDEN_SVG, CLOSED_HTML } from './kidsafe.js';
 import { serveStatic } from './static.js';
 import { WorkflowStore } from './workflows.js';
 import { HistoryStore } from './history.js';
@@ -108,8 +108,70 @@ const log = (...a) => console.error(new Date().toISOString(), ...a);
 
 const json = (res, status, body) => {
   if (status === 409 || status >= 500) log(`answered ${status}:`, body?.error || '', body?.detail || '');
+  // Batch 43: Kid mode: any listed word in what a kid device is sent (another device's titles, names, prompts) is hidden.
+  if (res.kidScrub) body = res.kidScrub(body);
+  // Batch 43: a 413 keeps the connection (readBody drains the rest of the oversize body): "Connection: close" with
+  // the body still coming reset the connection on Windows, so the client saw a network error, not the 413.
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body));
 };
+
+/** Batch 43: what History / the batch keep of the device that made something: a hash of its cookie id, so the id itself
+ *  (which IS the device's key) is never stored next to the results or sent to another device. */
+export const deviceTag = (id) => (id ? crypto.createHash('sha256').update(`cdev|${id}`).digest('base64url').slice(0, 16) : undefined);
+
+/** Batch 43: Kid mode: text a kid device may see only for its own results (Jesse, 2026-12-20). An entry made by
+ *  another device (or by none: older entries, desktop runs) keeps only what is not text written for or about it. */
+const KID_KEEP = ['id', 'sessionId', 'createdAt', 'promptId', 'workflow', 'seed', 'width', 'height', 'steps', 'strength', 'action', 'images', 'files', 'favorite', 'status', 'project', 'folder', 'source', 'origin', 'preview', 'clip'];
+export function kidEntry(e, tag) {
+  const { device, filed, ...rest } = e;
+  if (tag && device === tag) return rest;
+  const out = Object.fromEntries(KID_KEEP.filter((k) => rest[k] !== undefined).map((k) => [k, rest[k]]));
+  out.prompt = '';
+  if (rest.parent && typeof rest.parent === 'object') out.parent = { historyId: rest.parent.historyId, image: rest.parent.image };
+  if (rest.tags) out.tags = {}; // "tagged" (so the app sends no still for it), but no tags or caption
+  out.other = true;
+  return out;
+}
+/** Batch 43: every string in body with a listed word (hit(s) -> the word or null) -> a placeholder; lists of names drop it.
+ *  Graphs are left as they are (a preset's negative prompt often lists such words on purpose; renders are checked anyway). */
+const GRAPH_KEYS = new Set(['workflow', 'graph', 'claudeGraph', 'controls', 'defaults', 'inputs', 'prompt_graph']);
+export function scrubText(body, hit, depth = 0) {
+  if (typeof body === 'string') return body.length > 2 && hit(body) ? 'Hidden by Kid mode' : body;
+  if (!body || typeof body !== 'object' || depth > 40) return body;
+  if (Array.isArray(body)) {
+    if (body.length && body.every((x) => typeof x === 'string')) return body.filter((x) => !(x.length > 2 && hit(x)));
+    return body.map((x) => scrubText(x, hit, depth + 1));
+  }
+  return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, GRAPH_KEYS.has(k) && v && typeof v === 'object' ? v : scrubText(v, hit, depth + 1)]));
+}
+/** Batch 43: every string in a value (Qwen's answer), for the Kid mode text check. */
+export function stringsOf(v, out = [], depth = 0) {
+  if (typeof v === 'string') out.push(v);
+  else if (v && typeof v === 'object' && depth < 20) for (const x of Object.values(v)) stringsOf(x, out, depth + 1);
+  return out;
+}
+/** Batch 43: the ComfyUI routes a kid device may use (the app's own; the node view is closed): sub path after /comfy. */
+const KID_COMFY_GET = /^\/(?:api\/)?(?:view|history(?:\/[\w-]+)?|queue|prompt|object_info(?:\/[\w-]+)?|models(?:\/[\w-]+)?|system_stats|concept\/progress|ws|index\.html)?$/;
+const KID_COMFY_POST = /^\/(?:api\/)?(?:prompt|queue|interrupt|upload\/(?:image|mask))$/;
+
+/** Batch 42: JSON request body -> an object. `null`, numbers, strings ("null" etc.) are a 400, not a 500 later on body.x. */
+export function parseJsonBody(text) {
+  const b = JSON.parse(text);
+  if (b === null || typeof b !== 'object') throw Object.assign(new Error('Bad JSON: the body must be an object'), { status: 400 });
+  return b;
+}
+
+/**
+ * Batch 42: is this request from another web page (CSRF / DNS-rebinding style)? True when the browser says
+ * Sec-Fetch-Site: cross-site, or an Origin is present whose host:port differs from the Host header.
+ * No Origin and no Sec-Fetch-Site (curl, native code) -> false. Only checked for non-GET/HEAD and websocket upgrades.
+ */
+export function crossOriginRequest(req) {
+  if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') return true;
+  const o = req.headers.origin;
+  if (o === undefined || o === '') return false;
+  try { return new URL(o).host.toLowerCase() !== String(req.headers.host || '').toLowerCase(); } catch { return true; }
+}
 
 export function createApp(cfg, opts = {}) {
   const { runSmi, os, env } = opts;
@@ -283,7 +345,7 @@ export function createApp(cfg, opts = {}) {
     if (p.startsWith('/api/graph-presets')) {
       let body = {};
       if (req.method === 'POST' || req.method === 'PATCH') {
-        try { const t = (await readBody(req, 5 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+        try { const t = (await readBody(req, 5 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       }
       const changed = () => { for (const c of sseClients) c.write('event: workflows\ndata: {}\n\n'); };
       const reply = (g, status = 200) => json(res, status, { ...g, id: `graph:${g.id}`, workflow: undefined });
@@ -325,6 +387,9 @@ export function createApp(cfg, opts = {}) {
       }
       // lqip: a 24 px blur of its first result, shown while the tile's poster loads (not on kid devices)
       if (!req.kid) for (const s of sessions) s.entries = s.entries.map((e) => { const lq = posters.lqip(e.images?.[0] || e.files?.[0]); return lq ? { ...e, lqip: lq } : e; });
+      // Batch 43: no device tags out; kid devices get the text of their own results only.
+      const tag = deviceTag(req.deviceId);
+      for (const s of sessions) s.entries = s.entries.map((e) => (req.kid ? kidEntry(e, tag) : (({ device, ...x }) => x)(e)));
       return json(res, 200, { sessions });
     }
     // ---- Batch 44: cover art for audio ----
@@ -358,20 +423,26 @@ export function createApp(cfg, opts = {}) {
         return json(res, 200, await covers.make(body));
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
     }
+    // Batch 44: an audio tile shows its cover when it has one (kid devices: after the picture check of the cover itself); else the waveform poster below
+    if (p === '/api/poster' && (req.method === 'GET' || req.method === 'HEAD') && /\.(mp3|flac|wav|ogg|opus|m4a)$/i.test(url.searchParams.get('filename') || '')) {
+      const q = url.searchParams;
+      if (await covers.serve(req, res, { filename: q.get('filename'), subfolder: q.get('subfolder'), type: q.get('type') }, { size: 'sm', kidDevice: !!req.kid, cacheable: !req.kid, hidden: (r) => { r.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' }); r.end(HIDDEN_SVG); } })) return;
+    }
     if (p === '/api/poster' && (req.method === 'GET' || req.method === 'HEAD')) {
       // Kid devices: the same picture check as /view; a poster they may see is not kept by the phone's app cache.
       if (req.kid) {
         const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId);
         if (!v.ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' }); return res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG); }
+        // Batch 43: the poster itself is checked when it is not simply a smaller copy of the checked picture: a video's frame,
+        // a 3D model's still (any device may have sent it), a result ComfyUI no longer has (made from its Drive copy).
+        const plainPicture = !v.missing && !v.skipped && /\.(png|jpe?g|webp|bmp)$/i.test(url.searchParams.get('filename') || '');
+        return posters.serve(req, res, url, { cacheable: false, hidden: HIDDEN_SVG, check: plainPicture ? null : async (f) => (await kidsafe.scanPath(f)).ok });
       }
-      if (/\.(mp3|flac|wav|ogg|opus|m4a)$/i.test(url.searchParams.get('filename') || '')) { // batch 44: an audio tile shows its cover when it has one
-        const q = url.searchParams;
-        if (await covers.serve(req, res, { filename: q.get('filename'), subfolder: q.get('subfolder'), type: q.get('type') }, { size: 'sm', kidDevice: !!req.kid, cacheable: !req.kid, hidden: (r) => { r.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' }); r.end(HIDDEN_SVG); } })) return;
-      }
-      return posters.serve(req, res, url, { cacheable: !req.kid });
+      return posters.serve(req, res, url, { cacheable: true });
     }
     if (p === '/api/model' && (req.method === 'GET' || req.method === 'HEAD')) {
-      if (req.kid) { const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId); if (!v.ok) return json(res, 403, { error: 'Closed in Kid mode' }); }
+      // Batch 43: sourceAllowed: a model ComfyUI no longer has (light copy from its Drive copy) could not be checked: closed.
+      if (req.kid) { const v = await kidsafe.sourceAllowed(url.searchParams, req.deviceId); if (!v.ok) return json(res, 403, { error: 'Closed in Kid mode' }); }
       return modelLite.serve(req, res, url, { cacheable: !req.kid });
     }
     if (p === '/api/poster' && req.method === 'POST') {
@@ -383,13 +454,19 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/tagger' && req.method === 'GET') return json(res, 200, tagger.status());
     if (p === '/api/tagger' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 16 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       return json(res, 200, await tagger.setEnabled(body.enabled !== false));
     }
     const pv = /^\/api\/history\/([\w-]+)\/preview$/.exec(p);
     if (pv && req.method === 'POST') {
       const buf = await readBody(req, 4 * 1024 * 1024);
       if (!buf.length) return json(res, 400, { error: 'Empty image' });
+      // Batch 43: a still from a kid device becomes a poster every device sees (3D): it is kept only when it passes the picture check.
+      if (req.kid) {
+        const ct = String(req.headers['content-type'] || '');
+        const v = await kidsafe.scanBuffer(buf, /png/.test(ct) ? '.png' : /webp/.test(ct) ? '.webp' : '.jpg');
+        if (!v.ok) return json(res, 200, { ok: false, kidMode: true });
+      }
       try { return json(res, 200, await tagger.savePreview(pv[1], buf, { clip: url.searchParams.get('clip') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     // Delete results from the PC (History multi-select). Each file must resolve
@@ -397,7 +474,7 @@ export function createApp(cfg, opts = {}) {
     // an entry leaves History only when all its files are gone.
     if (p === '/api/history/delete' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 256 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
       if (!ids.length) return json(res, 400, { error: 'Nothing to delete' });
       const outputDir = await outputDirOf();
@@ -421,7 +498,7 @@ export function createApp(cfg, opts = {}) {
       const fm = /^\/api\/folders(?:\/(f_[\w-]+))?(\/items)?$/.exec(p);
       if (fm && ['POST', 'PATCH', 'DELETE'].includes(req.method)) {
         let body = {};
-        if (req.method !== 'DELETE') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+        if (req.method !== 'DELETE') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
         try {
           if (!fm[1] && req.method === 'POST') return json(res, 201, await folders.create(body.name));
           if (fm[1] && fm[2] && req.method === 'POST') { const f = await folders.edit(fm[1], { add: Array.isArray(body.add) ? body.add.filter((x) => history.get(x)) : [], remove: Array.isArray(body.remove) ? body.remove : [] }); return f ? json(res, 200, f) : json(res, 404, { error: 'No such folder' }); }
@@ -432,7 +509,8 @@ export function createApp(cfg, opts = {}) {
     }
     if (p === '/api/history' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      delete body.origin; // Batch 42: server-only (pc-sync / scheduler); a client must not mark its entry "desktop" (that lifts the delete folder limit)
       // Batch 11: the project of the picture it was made from (upscale / 3D / Use as
       // reference), else the current project, else Unsorted. Never what the client says.
       const from = history.get(body?.parent?.historyId) || history.get(body?.source);
@@ -441,17 +519,26 @@ export function createApp(cfg, opts = {}) {
       // Batch 32: and its folder inside that project (from the parent picture, else the device's pick).
       const folder = !project ? '' : from ? from.folder || '' : cleanFolder(body?.folder) || '';
       if (project) { projects.touch(project); if (folder) projects.noteFolder(project, folder); }
-      const e = await history.add({ ...body, project, folder, source: from && history.get(body?.source) ? body.source : undefined });
+      // Batch 43: the device that made it (a hash of its id; kid devices see text only for their own results).
+      const e = await history.add({ ...body, project, folder, source: from && history.get(body?.source) ? body.source : undefined, device: deviceTag(req.deviceId) });
       if (e.images.length || e.files.length) filer.kick();
-      return json(res, 201, e);
+      const { device, ...out } = e;
+      return json(res, 201, out);
     }
     const m = /^\/api\/history\/([\w-]+)$/.exec(p);
     if (m && (req.method === 'PATCH' || req.method === 'POST')) {
       let body;
-      try { body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      delete body.origin; // Batch 42: server-only
+      // Batch 43: the files of a desktop / batch entry are the server's: a delete of such an entry may reach anywhere in
+      // ComfyUI's output folder, so a client must not rewrite them (that was a way to delete any file there).
+      const was = history.get(m[1]);
+      if (was?.origin && ('images' in body || 'files' in body)) return json(res, 403, { error: 'The files of that result cannot be changed' });
       const e = await history.update(m[1], body);
       if (e && ('images' in body || 'files' in body)) filer.kick(); // finished: file it on Drive
-      return e ? json(res, 200, migrateHistoryEntry(e)) : json(res, 404, { error: 'Not found' });
+      if (!e) return json(res, 404, { error: 'Not found' });
+      const { device, ...out } = migrateHistoryEntry(e);
+      return json(res, 200, req.kid ? kidEntry(migrateHistoryEntry(e), deviceTag(req.deviceId)) : out);
     }
     // ---- Batch 12: desktop ComfyUI + batches ----
     if (p === '/api/pc/now' && req.method === 'GET') return json(res, 200, await pcSync.now());
@@ -462,7 +549,13 @@ export function createApp(cfg, opts = {}) {
     // Batch 14: "Select" in the mask editor -> SAM 2 mask (PNG) for one or more taps.
     if (p === '/api/sam/select' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 64 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      // Batch 43: kid devices: the picture passes the picture check first (the mask is the outline of what is in it).
+      if (req.kid) {
+        for (const f of graphFiles({ 1: { inputs: { image: typeof body.image === 'string' ? body.image : '' } } })) {
+          if (!(await kidsafe.scanFile(f, { loose: true })).ok) return json(res, 403, { error: 'Kid mode hides that picture' });
+        }
+      }
       try {
         const png = await sam.select(body);
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
@@ -471,26 +564,31 @@ export function createApp(cfg, opts = {}) {
     }
     if (p.startsWith('/api/schedule')) {
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 20 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 20 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
+      // Batch 43: kid devices see the prompt text and labels of their own jobs only.
+      const sv = (v) => (req.kid ? scheduler.kidView(deviceTag(req.deviceId), v) : v);
       try {
-        if (p === '/api/schedule' && req.method === 'GET') return json(res, 200, scheduler.view());
+        if (p === '/api/schedule' && req.method === 'GET') return json(res, 200, sv(scheduler.view()));
+        // Batch 43: the adding device is recorded by the server (a client's own "device" is overwritten).
+        if (Array.isArray(body.jobs)) body.jobs = body.jobs.map((j) => (j && typeof j === 'object' ? { ...j, kid: undefined, device: deviceTag(req.deviceId) } : j));
         // Kid mode: every job of a batch passes the prompt check now, with the safety negative.
-        if (Array.isArray(body.jobs) && kidsafe.isKid(req.deviceId)) body.jobs = await kidJobs(body.jobs, req.deviceId);
-        if (p === '/api/schedule/jobs' && req.method === 'POST') return json(res, 201, scheduler.add(body.jobs));
+        // Batch 43: req.kid (a request without the device cookie on "new devices start in Kid mode" is a kid one too).
+        if (Array.isArray(body.jobs) && req.kid) body.jobs = await kidJobs(body.jobs, req.deviceId);
+        if (p === '/api/schedule/jobs' && req.method === 'POST') return json(res, 201, sv(scheduler.add(body.jobs)));
         const dm = /^\/api\/schedule\/jobs\/([\w-]+)$/.exec(p);
-        if (dm && req.method === 'DELETE') return json(res, 200, scheduler.remove(dm[1]));
-        if (p === '/api/schedule/replace' && req.method === 'POST') return json(res, 200, scheduler.replace(body.ids, body.jobs)); // batch 13: Edit
-        if (p === '/api/schedule/order' && req.method === 'POST') return json(res, 200, scheduler.order(body.ids));
-        if (p === '/api/schedule/start' && req.method === 'POST') return json(res, 200, scheduler.start(body.at ?? null));
-        if (p === '/api/schedule/stop' && req.method === 'POST') return json(res, 200, scheduler.stop());
-        if (p === '/api/schedule/clear' && req.method === 'POST') return json(res, 200, scheduler.clearFinished());
+        if (dm && req.method === 'DELETE') return json(res, 200, sv(scheduler.remove(dm[1])));
+        if (p === '/api/schedule/replace' && req.method === 'POST') return json(res, 200, sv(scheduler.replace(body.ids, body.jobs))); // batch 13: Edit
+        if (p === '/api/schedule/order' && req.method === 'POST') return json(res, 200, sv(scheduler.order(body.ids)));
+        if (p === '/api/schedule/start' && req.method === 'POST') return json(res, 200, sv(scheduler.start(body.at ?? null)));
+        if (p === '/api/schedule/stop' && req.method === 'POST') return json(res, 200, sv(scheduler.stop()));
+        if (p === '/api/schedule/clear' && req.method === 'POST') return json(res, 200, sv(scheduler.clearFinished()));
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 11: projects ----
     if (p.startsWith('/api/projects')) {
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       try {
         if (p === '/api/projects' && req.method === 'GET') {
           const list = projects.list();
@@ -519,8 +617,12 @@ export function createApp(cfg, opts = {}) {
         // dry: true only counts. Files that can't be deleted (in use) stop the folder from going.
         if (p === '/api/projects/delete' && req.method === 'POST') {
           const sc = projects.scope(body);
-          const ids = history.data.entries.filter((e) => sc.ids.includes(e.project) && (sc.kind !== 'folder' || e.folder === sc.folder || String(e.folder || '').startsWith(sc.folder + '/'))).map((e) => e.id);
-          if (body.dry) return json(res, 200, { ...sc, entries: ids.length });
+          // Batch 43: folder names compare without capitals ("Cats" and "cats" are one folder, as in Files and projects.removeFolder).
+          const lf = String(sc.folder || '').toLowerCase();
+          const inFolder = (e) => { const ef = String(e.folder || '').toLowerCase(); return ef === lf || ef.startsWith(lf + '/'); };
+          const ids = history.data.entries.filter((e) => sc.ids.includes(e.project) && (sc.kind !== 'folder' || inFolder(e))).map((e) => e.id);
+          // Batch 43: + the video edits that go with a project (they live in its outputs folder).
+          if (body.dry) return json(res, 200, { ...sc, entries: ids.length, edits: sc.kind === 'folder' ? 0 : editor.store.countIn(sc.ids) });
           let r = { deleted: [], refused: [] };
           if (ids.length) {
             const outputDir = await outputDirOf();
@@ -542,8 +644,10 @@ export function createApp(cfg, opts = {}) {
         if (p === '/api/projects/move' && req.method === 'POST') {
           const target = body.project || null;
           if (target && !projects.get(target)) return json(res, 404, { error: 'No such project' });
-          const folder = target ? cleanFolder(body.folder) : '';
+          let folder = target ? cleanFolder(body.folder) : '';
           if (folder === null) return json(res, 400, { error: 'Bad folder' });
+          // Batch 43: a folder the project already has keeps its own capitals ("cats" -> the existing "Cats").
+          if (folder) folder = (projects.get(target).folders || []).find((x) => x.toLowerCase() === folder.toLowerCase()) || folder;
           const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && history.get(x)).slice(0, 2000) : [];
           if (!ids.length) return json(res, 400, { error: 'Nothing to move' });
           // What was made from them (upscales, 3D, references) moves along.
@@ -562,9 +666,9 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/kidsafe' && req.method === 'GET') return json(res, 200, kidsafe.status(req.deviceId));
     if (p.startsWith('/api/kidsafe/') && req.method === 'POST') {
       let body = {};
-      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
-        if (p === '/api/kidsafe/pin') return json(res, 200, kidsafe.setPin(body, req.deviceId));
+        if (p === '/api/kidsafe/pin') return json(res, 200, kidsafe.setPin(body, req.deviceId, req.kid)); // Batch 43: req.kid
         if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body));
         if (p === '/api/kidsafe/parent') { const { pin, ...action } = body; return json(res, 200, kidsafe.parent(pin, action, req.deviceId)); }
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
@@ -572,15 +676,27 @@ export function createApp(cfg, opts = {}) {
     }
     if (p === '/api/claude' || p.startsWith('/api/claude/')) {
       // Kid mode: Claude's settings and key stay as the parent left them.
-      if (req.method !== 'GET' && p !== '/api/claude/ask' && kidsafe.isKid(req.deviceId)) return json(res, 403, { error: 'Claude settings are locked in Kid mode' });
+      if (req.method !== 'GET' && p !== '/api/claude/ask' && req.kid) return json(res, 403, { error: 'Claude settings are locked in Kid mode' }); // Batch 43: req.kid, not the cookie's record
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 100 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 100 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       try {
         if (p === '/api/claude' && req.method === 'GET') return json(res, 200, claude.status());
         if (p === '/api/claude' && req.method === 'POST') { claude.settings.set(body); return json(res, 200, claude.status()); }
         if (p === '/api/claude/key' && req.method === 'POST') { claude.keys.set(body.key); return json(res, 200, claude.status()); }
         if (p === '/api/claude/key' && req.method === 'DELETE') { claude.keys.remove(); return json(res, 200, claude.status()); }
-        if (p === '/api/claude/ask' && req.method === 'POST') return json(res, 200, await claude.ask(body));
+        if (p === '/api/claude/ask' && req.method === 'POST') {
+          // Kid devices: Claude may only look at pictures the kid picture check lets through.
+          // Batch 43: req.kid; Drive-only copies are closed (sourceAllowed); Claude is told it is a child, sees only this
+          // device's own results' text, and an answer with a listed word is not shown.
+          const tag = deviceTag(req.deviceId);
+          const ctx = req.kid ? {
+            kid: true,
+            viewOk: async (img) => (await kidsafe.sourceAllowed(new URLSearchParams({ filename: img.filename || '', subfolder: img.subfolder || '', type: img.type || 'output' }), req.deviceId)).ok,
+            ownEntry: (e) => !!e && e.device === tag,
+            textOk: (t) => !kidsafe.textHit(t),
+          } : {};
+          return json(res, 200, await claude.ask(body, ctx));
+        }
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
@@ -590,14 +706,29 @@ export function createApp(cfg, opts = {}) {
       const gm = /^\/api\/qwen\/(write|describe|variations|rank|review|revise|caption)$/.exec(p);
       if (gm && req.method === 'POST') {
         let body = {};
-        try { const t = (await readBody(req, 24 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } // review: video frames
-        try { return json(res, 200, await qwen[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
+        try { const t = (await readBody(req, 24 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } // review: video frames
+        try {
+          // Batch 43: kid devices: Qwen only looks at pictures the picture check lets through, and its text passes the text check.
+          if (req.kid) {
+            const imgs = [body.image, ...(Array.isArray(body.items) ? body.items.flatMap((it) => [it?.image, it?.input]) : [])].filter((x) => x && typeof x === 'object');
+            for (const img of imgs) {
+              const v = await kidsafe.sourceAllowed(new URLSearchParams({ filename: String(img.filename || ''), subfolder: String(img.subfolder || ''), type: String(img.type || 'output') }), req.deviceId);
+              if (!v.ok) return json(res, 403, { error: 'Kid mode hides that picture', kidMode: true });
+            }
+          }
+          const out = await qwen[gm[1]](body);
+          if (req.kid) {
+            const v = await kidsafe.checkText(stringsOf(out).join('\n'), req.deviceId, 'text');
+            if (!v.ok) return json(res, 403, { error: v.message, kidMode: true });
+          }
+          return json(res, 200, out);
+        } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       }
     }
     // ---- Batch 41: the guided LoRA builder's saved projects (server/lora-builds.js)
     if (p === '/api/lora-builds' || p.startsWith('/api/lora-builds/')) {
       let body = {};
-      if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       const bm = /^\/api\/lora-builds\/([\w-]+)$/.exec(p);
       try {
         if (p === '/api/lora-builds' && req.method === 'GET') return json(res, 200, loraBuilds.list());
@@ -613,8 +744,13 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, trainer.view());
     if (p.startsWith('/api/train') && req.method === 'POST') {
       let body = {};
-      try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}; // item 200: a null body is not a crash
+      // Batch 43: kid devices: the preview prompts AI Toolkit renders into pictures pass the prompt check.
+      if (req.kid && (p === '/api/train' || p === '/api/train/jobs') && Array.isArray(body.samplePrompts)) {
+        const text = body.samplePrompts.filter((x) => typeof x === 'string').join('\n');
+        if (text.trim()) { const v = await kidsafe.checkText(text, req.deviceId, 'prompt'); if (!v.ok) return json(res, 403, { error: v.message, kidMode: true }); }
+      }
       try {
         if (p === '/api/train') return json(res, 202, await trainer.start(body)); // batch 30: start one now
         if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body));
@@ -635,7 +771,7 @@ export function createApp(cfg, opts = {}) {
     }
     if ((p === '/api/loras/delete' || p === '/api/loras/keep') && req.method === 'POST') {
       let body = {};
-      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try { return json(res, 200, p === '/api/loras/delete' ? await loraLibrary.remove(body.keys) : await loraLibrary.keep(String(body.key || ''), body.step)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     {
@@ -644,8 +780,10 @@ export function createApp(cfg, opts = {}) {
         let name = null; try { name = decodeURIComponent(sm[2]); } catch { /* item 200: a bad %-escape is a 404, not a crash */ }
         const f = name === null ? null : loraLibrary.sampleFile(sm[1], name);
         if (!f) return json(res, 404, { error: 'Not found' });
-        res.writeHead(200, { 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg', 'Cache-Control': 'max-age=86400' });
-        return fs.createReadStream(f).pipe(res);
+        // Batch 43: kid devices: a training preview passes the picture check (unchecked = hidden), and is not kept.
+        if (req.kid && !(await kidsafe.scanPath(f)).ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' }); return res.end(HIDDEN_SVG); }
+        res.writeHead(200, { 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg', 'Cache-Control': req.kid ? 'no-store' : 'max-age=86400' });
+        return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res); // Batch 42: headers are out already
       }
     }
     if (p === '/api/ollama/unload' && req.method === 'POST') return json(res, 200, await ollama.unloadAll());
@@ -654,7 +792,7 @@ export function createApp(cfg, opts = {}) {
     // The memory profile is always picked automatically from the detected VRAM (no override route).
     if (req.method === 'POST' && p.startsWith('/api/memory/')) {
       let body = {};
-      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       if (p === '/api/memory/before-queue') { const id = String(body.workflow || 'default'); return json(res, 200, await memory.beforeQueue(id, await memoryFor(id))); }
       if (p === '/api/memory/settings') return json(res, 200, memory.setSettings(body));
     }
@@ -672,12 +810,17 @@ export function createApp(cfg, opts = {}) {
     }
     if (p === '/api/drive/folders' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 16 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try { return json(res, 200, makeDriveFolder(cfg.driveDir, body.path || '', body.name)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     if (p === '/api/drive/save' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 64 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      // Batch 43: kid devices: the same picture check as /view (a file ComfyUI no longer has could not be checked: hidden).
+      if (req.kid) {
+        const q = new URLSearchParams({ filename: String(body.filename || ''), subfolder: String(body.subfolder || ''), type: 'output' });
+        if (!(await kidsafe.sourceAllowed(q, req.deviceId)).ok) return json(res, 403, { error: 'Hidden by Kid mode, so it can\'t be saved', kidMode: true });
+      }
       const historyFiles = new Set(historyOutputs(history).map((f) => `${f.subfolder}/${f.filename}`));
       try { return json(res, 200, await saveToDrive(body, { driveDir: cfg.driveDir, comfyUrl: cfg.comfyUrl, outputSubfolder: cfg.outputSubfolder, historyFiles, defaults: saveDefaults(body.project) })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
@@ -689,7 +832,7 @@ export function createApp(cfg, opts = {}) {
       req.on('close', () => { clearInterval(ping); sseClients.delete(res); });
       return;
     }
-    if (fromComfyPage(req)) return rootProxy.web(req, res); // a ComfyUI extension's own /api route
+    if (fromComfyPage(req) && !req.kid) return rootProxy.web(req, res); // a ComfyUI extension's own /api route (Batch 43: not for kid devices: the node view is closed there)
     return json(res, 404, { error: 'Unknown API route' });
   }
 
@@ -717,6 +860,9 @@ export function createApp(cfg, opts = {}) {
             // nothing of ours to delete (ComfyUI empties its temp folder on start), so it just
             // leaves History. Before this, such an entry could never be deleted.
             if ((f?.type || 'output') === 'temp') continue;
+            // Batch 43: ComfyUI reuses a file name once its file is gone (deleted in ComfyUI's own window): a newer result
+            // that names the same file owns it now, so this entry's file is already gone and the new one stays.
+            if (reusedBy(e, f)) { gone.push(f); continue; }
             let r;
             try { r = await deleteAppFile(f, { outputDir, outputSubfolder: cfg.outputSubfolder, unlink: opts.unlink, wait: opts.wait, anywhere: e.origin === 'desktop' }); } catch (err) { r = { ok: false, reason: err.message }; }
             if (r.ok) { gone.push(f); continue; }
@@ -737,6 +883,12 @@ export function createApp(cfg, opts = {}) {
       await folders.forget(deleted);
     }
     return { deleted, refused };
+  }
+
+  /** Batch 43: a newer History entry names the same output file (ComfyUI reused the name). */
+  function reusedBy(e, f) {
+    const same = (x) => x && x.filename === f.filename && String(x.subfolder || '') === String(f.subfolder || '') && (x.type || 'output') === (f.type || 'output');
+    return history.data.entries.some((o) => o !== e && o.id !== e.id && (o.createdAt || 0) > (e.createdAt || 0) && [...(o.images || []), ...(o.files || [])].some(same));
   }
 
   /** GET /comfy/view for an output ComfyUI no longer has: its Drive copy. -> true when it answered. */
@@ -770,14 +922,17 @@ export function createApp(cfg, opts = {}) {
     for (const j of jobs) {
       const v = await kidsafe.checkGraph(j?.graph, devId);
       if (!v.ok) throw Object.assign(new Error(v.message), { status: 403 });
-      out.push({ ...j, graph: v.graph, kid: devId });
+      // Batch 43: seed targets only where a seed lives (a number under seed / noise_seed / a primitive's value):
+      // a crafted target could otherwise have the scheduler write over the safety negative.
+      const seeds = (Array.isArray(j.seeds) ? j.seeds : []).filter((t) => t && ['seed', 'noise_seed', 'value'].includes(t.input) && typeof v.graph?.[t.node]?.inputs?.[t.input] === 'number');
+      out.push({ ...j, graph: v.graph, seeds, kid: devId });
     }
     return out;
   }
   /** Kid mode: POST /prompt from a kid device: checked, safety negative added, then queued and watched. */
   async function kidPrompt(req, res, devId) {
     let body;
-    try { body = JSON.parse((await readBody(req, 50 * 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: { message: 'Bad JSON' }, node_errors: {} }); }
+    try { body = parseJsonBody((await readBody(req, 50 * 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: { message: e.status ? e.message : 'Bad JSON' }, node_errors: {} }); }
     const v = await kidsafe.checkGraph(body?.prompt, devId);
     if (!v.ok) return json(res, 403, { error: { type: 'kid_mode', message: v.message, details: '' }, node_errors: {}, kidMode: true });
     body.prompt = v.graph;
@@ -803,6 +958,8 @@ export function createApp(cfg, opts = {}) {
     if (req.method === 'POST' && /^\/(api\/)?prompt$/.test(sub)) { await kidPrompt(req, res, devId); return true; }
     if ((req.method === 'GET' || req.method === 'HEAD') && isViewPath(sub + url.search)) {
       const v = await kidsafe.viewAllowed(url.searchParams, devId);
+      // Batch 43: a text result (.txt / .json, e.g. from another device) passes the word list before a kid device reads it.
+      if (v.ok && v.skipped && /\.(txt|json)$/i.test(url.searchParams.get('filename') || '')) { await kidTextFile(req, res, url); return true; }
       if (v.ok) return false;
       res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' });
       res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG);
@@ -810,12 +967,50 @@ export function createApp(cfg, opts = {}) {
     }
     if (req.method === 'GET' && /^\/(index\.html)?$/.test(sub)) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(CLOSED_HTML); return true; }
     if (/^\/(api\/)?(manager|customnode|externalmodel|internal\/models\/download)\b/.test(sub)) { json(res, 403, { error: 'Closed in Kid mode' }); return true; }
+    // Batch 43: only the ComfyUI routes the app itself uses (every other route, e.g. user data, model previews and
+    // metadata, is closed); ComfyUI's history and queue show this device's own jobs only, model lists pass the word list.
+    const get = req.method === 'GET' || req.method === 'HEAD';
+    if (!(get ? KID_COMFY_GET : req.method === 'POST' ? KID_COMFY_POST : /^$/).test(sub)) { json(res, 403, { error: 'Closed in Kid mode' }); return true; }
+    if (get && /^\/(api\/)?(history(\/[\w-]+)?|queue|models(\/[\w-]+)?)$/.test(sub)) { await kidComfyJson(req, res, url, devId, sub); return true; }
     return false;
+  }
+  /** Batch 43: a .txt / .json result for a kid device: shown only without a listed word (at most 2 MB). */
+  async function kidTextFile(req, res, url) {
+    let r;
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/view${url.search}`, { signal: AbortSignal.timeout(30000) }); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!r.ok) { res.writeHead(r.status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(); }
+    const hidden = buf.length > 2 * 1024 * 1024 || !!kidsafe.textHit(buf.toString('utf8'));
+    res.writeHead(200, { 'Content-Type': hidden ? 'text/plain; charset=utf-8' : r.headers.get('content-type') || 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...(hidden ? { 'X-Kid-Mode': 'hidden' } : {}) });
+    res.end(req.method === 'HEAD' ? undefined : hidden ? 'Hidden by Kid mode' : buf);
+  }
+  /** Batch 43: a job this device queued (kid jobs are tracked by kidsafe; History knows the rest). */
+  function ownJob(promptId, devId) {
+    if (!promptId) return false;
+    if (kidsafe.ownerOf(promptId) === devId) return true;
+    const tag = deviceTag(devId);
+    return history.data.entries.some((e) => e.promptId === promptId && e.device === tag);
+  }
+  /** Batch 43: ComfyUI's history / queue / model lists for a kid device, filtered. */
+  async function kidComfyJson(req, res, url, devId, sub) {
+    const route = sub.replace(/^\/api\//, '/');
+    let r;
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${route}${url.search}`, { signal: AbortSignal.timeout(30000) }); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    let d; try { d = await r.json(); } catch { return json(res, 502, { error: 'ComfyUI sent no JSON' }); }
+    if (!r.ok) return json(res, r.status, d);
+    if (route.startsWith('/history')) d = Object.fromEntries(Object.entries(d && typeof d === 'object' ? d : {}).filter(([id]) => ownJob(id, devId)));
+    else if (route === '/queue') {
+      const own = (x) => (Array.isArray(x) && ownJob(x[1], devId) ? x : Array.isArray(x) ? [x[0], x[1], {}, {}, []] : x);
+      d = { ...d, queue_running: (d?.queue_running || []).map(own), queue_pending: (d?.queue_pending || []).map(own) };
+    } else d = scrubText(d, (t) => kidsafe.textHit(t));
+    return json(res, 200, d);
   }
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
+      // Batch 42: another web page (any site open on the PC / a tailnet device) must not drive the API.
+      if (req.method !== 'GET' && req.method !== 'HEAD' && crossOriginRequest(req)) { json(res, 403, { error: 'Cross-origin request refused' }); return; }
       // Kid mode: which device is this (cookie "cdev"; a new one gets an id now).
       let devId = readCookie(req);
       const known = !!devId;
@@ -825,6 +1020,8 @@ export function createApp(cfg, opts = {}) {
       if (url.pathname.startsWith('/comfy') || url.pathname.startsWith('/api/')) {
         kid = known ? kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
         req.kid = !!kid;
+        // Batch 43: every JSON answer to a kid device passes the word list (not Kid mode's own settings: the word list itself)
+        if (kid && !url.pathname.startsWith('/api/kidsafe')) res.kidScrub = (b) => scrubText(b, (t) => kidsafe.textHit(t));
         if (kid && kidOddPath(req)) { json(res, 403, { error: 'Closed in Kid mode' }); return; }
         if (kid && kidApiClosed(req, url.pathname)) { json(res, 403, { error: 'Closed in Kid mode' }); return; }
         if (kid && await kidGate(req, res, url, devId)) return;
@@ -854,8 +1051,16 @@ export function createApp(cfg, opts = {}) {
   // keep them ourselves to be able to shut down cleanly.
   const upgraded = new Set();
   server.on('upgrade', (req, socket, head) => {
+    // Batch 42: first thing: a client reset before ComfyUI answers 101 was an unhandled 'error' that killed node.
+    socket.on('error', () => socket.destroy());
+    if (crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
     upgraded.add(socket); socket.on('close', () => upgraded.delete(socket));
-    if (req.url.startsWith('/comfy/')) proxy.upgrade(req, socket, head);
+    if (req.url.startsWith('/comfy/')) {
+      // Kid devices get no live preview frames (unchecked pictures); the app ignores them anyway.
+      const devId = readCookie(req);
+      const kid = devId ? !!kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
+      proxy.upgrade(req, socket, head, { dropBinary: kid });
+    }
     else socket.destroy();
   });
   const close = server.close.bind(server);
@@ -883,6 +1088,9 @@ export function createApp(cfg, opts = {}) {
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Batch 42: one stray error (a dropped socket, a rejected promise in a timer) must not take the whole server down.
+  process.on('uncaughtException', (e) => log('uncaughtException (kept running):', e?.stack || e));
+  process.on('unhandledRejection', (e) => log('unhandledRejection (kept running):', e?.stack || e));
   const cfg = loadConfig();
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;

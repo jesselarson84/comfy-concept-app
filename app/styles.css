@@ -10,6 +10,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+html, body { overscroll-behavior: none; /* batch 42: no Android pull-to-refresh / bounce that 'pops' the screen */ }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
 body.viewer-open { overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -129,7 +130,7 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .icon-btn.on { color: var(--accent); }
 
 /* ---- history ---- */
-.history { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; padding: var(--sat) var(--sar) var(--sab) var(--sal); }
+.history { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding: var(--sat) var(--sar) var(--sab) var(--sal); }
 .history-top { position: sticky; top: 0; display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 1; }
 .history-top h2 { margin: 0; font-size: 18px; }
 .history-list { padding: 10px 14px; }
@@ -462,6 +463,10 @@ input[type=range].sl::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .history.selecting .sel-all { display: inline-flex; }
 .sel-all.on { background: var(--c-fg); border-color: var(--c-fg); }
 .sel-all.on .i { opacity: 1; }
+/* batch 42: the 24px circle keeps its look; an invisible 44px hit area around it */
+.sel-all { position: relative; }
+.sel-all::after, .hchip .x::after, .hfilter-btn::after { content: ''; position: absolute; }
+.sel-all::after { inset: -10px; }
 .folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 14px; overflow-y: auto; }
 .folder-card { display: grid; gap: 6px; text-align: left; background: transparent; border: 0; padding: 0; color: var(--c-fg); cursor: pointer; font: inherit; }
 .folder-cover { aspect-ratio: 1; border-radius: var(--r-xl); overflow: hidden; background: var(--c-card); display: flex; align-items: center; justify-content: center; color: var(--c-muted); }
@@ -696,7 +701,8 @@ body.node-view-on #btn-import-media { display: none; }
 .hchip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--c-border); background: transparent; color: var(--c-node-fg); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .hchip .i { width: 14px; height: 14px; }
 .hchip.on { background: var(--c-selected); color: var(--c-fg); border-color: var(--c-fg); }
-.hchip .x { margin-left: 2px; padding: 0 2px; color: var(--c-node-fg); }
+.hchip .x { position: relative; margin-left: 2px; padding: 0 2px; color: var(--c-node-fg); }
+.hchip .x::after { inset: -12px; } /* batch 42: 44px hit area */
 .hstats { margin: 0 12px 4px; border: 1px solid var(--c-border); border-radius: var(--r-xl); background: var(--c-bg); padding: 8px 12px; display: flex; align-items: center; gap: 14px; font-size: 12.5px; color: var(--c-node-fg); cursor: pointer; position: relative; }
 .hstats[hidden] { display: none; }
 .hstats b { color: var(--c-fg); font-size: 15px; margin-right: 3px; font-variant-numeric: tabular-nums; }
@@ -1141,6 +1147,7 @@ body.node-view-on #btn-import-media { display: none; }
 /* ==== batch 19: Files - filter button, active filter chips, stats toggle, collapsible projects ==== */
 .hsearch-row { padding-right: 4px; }
 .hfilter-btn { flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px; height: 32px; min-width: 32px; padding: 0 8px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--c-node-fg); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hfilter-btn::after { inset: -6px; } /* batch 42: 44px hit area (32px look) */
 .hfilter-btn:hover, .hfilter-btn.on { color: var(--c-fg); background: var(--c-card); }
 .hfilter-n { min-width: 18px; height: 18px; border-radius: 9px; background: var(--c-fg); color: #111; font-size: 11.5px; font-weight: 700; line-height: 18px; text-align: center; padding: 0 4px; box-sizing: border-box; }
 .hfilter-n[hidden] { display: none; }
@@ -1710,3 +1717,11 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .ap-cover { display: block; width: min(100%, 360px); max-height: 38vh; aspect-ratio: 1; object-fit: cover; border-radius: 14px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
 .ap-body.has-cover .ap-icon { display: none; }
 .thumb.is-audio img { object-fit: cover; }
+
+/* Batch 43: Browse ACTIVE's path row. In the project picker's grid list (a scroll container full of
+   rows) an auto row holding a scroll container (the crumbs scroll sideways) shrank to its 6 px
+   padding: it keeps the height of one crumb. */
+.df-crumbs { flex: none; min-height: 42px; }
+/* Batch 43: a project standing alone (not in a grouping folder's card) gets the card's side margins
+   for its pictures, instead of running edge to edge. */
+.history-list > .history-session[data-project] > .thumbs.grid { padding: 0 8px 8px; }

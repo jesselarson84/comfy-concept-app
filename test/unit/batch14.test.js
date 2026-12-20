@@ -10,7 +10,7 @@ import { ROOT, presetFile } from './helpers.js';
 import { validatePreset, applyPresetParams } from '../../app/js/lib/presets.js';
 import { samGraph, createSam } from '../../server/sam.js';
 
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n'); // batch 43: a Windows checkout has CRLF
 const load = (id) => { const r = validatePreset(id, JSON.parse(fs.readFileSync(presetFile(id), 'utf8'))); assert.ok(r.ok, `${id}: ${r.error}`); return r; };
 const of = (wf, cls) => Object.entries(wf).filter(([, n]) => n.class_type === cls);
 

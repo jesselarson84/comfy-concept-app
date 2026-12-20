@@ -99,7 +99,8 @@ export class SettingsSheet {
       } });
     const pct = st.limitUsd > 0 ? Math.min(100, (st.spentUsd / st.limitUsd) * 100) : 100;
     const limit = h('input.st-num', { id: 'st-limit', inputmode: 'decimal', value: String(st.limitUsd), 'aria-label': 'Monthly limit in dollars',
-      onchange: () => { const n = Number(String(limit.value).replace(/[$,\s]/g, '')); if (!Number.isFinite(n) || n < 0) { toast('Type an amount in dollars'); limit.value = String(st.limitUsd); return; } this.save({ limitUsd: n }); } });
+      // Batch 43: an emptied box is not $0 (that paused Claude): it goes back to the saved limit.
+      onchange: () => { const raw = String(limit.value).replace(/[$,\s]/g, ''); const n = Number(raw); if (raw === '' || !Number.isFinite(n) || n < 0) { toast('Type an amount in dollars'); limit.value = String(st.limitUsd); return; } this.save({ limitUsd: n }); } });
     const pics = h('input.st-num', { id: 'st-pics', inputmode: 'numeric', value: String(st.maxPictures ?? 12), 'aria-label': 'Pictures per message',
       onchange: () => { const n = Number(pics.value); if (!Number.isInteger(n) || n < 1 || n > MAX_PICTURES) { toast(`Type a whole number from 1 to ${MAX_PICTURES}`); pics.value = String(st.maxPictures ?? 12); return; } this.save({ maxPictures: n }); } });
     const seg = h('div.cl-seg.wide', { role: 'radiogroup', 'aria-label': 'Model' }, ...Object.entries(MODEL_NAMES).map(([k, label]) => h('button', { type: 'button', role: 'radio', dataset: { model: k }, class: st.defaultModel === k ? 'on' : '', 'aria-checked': String(st.defaultModel === k), onclick: () => this.save({ defaultModel: k }) }, label)));

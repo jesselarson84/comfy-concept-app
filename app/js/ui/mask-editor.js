@@ -85,11 +85,14 @@ export class MaskEditor {
   async open(sourceRef, onDone) {
     this.onDone = onDone;
     this.ov.show();
-    if (this.source !== sourceRef) {
-      this.source = sourceRef;
+    // Batch 42: `source` is set only after the picture loaded, so a failed load can be retried.
+    // The slot's 'clear' sets forget(): Paint then starts a blank mask instead of the old strokes.
+    if (this.source !== sourceRef || this.cleared) {
+      this.cleared = false;
       this.undo = []; this.undoBtn.disabled = true; this.dirty = false;
       await new Promise((res, rej) => { this.img.onload = res; this.img.onerror = () => rej(new Error('Could not load the picture')); this.img.src = inputViewUrl(sourceRef); })
         .catch((e) => { toast(e.message); this.ov.close(); throw e; });
+      this.source = sourceRef;
       this.w = this.img.naturalWidth; this.h = this.img.naturalHeight;
       this.canvas.width = this.w; this.canvas.height = this.h;
       this.layer.style.width = `${this.w}px`; this.layer.style.height = `${this.h}px`;
@@ -98,6 +101,9 @@ export class MaskEditor {
     }
     this.refit(true);
   }
+
+  /** Batch 42: the slot's 'clear' on this picture: the next open() starts blank. */
+  forget() { this.cleared = true; }
 
   refit(force) {
     const r = this.stage.getBoundingClientRect();
@@ -330,7 +336,7 @@ export class MaskSlot {
     if (src) pv.src = src;
     const empty = h('i.i.i-image.ref-empty', { 'aria-hidden': 'true', hidden: !!src });
     this.container.append(h('div.ref-slot.mask-slot', { dataset: { mask: spec.node } },
-      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Mask'), infoButton('Mask', spec.info || infoFor('mask'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.render(this.spec, this.source); } }, 'clear') : null),
+      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Mask'), infoButton('Mask', spec.info || infoFor('mask'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.editor?.forget(); this.render(this.spec, this.source); } }, 'clear') : null),
       h('div.ref-body', {}, pv, empty),
       h('div.ref-buttons.one', {}, h('button.btn', { type: 'button', dataset: { act: 'paint' }, disabled: !this.source, onclick: () => this.paint() }, 'Paint'))));
   }

@@ -145,5 +145,5 @@ test('wiring: History saves kick the posters; /api/poster with the Kid mode chec
   const sw = read('app/sw.js');
   assert.match(sw, /k !== VERSION && k !== POSTERS/);
   assert.match(sw, /X-Poster-Cache/);
-  assert.match(read('app/js/main.js'), /caches\?\.delete\('posters-v1'\)/);
+  assert.match(read('app/js/main.js'), /caches\?\.delete\('posters-v1'\)|clearKidCaches\(\)/); // batch 43: clearKidCaches() deletes posters-v1 too
 });

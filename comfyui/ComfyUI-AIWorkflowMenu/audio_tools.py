@@ -117,6 +117,9 @@ def repair_gap(x, start, end, ctx=1024, order=48):
 def _local_scale(d, block):
     """Robust local level of |d| per sample (median of blocks, smoothed)."""
     n = len(d)
+    if n == 0:
+        return np.zeros(0)
+    block = max(1, min(block, n))  # batch 43: a clip shorter than one block (under 20 ms) is one block
     nb = max(1, n // block)
     m = np.abs(d[:nb * block]).reshape(nb, block)
     med = np.median(m, axis=1) + 1e-9
@@ -620,10 +623,13 @@ def match_to(y, sr_y, ref, sr_ref, max_shift_ms=250.0):
     ry = float(np.sqrt(np.mean(y ** 2))) + 1e-12
     y = y * (rr / ry)
     cap = min(0.999, max(float(np.abs(ref).max()), 10 ** (-1 / 20)))   # as loud as the input's own peak, never clipped
-    t = 0.6 * cap   # soft knee: only the few peaks above it are rounded off, so the loudness still matches
-    a = np.abs(y)
-    over = a > t
-    y[over] = np.sign(y[over]) * (t + (cap - t) * np.tanh((a[over] - t) / (cap - t)))
+    # batch 43: only a clip whose peaks go past the cap is limited (a knee from 60% reshaped
+    # tracks that never needed it); the knee is narrow, so the loudness still matches
+    if float(np.abs(y).max()) > cap:
+        t = 0.9 * cap
+        a = np.abs(y)
+        over = a > t
+        y[over] = np.sign(y[over]) * (t + (cap - t) * np.tanh((a[over] - t) / (cap - t)))
     return y.astype(np.float32), sr, lag
 
 

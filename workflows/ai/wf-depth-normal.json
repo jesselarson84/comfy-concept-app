@@ -39,7 +39,7 @@
     "info": "Which way the normal map's green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL."
    }
   },
-  "maxBatch": 4,
+  "maxBatch": 1,
   "vram": {
    "estMB": 2500,
    "basis": "MoGe-2 ViT-L fp16 (0.6 GB) at full detail"

@@ -42,8 +42,8 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   assert.deepEqual(await sections(), ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
   const rows = await page.$$eval('#picker .ent .nm', (n) => n.map((x) => x.textContent));
   // the test stack also puts the retired presets back (helpers.js), hence the extra Concept Looks rows
-  assert.deepEqual(rows, ['Photo to Texture', 'Upscale Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Concept Looks (Qwen-Image)', 'VFX Flipbook Sheet', 'Photo to 3D Model', 'Voice from Prompt', 'Sound FX from Prompt', 'Change My Voice']);
-  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '17');
+  assert.deepEqual(rows, ['Photo to Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Camera Angles', 'Concept Looks (Qwen-Image)', 'Render to Photo', 'VFX Flipbook Sheet', 'Photo to 3D Model', 'Change My Voice', 'Fix Pops and Clicks', 'Smooth Edit Seams', 'Change Key and Tempo', 'Split into Stems', 'Music Variation']);
+  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '21');
   await shot('workflows');
   // tabs stay put while the list scrolls
   assert.equal(await page.$eval('#picker .picker-tabs', (t) => getComputedStyle(t).position), 'sticky');
@@ -51,7 +51,7 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   await page.fill('#picker .picker-search', 'voice');
   assert.equal(await page.locator('#picker .picker-tabs').count(), 0);
   const found = await page.$$eval('#picker .ent[data-preset] .nm', (n) => n.map((x) => x.textContent));
-  assert.ok(found.includes('Chatterbox Voice Swap') && found.includes('Voice from Prompt'), found.join());
+  assert.ok(found.includes('Chatterbox Voice Swap') && found.includes('Change My Voice'), found.join());
   assert.equal(await page.locator('#picker .ent .hint').count(), 0, 'batch 33: no hint text in the rows');
   await page.fill('#picker .picker-search', '');
   assert.equal(await page.locator('#picker .picker-tabs').count(), 1);

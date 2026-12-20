@@ -55,8 +55,18 @@ export function judgeScores(list, isVideo, threshold = NSFW_THRESHOLD) {
 }
 export const VIDEO_FRAMES = 8;
 const MEDIA = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|mp4|webm|mov|mkv|avi|m4v)$/i;
+// Batch 42: the only names the picture check lets through as "a picture / video" (everything else is refused or skipped as non-media).
+const STRICT_MEDIA = /^[\w .()\-]+\.(png|jpe?g|webp|gif|bmp|mp4|webm|mov|mkv|avi)$/i;
+const SKIP_EXT = /\.(json|safetensors|txt|ckpt|pt|pth|bin|gguf|onnx|yaml|obj|ply|wav|mp3|flac|ogg|npy)$/i;
+// Batch 43: 3D models whose textures are checked (a .glb / .gltf carries its pictures inside).
+const STRICT_MODEL = /^[\w .()\-]+\.(glb|gltf)$/i;
+const MODEL = /\.(glb|gltf)$/i;
+// Batch 43: a looser name rule for files a kid job loads (uploads keep the phone's own name): no path tricks, a media ending.
+const LOOSE_MEDIA = /^[^\0\\/]+\.(png|jpe?g|webp|gif|bmp|mp4|webm|mov|mkv|avi|glb|gltf)$/i;
+const INPUT_MEDIA = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|mp4|webm|mov|mkv|avi|m4v|glb|gltf)$/i;
 const VIDEO = /\.(mp4|webm|mov|mkv|avi|m4v)$/i;
 const PIN_RE = /^\d{4,8}$/;
+const MAX_DEVICES = 200; // Batch 42
 const MAX_TRIES = 5, LOCK_MS = 60000;
 
 export const BLOCK_MESSAGE = 'Kid mode stopped this one. Try a different idea!';
@@ -134,6 +144,8 @@ export function kidApiClosedFor() { return false; }
 const TEXT_KEYS = /^(text|prompt|positive|t5xxl|clip_l|text_g|text_l|string|value|lyrics|tags|caption|instruction|description|system_prompt|text_a|text_b|user_prompt)$/i;
 const FILE_LIKE = /^[^\s]+\.(safetensors|ckpt|pt|pth|bin|gguf|onnx|png|jpe?g|webp|gif|mp4|webm|wav|mp3|flac|ogg|json|yaml|glb|obj|txt)$/i;
 const isLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[0] === 'string';
+// Batch 42: inputs that hold a choice from a list (samplers, schedulers, devices ...), not text a person typed.
+const ENUM_KEYS = /^(sampler_name|scheduler|ckpt_name|unet_name|vae_name|clip_name\d*|lora_name|control_net_name|upscale_model_name|type|weight_dtype|device|mode|method|format|filename_prefix|filename|image|video|audio|file|model|model_name|dtype|precision|attention|noise_mode|add_noise|return_with_leftover_noise|crop|interpolation|resize_mode|upscale_method|aspect_ratio|resolution|orientation|device_name|control_after_generate|sampling|combine_mode|merge_mode|save_prefix|subfolder|path|url)$/i;
 
 /** The texts a graph would render from: every prompt-like literal except the negative prompt(s). */
 export function graphTexts(graph) {
@@ -147,7 +159,8 @@ export function graphTexts(graph) {
       if (typeof v !== 'string' || isLink(v) || negatives.has(`${id}|${k}`)) continue;
       const s = v.trim();
       if (!s || FILE_LIKE.test(s)) continue;
-      if (TEXT_KEYS.test(k) || (s.includes(' ') && s.length > 12)) out.push(s);
+      // Batch 42: every other string input counts (a short text under an unknown input name used to be skipped), except list choices.
+      if (TEXT_KEYS.test(k) || !ENUM_KEYS.test(k)) out.push(s);
     }
   }
   return [...new Set(out)];
@@ -252,14 +265,71 @@ export function createClassifier({ python, script = path.join(path.dirname(fileU
 
 const run = (cmd, args, timeout = 120000) => new Promise((resolve, reject) => execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 4 << 20 }, (e, out, err) => (e ? reject(Object.assign(e, { stderr: String(err) })) : resolve(String(out)))));
 
+/** Batch 43: how many frames a video of dur seconds gets: 8, and one every 4 s past 32 s (at most 24). */
+export function videoFrameCount(dur, n = VIDEO_FRAMES) {
+  return dur > 0 ? Math.min(24, Math.max(n, Math.ceil(dur / 4))) : n;
+}
 /** Up to n frames spread over a video, as JPEGs in dir. -> paths */
 export async function videoFrames(ffmpeg, file, dir, n = VIDEO_FRAMES) {
   const ffprobe = /ffmpeg(\.exe)?$/i.test(ffmpeg) ? ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace('ffmpeg', 'ffprobe')) : 'ffprobe';
   let dur = 0;
   try { dur = Number((await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], 30000)).trim()) || 0; } catch {}
-  const fps = dur > 0 ? Math.max(0.05, (n / dur)).toFixed(4) : '1';
+  // Batch 43: spread over the WHOLE video (a 0.05 fps floor with 8 frames only ever looked at the first 160 s).
+  n = videoFrameCount(dur, n);
+  const fps = dur > 0 ? (n / dur).toFixed(6) : '1';
   await run(ffmpeg, ['-v', 'error', '-y', '-i', file, '-vf', `fps=${fps},scale=448:-2`, '-frames:v', String(n), '-q:v', '3', path.join(dir, 'f%02d.jpg')]);
   return fs.readdirSync(dir).filter((f) => /^f\d+\.jpg$/.test(f)).sort().map((f) => path.join(dir, f));
+}
+
+/** Batch 43: the pictures inside a .glb / .gltf (embedded textures). -> [{ ext, data }] (external files are
+ *  left out: ComfyUI serves those as pictures of their own, checked like any other). Throws on a broken file. */
+export function modelTextures(buf, name) {
+  let json = null, bin = null;
+  if (/\.glb$/i.test(name)) {
+    if (buf.length < 20 || buf.readUInt32LE(0) !== 0x46546c67) throw new Error('not a GLB file');
+    for (let off = 12; off + 8 <= buf.length;) {
+      const len = buf.readUInt32LE(off), type = buf.readUInt32LE(off + 4);
+      const data = buf.subarray(off + 8, off + 8 + len);
+      if (type === 0x4e4f534a && !json) json = JSON.parse(data.toString('utf8'));
+      else if (type === 0x004e4942 && !bin) bin = data;
+      off += 8 + len;
+    }
+  } else json = JSON.parse(buf.toString('utf8'));
+  if (!json || typeof json !== 'object') throw new Error('no glTF data');
+  const ext = (mime) => ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' })[String(mime || '').toLowerCase()] || '.bin';
+  const out = [];
+  for (const img of Array.isArray(json.images) ? json.images : []) {
+    if (typeof img?.uri === 'string') {
+      const m = /^data:([^;,]*)((?:;[^,]*)?),(.*)$/s.exec(img.uri);
+      if (!m) continue; // an external file
+      out.push({ ext: ext(m[1] || img.mimeType), data: /;base64/i.test(m[2]) ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3])) });
+    } else if (Number.isInteger(img?.bufferView)) {
+      const bv = json.bufferViews?.[img.bufferView];
+      if (!bv || (bv.buffer || 0) !== 0 || !bin) throw new Error('a texture could not be read');
+      const at = bv.byteOffset || 0;
+      out.push({ ext: ext(img.mimeType), data: bin.subarray(at, at + (bv.byteLength || 0)) });
+    }
+  }
+  return out;
+}
+
+/** Batch 43: the picture / video / 3D files a graph loads (LoadImage "a.png", "x/b.png [output]", any node). -> [{filename, subfolder, type}] */
+export function graphFiles(graph) {
+  if (!graph || typeof graph !== 'object') return [];
+  const out = new Map();
+  for (const n of Object.values(graph)) {
+    if (!n || typeof n.inputs !== 'object' || !n.inputs) continue;
+    for (const v of Object.values(n.inputs)) {
+      if (typeof v !== 'string') continue;
+      const m = /^(.*?)\s*\[(input|output|temp)\]$/.exec(v.trim());
+      const name = (m ? m[1] : v).trim().replace(/\\/g, '/');
+      if (!INPUT_MEDIA.test(name)) continue;
+      const i = name.lastIndexOf('/');
+      const f = { filename: name.slice(i + 1), subfolder: i >= 0 ? name.slice(0, i) : '', type: m ? m[2] : 'input' };
+      out.set(`${f.type}|${f.subfolder}|${f.filename}`, f);
+    }
+  }
+  return [...out.values()];
 }
 
 // ---- Kid mode itself ----------------------------------------------------------------------------
@@ -285,7 +355,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     scanTimer = setTimeout(() => {
       scanTimer = null;
       const keys = Object.keys(scans);
-      if (keys.length > 5000) for (const k of keys.sort((a, b) => scans[a].at - scans[b].at).slice(0, keys.length - 5000)) delete scans[k];
+      if (keys.length > 20000) for (const k of keys.sort((a, b) => scans[a].at - scans[b].at).slice(0, keys.length - 20000)) delete scans[k]; // Batch 43: 20000 (posters and LoRA previews too)
       try { fs.writeFileSync(scansFile, JSON.stringify(scans)); } catch {}
     }, 5000);
     scanTimer.unref?.();
@@ -299,6 +369,10 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   function device(id, ua) {
     if (!id) return null;
     let d = data.devices[id];
+    if (!d && Object.keys(data.devices).length >= MAX_DEVICES) {
+      // Batch 42: forged cookie ids must not each get a record + a disk write: past the cap they share one transient "unknown" device.
+      return { name: 'Unknown device', kid: !!(data.newDevicesKid && data.pin), firstSeen: now(), lastSeen: now(), unknown: true };
+    }
     if (!d) {
       d = data.devices[id] = { name: deviceName(ua), kid: !!(data.newDevicesKid && data.pin), firstSeen: now(), lastSeen: now() };
       saveNow();
@@ -317,6 +391,8 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   let globalWrong = [], globalUntil = 0;
   function checkPin(pin, devId = '-') {
     if (!data.pin) throw err(400, 'Set a parent PIN first');
+    // Batch 42: only a device we know has its own counter; a forged / unknown cookie id shares one bucket, so new ids never get fresh tries.
+    if (!data.devices[devId]) devId = '?unknown';
     const t = pinTries.get(devId) || { n: 0, rounds: 0, until: 0 };
     const wait = Math.max(t.until, globalUntil) - now();
     if (wait > 0) throw err(429, `Too many wrong PINs. Try again in ${wait >= 90000 ? Math.ceil(wait / 60000) + ' min' : Math.ceil(wait / 1000) + ' s'}.`);
@@ -325,13 +401,16 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
       if (++t.n >= MAX_TRIES) { t.n = 0; t.until = now() + Math.min(LOCK_MS * 2 ** t.rounds, 3600e3); t.rounds++; }
       pinTries.set(devId, t);
       globalWrong = globalWrong.filter((x) => now() - x < 600e3); globalWrong.push(now());
+      // Batch 42: and a per-minute brake independent of any cookie: 15 wrong PINs within a minute lock every device for a minute.
+      if (globalWrong.filter((x) => now() - x < 60e3).length >= 15) { globalUntil = Math.max(globalUntil, now() + 60e3); }
       if (globalWrong.length >= 60) { globalWrong = []; globalUntil = now() + 600e3; }
       throw err(403, t.until > now() ? `Wrong PIN. Locked for ${Math.ceil((t.until - now()) / 1000)} s.` : 'Wrong PIN');
     }
     pinTries.delete(devId);
   }
-  function setPin({ pin, oldPin }, devId) {
-    if (data.pin) { if (isKid(devId)) throw err(403, 'Ask a parent to change the PIN'); checkPin(oldPin, devId); }
+  // Batch 43: kid = the request's own Kid mode (a device with no cookie yet counts as kid when new devices start in Kid mode).
+  function setPin({ pin, oldPin }, devId, kid = isKid(devId)) {
+    if (data.pin) { if (kid || isKid(devId)) throw err(403, 'Ask a parent to change the PIN'); checkPin(oldPin, devId); }
     if (!PIN_RE.test(String(pin || ''))) throw err(400, 'The PIN is 4 to 8 numbers');
     const salt = crypto.randomBytes(16).toString('hex');
     data.pin = { salt, hash: hashPin(pin, salt), at: now() };
@@ -390,20 +469,39 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   }
 
   // ---- 1 + 2: the prompt check ----
+  /** Batch 43: the text check alone (word list, then Qwen on every 6000 characters; fail closed).
+   *  kind: what the log calls it ('prompt' for a render, 'text' for text shown to a kid). -> { ok } or { ok: false, message } */
+  async function checkText(text, devId, kind = 'prompt') {
+    const name = data.devices[devId]?.name || 'a kid device';
+    const all = String(text ?? '');
+    // Batch 42: ALL the text is checked (it used to be the first 6000 characters): the word list on everything,
+    // Qwen on each 6000-character chunk (at most 8 chunks; a longer prompt is not accepted).
+    const hit = wordHit(all, wordList());
+    if (hit) { record({ kind, how: 'word list', category: hit, device: name, prompt: all.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
+    if (all.length > 6000 * 8) { record({ kind, how: 'too long', device: name, prompt: all.slice(0, 400) }); return { ok: false, message: kind === 'prompt' ? 'That prompt is too long for Kid mode. Try a shorter idea!' : 'That text is too long for Kid mode.' }; }
+    for (let i = 0; i < all.length; i += 6000) {
+      const chunk = all.slice(i, i + 6000);
+      if (!chunk.trim()) continue;
+      let v;
+      try { v = await moderate(chunk); } catch (e) {
+        record({ kind, how: 'check could not run', reason: e.message, device: name, prompt: all.slice(0, 400) });
+        return { ok: false, message: `The safety check could not run on the PC (${e.message}), so Kid mode did not ${kind === 'prompt' ? 'start this' : 'show this'}. Ask a grown-up.` };
+      }
+      if (!v.ok) { record({ kind, how: 'Qwen', category: v.category, reason: v.reason, device: name, prompt: chunk.slice(0, 400) }); return { ok: false, message: v.reason ? `Kid mode stopped this one: ${v.reason} Try a different idea!` : BLOCK_MESSAGE }; }
+    }
+    return { ok: true };
+  }
   /** -> { ok: true, graph } (safety negative added) or { ok: false, message }. */
   async function checkGraph(graph, devId) {
-    const name = data.devices[devId]?.name || 'a kid device';
-    const texts = graphTexts(graph);
-    const text = texts.join('\n').slice(0, 6000);
-    const hit = wordHit(text, wordList());
-    if (hit) { record({ kind: 'prompt', how: 'word list', category: hit, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
-    if (text) {
-      let v;
-      try { v = await moderate(text); } catch (e) {
-        record({ kind: 'prompt', how: 'check could not run', reason: e.message, device: name, prompt: text.slice(0, 400) });
-        return { ok: false, message: `The safety check could not run on the PC (${e.message}), so Kid mode did not start this. Ask a grown-up.` };
-      }
-      if (!v.ok) { record({ kind: 'prompt', how: 'Qwen', category: v.category, reason: v.reason, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: v.reason ? `Kid mode stopped this one: ${v.reason} Try a different idea!` : BLOCK_MESSAGE }; }
+    const v = await checkText(graphTexts(graph).join('\n'), devId, 'prompt');
+    if (!v.ok) return v;
+    // Batch 43: every picture / video / 3D file the graph loads (an upload, a result "[output]") passes the picture check too.
+    for (const f of graphFiles(graph)) {
+      const s = await scanFile(f, { loose: true });
+      if (s.ok) continue;
+      const name = data.devices[devId]?.name || 'a kid device';
+      record({ kind: 'prompt', how: s.reason ? 'input not checked' : 'input picture check', reason: s.reason || `score ${s.score}`, device: name, file: `${f.subfolder ? f.subfolder + '/' : ''}${f.filename}` });
+      return { ok: false, message: s.reason ? `Kid mode could not check a picture this uses (${s.reason}). Ask a grown-up.` : BLOCK_MESSAGE };
     }
     return { ok: true, graph: addSafetyNegative(graph).graph };
   }
@@ -430,15 +528,26 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   // ---- 3: the picture check ----
   const comfy = (q, init) => fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(120000), ...init });
   /** f: {filename, subfolder, type}. -> { ok, score?, reason? } (ok false = hide it). Not a picture/video: ok. */
-  async function scanFile(f) {
+  // Batch 43: opts.loose: the looser name rule for files a kid job loads (uploads keep the phone's file name).
+  async function scanFile(f, opts = {}) {
     const filename = String(f.filename || ''), subfolder = String(f.subfolder || ''), type = ['output', 'input', 'temp'].includes(f.type) ? f.type : 'output';
-    if (!MEDIA.test(filename) || /[\\/]/.test(filename) || filename.includes('..') || subfolder.includes('..')) return { ok: true, skipped: true };
+    // Batch 42: fail CLOSED. Only a plainly non-media name (.json, .safetensors ...) with no path tricks is skipped;
+    // anything that is not a plain picture / video name (slash, "..", trailing space, "[output]", NUL, odd extension) is refused.
+    // `reason` set: "could not check" (the gate hides it, the watcher keeps holding it instead of deleting it).
+    const plain = !/[\0\\/]/.test(filename) && !filename.includes('..') && !/\s$/.test(filename)
+      && !/[\0\\]/.test(subfolder) && !subfolder.includes('..') && !/^\/|^[a-z]:/i.test(subfolder);
+    const model = MODEL.test(filename);
+    if (!plain || !(opts.loose ? LOOSE_MEDIA : model ? STRICT_MODEL : STRICT_MEDIA).test(filename)) {
+      if (plain && SKIP_EXT.test(filename)) return { ok: true, skipped: true };
+      return { ok: false, reason: 'file name not allowed in Kid mode' };
+    }
     const q = new URLSearchParams({ filename, subfolder, type });
     let probe;
     try { probe = await comfy(q, { headers: { Range: 'bytes=0-0' } }); await probe.arrayBuffer().catch(() => {}); } catch (e) { return { ok: false, reason: `ComfyUI did not answer: ${e.message}` }; }
     if (probe.status === 404) return { ok: true, missing: true };
     const stamp = probe.headers.get('etag') || `${probe.headers.get('last-modified')}|${probe.headers.get('content-range')}`;
-    const key = `${type}|${subfolder}|${filename}|${stamp}`;
+    // Batch 43: a verdict holds for the threshold it was made with (a lowered threshold checks again).
+    const key = `${type}|${subfolder}|${filename}|${stamp}${threshold !== NSFW_THRESHOLD ? `|t${threshold}` : ''}`;
     if (scans[key] && (!VIDEO.test(filename) || scans[key].rule === 2)) return scans[key]; // old video verdicts (one hot frame) are rescanned
     if (inflight.has(key)) return inflight.get(key);
     const p = (async () => {
@@ -448,7 +557,14 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
         if (!r.ok) return { ok: false, reason: `ComfyUI sent ${r.status}` };
         const src = path.join(dir, 'in' + path.extname(filename).toLowerCase());
         fs.writeFileSync(src, Buffer.from(await r.arrayBuffer()));
-        const paths = VIDEO.test(filename) ? await videoFrames(ffmpeg, src, dir) : [src];
+        let paths = [src];
+        if (VIDEO.test(filename)) paths = await videoFrames(ffmpeg, src, dir);
+        else if (model) {
+          // Batch 43: a 3D model: its textures are the pictures (none = only a shape, nothing to look at)
+          const tex = modelTextures(fs.readFileSync(src), filename).slice(0, 24);
+          if (!tex.length) { const v = { ok: true, score: 0, textures: 0, at: now() }; scans[key] = v; saveScansSoon(); return v; }
+          paths = tex.map((t, i) => { const p = path.join(dir, `t${i}${t.ext}`); fs.writeFileSync(p, t.data); return p; });
+        }
         if (!paths.length) return { ok: false, reason: 'no frames could be read' };
         const isVideo = VIDEO.test(filename);
         const j = judgeScores(await classifier.scores(paths), isVideo, threshold);
@@ -480,10 +596,47 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     if (!v.ok && !v.reason && v.fresh) record({ kind: VIDEO.test(query.get('filename') || '') ? 'video' : 'picture', how: 'picture check', reason: `score ${v.score}`, device: data.devices[devId]?.name, file: `${query.get('subfolder') || ''}/${query.get('filename')}`, viewed: true });
     return v;
   }
+  /** Batch 43: gate for routes that serve the file from somewhere other than ComfyUI (posters, light 3D copies,
+   *  the editor, Claude, Qwen; they may fall back to the Drive copy): a file ComfyUI no longer has could not be
+   *  checked, so it is hidden (fail closed) instead of let through as "missing". */
+  async function sourceAllowed(query, devId) {
+    const v = await viewAllowed(query, devId);
+    return v.missing ? { ok: false, reason: 'not on ComfyUI any more, so it could not be checked' } : v;
+  }
+  /** Batch 43: the picture check on a file on this PC (a poster, a LoRA preview), kept by path + date + size. -> { ok, score? , reason? } */
+  async function scanPath(p) {
+    let st; try { st = fs.statSync(p); } catch { return { ok: false, reason: 'file not found' }; }
+    const key = `path|${p}|${st.mtimeMs}|${st.size}${threshold !== NSFW_THRESHOLD ? `|t${threshold}` : ''}`;
+    if (scans[key]) return scans[key];
+    if (inflight.has(key)) return inflight.get(key);
+    const pr = (async () => {
+      try {
+        if (!classifier) throw new Error('the picture check is not set up');
+        const v = { ...judgeScores(await classifier.scores([p]), false, threshold), at: now() };
+        scans[key] = v; saveScansSoon();
+        return { ...v, fresh: true };
+      } catch (e) { return { ok: false, reason: e.message }; } finally { inflight.delete(key); }
+    })();
+    inflight.set(key, pr);
+    return pr;
+  }
+  /** Batch 43: the picture check on bytes (a still sent by a kid device). ext: '.jpg' ... -> { ok, score?, reason? } */
+  async function scanBuffer(buf, ext = '.jpg') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kidsafe-'));
+    try {
+      const p = path.join(dir, 'in' + (/^\.[a-z0-9]{2,5}$/i.test(ext) ? ext : '.jpg'));
+      fs.writeFileSync(p, buf);
+      if (!classifier) throw new Error('the picture check is not set up');
+      return judgeScores(await classifier.scores([p]), false, threshold);
+    } catch (e) { return { ok: false, reason: e.message }; } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+  }
 
   // ---- kid jobs: checked as soon as they finish ----
+  // Batch 43: which device queued each kid job (a kid device sees only its own jobs in ComfyUI's history and queue).
+  const owners = new Map();
   function track(promptId, devId, text) {
     if (!promptId) return;
+    owners.set(promptId, devId); if (owners.size > 5000) owners.delete(owners.keys().next().value);
     jobs.set(promptId, { device: data.devices[devId]?.name || 'a kid device', text: String(text || '').slice(0, 400), at: now() });
     if (!watchTimer) { watchTimer = setInterval(() => watch().catch((e) => log(`kidsafe: ${e.message}`)), pollMs); watchTimer.unref?.(); }
   }
@@ -519,7 +672,11 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   return {
     device, isKid, status,
     /** A device with no id yet (first request): a kid one when the parent said new devices are. */
-    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, scanFile, scanLocal, viewAllowed, track, watch,
+    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, scanLocal, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
+    /** Batch 43: the word list alone (instant): the first listed word in text, or null. */
+    textHit: (text) => wordHit(text, wordList()),
+    /** Batch 43: the device that queued a kid job (null: not a kid job this server queued). */
+    ownerOf: (promptId) => owners.get(promptId) || null,
     /** The filer waits for kid jobs that are not checked yet. */
     holds: (promptId) => !!(promptId && jobs.has(promptId)),
     pending: () => [...jobs.keys()],

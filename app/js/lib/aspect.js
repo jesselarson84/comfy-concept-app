@@ -19,6 +19,8 @@ export function parseAspect(a) {
   if (s === 'landscape') return { ratio: '3:2', orient: 'landscape' };
   const m = /^(\d+:\d+)(?:-(portrait|landscape))?$/.exec(s);
   if (m && RATIOS[m[1]]) return { ratio: m[1], orient: m[2] || 'landscape' };
+  // Batch 43: a tall ratio written as W:H ("9:16" from Qwen or Claude) is that ratio standing up.
+  if (m && !m[2]) { const [w, h] = m[1].split(':'); if (RATIOS[`${h}:${w}`]) return { ratio: `${h}:${w}`, orient: 'portrait' }; }
   return { ratio: '1:1', orient: 'landscape' };
 }
 

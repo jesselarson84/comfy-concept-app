@@ -45,8 +45,8 @@ after(async () => { await browser?.close(); await s?.close(); });
 test('1-2. Settings: General and Claude are grouped cards with matching headings; no focus ring on the switches', async () => {
   await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet .st-group');
-  assert.equal(await page.$$eval('.settings-sheet .st-group', (g) => g.length), 2);
-  const heads = await page.$$eval('.st-group > .st-section', (hs) => hs.map((x) => { const c = getComputedStyle(x); return [x.textContent.trim(), c.fontSize, c.fontWeight, c.color]; }));
+  assert.equal(await page.$$eval('.settings-sheet .st-group:not(.kid-card)', (g) => g.length), 2);
+  const heads = await page.$$eval('.st-group:not(.kid-card) > .st-section', (hs) => hs.map((x) => { const c = getComputedStyle(x); return [x.textContent.trim(), c.fontSize, c.fontWeight, c.color]; }));
   assert.deepEqual(heads.map((x) => x[0]), ['General', 'Claude']);
   assert.deepEqual(heads[0].slice(1), heads[1].slice(1), 'same size, boldness and brightness');
   assert.ok(parseFloat(heads[0][1]) >= 16, 'bigger section headings');
@@ -78,7 +78,7 @@ test('4. Resolution: a plain list, the picked size has a grey fill and no outlin
 test('5. project picker: a dropdown under its button (Recent, Find another); New project / Browse open inside it with a back arrow', async () => {
   await page.click('.project-chip');
   await page.waitForSelector('.pj-pop [data-act="new-project"]');
-  assert.equal(await page.$('.pj-sheet'), null, 'not a bottom sheet');
+  assert.equal(!!(await page.$('.pj-sheet')), false, 'not a bottom sheet');
   const pos = await page.evaluate(() => { const b = document.querySelector('.project-chip').getBoundingClientRect(), p = document.querySelector('.pj-pop').getBoundingClientRect(); return { below: p.top >= b.bottom, max: getComputedStyle(document.querySelector('.pj-pop')).maxHeight }; });
   assert.equal(pos.below, true); assert.notEqual(pos.max, 'none');
   const text = await page.textContent('.pj-pop');
@@ -100,8 +100,8 @@ test('5. project picker: a dropdown under its button (Recent, Find another); New
 test('6. Files stats: type colors, key with no numbers, today/this month toggle, model bars by type, Tags collapsed', async () => {
   await page.click('#btn-history');
   await page.waitForSelector('.history .history-session');
-  assert.equal(await page.$('.history .hseg'), null, 'no By project / By date toggle');
-  assert.equal(await page.$('.history-top .btn:not(.hnew-folder)'), null, 'no ★ Favorites button (batch 34: New folder is the only button)');
+  assert.equal(!!(await page.$('.history .hseg')), false, 'no By project / By date toggle');
+  assert.equal(!!(await page.$('.history .history-top:not(.sel-bar) .btn:not(.hnew-folder)')), false, 'no ★ Favorites button (batch 34: New folder is the only button)');
   await page.click('.hstats');
   await page.waitForSelector('.hstats.open .hperiod');
   assert.deepEqual(await page.$$eval('.hlegend span', (x) => x.map((s) => s.textContent)), ['Images', '3D', 'Video', 'Audio']);
@@ -112,13 +112,13 @@ test('6. Files stats: type colors, key with no numbers, today/this month toggle,
   assert.match(await page.textContent('.hnums'), /5outputs/, 'outputs stays all-time');
   const bar3d = await page.$eval('.hbar[data-model="ai:hunyuan3d-21"] b', (b) => getComputedStyle(b).backgroundColor);
   assert.equal(bar3d, 'rgb(143, 147, 156)', 'a 3D model takes the 3D color');
-  assert.equal(await page.$('.hstats .htags'), null, 'Tags collapsed');
+  assert.equal(!!(await page.$('.hstats .htags')), false, 'Tags collapsed');
   assert.match(await page.textContent('.hsec-btn'), /Tags · 3/);
   assert.equal(await page.isVisible('.hstats .htagger'), true);
   await page.screenshot({ path: path.join(SHOTS, 'b19-stats.png') });
   await page.click('.hsec-btn');
   await page.waitForSelector('.hstats .htags .htag');
-  assert.equal(await page.$('.hdot2'), null, 'no colored dots on tags');
+  assert.equal(!!(await page.$('.hdot2')), false, 'no colored dots on tags');
   assert.equal(await page.isVisible('.hstats .htagger'), true);
   await page.click('.hperiod[data-period="today"]');
   assert.equal(await page.$eval('.hperiod.on', (b) => b.dataset.period), 'today');
@@ -145,7 +145,7 @@ test('8-10. Files filters: a filter button with a count, removable chips, Favori
 });
 
 test('9. Files: always by project; folder groups stay open, projects start collapsed and open on a tap', async () => {
-  assert.equal(await page.$('.history .hgroup button, button.hgroup'), null, 'folder groups are not toggles');
+  assert.equal(!!(await page.$('.history .hgroup button, button.hgroup')), false, 'folder groups are not toggles');
   assert.deepEqual(await page.$$eval('.history .hgroup .hg-name', (x) => x.map((e) => e.textContent)), ['GTA 6 Mods']);
   assert.deepEqual(await page.$$eval('.history-session[data-project] .day', (x) => x.map((e) => e.firstChild.textContent)), ['Mod B', 'Mod A', 'Unsorted'], 'most recent first');
   assert.equal(await page.$$eval('.history .thumb[data-id]', (t) => t.length), 0, 'collapsed at first');

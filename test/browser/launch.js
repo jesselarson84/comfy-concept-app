@@ -8,7 +8,10 @@ export async function launch() {
   if (process.platform === 'linux') {
     try {
       const { default: sparticuz } = await import('@sparticuz/chromium');
-      return chromium.launch({ executablePath: await sparticuz.executablePath(), args: sparticuz.args, headless: true });
+      // Without --single-process (meant for AWS Lambda): with it, closing a context that played
+      // video/audio kills the whole browser (SIGTRAP), so every later test fails "browser has been closed".
+      const args = sparticuz.args.filter((a) => a !== '--single-process');
+      return chromium.launch({ executablePath: await sparticuz.executablePath(), args, headless: true });
     } catch (e) { if (!process.env.CHROME_PATH) throw e; }
   }
   if (process.env.CHROME_PATH) return chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });

@@ -19,7 +19,9 @@ export class Overlay {
   show({ replace = false } = {}) {
     if (this.root.hidden) {
       const { viewer, overlay, ...base } = history.state || {};
-      if (replace) history.replaceState({ ...base, overlay: this.key }, ''); else history.pushState({ overlay: this.key }, '');
+      // Batch 43: the pushed entry keeps the state underneath too (Files' { history: true }), like the
+      // viewer does: a later Back to it must not look like "Files was left" and close Files behind.
+      if (replace) history.replaceState({ ...base, overlay: this.key }, ''); else history.pushState({ ...base, overlay: this.key }, '');
     }
     this.root.hidden = false;
     document.body.classList.add('viewer-open');

@@ -249,12 +249,14 @@ test('E: the picker splits Image into Text to Image / Image Edit / Inpainting / 
   assert.equal(await page.textContent('#preset-name'), 'FLUX.2 Klein 4B');
 });
 
-test('E: on a narrow phone the crumb is cut first and the preset name stays readable', async () => {
+test('E: on a narrow phone the crumb goes under the preset name and the name stays readable', async () => {
   await page.setViewportSize({ width: 340, height: 740 });
   await pick('ai:flux1-schnell-gguf');
-  const m = await page.evaluate(() => { const c = document.querySelector('#preset-crumb'), n = document.querySelector('#preset-name'); return { cw: c.clientWidth, cs: c.scrollWidth, nw: n.clientWidth, ns: n.scrollWidth, btn: document.querySelector('#preset-btn').getBoundingClientRect().right, vw: innerWidth }; });
+  const m = await page.evaluate(() => { const c = document.querySelector('#preset-crumb'), n = document.querySelector('#preset-name'); return { cw: c.clientWidth, cs: c.scrollWidth, nw: n.clientWidth, ns: n.scrollWidth, ct: c.getBoundingClientRect().top, nt: n.getBoundingClientRect().top, btn: document.querySelector('#preset-btn').getBoundingClientRect().right, vw: innerWidth }; });
   assert.ok(m.btn <= m.vw, 'button fits');
-  assert.ok(m.cs > m.cw, 'crumb is ellipsized');
+  // batch 17: under 700 px the crumb has its own line under the preset name, so nothing is cut
+  assert.ok(m.ns <= m.nw, `name is not cut (${m.ns} > ${m.nw})`);
+  assert.ok(m.ct > m.nt, 'crumb sits under the name');
   assert.ok(m.nw >= 60, `name keeps room (${m.nw}px)`);
   await shot('picker-narrow');
   await page.setViewportSize({ width: 412, height: 860 });

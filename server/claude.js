@@ -63,7 +63,7 @@ export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, defaultModel: 'o
 /** Batch 31: the "pictures per message" setting goes up to this (one request; the API takes 600). */
 export const MAX_PICTURES = 200;
 /** Screens the chat knows (batch 31). */
-export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'settings', 'edit'];
+export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'lora-build', 'settings', 'edit']; // Batch 43: + the LoRA builder
 const MAX_SEED = 2 ** 50;
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
@@ -349,7 +349,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
    * chat's switch or the Settings default (batch 31: Opus 5.5 or Sonnet 5.5, no Haiku).
    * question: answers only, with the look-only tools; the form is never changed.
    */
-  async function ask(body = {}) {
+  async function ask(body = {}, ctx = {}) {
     const s = settings.get();
     if (!s.enabled) throw err(403, 'Claude is switched off in Settings.', { code: 'off' });
     const sp = spend.status(s.limitUsd);
@@ -406,14 +406,16 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
       },
       search_history: ({ query = '', tags = [] }) => {
         const f = { q: String(query).slice(0, 200), tags: new Set((Array.isArray(tags) ? tags : []).map(String).slice(0, 10)) };
-        const all = history.list({}).flatMap((x) => x.entries).filter((e) => e.images?.length && matches(e, f));
+        // Batch 43: on a kid device only its own results (their text is all a kid device may see).
+        const all = history.list({}).flatMap((x) => x.entries).filter((e) => e.images?.length && (!ctx.ownEntry || ctx.ownEntry(e)) && matches(e, f));
         return all.slice(0, 10).map((e) => ({ id: e.id, prompt: String(e.prompt || '').slice(0, 300), preset: e.workflow, seed: e.seed, tags: [...new Set(entryTags(e))].slice(0, 12), favorite: !!e.favorite, made: new Date(e.createdAt).toISOString().slice(0, 10) }));
       },
       view_picture: async ({ history_id }) => {
         const e = history.get(String(history_id));
         if (!e?.images?.length) throw new Error('no picture with that id');
+        if (ctx.viewOk && !(await ctx.viewOk(e.images[0]))) throw new Error('Kid mode hides that picture');
         const p = await fetchPicture(e.images[0]);
-        return { image: p, note: `${e.id}: ${String(e.prompt || '').slice(0, 200)}` };
+        return { image: p, note: `${e.id}: ${!ctx.ownEntry || ctx.ownEntry(e) ? String(e.prompt || '').slice(0, 200) : ''}` }; // Batch 43: no other device's prompt on a kid device
       },
       set_form: (input) => {
         const target = input.preset !== undefined ? presetOf(input.preset) : current();
@@ -540,7 +542,9 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
         : mode === 'variations' ? 'Make variations into the batch. ' : '';
     const over = pictureTotal > pics.length ? `${pictureTotal} pictures are picked but only the first ${pics.length} (in tap order) are attached: the "pictures per message" limit in Settings. Say so in your reply. ` : '';
     const where = screen ? `[Screen: ${screen.label}]\n${screen.context ? `${screen.context}\n` : ''}` : '';
-    content.push({ type: 'text', text: `${where}${lead}${over}[form preset: ${presetId || 'none'}]\n${text}` });
+    // Batch 43: Kid mode: Claude knows a child is using this device (in the message, so the cached system prompt stays the same).
+    const kidNote = ctx.kid ? '[Kid mode: a child is using this device. Keep everything you write suitable for a child: no sexual, suggestive or nude content in answers or prompts; say no kindly when asked.]\n' : '';
+    content.push({ type: 'text', text: `${kidNote}${where}${lead}${over}[form preset: ${presetId || 'none'}]\n${text}` });
     // One-shot requests start fresh; batch 19: the chat sends its earlier turns as plain text.
     const messages = [...chat.map((m) => ({ role: m.role, content: m.text })), { role: 'user', content }];
     if (messages[0].role !== 'user') messages.shift();
@@ -599,7 +603,10 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     if (variations.length) actions.push({ type: 'variations', preset: current()?.id, jobs: variations });
     if (samplePrompts) actions.push({ type: 'samplePrompts', prompts: samplePrompts });
     const after = spend.status(s.limitUsd);
-    return { reply: reply || 'Done.', actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.5' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
+    // Batch 43: Kid mode: an answer with a word from the Kid mode list is not shown (nor what it would have changed).
+    let shown = reply || 'Done.';
+    if (ctx.textOk && !ctx.textOk([shown, ...variations.map((v) => `${v.label} ${v.changes?.prompt || ''}`), formChanges.prompt || '', ...(samplePrompts || [])].join('\n'))) { formChangesClear(); actions.length = 0; shown = 'Kid mode hid this answer. Try asking a different way!'; }
+    return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.5' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 
   return { status, ask, keys, spend, settings };

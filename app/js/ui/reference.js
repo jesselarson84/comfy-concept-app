@@ -9,6 +9,12 @@ import { infoButton } from './info-tip.js';
 import { inputViewUrl, viewUrl } from '../comfy-client.js';
 import { galleryNext } from '../native.js';
 
+/** Batch 42: true when the Create screen is the front-most (no Files / Settings / LoRA / sheet / overlay on top). */
+export function createIsFront(doc = globalThis.document) {
+  const sel = '.viewer, .overlay, .sheet, .history-host, .cl-chat-sheet, .prompt-editor';
+  return ![...doc.querySelectorAll(sel)].some((el) => !el.hidden && el.getClientRects().length > 0);
+}
+
 export class ReferenceSlots {
   constructor(container, comfy, onChange) {
     this.container = container; this.comfy = comfy; this.onChange = onChange;
@@ -17,7 +23,7 @@ export class ReferenceSlots {
     this.active = null;      // slot that receives a paste
     this.onPickFromComfy = null; // (node) => opens the "From Comfy UI" grid (set by main.js)
     document.addEventListener('paste', (e) => {
-      if (!this.slots.length) return;
+      if (!this.slots.length || !createIsFront()) return; // Batch 42: not while History / Settings / a sheet is in front
       const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
       if (!file) return;
       e.preventDefault();
@@ -27,6 +33,8 @@ export class ReferenceSlots {
 
   render(slots) {
     this.slots = slots;
+    // Batch 43: a slot of the last preset no longer takes a paste (it went to the wrong slot, or nowhere).
+    if (this.active && !slots.some((s) => s.node === this.active)) this.active = null;
     this.container.replaceChildren();
     this.container.hidden = !slots.length;
     for (const slot of slots) {

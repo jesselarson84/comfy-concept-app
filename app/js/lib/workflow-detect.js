@@ -61,7 +61,8 @@ const ZEROING_NODES = new Set(['ConditioningZeroOut']);
 // Nodes that write images to disk / back to the client.
 export const OUTPUT_NODES = new Set(['SaveImage', 'PreviewImage', 'SaveAnimatedWEBP', 'SaveAnimatedPNG',
   // non-image outputs (AI Workflow presets): 3D models, video, audio
-  'SaveGLB', 'Save3DAdvanced', 'SaveVideo', 'SaveWEBM', 'SaveAudio', 'SaveAudioMP3', 'SaveAudioOpus', 'SaveAudioAdvanced']);
+  'SaveGLB', 'Save3DAdvanced', 'SaveVideo', 'SaveWEBM', 'SaveAudio', 'SaveAudioMP3', 'SaveAudioOpus', 'SaveAudioAdvanced',
+  'SaveSVGNode']); // Batch 42: SaveSVGNode (Image to SVG)
 
 export const isLink = (v) => Array.isArray(v) && v.length === 2 && (typeof v[0] === 'string' || typeof v[0] === 'number') && typeof v[1] === 'number';
 

@@ -201,6 +201,11 @@ export class Timeline {
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
       clearTimeout(this.drag?.hold);
+      const was = this.drag;
+      if (was?.mode === 'trim' && was.changed) this.hooks.onChange('trim'); // Batch 42: a second finger must not drop a trim in progress
+      // Batch 43: nor a text clip's move (its start is changed as it goes): keep it; a video / audio move was only shown, so put it back
+      else if (was?.mode === 'move' && was.kind === 'text' && was.changed) this.hooks.onChange('move');
+      else if (was?.mode === 'move') this.render();
       this.drag = { mode: 'pinch', span: Math.abs(a - b) || 1, pps: this.pps };
       return;
     }
@@ -322,6 +327,7 @@ export class Timeline {
       if (d.id && d.id === this.selected && this.doc.text.some((t) => t.id === d.id)) { this.#eatClick(); return this.hooks.onText(d.id); }
       if (d.id && this.media.get(this.#find(d.id)?.src)?.state === 'error') this.hooks.onRetry?.();
       this.selected = d.id; this.render(); this.hooks.onSelect(d.id);
+      this.hooks.onStop(this.hooks.time()); // Batch 42: the settle timer was cleared above: show the real frame after a tap
       return;
     }
     // px per ms when the finger left; a finger that rested first gives no roll

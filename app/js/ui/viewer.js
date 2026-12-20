@@ -28,6 +28,7 @@
 // -----------------------------------------------------------------------------
 import { h, toast } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
+import { kidHides } from '../api.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { confirmDialog } from './history-view.js';
 import { projectLabel, projectById } from './projects.js';
@@ -57,6 +58,28 @@ export function whenLabel(ms, { full = false } = {}) {
 
 const EASE_OUT = 'cubic-bezier(.22,.8,.3,1)';
 const SPRING = 'cubic-bezier(.3,1.35,.5,1)';
+
+/**
+ * Batch 42: show a picture in a slide. The old bitmap is cleared first (an <img> keeps showing the previous
+ * file until the new one has decoded), and the cached thumbnail stands in until the full picture is there.
+ */
+export function paintSlide(slide, it) {
+  const img = slide.firstChild;
+  const src = viewUrl(it.image);
+  if (img.getAttribute('src') === src) return;
+  img.removeAttribute('src');
+  slide.style.backgroundImage = `url("${viewUrl(it.image, { thumb: true }).replace(/"/g, '%22')}")`;
+  slide.style.backgroundSize = 'contain'; slide.style.backgroundPosition = 'center'; slide.style.backgroundRepeat = 'no-repeat';
+  const done = () => { if (img.getAttribute('src') === src) slide.style.backgroundImage = ''; };
+  img.onload = done; // on an error the thumbnail stays
+  img.src = src;
+}
+
+/** Batch 42: copy the item's favourite flag to every item of the same history entry. */
+export function syncSiblings(items, it) {
+  if (!it.historyId) return;
+  for (const o of items) if (o.historyId === it.historyId) o.favorite = it.favorite;
+}
 
 export class Viewer {
   /**
@@ -162,11 +185,15 @@ export class Viewer {
   }
 
   /** Called by main when items change while open (new image finished). */
-  refresh() { if (!this.root.hidden) { this.#fillSlides(); this.#updateChrome(); } }
+  refresh() {
+    if (this.root.hidden) return;
+    if (!this.items().length) { this.close(); return; } // batch 42: everything was deleted: nothing stale, no "1 / 0"
+    this.#fillSlides(); this.#updateChrome();
+  }
 
   show() {
     const n = this.items().length;
-    if (!n) return;
+    if (!n) { this.close(); return; } // batch 42: an empty list closes the viewer instead of showing "1 / 0"
     this.index = Math.min(this.index, n - 1);
     this.#setTrack(0, false);
     this.#fillSlides();
@@ -186,11 +213,9 @@ export class Viewer {
     const list = this.items();
     this.slides.forEach((s, i) => {
       const it = list[this.index + i - 1];
-      const img = s.firstChild;
       s.hidden = !it;
       if (!it) return;
-      const src = viewUrl(it.image);
-      if (img.getAttribute('src') !== src) img.src = src;
+      paintSlide(s, it);
     });
   }
 
@@ -201,11 +226,12 @@ export class Viewer {
 
   /** Move to the neighbour (dir = +1 next, -1 previous), animating from the current drag offset. */
   go(dir, { from = 0, velocity = 0 } = {}) {
+    // Batch 42: settle a running swipe FIRST: it moves this.index, and next must be worked out from the new one.
+    this.#settling?.();
     const n = this.items().length, next = this.index + dir;
     if ((next < 0 || next >= n) && this.edge?.can(dir) && !this.details) {
       // Past the last / first picture: the folder's next result (a video, audio, 3D) takes over.
       const w = this.stage.clientWidth || window.innerWidth, edge = this.edge;
-      this.#settling?.();
       this.#setTrack(-dir * w * 0.6, true, { ms: 140 });
       setTimeout(() => { this.#setTrack(0, false); edge.go(dir); }, 140);
       return;
@@ -215,7 +241,6 @@ export class Viewer {
     const remaining = Math.max(0, w - Math.abs(from));
     // Keep the finger's speed: fast flick lands fast, slow drag eases in.
     const ms = Math.round(Math.max(150, Math.min(340, remaining / Math.max(Math.abs(velocity), 1.1))));
-    this.#settling?.();
     this.#setTrack(-dir * w, true, { ms });
     const done = () => {
       clearTimeout(t); this.track.removeEventListener('transitionend', done); this.#settling = null;
@@ -409,7 +434,12 @@ export class Viewer {
     const it = this.current(); if (!it) return;
     it.favorite = !it.favorite;
     this.#updateChrome();
-    try { await this.hooks.onFavorite?.(it); toast(it.favorite ? 'Added to favorites' : 'Removed from favorites'); } catch (e) { it.favorite = !it.favorite; this.#updateChrome(); toast('Could not save favorite: ' + e.message); }
+    try {
+      await this.hooks.onFavorite?.(it);
+      // Batch 42: each picture of a multi-picture entry is its own item object; the flag belongs to the entry.
+      syncSiblings(this.getItems(), it);
+      toast(it.favorite ? 'Added to favorites' : 'Removed from favorites');
+    } catch (e) { it.favorite = !it.favorite; this.#updateChrome(); toast('Could not save favorite: ' + e.message); }
   }
 
   /** Delete this one picture from the PC (after a confirm), then show the next one. */
@@ -435,7 +465,15 @@ export class Viewer {
     return { blob: await r.blob(), name: it.image.filename };
   }
 
+  /** Batch 43: on a Kid mode device, a picture the PC hides is never saved or shared (toast instead). */
+  async #kidRefuses(it, what) {
+    if (!it || !(await kidHides([viewUrl(it.image)]))) return false;
+    toast(`Hidden by Kid mode, so it can't be ${what}`);
+    return true;
+  }
+
   async save() {
+    if (await this.#kidRefuses(this.current(), 'saved')) return;
     // Inside the Android app: the native side downloads it into the gallery.
     if (has('saveImage')) {
       const it = this.current(); if (!it) return;
@@ -451,6 +489,7 @@ export class Viewer {
   }
 
   async share() {
+    if (await this.#kidRefuses(this.current(), 'shared')) return;
     // Inside the Android app: native share sheet with the real image file.
     if (has('shareImage')) {
       const it = this.current(); if (!it) return;

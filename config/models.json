@@ -332,6 +332,7 @@
    "url": "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors",
    "presets": [
     "hunyuan3d-21",
+    "hunyuan3d-refine",
     "wf-photo-to-3d"
    ],
    "required": false,

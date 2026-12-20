@@ -349,6 +349,7 @@ export class VariationsSheet {
         h('button.btn.cl-strong', { type: 'button', dataset: { act: 'open-batch' }, onclick: () => { this.close(); onOpenBatch(); } }, 'Open batch')),
       h('span.cl-cost.right', {}, `Opus · ${fmtCost(cost)}`));
     document.body.append(this.scrim, this.el);
+    this.layer = openLayer(() => { this.layer = null; this.close(); }); // Batch 43: Android Back closes it
   }
-  close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
+  close() { const l = this.layer; this.layer = null; l?.release(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
 }

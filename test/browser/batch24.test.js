@@ -13,6 +13,7 @@ let s, browser, page, launches = 0;
 const errors = [];
 
 before(async () => {
+  process.env.COMFY_LAUNCH_PATH ||= 'Comfy Desktop.exe'; // batch 43: launchPath() needs LOCALAPPDATA (Windows) or this
   // ComfyUI "closed": the app points at a port nothing listens on. Launch = point it at the mock.
   s = await startStack({ stepMs: 20, folderWorkflows: false, comfyDown: true, appOptions: { launchComfy: () => { launches++; setTimeout(() => { s.app.cfg.comfyUrl = s.mockBase; }, 1500); } } });
   browser = await launch();

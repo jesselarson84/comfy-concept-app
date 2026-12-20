@@ -179,16 +179,18 @@ const lastLines = (text, n = 12) => String(text || '').split(/\r?\n|\r/).map((l)
 export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () => {}, env = process.env, fetchImpl = fetch, spawnImpl = spawn, exists = (p) => fs.existsSync(p), now = Date.now, tickMs = 15000 }) {
   const work = () => path.join(cfg.dataDir, 'training');
   const file = () => path.join(work(), 'queue.json');
-  let data = { jobs: [], active: false, startAt: null };
+  let data = { jobs: [], active: false, startAt: null, only: null }; // only: a job started on its own (Batch 43)
   let child = null, waitReason = '', pumping = false;
   const dirty = { t: 0 };
 
   function load() {
-    try { const d = JSON.parse(fs.readFileSync(file(), 'utf8')); if (Array.isArray(d.jobs)) data = { jobs: d.jobs, active: !!d.active, startAt: Number.isFinite(d.startAt) ? d.startAt : null }; } catch { /* first run */ }
+    try { const d = JSON.parse(fs.readFileSync(file(), 'utf8')); if (Array.isArray(d.jobs)) data = { jobs: d.jobs, active: !!d.active, startAt: Number.isFinite(d.startAt) ? d.startAt : null, only: typeof d.only === 'string' ? d.only : null }; } catch { /* first run */ }
     for (const j of data.jobs) {
       if (j.state === 'starting' || j.state === 'training') {
         j.state = 'interrupted'; j.endedAt = now(); j.error = 'The app server stopped while this was training.';
         try { harvest(j, false); } catch { /* folders gone */ }
+        // Batch 43: the LoRA record too, or its name stayed "training" and blocked that name for good
+        try { meta?.update(j.family, j.slug, { state: 'interrupted', endedAt: j.endedAt, checkpoints: j.checkpoints }); } catch { /* no record */ }
       }
     }
     save();
@@ -293,7 +295,8 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     if (body.startNow) {
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
       data.jobs.splice(first < 0 ? data.jobs.length : first, 0, job);
-      data.active = true; data.startAt = null;
+      // Batch 43: Start now starts this one only: the rest of the queue and its start time stay as they were
+      if (!data.active) data.only = job.id;
     } else data.jobs.push(job);
     log(`train: queued ${family} "${slug}" (${job.steps} steps)${body.startNow ? ', starting now' : ''}`);
     save();
@@ -334,17 +337,28 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     pumping = true;
     try {
       if (!data.active && data.startAt && now() >= data.startAt) { data.active = true; data.startAt = null; save(); log('train: the scheduled start time is here'); }
-      if (!data.active) return;
-      const next = waiting()[0];
+      // Batch 43: a job started on its own (Start now in the Train tab) runs even while the queue waits
+      const only = data.only ? data.jobs.find((j) => j.id === data.only && j.state === 'waiting') || null : null;
+      if (data.only && !only) { data.only = null; save(); }
+      if (!data.active && !only) return;
+      const next = only || waiting()[0];
       if (!next) { data.active = false; waitReason = ''; save(); return; }
       if (await comfyBusy()) { waitReason = 'ComfyUI is still making something; training starts when it is done'; return; }
       waitReason = '';
-      await launch(next);
+      try { await launch(next); if (next === only && next.state !== 'waiting') { data.only = null; save(); } } catch (e) {
+        // Batch 42: a launch that throws must not leave the job 'starting' / waiting and block the queue.
+        log(`train: could not start ${next.slug}: ${e.message}`);
+        next.state = 'error'; next.error = `Could not start: ${e.message}`; next.endedAt = now(); save();
+        try { meta?.update(next.family, next.slug, { state: 'error' }); } catch {}
+        setTimeout(() => pumpSafe(), 500);
+      }
     } finally { pumping = false; }
   }
+  // Batch 42: pump from a timer / fire-and-forget: a rejection must be logged, never unhandled.
+  function pumpSafe() { return pump().catch((e) => log(`train: ${e.message}`)); }
 
   async function launch(job) {
-    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); meta?.update(job.family, job.slug, { state: 'error' }); setTimeout(() => pump(), 500); };
+    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); meta?.update(job.family, job.slug, { state: 'error' }); setTimeout(() => pumpSafe(), 500); };
     const py = python();
     if (!py) return fail('AI Toolkit is not set up on the PC.');
     let d;
@@ -362,7 +376,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     meta?.update(job.family, job.slug, { state: 'training' });
     // the GPU to itself: ComfyUI drops its models, Ollama its model
     try { await fetchImpl(getComfyUrl() + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(8000) }); } catch { /* not fatal */ }
-    try { await ollama?.unloadAll?.(); } catch { /* not fatal */ }
+    try { await Promise.race([ollama?.unloadAll?.(), new Promise((res) => { const t = setTimeout(res, 10000); t.unref?.(); })]); } catch { /* not fatal */ } // Batch 42: a hung Ollama must not leave the job 'starting' forever
     if (job.state !== 'starting') return; // item 197: Stop was pressed while waiting for /free and Ollama: do not spawn
 
     let tail = '';
@@ -409,7 +423,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       }
       save();
       meta?.update(job.family, job.slug, { state: job.state, files: job.files, checkpoints: job.checkpoints, endedAt: job.endedAt, startedAt: job.startedAt });
-      setTimeout(() => pump(), 1000);
+      setTimeout(() => pumpSafe(), 1000);
     });
   }
 
@@ -437,7 +451,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   /** Stop the running job; the queue pauses (nothing else starts until Start now / a start time). */
   function stop() {
     const j = running();
-    data.active = false;
+    data.active = false; data.only = null;
     if (!j) { save(); return view(); }
     j.state = 'stopped'; j.endedAt = now();
     const pid = child?.pid || j.pid;
@@ -483,7 +497,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     if (!waiting().length) throw err(400, 'The queue is empty');
     data.startAt = t; data.active = false;
     save();
-    pump();
+    pumpSafe();
     return view();
   }
 
