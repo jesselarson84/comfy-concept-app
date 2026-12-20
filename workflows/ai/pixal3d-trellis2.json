@@ -3,6 +3,7 @@
   "group": "3D",
   "label": "Pixal3D / TRELLIS.2 Image to Model",
   "menuPath": "3D/Pixal3D Image to Model",
+  "menuOrder": 3,
   "source": "ComfyUI-AIWorkflowMenu 3d/pixal3d_trellis2_image_to_model.json (converted to API format with the ComfyUI 1.59.10 frontend); preview-only branches removed",
   "output": "3d",
   "description": "A textured 3D model (GLB) from one picture of an object. Slow. Pick Pixal3D (default) or TRELLIS.2 to build the shape; try the other if a result looks wrong.",

@@ -143,8 +143,23 @@ export const makeMinutes = (n) => Math.max(1, Math.round((n * SECONDS_PER_PICTUR
 /** The kept pictures in order: the starting pictures first, then the kept new ones. -> [{ image, label, from }] */
 export function keptSet(p) {
   const starts = (p.starts || []).map((s, i) => ({ image: s, label: `Start ${i + 1}`, start: true }));
-  const kept = (p.vars || []).filter((v) => v.pick === 'keep' && v.image).map((v) => ({ image: v.image, label: v.label, cat: v.cat, id: v.id }));
+  const kept = (p.vars || []).filter((v) => v.pick === 'keep' && v.image).map((v) => ({ image: v.image, label: v.label, cat: v.cat, id: v.id, round: v.round || 1 }));
   return [...starts, ...kept];
+}
+
+/**
+ * Batch 42: the pictures that go to training when there are more than `max`: the starting pictures and the round-2
+ * keeps first (they are the newest and cost the most to make), then round-1 keeps fill what is left.
+ * -> { use: [...] (in keptSet order), dropped: [...] }
+ */
+export function trainSet(p, max = TRAIN_MAX) {
+  const all = keptSet(p);
+  if (all.length <= max) return { use: all, dropped: [] };
+  const first = all.filter((x) => x.start || x.round === 2);
+  const rest = all.filter((x) => !x.start && x.round !== 2);
+  const room = Math.max(0, max - first.length);
+  const keep = new Set([...first.slice(0, max), ...rest.slice(0, room)]);
+  return { use: all.filter((x) => keep.has(x)), dropped: all.filter((x) => !keep.has(x)) };
 }
 
 /** Coverage per category for the Gaps screen: [{ id, label, kept, target, missing }] */

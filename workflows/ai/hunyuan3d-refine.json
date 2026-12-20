@@ -172,6 +172,14 @@
   },
   "files": [
    {
+    "folder": "checkpoints",
+    "file": "hunyuan_3d_v2.1.safetensors"
+   },
+   {
+    "folder": "background_removal",
+    "file": "birefnet_v2_dis5k_bf16.safetensors"
+   },
+   {
     "folder": "clip_vision",
     "file": "dino_v3_vit_h_bf16.safetensors"
    },

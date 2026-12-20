@@ -349,7 +349,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
    * chat's switch or the Settings default (batch 31: Opus 5.5 or Sonnet 5.5, no Haiku).
    * question: answers only, with the look-only tools; the form is never changed.
    */
-  async function ask(body = {}) {
+  async function ask(body = {}, ctx = {}) {
     const s = settings.get();
     if (!s.enabled) throw err(403, 'Claude is switched off in Settings.', { code: 'off' });
     const sp = spend.status(s.limitUsd);
@@ -412,6 +412,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
       view_picture: async ({ history_id }) => {
         const e = history.get(String(history_id));
         if (!e?.images?.length) throw new Error('no picture with that id');
+        if (ctx.viewOk && !(await ctx.viewOk(e.images[0]))) throw new Error('Kid mode hides that picture');
         const p = await fetchPicture(e.images[0]);
         return { image: p, note: `${e.id}: ${String(e.prompt || '').slice(0, 200)}` };
       },

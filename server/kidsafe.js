@@ -55,8 +55,12 @@ export function judgeScores(list, isVideo, threshold = NSFW_THRESHOLD) {
 }
 export const VIDEO_FRAMES = 8;
 const MEDIA = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|mp4|webm|mov|mkv|avi|m4v)$/i;
+// Batch 42: the only names the picture check lets through as "a picture / video" (everything else is refused or skipped as non-media).
+const STRICT_MEDIA = /^[\w .()\-]+\.(png|jpe?g|webp|gif|bmp|mp4|webm|mov|mkv|avi)$/i;
+const SKIP_EXT = /\.(json|safetensors|txt|ckpt|pt|pth|bin|gguf|onnx|yaml|glb|gltf|obj|ply|wav|mp3|flac|ogg|npy)$/i;
 const VIDEO = /\.(mp4|webm|mov|mkv|avi|m4v)$/i;
 const PIN_RE = /^\d{4,8}$/;
+const MAX_DEVICES = 200; // Batch 42
 const MAX_TRIES = 5, LOCK_MS = 60000;
 
 export const BLOCK_MESSAGE = 'Kid mode stopped this one. Try a different idea!';
@@ -134,6 +138,8 @@ export function kidApiClosedFor() { return false; }
 const TEXT_KEYS = /^(text|prompt|positive|t5xxl|clip_l|text_g|text_l|string|value|lyrics|tags|caption|instruction|description|system_prompt|text_a|text_b|user_prompt)$/i;
 const FILE_LIKE = /^[^\s]+\.(safetensors|ckpt|pt|pth|bin|gguf|onnx|png|jpe?g|webp|gif|mp4|webm|wav|mp3|flac|ogg|json|yaml|glb|obj|txt)$/i;
 const isLink = (v) => Array.isArray(v) && v.length === 2 && typeof v[0] === 'string';
+// Batch 42: inputs that hold a choice from a list (samplers, schedulers, devices ...), not text a person typed.
+const ENUM_KEYS = /^(sampler_name|scheduler|ckpt_name|unet_name|vae_name|clip_name\d*|lora_name|control_net_name|upscale_model_name|type|weight_dtype|device|mode|method|format|filename_prefix|filename|image|video|audio|file|model|model_name|dtype|precision|attention|noise_mode|add_noise|return_with_leftover_noise|crop|interpolation|resize_mode|upscale_method|aspect_ratio|resolution|orientation|device_name|control_after_generate|sampling|combine_mode|merge_mode|save_prefix|subfolder|path|url)$/i;
 
 /** The texts a graph would render from: every prompt-like literal except the negative prompt(s). */
 export function graphTexts(graph) {
@@ -147,7 +153,8 @@ export function graphTexts(graph) {
       if (typeof v !== 'string' || isLink(v) || negatives.has(`${id}|${k}`)) continue;
       const s = v.trim();
       if (!s || FILE_LIKE.test(s)) continue;
-      if (TEXT_KEYS.test(k) || (s.includes(' ') && s.length > 12)) out.push(s);
+      // Batch 42: every other string input counts (a short text under an unknown input name used to be skipped), except list choices.
+      if (TEXT_KEYS.test(k) || !ENUM_KEYS.test(k)) out.push(s);
     }
   }
   return [...new Set(out)];
@@ -299,6 +306,10 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   function device(id, ua) {
     if (!id) return null;
     let d = data.devices[id];
+    if (!d && Object.keys(data.devices).length >= MAX_DEVICES) {
+      // Batch 42: forged cookie ids must not each get a record + a disk write: past the cap they share one transient "unknown" device.
+      return { name: 'Unknown device', kid: !!(data.newDevicesKid && data.pin), firstSeen: now(), lastSeen: now(), unknown: true };
+    }
     if (!d) {
       d = data.devices[id] = { name: deviceName(ua), kid: !!(data.newDevicesKid && data.pin), firstSeen: now(), lastSeen: now() };
       saveNow();
@@ -317,6 +328,8 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   let globalWrong = [], globalUntil = 0;
   function checkPin(pin, devId = '-') {
     if (!data.pin) throw err(400, 'Set a parent PIN first');
+    // Batch 42: only a device we know has its own counter; a forged / unknown cookie id shares one bucket, so new ids never get fresh tries.
+    if (!data.devices[devId]) devId = '?unknown';
     const t = pinTries.get(devId) || { n: 0, rounds: 0, until: 0 };
     const wait = Math.max(t.until, globalUntil) - now();
     if (wait > 0) throw err(429, `Too many wrong PINs. Try again in ${wait >= 90000 ? Math.ceil(wait / 60000) + ' min' : Math.ceil(wait / 1000) + ' s'}.`);
@@ -325,6 +338,8 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
       if (++t.n >= MAX_TRIES) { t.n = 0; t.until = now() + Math.min(LOCK_MS * 2 ** t.rounds, 3600e3); t.rounds++; }
       pinTries.set(devId, t);
       globalWrong = globalWrong.filter((x) => now() - x < 600e3); globalWrong.push(now());
+      // Batch 42: and a per-minute brake independent of any cookie: 15 wrong PINs within a minute lock every device for a minute.
+      if (globalWrong.filter((x) => now() - x < 60e3).length >= 15) { globalUntil = Math.max(globalUntil, now() + 60e3); }
       if (globalWrong.length >= 60) { globalWrong = []; globalUntil = now() + 600e3; }
       throw err(403, t.until > now() ? `Wrong PIN. Locked for ${Math.ceil((t.until - now()) / 1000)} s.` : 'Wrong PIN');
     }
@@ -394,16 +409,22 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   async function checkGraph(graph, devId) {
     const name = data.devices[devId]?.name || 'a kid device';
     const texts = graphTexts(graph);
-    const text = texts.join('\n').slice(0, 6000);
-    const hit = wordHit(text, wordList());
-    if (hit) { record({ kind: 'prompt', how: 'word list', category: hit, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
-    if (text) {
+    const all = texts.join('\n');
+    // Batch 42: ALL the text is checked (it used to be the first 6000 characters): the word list on everything,
+    // Qwen on each 6000-character chunk (at most 8 chunks; a longer prompt is not accepted).
+    const hit = wordHit(all, wordList());
+    const text = all.slice(0, 6000);
+    if (hit) { record({ kind: 'prompt', how: 'word list', category: hit, device: name, prompt: all.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
+    if (all.length > 6000 * 8) { record({ kind: 'prompt', how: 'too long', device: name, prompt: all.slice(0, 400) }); return { ok: false, message: 'That prompt is too long for Kid mode. Try a shorter idea!' }; }
+    for (let i = 0; i < all.length; i += 6000) {
+      const chunk = all.slice(i, i + 6000);
+      if (!chunk.trim()) continue;
       let v;
-      try { v = await moderate(text); } catch (e) {
+      try { v = await moderate(chunk); } catch (e) {
         record({ kind: 'prompt', how: 'check could not run', reason: e.message, device: name, prompt: text.slice(0, 400) });
         return { ok: false, message: `The safety check could not run on the PC (${e.message}), so Kid mode did not start this. Ask a grown-up.` };
       }
-      if (!v.ok) { record({ kind: 'prompt', how: 'Qwen', category: v.category, reason: v.reason, device: name, prompt: text.slice(0, 400) }); return { ok: false, message: v.reason ? `Kid mode stopped this one: ${v.reason} Try a different idea!` : BLOCK_MESSAGE }; }
+      if (!v.ok) { record({ kind: 'prompt', how: 'Qwen', category: v.category, reason: v.reason, device: name, prompt: chunk.slice(0, 400) }); return { ok: false, message: v.reason ? `Kid mode stopped this one: ${v.reason} Try a different idea!` : BLOCK_MESSAGE }; }
     }
     return { ok: true, graph: addSafetyNegative(graph).graph };
   }
@@ -432,7 +453,15 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   /** f: {filename, subfolder, type}. -> { ok, score?, reason? } (ok false = hide it). Not a picture/video: ok. */
   async function scanFile(f) {
     const filename = String(f.filename || ''), subfolder = String(f.subfolder || ''), type = ['output', 'input', 'temp'].includes(f.type) ? f.type : 'output';
-    if (!MEDIA.test(filename) || /[\\/]/.test(filename) || filename.includes('..') || subfolder.includes('..')) return { ok: true, skipped: true };
+    // Batch 42: fail CLOSED. Only a plainly non-media name (.json, .safetensors ...) with no path tricks is skipped;
+    // anything that is not a plain picture / video name (slash, "..", trailing space, "[output]", NUL, odd extension) is refused.
+    // `reason` set: "could not check" (the gate hides it, the watcher keeps holding it instead of deleting it).
+    const plain = !/[\0\\/]/.test(filename) && !filename.includes('..') && !/\s$/.test(filename)
+      && !/[\0\\]/.test(subfolder) && !subfolder.includes('..') && !/^\/|^[a-z]:/i.test(subfolder);
+    if (!plain || !STRICT_MEDIA.test(filename)) {
+      if (plain && SKIP_EXT.test(filename)) return { ok: true, skipped: true };
+      return { ok: false, reason: 'file name not allowed in Kid mode' };
+    }
     const q = new URLSearchParams({ filename, subfolder, type });
     let probe;
     try { probe = await comfy(q, { headers: { Range: 'bytes=0-0' } }); await probe.arrayBuffer().catch(() => {}); } catch (e) { return { ok: false, reason: `ComfyUI did not answer: ${e.message}` }; }

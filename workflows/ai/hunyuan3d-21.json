@@ -3,6 +3,7 @@
   "group": "3D",
   "label": "Hunyuan3D 2.1 Image to Model",
   "menuPath": "3D/Hunyuan3D 2.1 Image to Model",
+  "menuOrder": 1,
   "source": "ComfyUI-AIWorkflowMenu 3d/hunyuan3d_21_image_to_model.json (converted to API format with the ComfyUI 1.59.10 frontend)",
   "output": "3d",
   "description": "Untextured mesh (GLB) from one object picture. The background is removed first, so a photo or render on any backdrop works.",

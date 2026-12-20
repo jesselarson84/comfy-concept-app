@@ -107,8 +107,28 @@ const log = (...a) => console.error(new Date().toISOString(), ...a);
 
 const json = (res, status, body) => {
   if (status === 409 || status >= 500) log(`answered ${status}:`, body?.error || '', body?.detail || '');
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body));
+  // Batch 42: a 413 closes the connection after the answer (the rest of the oversize body is dropped), so the client reads the 413 instead of a reset.
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(status === 413 ? { Connection: 'close' } : {}) }); res.end(JSON.stringify(body));
 };
+
+/** Batch 42: JSON request body -> an object. `null`, numbers, strings ("null" etc.) are a 400, not a 500 later on body.x. */
+export function parseJsonBody(text) {
+  const b = JSON.parse(text);
+  if (b === null || typeof b !== 'object') throw Object.assign(new Error('Bad JSON: the body must be an object'), { status: 400 });
+  return b;
+}
+
+/**
+ * Batch 42: is this request from another web page (CSRF / DNS-rebinding style)? True when the browser says
+ * Sec-Fetch-Site: cross-site, or an Origin is present whose host:port differs from the Host header.
+ * No Origin and no Sec-Fetch-Site (curl, native code) -> false. Only checked for non-GET/HEAD and websocket upgrades.
+ */
+export function crossOriginRequest(req) {
+  if (String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') return true;
+  const o = req.headers.origin;
+  if (o === undefined || o === '') return false;
+  try { return new URL(o).host.toLowerCase() !== String(req.headers.host || '').toLowerCase(); } catch { return true; }
+}
 
 export function createApp(cfg, opts = {}) {
   const { runSmi, os, env } = opts;
@@ -280,7 +300,7 @@ export function createApp(cfg, opts = {}) {
     if (p.startsWith('/api/graph-presets')) {
       let body = {};
       if (req.method === 'POST' || req.method === 'PATCH') {
-        try { const t = (await readBody(req, 5 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+        try { const t = (await readBody(req, 5 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       }
       const changed = () => { for (const c of sseClients) c.write('event: workflows\ndata: {}\n\n'); };
       const reply = (g, status = 200) => json(res, status, { ...g, id: `graph:${g.id}`, workflow: undefined });
@@ -337,7 +357,7 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/tagger' && req.method === 'GET') return json(res, 200, tagger.status());
     if (p === '/api/tagger' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 16 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       return json(res, 200, await tagger.setEnabled(body.enabled !== false));
     }
     const pv = /^\/api\/history\/([\w-]+)\/preview$/.exec(p);
@@ -351,7 +371,7 @@ export function createApp(cfg, opts = {}) {
     // an entry leaves History only when all its files are gone.
     if (p === '/api/history/delete' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 256 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 256 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
       if (!ids.length) return json(res, 400, { error: 'Nothing to delete' });
       const outputDir = await outputDirOf();
@@ -375,7 +395,7 @@ export function createApp(cfg, opts = {}) {
       const fm = /^\/api\/folders(?:\/(f_[\w-]+))?(\/items)?$/.exec(p);
       if (fm && ['POST', 'PATCH', 'DELETE'].includes(req.method)) {
         let body = {};
-        if (req.method !== 'DELETE') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+        if (req.method !== 'DELETE') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
         try {
           if (!fm[1] && req.method === 'POST') return json(res, 201, await folders.create(body.name));
           if (fm[1] && fm[2] && req.method === 'POST') { const f = await folders.edit(fm[1], { add: Array.isArray(body.add) ? body.add.filter((x) => history.get(x)) : [], remove: Array.isArray(body.remove) ? body.remove : [] }); return f ? json(res, 200, f) : json(res, 404, { error: 'No such folder' }); }
@@ -386,7 +406,8 @@ export function createApp(cfg, opts = {}) {
     }
     if (p === '/api/history' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      delete body.origin; // Batch 42: server-only (pc-sync / scheduler); a client must not mark its entry "desktop" (that lifts the delete folder limit)
       // Batch 11: the project of the picture it was made from (upscale / 3D / Use as
       // reference), else the current project, else Unsorted. Never what the client says.
       const from = history.get(body?.parent?.historyId) || history.get(body?.source);
@@ -402,7 +423,8 @@ export function createApp(cfg, opts = {}) {
     const m = /^\/api\/history\/([\w-]+)$/.exec(p);
     if (m && (req.method === 'PATCH' || req.method === 'POST')) {
       let body;
-      try { body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      delete body.origin; // Batch 42: server-only
       const e = await history.update(m[1], body);
       if (e && ('images' in body || 'files' in body)) filer.kick(); // finished: file it on Drive
       return e ? json(res, 200, migrateHistoryEntry(e)) : json(res, 404, { error: 'Not found' });
@@ -416,7 +438,7 @@ export function createApp(cfg, opts = {}) {
     // Batch 14: "Select" in the mask editor -> SAM 2 mask (PNG) for one or more taps.
     if (p === '/api/sam/select' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 64 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
         const png = await sam.select(body);
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
@@ -425,7 +447,7 @@ export function createApp(cfg, opts = {}) {
     }
     if (p.startsWith('/api/schedule')) {
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 20 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 20 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       try {
         if (p === '/api/schedule' && req.method === 'GET') return json(res, 200, scheduler.view());
         // Kid mode: every job of a batch passes the prompt check now, with the safety negative.
@@ -444,7 +466,7 @@ export function createApp(cfg, opts = {}) {
     // ---- Batch 11: projects ----
     if (p.startsWith('/api/projects')) {
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       try {
         if (p === '/api/projects' && req.method === 'GET') {
           const list = projects.list();
@@ -516,7 +538,7 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/kidsafe' && req.method === 'GET') return json(res, 200, kidsafe.status(req.deviceId));
     if (p.startsWith('/api/kidsafe/') && req.method === 'POST') {
       let body = {};
-      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
         if (p === '/api/kidsafe/pin') return json(res, 200, kidsafe.setPin(body, req.deviceId));
         if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body));
@@ -528,13 +550,17 @@ export function createApp(cfg, opts = {}) {
       // Kid mode: Claude's settings and key stay as the parent left them.
       if (req.method !== 'GET' && p !== '/api/claude/ask' && kidsafe.isKid(req.deviceId)) return json(res, 403, { error: 'Claude settings are locked in Kid mode' });
       let body = {};
-      if (req.method === 'POST') { try { const t = (await readBody(req, 100 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST') { try { const t = (await readBody(req, 100 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       try {
         if (p === '/api/claude' && req.method === 'GET') return json(res, 200, claude.status());
         if (p === '/api/claude' && req.method === 'POST') { claude.settings.set(body); return json(res, 200, claude.status()); }
         if (p === '/api/claude/key' && req.method === 'POST') { claude.keys.set(body.key); return json(res, 200, claude.status()); }
         if (p === '/api/claude/key' && req.method === 'DELETE') { claude.keys.remove(); return json(res, 200, claude.status()); }
-        if (p === '/api/claude/ask' && req.method === 'POST') return json(res, 200, await claude.ask(body));
+        if (p === '/api/claude/ask' && req.method === 'POST') {
+          // Kid devices: Claude may only look at pictures the kid picture check lets through.
+          const ctx = kidsafe.isKid(req.deviceId) ? { viewOk: async (img) => (await kidsafe.viewAllowed(new URLSearchParams({ filename: img.filename || '', subfolder: img.subfolder || '', type: img.type || 'output' }), req.deviceId)).ok } : {};
+          return json(res, 200, await claude.ask(body, ctx));
+        }
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
@@ -544,14 +570,14 @@ export function createApp(cfg, opts = {}) {
       const gm = /^\/api\/qwen\/(write|describe|variations|rank|review|revise|caption)$/.exec(p);
       if (gm && req.method === 'POST') {
         let body = {};
-        try { const t = (await readBody(req, 24 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } // review: video frames
+        try { const t = (await readBody(req, 24 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } // review: video frames
         try { return json(res, 200, await qwen[gm[1]](body)); } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
       }
     }
     // ---- Batch 41: the guided LoRA builder's saved projects (server/lora-builds.js)
     if (p === '/api/lora-builds' || p.startsWith('/api/lora-builds/')) {
       let body = {};
-      if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+      if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
       const bm = /^\/api\/lora-builds\/([\w-]+)$/.exec(p);
       try {
         if (p === '/api/lora-builds' && req.method === 'GET') return json(res, 200, loraBuilds.list());
@@ -567,7 +593,7 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, trainer.view());
     if (p.startsWith('/api/train') && req.method === 'POST') {
       let body = {};
-      try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}; // item 200: a null body is not a crash
       try {
         if (p === '/api/train') return json(res, 202, await trainer.start(body)); // batch 30: start one now
@@ -589,7 +615,7 @@ export function createApp(cfg, opts = {}) {
     }
     if ((p === '/api/loras/delete' || p === '/api/loras/keep') && req.method === 'POST') {
       let body = {};
-      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try { return json(res, 200, p === '/api/loras/delete' ? await loraLibrary.remove(body.keys) : await loraLibrary.keep(String(body.key || ''), body.step)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     {
@@ -599,7 +625,7 @@ export function createApp(cfg, opts = {}) {
         const f = name === null ? null : loraLibrary.sampleFile(sm[1], name);
         if (!f) return json(res, 404, { error: 'Not found' });
         res.writeHead(200, { 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.webp$/i.test(f) ? 'image/webp' : 'image/jpeg', 'Cache-Control': 'max-age=86400' });
-        return fs.createReadStream(f).pipe(res);
+        return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res); // Batch 42: headers are out already
       }
     }
     if (p === '/api/ollama/unload' && req.method === 'POST') return json(res, 200, await ollama.unloadAll());
@@ -608,7 +634,7 @@ export function createApp(cfg, opts = {}) {
     // The memory profile is always picked automatically from the detected VRAM (no override route).
     if (req.method === 'POST' && p.startsWith('/api/memory/')) {
       let body = {};
-      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? JSON.parse(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       if (p === '/api/memory/before-queue') { const id = String(body.workflow || 'default'); return json(res, 200, await memory.beforeQueue(id, await memoryFor(id))); }
       if (p === '/api/memory/settings') return json(res, 200, memory.setSettings(body));
     }
@@ -626,12 +652,12 @@ export function createApp(cfg, opts = {}) {
     }
     if (p === '/api/drive/folders' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 16 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 16 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try { return json(res, 200, makeDriveFolder(cfg.driveDir, body.path || '', body.name)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     if (p === '/api/drive/save' && req.method === 'POST') {
       let body;
-      try { body = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      try { body = parseJsonBody((await readBody(req, 64 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       const historyFiles = new Set(historyOutputs(history).map((f) => `${f.subfolder}/${f.filename}`));
       try { return json(res, 200, await saveToDrive(body, { driveDir: cfg.driveDir, comfyUrl: cfg.comfyUrl, outputSubfolder: cfg.outputSubfolder, historyFiles, defaults: saveDefaults(body.project) })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
@@ -731,7 +757,7 @@ export function createApp(cfg, opts = {}) {
   /** Kid mode: POST /prompt from a kid device: checked, safety negative added, then queued and watched. */
   async function kidPrompt(req, res, devId) {
     let body;
-    try { body = JSON.parse((await readBody(req, 50 * 1024 * 1024)).toString('utf8')); } catch { return json(res, 400, { error: { message: 'Bad JSON' }, node_errors: {} }); }
+    try { body = parseJsonBody((await readBody(req, 50 * 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: { message: e.status ? e.message : 'Bad JSON' }, node_errors: {} }); }
     const v = await kidsafe.checkGraph(body?.prompt, devId);
     if (!v.ok) return json(res, 403, { error: { type: 'kid_mode', message: v.message, details: '' }, node_errors: {}, kidMode: true });
     body.prompt = v.graph;
@@ -770,6 +796,8 @@ export function createApp(cfg, opts = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
+      // Batch 42: another web page (any site open on the PC / a tailnet device) must not drive the API.
+      if (req.method !== 'GET' && req.method !== 'HEAD' && crossOriginRequest(req)) { json(res, 403, { error: 'Cross-origin request refused' }); return; }
       // Kid mode: which device is this (cookie "cdev"; a new one gets an id now).
       let devId = readCookie(req);
       const known = !!devId;
@@ -808,8 +836,16 @@ export function createApp(cfg, opts = {}) {
   // keep them ourselves to be able to shut down cleanly.
   const upgraded = new Set();
   server.on('upgrade', (req, socket, head) => {
+    // Batch 42: first thing: a client reset before ComfyUI answers 101 was an unhandled 'error' that killed node.
+    socket.on('error', () => socket.destroy());
+    if (crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
     upgraded.add(socket); socket.on('close', () => upgraded.delete(socket));
-    if (req.url.startsWith('/comfy/')) proxy.upgrade(req, socket, head);
+    if (req.url.startsWith('/comfy/')) {
+      // Kid devices get no live preview frames (unchecked pictures); the app ignores them anyway.
+      const devId = readCookie(req);
+      const kid = devId ? !!kidsafe.device(devId, req.headers['user-agent'])?.kid : kidsafe.kidForNew();
+      proxy.upgrade(req, socket, head, { dropBinary: kid });
+    }
     else socket.destroy();
   });
   const close = server.close.bind(server);
@@ -837,6 +873,9 @@ export function createApp(cfg, opts = {}) {
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Batch 42: one stray error (a dropped socket, a rejected promise in a timer) must not take the whole server down.
+  process.on('uncaughtException', (e) => log('uncaughtException (kept running):', e?.stack || e));
+  process.on('unhandledRejection', (e) => log('unhandledRejection (kept running):', e?.stack || e));
   const cfg = loadConfig();
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;

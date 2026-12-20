@@ -69,7 +69,7 @@ async function upload(blob, name, subfolder) {
 async function req(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `The PC answered ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(d.error || `The PC answered ${r.status}`), { status: r.status }); // Batch 42: callers can tell a 404 from a network error
   return d;
 }
 
@@ -176,6 +176,14 @@ export class LoraManager {
   }
 
   setTab(t) { this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.body.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
+
+  /** Batch 42: true when the Train tab already holds the user's work (pictures, captions, a name). */
+  draftInUse() { const d = this.draft; return !!(d && (d.files.length || d.items.length || (d.name || '').trim() || (d.trigIn || '').trim() || d.step !== 'setup')); }
+  /** Batch 42: ask before the builder replaces a Train draft that has work in it. -> false if the user keeps their draft. */
+  async confirmReplaceDraft() {
+    if (!this.draftInUse()) return true;
+    return confirmDialog('The Train tab already has a LoRA set up (pictures, captions or a name). Replace it with this build? The old setup is lost.', 'Replace');
+  }
 
   /** Batch 41: the builder hands its kept pictures to the Train tab (nothing starts there until the user taps). */
   startTrainFrom({ files, name, trigger, classWord, kind, family, steps }) {

@@ -128,8 +128,11 @@ test('proxy WS + full job flow: queue via /comfy/prompt, progress/executed/execu
   ws.close();
 });
 
-test('proxy WS with a foreign Origin is still accepted (Origin rewritten on upgrade)', async () => {
-  const { ws, msgs } = await openWs(`ws://127.0.0.1:${s.port}/comfy/ws?clientId=o`, 'https://pc.tailnet.ts.net');
+// Batch 42: this used to assert a foreign Origin was accepted (Origin rewritten on upgrade). That is the CSRF hole
+// (any web page could open the socket), so a foreign Origin is now refused; the same Origin as Host is accepted.
+test('proxy WS: a foreign Origin is refused (Batch 42), the app\'s own Origin is accepted', async () => {
+  await assert.rejects(openWs(`ws://127.0.0.1:${s.port}/comfy/ws?clientId=o`, 'https://pc.tailnet.ts.net'));
+  const { ws, msgs } = await openWs(`ws://127.0.0.1:${s.port}/comfy/ws?clientId=o`, `http://127.0.0.1:${s.port}`);
   await waitFor(() => msgs.length);
   ws.close();
 });

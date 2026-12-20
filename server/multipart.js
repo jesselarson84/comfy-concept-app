@@ -5,13 +5,14 @@
 export function readBody(req, limit = 50 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    let size = 0;
+    let size = 0, over = false;
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) { reject(Object.assign(new Error('Body too large'), { status: 413 })); req.destroy(); return; }
-      chunks.push(c);
+      // Batch 42: stop buffering but keep the socket open so the 413 answer can be written (a destroy gave clients a reset).
+      if (size > limit) { if (!over) { over = true; chunks.length = 0; reject(Object.assign(new Error('Body too large'), { status: 413 })); } return; }
+      if (!over) chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => over || resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }

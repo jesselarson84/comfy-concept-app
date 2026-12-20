@@ -3,7 +3,7 @@
   "group": "Video",
   "label": "Wan 2.2 14B Image to Video",
   "menuPath": "Video/Image to Video/Wan 2.2 14B",
-  "menuOrder": 1,
+  "menuOrder": 2,
   "source": "ComfyUI template video_wan2_2_14B_i2v (Comfy-Org Wan 2.2 repackaged, fp8 scaled), rebuilt in API format; one Lightning switch for both models",
   "output": "video",
   "description": "Animates a picture into a silent clip. 832 x 480, 5 s by default.",

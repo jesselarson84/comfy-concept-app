@@ -185,7 +185,7 @@ export class BatchSheet {
       if (!set?.id) { out.push(step(rows[i++])); continue; }
       const mine = [];
       while (i < rows.length && rows[i].jobs[0].meta?.variantSet?.id === set.id) mine.push(rows[i++]);
-      const idea = String(set.idea || '').replace(/s+/g, ' ').slice(0, 60);
+      const idea = String(set.idea || '').replace(/\s+/g, ' ').slice(0, 60);
       out.push(h('div.bs-vset', { dataset: { set: set.id } }, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }),
         h('span', {}, `Qwen variants of "${idea}"`, h('span.muted', {}, ` · ${set.each || 1} ${(set.each || 1) === 1 ? 'picture' : 'pictures'} each`))));
       const open = this.openSets.has(set.id) || mine.length <= 6;

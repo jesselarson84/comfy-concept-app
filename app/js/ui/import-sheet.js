@@ -99,13 +99,16 @@ export class ImportSheet {
       h('p.muted', {}, 'Quiet room, phone a few inches from your mouth, slightly to the side.'),
       h('div.sp-actions', {}, cancel, stop));
     document.body.append(scrim, box);
+    // Batch 42: Back closes the recording sheet and stops the microphone (it used to leave the page with the mic live).
+    let layer = openLayer(() => { layer = null; rec.cancel(); end(); });
     const tick = setInterval(() => {
       const s = Math.floor((Date.now() - rec.started) / 1000);
       time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       meter.firstChild.style.width = `${Math.round(rec.level() * 100)}%`;
     }, 100);
-    const end = () => { clearInterval(tick); scrim.remove(); box.remove(); };
+    const end = () => { clearInterval(tick); scrim.remove(); box.remove(); const l = layer; layer = null; l?.release(); };
     cancel.onclick = () => { rec.cancel(); end(); };
+    scrim.onclick = () => { rec.cancel(); end(); };
     stop.onclick = async () => { end(); try { await this.take(await rec.stop()); } catch (e) { toast(e.message, 6000); } };
   }
 }

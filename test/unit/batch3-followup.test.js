@@ -11,13 +11,13 @@ import { startStack, presetFile } from './helpers.js';
 
 const j = (r) => r.json();
 
-test('presets: no "slow · RAM offload" / "tight on" labels in /api/workflows or in the builder chat context', async () => {
+test('presets: no "slow · RAM offload" / "tight on" labels in /api/workflows or in presets.js', async () => {
   const s = await startStack();
   try {
     const { workflows } = await j(await fetch(s.base + '/api/workflows?fresh=1'));
     for (const w of workflows) if (w.availability && w.availability.status !== 'unavailable' && w.availability.status !== 'unknown') assert.equal(w.availability.label || '', '', w.id);
     assert.doesNotMatch(JSON.stringify(workflows), /RAM offload|tight on \d/);
-    const src = fs.readFileSync(new URL('../../app/js/lib/presets.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../../server/builder.js', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../../app/js/lib/presets.js', import.meta.url), 'utf8');  // Batch 42: server/builder.js was removed; only presets.js is left to read
     assert.doesNotMatch(src, /slow · RAM offload|tight on \$/);
   } finally { await s.close(); }
 });

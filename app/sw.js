@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v76'; // batch 41: + the guided LoRA builder (Build tab), Klein timings, trigger guidance
+const VERSION = 'shell-v77'; // batch 42: 26 audit fixes (stale form, Run lock, Files, server hardening)
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -56,16 +56,31 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.mode === 'navigate') {
-    // Network first for the page itself, cached shell when offline.
-    e.respondWith(fetch(e.request).catch(() => caches.match('/index.html')));
+    // Network first for the page itself, cached shell when offline or too slow (batch 42: 3 s).
+    e.respondWith(networkFirst(e.request, { fallback: '/index.html' }));
     return;
   }
-  // Shell files: network first (fresh code while developing), cache fallback.
-  e.respondWith(fetch(e.request).then((r) => {
+  // Shell files: network first (fresh code while developing), cache fallback (batch 42: after 3 s).
+  e.respondWith(networkFirst(e.request, { store: (r) => {
     if (r.ok && (SHELL.includes(url.pathname) || url.pathname.startsWith('/vendor/'))) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
-    return r;
-  }).catch(() => caches.match(e.request)));
+  } }));
 });
+
+/**
+ * Batch 42: network first, but a PC that sleeps while the network is up used to leave a blank page for
+ * tens of seconds. The network gets NET_WAIT_MS; if it loses (or fails) the cached copy answers. A late
+ * network answer still updates the cache (store). With nothing cached it keeps waiting for the network.
+ */
+const NET_WAIT_MS = 3000;
+function networkFirst(req, { fallback = null, store = null, wait = NET_WAIT_MS } = {}) {
+  const net = fetch(req).then((r) => { try { store?.(r); } catch { /* keep the answer */ } return r; });
+  const slow = new Promise((resolve) => setTimeout(() => resolve(null), wait));
+  return Promise.race([net.catch(() => null), slow]).then(async (r) => {
+    if (r) return r;
+    const hit = await caches.match(fallback || req);
+    return hit || net;
+  });
+}
 
 const poster = (req) => keep(req, POSTERS, 'X-Poster-Cache', POSTER_MAX);
 /** Cache first; a response the server marks with flag is kept (the oldest past max dropped). */

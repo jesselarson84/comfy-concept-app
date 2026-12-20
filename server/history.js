@@ -43,7 +43,8 @@ export class HistoryStore {
     // Serialise writes so two quick POSTs can't interleave.
     const json = JSON.stringify(this.data, null, 1);
     try { this.onChange?.(); } catch {} // posters.js: make the new results' thumbnails
-    this.writing = this.writing.then(async () => {
+    // Batch 42: a failed write must not poison the queue for every later write.
+    this.writing = this.writing.catch(() => {}).then(async () => {
       const tmp = this.file + '.tmp';
       await fs.promises.writeFile(tmp, json);
       await fs.promises.rename(tmp, this.file);
@@ -59,7 +60,10 @@ export class HistoryStore {
     return s;
   }
 
-  async add(input, { sessionId = null } = {}) {
+  // Batch 42: `origin` (desktop / schedule) lifts the "only inside the app's output folder" limit on delete,
+  // so it is only honoured for server code that passes { trusted: true } (addExternal, the scheduler);
+  // POST /api/history never does, so a client cannot mark its own entry "desktop".
+  async add(input, { sessionId = null, trusted = false } = {}) {
     const now = Number(input.createdAt) || Date.now();
     const pick = (k) => (input[k] === undefined ? undefined : input[k]);
     const e = {
@@ -87,7 +91,7 @@ export class HistoryStore {
       folder: input.project && typeof input.folder === 'string' ? input.folder : '',
       source: typeof input.source === 'string' && input.source ? input.source : undefined,
       // Batch 12: where the job came from when not this app's form ("desktop" ComfyUI, "schedule").
-      origin: ['desktop', 'schedule'].includes(input.origin) ? input.origin : undefined,
+      origin: trusted && ['desktop', 'schedule'].includes(input.origin) ? input.origin : undefined,
       // Batch 19: made by a one-off workflow Claude built: that workflow, so it can be saved as a preset later.
       claudeGraph: claudeGraphOf(input.claudeGraph),
     };
@@ -106,7 +110,7 @@ export class HistoryStore {
     let s = this.data.sessions.find((x) => x.id === sid);
     if (!s) { s = { id: sid, startedAt: at, lastAt: at }; this.data.sessions.unshift(s); }
     s.startedAt = Math.min(s.startedAt, at); s.lastAt = Math.max(s.lastAt, at);
-    return this.add(input, { sessionId: sid });
+    return this.add(input, { sessionId: sid, trusted: true });
   }
 
   async update(id, patch) {

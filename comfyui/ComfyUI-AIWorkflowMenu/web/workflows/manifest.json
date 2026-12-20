@@ -26,17 +26,17 @@
   "entries": [
     {
       "menu": "models",
-      "path": "3D/Hunyuan3D 2.1 + Direct3D Refine",
-      "file": "api/hunyuan3d-refine.json",
-      "format": "api",
-      "preset": "ai:hunyuan3d-refine"
-    },
-    {
-      "menu": "models",
       "path": "3D/Hunyuan3D 2.1 Image to Model",
       "file": "3d/hunyuan3d_21_image_to_model.json",
       "format": "ui",
       "preset": "ai:hunyuan3d-21"
+    },
+    {
+      "menu": "models",
+      "path": "3D/Hunyuan3D 2.1 + Direct3D Refine",
+      "file": "api/hunyuan3d-refine.json",
+      "format": "api",
+      "preset": "ai:hunyuan3d-refine"
     },
     {
       "menu": "models",
