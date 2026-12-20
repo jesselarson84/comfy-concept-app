@@ -14,7 +14,7 @@ import { GraphPresetStore } from '../../server/graph-presets.js';
 import { createScheduler } from '../../server/scheduler.js';
 import { createLoraBuilds } from '../../server/lora-builds.js';
 import { createKidSafe, graphTexts } from '../../server/kidsafe.js';
-import { joinArgs } from '../../server/editor/export.js';
+import { joinArgs, scriptFlag, ffmpegMajor } from '../../server/editor/export.js';
 import { readBody } from '../../server/multipart.js';
 import { serveStatic } from '../../server/static.js';
 
@@ -207,12 +207,16 @@ test('7. trainer: a pump rejection is caught, a throwing launch marks the job er
   assert.match(src, /Promise\.race\(\[ollama\?\.unloadAll/);
 });
 
-test('8. editor export reads the filter graph with -filter_complex_script (ffmpeg < 7 too)', () => {
-  const M = { sanitize: null };
-  const src = fs.readFileSync(new URL('../../server/editor/export.js', import.meta.url), 'utf8');
-  assert.ok(src.includes("'-filter_complex_script', script") && !src.includes("'-/filter_complex'"));
-  assert.equal(typeof joinArgs, 'function'); // the real argument list is asserted in batch40-editor.test.js
-  assert.ok(M);
+test('8. editor export: graph file option follows the ffmpeg version (-/filter_complex on 7+, removed old option on 8+)', () => {
+  assert.equal(scriptFlag(9), '-/filter_complex');
+  assert.equal(scriptFlag(7), '-/filter_complex');
+  assert.equal(scriptFlag(6), '-filter_complex_script');
+  assert.equal(scriptFlag(null), '-/filter_complex', 'unknown version: current option');
+  assert.equal(ffmpegMajor('ffmpeg version 9.1-full_build-www.gyan.dev Copyright'), 9);
+  assert.equal(ffmpegMajor('ffmpeg version n7.1 Copyright'), 7);
+  assert.equal(ffmpegMajor('ffmpeg version 6.1.1-3ubuntu5 Copyright'), 6);
+  assert.equal(ffmpegMajor('ffmpeg version N-118000-gabc Copyright'), null);
+  assert.equal(typeof joinArgs, 'function');
 });
 
 test('9. lora builds: a late autosave (PUT) after delete is 404 and does not bring the build back; create still works', () => {
