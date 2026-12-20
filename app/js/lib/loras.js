@@ -16,9 +16,9 @@ export const FAMILIES = {
 };
 
 /** The presets' own speed-up LoRAs, and IC-LoRAs (they only work with a guide video, as in LTX-2.5 Control): never offered in the picker. */
-const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm|ic[-_]lora/i;
+const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm|ic[-_]lora|distill/i; // batch 45: distill LoRAs are speed-ups too
 /** Item 195: LoRAs trained or added in the app (concept/ folder) are never helpers, whatever their name says. */
-const isHelper = (f) => HELPERS.test(f) && !/(^|[\\/])concept[\\/]/i.test(f);
+export const isHelper = (f) => HELPERS.test(f) && !/(^|[\\/])concept[\\/]/i.test(f);
 
 /**
  * Which model a LoRA is for, from its path. LoRAs trained in the app are saved as
@@ -413,3 +413,81 @@ export function groupLoras(list) {
 
 /** "18 MB", "1.2 GB" */
 export const fmtSize = (bytes) => { const n = Number(bytes) || 0; return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`; };
+
+// ---- Library tidy-up (batch 45): groups, search, favorites, display names, folded older versions ----
+/** Display name: the one the user typed, else the file name without the noise words (lora, bf16...). */
+export function displayName(e) {
+  const own = String(e?.prefs?.label || '').trim();
+  if (own) return own;
+  const clean = String(e?.name || '').replace(/(^|\s)(lora|bf16|fp16|fp8|safetensors)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
+  return clean || String(e?.name || '');
+}
+
+/** A small type label: what the LoRA is for. From what the app knows, else from the name. '' when unsure. */
+export function loraType(e) {
+  const k = e?.meta?.kind;
+  if (k === 'style') return 'Style';
+  if (k === 'character') return 'Character';
+  const n = String(e?.name || '').toLowerCase();
+  if (/pbr|albedo|metallic|roughness|material|texture|normal map|seamless/.test(n)) return 'Material';
+  if (/angle|camera|dolly|pan\b|zoom|orbit/.test(n)) return 'Camera';
+  if (/light/.test(n)) return 'Lighting';
+  if (/real|photo|snapshot|style|logo|anime|ultra/.test(n)) return 'Style';
+  return '';
+}
+
+/**
+ * Fold older versions: LoRAs trained in the app with the same model and trigger word are tries at the same
+ * thing; the newest one stays and the others hang under it. Nothing in the queue is folded.
+ * -> [{ ...newest, older: [entries, newest first] }, ...others with older: []]
+ */
+export function foldOlder(list) {
+  const groups = new Map();
+  const out = [];
+  for (const e of list) {
+    const t = e.mine && e.trigger && !e.training ? `${e.family}|${String(e.trigger).toLowerCase()}` : null;
+    if (!t) { out.push({ ...e, older: [] }); continue; }
+    if (!groups.has(t)) groups.set(t, []);
+    groups.get(t).push(e);
+  }
+  for (const g of groups.values()) {
+    g.sort((a, b) => (b.date || 0) - (a.date || 0));
+    out.push({ ...g[0], older: g.slice(1) });
+  }
+  return out;
+}
+
+/** Search + chip. chip: 'all' | 'fav' | 'mine' | 'look' (model unknown) | a family key. Search: name, trigger, model, type, note. */
+export function filterLibrary(list, { q = '', chip = 'all' } = {}) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  return (Array.isArray(list) ? list : []).filter((e) => {
+    if (chip === 'fav' && !e.prefs?.fav) return false;
+    if (chip === 'mine' && !e.mine) return false;
+    if (chip === 'look' && e.family !== 'other') return false;
+    if (chip !== 'all' && chip !== 'fav' && chip !== 'mine' && chip !== 'look' && e.family !== chip) return false;
+    if (!words.length) return true;
+    const hay = [displayName(e), e.name, e.trigger, e.familyName || FAMILIES[e.family], loraType(e), e.prefs?.note].filter(Boolean).join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/**
+ * The Library's sections, in order: Favorites (only when nothing narrows the list), one per model
+ * (the order of FAMILIES), then "Needs a look" (model unknown). Each: { id, title, items }.
+ */
+export function sections(list, { showFavs = true } = {}) {
+  const out = [];
+  let rest = list;
+  if (showFavs) {
+    const fav = list.filter((e) => e.prefs?.fav);
+    if (fav.length) { out.push({ id: 'fav', title: 'Favorites', items: fav }); rest = list.filter((e) => !e.prefs?.fav); }
+  }
+  for (const [fam, title] of Object.entries(FAMILIES)) {
+    if (fam === 'other') continue;
+    const items = rest.filter((e) => e.family === fam);
+    if (items.length) out.push({ id: fam, title, items });
+  }
+  const look = rest.filter((e) => e.family === 'other' || !FAMILIES[e.family]);
+  if (look.length) out.push({ id: 'look', title: 'Needs a look', items: look });
+  return out;
+}

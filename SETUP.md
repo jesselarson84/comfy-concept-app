@@ -513,7 +513,7 @@ Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). I
 
 ## 11. LoRA training (AI Toolkit)
 
-The **LoRA Manager** (the LoRA button in the top bar, three stacked slabs, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (the LoRA button in the top bar, three stacked slabs, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word. Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:

@@ -28,6 +28,7 @@ import {
   TRAINABLE, FAMILIES, RESOLUTIONS, SETTING_LIMITS, slugify, comfySteps, trainMinutes, durationText, trainingGraph,
   defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, jobMinutes, sampleCost, fmtSize, trainingChecklist,
   defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, KLEIN_LICENCE,
+  displayName, loraType, foldOlder, filterLibrary, sections,
 } from '../lib/loras.js';
 
 const MIN = 15, MAX = 30;
@@ -106,6 +107,10 @@ export class LoraManager {
     this.selecting = false;
     this.logOpen = new Set();      // item 175: job ids whose log is open (survives a redraw)
     this.detail = null;            // a Library key
+    this.q = '';                   // batch 45: Library search
+    this.chip = 'all';             // batch 45: Library chip: all | fav | mine | look | a model
+    this.collapsed = new Set();    // batch 45: Library sections folded shut
+    this.olderOpen = new Set();    // batch 45: Library keys whose older versions are showing
     this.draft = this.newDraft();
     this.tabsEl = h('div.lm-tabs', { role: 'tablist' });
     this.body = h('div.lm-body');
@@ -259,19 +264,66 @@ export class LoraManager {
         h('span.lm-count', {}, `${this.selected.size} selected`), h('span.spacer'),
         h('button.btn.danger', { type: 'button', dataset: { act: 'lm-delete' }, disabled: !this.selected.size, onclick: () => this.deleteSelected() }, h('i.i.i-trash-2'), 'Delete'))
       : h('div.lm-bar', {},
-        h('span.lm-count', {}, this.lib ? `${list.length} ${list.length === 1 ? 'LoRA' : 'LoRAs'}` : ''), h('span.spacer'),
+        h('label.lm-search', {}, h('i.i.i-search', { 'aria-hidden': 'true' }),
+          h('input', { type: 'search', placeholder: 'Search LoRAs', 'aria-label': 'Search LoRAs', dataset: { key: 'lm-q' }, value: this.q, oninput: (ev) => { this.q = ev.target.value; this.paint(); } })),
         list.length ? h('button.btn', { type: 'button', dataset: { act: 'lm-select' }, onclick: () => { this.selecting = true; this.paint(); } }, 'Select') : null,
         h('button.btn', { type: 'button', dataset: { act: 'lm-add' }, onclick: () => this.openImport() }, h('i.i.i-plus'), 'Add'));
     if (this.libError) return [head, h('p.muted.lm-empty', {}, this.libError)];
     if (!this.lib) return [head, h('p.muted.lm-empty', {}, 'Loading…')];
     if (!list.length) return [head, h('p.muted.lm-empty', {}, 'No LoRAs yet. Train one, or add a .safetensors file you already have.')];
-    return [head, h('div.lm-list', {}, ...list.map((e) => this.row(e)))];
+    // chips: only the ones that have something in them
+    const fams = [...new Set(list.map((e) => e.family))].filter((f) => f !== 'other' && FAMILIES[f]);
+    const chips = [['all', `All ${list.length}`]];
+    const favN = list.filter((e) => e.prefs?.fav).length, mineN = list.filter((e) => e.mine).length, lookN = list.filter((e) => e.family === 'other').length;
+    if (favN) chips.push(['fav', `★ Favorites ${favN}`]);
+    if (mineN) chips.push(['mine', `Yours ${mineN}`]);
+    for (const f of Object.keys(FAMILIES)) if (fams.includes(f)) chips.push([f, FAMILIES[f]]);
+    if (lookN) chips.push(['look', `Needs a look ${lookN}`]);
+    if (!chips.some(([k]) => k === this.chip)) this.chip = 'all';
+    const chipRow = h('div.lm-chips', { role: 'group', 'aria-label': 'Filter' }, ...chips.map(([k, label]) =>
+      h(`button.lm-chip${this.chip === k ? '.on' : ''}`, { type: 'button', dataset: { chip: k }, 'aria-pressed': String(this.chip === k), onclick: () => { this.chip = k; this.paint(); } }, label)));
+    const shown = foldOlder(filterLibrary(list, { q: this.q, chip: this.chip }));
+    const out = [head, chipRow];
+    if (!shown.length) return [...out, h('p.muted.lm-empty', {}, this.q ? `No LoRA matches "${this.q}".` : 'Nothing here.')];
+    const narrowed = !!this.q.trim() || this.chip !== 'all';
+    for (const sec of sections(shown, { showFavs: !narrowed })) {
+      const shut = this.collapsed.has(sec.id) && !this.q.trim();
+      const n = sec.id === 'fav' ? sec.items.length : sec.items.reduce((a, e) => a + 1 + e.older.length, 0);
+      out.push(h('div.lm-sec', { dataset: { sec: sec.id } },
+        h('button.lm-sec-h', { type: 'button', 'aria-expanded': String(!shut), onclick: () => { if (shut) this.collapsed.delete(sec.id); else this.collapsed.add(sec.id); this.paint(); } },
+          h(`i.i.i-chevron-${shut ? 'right' : 'down'}`, { 'aria-hidden': 'true' }), h('b', {}, sec.id === 'fav' ? '★ Favorites' : sec.title), h('small', {}, String(n))),
+        sec.id === 'look' && !shut ? h('p.muted.lm-note', {}, 'The app cannot tell which model these are for, so they are not offered on any preset. Delete the ones you do not use.') : null,
+        shut ? null : h('div.lm-list', {}, ...sec.items.flatMap((e) => this.rowWithOlder(e)))));
+    }
+    const helpers = this.lib.helpers || 0;
+    if (helpers && !narrowed) out.push(h('p.muted.lm-note', {}, `${helpers} speed-up ${helpers === 1 ? 'helper is' : 'helpers are'} hidden here. Presets use them by themselves.`));
+    return out;
+  }
+
+  /** A row, and under it (batch 45) a fold for the older tries with the same trigger word. */
+  rowWithOlder(e) {
+    const rows = [this.row(e)];
+    if (!e.older?.length) return rows;
+    const open = this.olderOpen.has(e.key), n = e.older.length;
+    rows.push(h('button.lm-fold', { type: 'button', dataset: { fold: e.key }, 'aria-expanded': String(open), onclick: () => { if (open) this.olderOpen.delete(e.key); else this.olderOpen.add(e.key); this.paint(); } },
+      h('i.i.i-layers', { 'aria-hidden': 'true' }),
+      h('span', {}, h('b', {}, `${n} older “${e.trigger}” ${n === 1 ? 'version' : 'versions'}`), h('br'), 'Same trigger word, so probably earlier tries.')));
+    if (open) {
+      rows.push(...e.older.map((o) => this.row(o)));
+      rows.push(h('button.btn.danger.lm-del', { type: 'button', dataset: { act: 'lm-delete-older' }, onclick: () => this.deleteKeys(e.older.map((o) => o.key)) }, h('i.i.i-trash-2'), `Keep the newest, delete the ${n} older`));
+    }
+    return rows;
   }
 
   row(e) {
     const on = this.selected.has(e.key);
-    const thumb = e.samples?.length ? h('img.lm-thumb', { src: e.samples[e.samples.length - 1].url, alt: '', loading: 'lazy' }) : h('span.lm-thumb.letter', { 'aria-hidden': 'true' }, e.name.slice(0, 1).toUpperCase());
+    const name = displayName(e), type = loraType(e);
+    const thumb = e.samples?.length ? h('img.lm-thumb', { src: e.samples[e.samples.length - 1].url, alt: '', loading: 'lazy' }) : h('span.lm-thumb.letter', { 'aria-hidden': 'true' }, name.slice(0, 1).toUpperCase());
     const bits = [e.familyName, e.trigger ? `“${e.trigger}”` : (e.mine ? 'trigger unknown' : null), e.size ? fmtSize(e.size) : null, e.date ? day(e.date) : null].filter(Boolean);
+    const fav = !!e.prefs?.fav;
+    const star = this.selecting ? null : h(`span.lm-star${fav ? '.on' : ''}`, { role: 'button', tabindex: '0', 'aria-label': fav ? 'Remove from favorites' : 'Add to favorites', dataset: { act: 'lm-fav' },
+      onclick: (ev) => { ev.stopPropagation(); this.setFav(e, !fav); },
+      onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); this.setFav(e, !fav); } } }, h(`i.i.i-star${fav ? '-fill' : ''}`));
     return h(`button.lm-row${on ? '.on' : ''}`, { type: 'button', dataset: { key: e.key }, 'aria-pressed': this.selecting ? String(on) : undefined,
       onclick: () => {
         if (this.selecting) { if (on) this.selected.delete(e.key); else this.selected.add(e.key); this.paint(); return; }
@@ -279,12 +331,23 @@ export class LoraManager {
       } },
     this.selecting ? h('span.lm-check', { 'aria-hidden': 'true' }, on ? h('i.i.i-check') : null) : null,
     thumb,
-    h('span.lm-text', {}, h('span.lm-name', {}, e.name),
+    h('span.lm-text', {}, h('span.lm-name', {}, name),
       h('span.lm-meta', {}, bits.join(' · ')),
-      h('span.lm-tags', {}, e.pair ? h('span.lm-tag', {}, 'Wan pair') : null, e.checkpoints?.length ? h('span.lm-tag', {}, `${e.checkpoints.length} checkpoint${e.checkpoints.length === 1 ? '' : 's'}`) : null,
-        e.training ? h('span.lm-tag.hot', {}, 'In the queue') : null, e.meta?.source === 'imported' ? h('span.lm-tag', {}, 'Added') : e.mine ? h('span.lm-tag', {}, 'Yours') : null)),
+      h('span.lm-tags', {}, type ? h('span.lm-tag', {}, type) : null, e.pair ? h('span.lm-tag', {}, 'Wan pair') : null, e.checkpoints?.length ? h('span.lm-tag', {}, `${e.checkpoints.length} checkpoint${e.checkpoints.length === 1 ? '' : 's'}`) : null,
+        e.training ? h('span.lm-tag.hot', {}, 'In the queue') : null, e.meta?.source === 'imported' ? h('span.lm-tag', {}, 'Added') : e.mine ? h('span.lm-tag', {}, 'Yours') : null,
+        e.family === 'other' ? h('span.lm-tag.warn', {}, 'Model unknown') : null,
+        e.prefs?.note ? h('span.lm-tag.warn', {}, e.prefs.note) : null)),
+    star,
     this.selecting ? null : h('i.i.i-chevron-right.lm-go', { 'aria-hidden': 'true' }));
   }
+
+  /** Batch 45: star / display name / note, kept by the app server (the LoRA file is never touched). */
+  async savePrefs(e, patch, okText = null) {
+    try { const r = await req('POST', '/api/loras/prefs', { key: e.key, ...patch }); e.prefs = r.prefs || null; if (okText) this.toast(okText); }
+    catch (x) { this.toast(x.message, 6000); }
+    await this.loadLibrary(); this.paint();
+  }
+  setFav(e, on) { return this.savePrefs(e, { fav: on }); }
 
   openDetail(key) {
     this.detail = key;
@@ -297,11 +360,20 @@ export class LoraManager {
 
   paintDetail() {
     const e = this.entries().find((x) => x.key === this.detail);
-    const back = h('div.lm-bar', {}, h('button.icon-btn', { type: 'button', 'aria-label': 'Back', dataset: { act: 'lm-back' }, onclick: () => this.closeDetail() }, h('i.i.i-chevron-left')), h('b.lm-dname', {}, e?.name || 'LoRA'));
+    const back = h('div.lm-bar', {}, h('button.icon-btn', { type: 'button', 'aria-label': 'Back', dataset: { act: 'lm-back' }, onclick: () => this.closeDetail() }, h('i.i.i-chevron-left')), h('b.lm-dname', {}, e ? displayName(e) : 'LoRA'));
     if (!e) return [back, h('p.muted.lm-empty', {}, 'This LoRA is gone.')];
     const m = e.meta || {};
     const s = m.settings || {};
     const kv = (k, v) => h('div.lm-kv', {}, h('span', {}, k), h('b', {}, v ?? 'unknown'));
+    const nameIn = h('input.lt-input', { type: 'text', maxlength: '60', value: e.prefs?.label || '', placeholder: displayName({ name: e.name }), 'aria-label': 'Name shown in the list', dataset: { key: 'lm-label' } });
+    const noteIn = h('input.lt-input', { type: 'text', maxlength: '200', value: e.prefs?.note || '', placeholder: 'e.g. Personal use only, not for client work', 'aria-label': 'Note', dataset: { key: 'lm-note' } });
+    const mine = h('div.lm-card', {},
+      h('div.lm-sub', {}, 'In the list'),
+      h('label.lm-field', {}, h('span', {}, 'Name shown (the file keeps its name)'), nameIn),
+      h('label.lm-field', {}, h('span', {}, 'Note (shows as a tag in the list)'), noteIn),
+      h('div.lm-go2', {},
+        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.setFav(e, !e.prefs?.fav) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to favorites'),
+        h('button.btn', { type: 'button', dataset: { act: 'lm-prefs-save' }, onclick: () => this.savePrefs(e, { label: nameIn.value, note: noteIn.value }, 'Saved') }, 'Save')));
     const facts = h('div.lm-card', {},
       kv('Model', e.familyName), kv('Trigger word', e.trigger || (e.mine ? 'unknown' : 'unknown (made elsewhere)')),
       e.trigger && m.kind !== null ? kv('Use it like', useLine(e.trigger, m.classWord, m.kind).replace(/^Use it like: /, '')) : null,
@@ -324,7 +396,7 @@ export class LoraManager {
       ...e.checkpoints.map((c) => h('div.lm-cp', { dataset: { step: String(c.step) } }, h('span', {}, `Step ${c.step}`, h('small.muted', {}, c.size ? ` · ${fmtSize(c.size)}` : '')),
         h('button.btn', { type: 'button', dataset: { act: 'lm-keep' }, disabled: e.training, onclick: () => this.keep(e, c.step) }, 'Keep this one'))),
       h('p.muted.lm-note', {}, 'Keep this one: it becomes the LoRA (under its main name) and the other checkpoints are deleted.')) : null;
-    return [back, h('div.lm-detail', {}, facts, settings, samples, cps,
+    return [back, h('div.lm-detail', {}, mine, facts, settings, samples, cps,
       h('button.btn.danger.lm-del', { type: 'button', dataset: { act: 'lm-delete-one' }, disabled: e.training, onclick: () => this.deleteKeys([e.key]) }, h('i.i.i-trash-2'), 'Delete this LoRA'))];
   }
 

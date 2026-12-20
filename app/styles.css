@@ -1361,6 +1361,21 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .lm-empty { margin: 18px 4px; }
 .lm-list { display: grid; gap: 8px; }
 .lm-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 14px; border: 0; background: #242528; color: inherit; text-align: left; cursor: pointer; }
+.lm-search { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; background: #242528; color: var(--muted); }
+.lm-body > * { min-width: 0; }
+.lm-search input { flex: 1; min-width: 0; width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--text); font-size: 15px; }
+.lm-chips { max-width: 100%; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
+.lm-chip { flex: none; padding: 8px 14px; border-radius: 999px; border: 0; background: #242528; color: #d6d6da; font-size: 13.5px; cursor: pointer; }
+.lm-chip.on { background: #0d8bf0; color: #fff; }
+.lm-sec { margin-top: 14px; display: grid; gap: 8px; }
+.lm-sec-h { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--text); font-size: 14px; cursor: pointer; text-align: left; }
+.lm-sec-h small { color: var(--muted); font-size: 13px; }
+.lm-star { margin-left: auto; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #5f5f68; cursor: pointer; }
+.lm-star.on { color: #f2c27a; }
+.lm-fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border-radius: 14px; border: 1.5px dashed #3a3b40; background: none; color: #b5b5bc; text-align: left; font-size: 13.5px; cursor: pointer; }
+.lm-fold b { color: #f2c27a; }
+.lm-tag.warn { background: #4a2a1a; color: #f2b08a; }
+@media (min-width: 700px) { .lm-list { grid-template-columns: 1fr 1fr; } .lm-list > .lm-fold, .lm-list > .lm-del { grid-column: 1 / -1; } }
 .lm-row.on { outline: 1.5px solid #0d8bf0; }
 .lm-thumb { width: 52px; height: 52px; border-radius: 10px; flex: none; object-fit: cover; }
 .lm-thumb.letter { display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #1b1006; background: linear-gradient(135deg, #6b5a3a, #e6a33a); }

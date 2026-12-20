@@ -162,6 +162,16 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 - **LoRA captions:** *Caption all with Qwen* writes every caption in one style ("photo of <trigger>, <pose>, <angle>, <light>, <background>": only what changes, never the subject itself); each caption has a redo button.
 - **GPU sharing:** it never runs while ComfyUI is generating unless 10 GB or more is free (the server answers 409 "ComfyUI is generating"), and the memory profile unloads it before every ComfyUI job.
 
+## Batch 45 (LoRA Library tidy-up)
+
+- **The Library is no longer one flat list.** Sections by model (Z-Image, FLUX 3 Klein, FLUX.2, Qwen Edit, LTX...; fold shut with the header), a **Favorites** section on top, and **Needs a look** at the end for LoRAs whose model the app cannot tell (they are not offered on any preset; delete the ones you do not use). Two columns on a tablet.
+- **Search** (name, trigger word, model, type, note) and **chips**: All, Favorites, Yours, one per model, Needs a look. Sections and the Favorites block show only when nothing narrows the list.
+- **Star** on every row (also on the LoRA's page). **Name shown** and a **Note** per LoRA (the Note shows as a tag, e.g. "Personal use only, not for client work"; nothing is hidden or blocked, also for kids). All of it is kept in `data/lora-prefs.json` (key = the Library key) and never changes the LoRA file or its name. `POST /api/loras/prefs {key, fav?, label?, note?}`.
+- **Older versions fold:** LoRAs trained in the app with the same model and trigger word show as the newest plus "N older versions", with *Keep the newest, delete the N older* (asks first, uses the normal delete: the training goes too). Anything in the training queue is never folded.
+- **Type tag** (Style, Character, Material, Camera, Lighting) from what the app knows, else from the name. File names are shown without "lora"/"bf16".
+- **Speed-up helpers** (Lightning, Turbo, LCM, IC-LoRA and now *distill*) are hidden in the Library and the preset picker; the Library says how many are hidden.
+- Not done on purpose: changing a LoRA's model from the Library (the app only knows the model from its folder or name); renaming files.
+
 ## Batch 44 (seed on phones, Klein edit LoRAs, cover art, Texture a Model)
 
 - **Seed on a phone:** at 480 px wide and under, Batch and Seed each get their own row, so a 16-digit seed is never cut off.

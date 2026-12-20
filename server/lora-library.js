@@ -20,11 +20,12 @@
 //   POST /api/loras/delete {keys}   { deleted, refused: [{ key, file, reason }] }
 //   POST /api/loras/import?family=&name=&replace=1   raw .safetensors body
 //   POST /api/loras/keep {key, step}
+//   POST /api/loras/prefs {key, fav?, label?, note?}   batch 45: star, display name, note (data/lora-prefs.json; the file is never renamed)
 //   GET  /api/loras/samples/<slug>/<file>   a preview picture made while training
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
-import { groupLoras, FAMILIES, slugify } from '../app/js/lib/loras.js';
+import { groupLoras, FAMILIES, slugify, isHelper } from '../app/js/lib/loras.js';
 import { comfyFolders, listSamples, SLUG } from './trainer.js';
 import { unlinkWithRetry } from './outputs.js';
 
@@ -40,6 +41,27 @@ export class LoraMeta {
   put(rec) { const d = this.all(); d[`${rec.family}/${rec.slug}`] = { ...rec, savedAt: Date.now() }; this.#write(d); }
   update(family, slug, patch) { const d = this.all(); const k = `${family}/${slug}`; if (!d[k]) return; d[k] = { ...d[k], ...patch }; this.#write(d); }
   remove(family, slug, { onlyIf } = {}) { const d = this.all(); const k = `${family}/${slug}`; if (!d[k] || (onlyIf && d[k].state !== onlyIf)) return; delete d[k]; this.#write(d); }
+}
+
+/** Batch 45: data/lora-prefs.json: a star, a display name and a note per Library key (any LoRA, also ones made elsewhere). */
+export class LoraPrefs {
+  constructor(dataDir) { this.file = path.join(dataDir, 'lora-prefs.json'); }
+  all() { try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; } }
+  #write(d) { fs.mkdirSync(path.dirname(this.file), { recursive: true }); const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d, null, 1)); fs.renameSync(tmp, this.file); }
+  get(key) { return Object.hasOwn(this.all(), key) ? this.all()[key] : null; }
+  /** patch: { fav?: boolean, label?: string (<= 60), note?: string (<= 200) }; an empty value removes it. */
+  set(key, patch) {
+    if (typeof key !== 'string' || !key || key.length > 300) throw err(400, 'Which LoRA?');
+    const d = this.all();
+    const cur = { ...(Object.hasOwn(d, key) ? d[key] : {}) };
+    if (patch && 'fav' in patch) { if (patch.fav) cur.fav = true; else delete cur.fav; }
+    if (patch && 'label' in patch) { const v = String(patch.label ?? '').replace(/\s+/g, ' ').trim().slice(0, 60); if (v) cur.label = v; else delete cur.label; }
+    if (patch && 'note' in patch) { const v = String(patch.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 200); if (v) cur.note = v; else delete cur.note; }
+    if (Object.keys(cur).length) d[key] = cur; else delete d[key];
+    this.#write(d);
+    return Object.keys(cur).length ? cur : null;
+  }
+  remove(key) { const d = this.all(); if (Object.hasOwn(d, key)) { delete d[key]; this.#write(d); } }
 }
 
 /** Is `full` (already resolved) inside `root`? */
@@ -67,7 +89,7 @@ export function looksLikeSafetensors(head) {
   return n > 1 && n < 100 * 1024 * 1024 && head[8] === 0x7b; // '{'
 }
 
-export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () => {}, fetchImpl = fetch, unlink, wait }) {
+export function createLoraLibrary({ cfg, getComfyUrl, meta, prefs = null, trainer, log = () => {}, fetchImpl = fetch, unlink, wait }) {
   let lastDirs = null;
   async function dirs() {
     try { lastDirs = await comfyFolders({ cfg, getComfyUrl, fetchImpl }); } catch (e) { if (!lastDirs) throw err(503, `ComfyUI is needed to find its folders: ${e.message}`); }
@@ -98,11 +120,13 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
     try { names = await comfyList(); } catch (e) { throw err(503, 'ComfyUI is not reachable (is it running?), so its LoRAs cannot be listed.'); }
     return groupLoras(names);
   }
+  async function helperCount() { try { return (await comfyList()).filter((f) => typeof f === 'string' && isHelper(f)).length; } catch { return 0; } }
 
   async function list() {
     const d = await dirs().catch(() => ({}));
     const m = meta.all();
     const busy = trainer?.busySlugs?.() || new Set();
+    const allPrefs = prefs ? prefs.all() : {};
     const loras = (await entries()).map((e) => {
       const sizeOf = (files) => files.reduce((a, f) => a + (onDisk(f, d)?.size || 0), 0);
       const disk = e.files.map((f) => onDisk(f, d)).filter(Boolean);
@@ -111,12 +135,12 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
       return {
         ...e, familyName: FAMILIES[e.family] || e.family,
         size: sizeOf(e.files), date: disk.length ? Math.max(...disk.map((x) => x.mtime)) : rec?.savedAt || null,
-        trigger: rec?.trigger || null, meta: rec, training: busy.has(e.slug) && e.mine,
+        trigger: rec?.trigger || null, meta: rec, prefs: Object.hasOwn(allPrefs, e.key) ? allPrefs[e.key] : null, training: busy.has(e.slug) && e.mine,
         checkpoints: e.checkpoints.map((c) => ({ ...c, size: sizeOf(c.files) })),
         samples: samples.map((s) => ({ ...s, url: `/api/loras/samples/${e.slug}/${encodeURIComponent(s.file)}` })),
       };
     });
-    return { loras, available: !!trainer?.available?.() };
+    return { loras, helpers: await helperCount(), available: !!trainer?.available?.() };
   }
 
   /** Before a new set is uploaded: is the name queued (refused) or already a LoRA (warn)? */
@@ -162,7 +186,7 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
       }
       for (const dir of t.dirs) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch (x) { ok = false; refused.push({ key, file: dir, reason: /EBUSY|EPERM/.test(x.code || '') ? 'A file in it is in use, try again' : x.message }); } }
       for (const f of t.extra) { try { fs.rmSync(f, { force: true }); } catch { /* not important */ } }
-      if (ok) { deleted.push(key); if (e.mine) meta.remove(e.family, e.slug); }
+      if (ok) { deleted.push(key); if (e.mine) meta.remove(e.family, e.slug); prefs?.remove(key); }
     }
     if (refused.length) log(`loras: ${refused.length} not deleted (${refused.slice(0, 3).map((x) => `${x.file || x.key}: ${x.reason}`).join('; ')})`);
     return { deleted, refused };
@@ -251,5 +275,13 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
     return inside(dir, full) && fs.existsSync(full) ? full : null;
   }
 
-  return { list, check, remove, importFile, keep, sampleFile };
+  /** Batch 45: star / display name / note for one Library key (it must be a LoRA ComfyUI lists). */
+  async function setPrefs(key, patch) {
+    const k = String(key || '');
+    if (!prefs) throw err(503, 'Not available');
+    if (!(await entries()).some((e) => e.key === k)) throw err(404, 'That LoRA is gone.');
+    return { prefs: prefs.set(k, patch || {}) };
+  }
+
+  return { list, check, remove, importFile, keep, sampleFile, setPrefs };
 }
