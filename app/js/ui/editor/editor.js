@@ -42,9 +42,8 @@ export class Editor {
   constructor(host, hooks = {}) {
     this.host = host; this.hooks = hooks;
     this.doc = null; this.rev = 0; this.picked = [];
-    // Android Back: closes the open menu or the full screen preview, not the editor
+    // Android Back: leaves the full screen preview, not the editor (a sheet's own layer handles Back for sheets, batch 43)
     window.addEventListener('popstate', () => {
-      if (this.sheet && !history.state?.sheet) this.closeSheet();
       if (this.full && !history.state?.full) this.#setFull(false);
     });
   }
@@ -84,7 +83,7 @@ export class Editor {
     document.removeEventListener('keydown', this.onKey);
     document.removeEventListener('visibilitychange', this.onHide);
     window.removeEventListener('online', this.onOnline);
-    this.swapping = true; this.closeSheet(); this.swapping = false;
+    this.closeSheet();
     this.full = false;
     this.root.remove();
     this.doc = null;
@@ -234,6 +233,8 @@ export class Editor {
           this.saving = false;
           const load = await this.#conflict(doc, e.current);
           if (this.doc?.id !== doc.id) return;
+          // Batch 43: no pick (Back) or the copy could not be saved: keep my changes and their backup
+          if (load === null) { this.#keep(); this.permanentError = 'changed on another device, copy not saved'; return; }
           if (load) { this.doc = M.sanitize(e.current); this.rev = e.current.rev; this.snapshot = JSON.stringify(this.doc); this.dirty = false; this.undoStack = []; this.redoStack = []; this.undoNames = []; this.redoNames = []; localStorage.removeItem(backupKey(doc.id)); this.#apply(); } else { localStorage.removeItem(backupKey(doc.id)); this.dirty = false; this.hooks.onClose?.(); }
           return;
         }
@@ -265,18 +266,25 @@ export class Editor {
     this.savedEl.textContent = this.permanentError ? `Not saved: ${this.permanentError}` : `${this.offline ? 'Kept on this device (PC not reachable)' : this.dirty || this.saving ? 'Saving…' : 'Saved'} · ${where}`;
   }
 
-  /** Changed elsewhere. true = load the PC's; false = mine was saved as a copy. */
+  /** Changed elsewhere. true = load the PC's; false = mine was saved as a copy;
+   *  null = nothing done (closed with Back, or the copy could not be saved): keep mine. */
   async #conflict(mine, theirs) {
     const load = await new Promise((resolve) => {
       const s = new Sheet();
-      const pick = (v) => { s.close(); resolve(v); };
+      let done = false;
+      const close = s.close.bind(s);
+      // Back closes the sheet through its layer: that is "no pick" (batch 43; it used to hang on "Saving…")
+      s.close = () => { close(); if (!done) { done = true; resolve(null); } };
+      const pick = (v) => { done = true; close(); resolve(v); };
       s.open('This edit was changed on another device', [h('div.sp-actions', {},
         h('button.btn', { type: 'button', dataset: { act: 'load-theirs' }, onclick: () => pick(true) }, 'Load theirs'),
         h('button.btn.primary', { type: 'button', dataset: { act: 'save-copy' }, onclick: () => pick(false) }, 'Save mine as a copy'))]);
       s.scrim.onclick = null;
     });
+    if (load === null) return null;
     if (!load) {
-      try { const c = await api.create({ ...mine, name: `${theirs.name} (copy)`.slice(0, 80) }); toast(`Saved as "${c.name}"`); localStorage.removeItem(backupKey(theirs.id)); } catch (e) { toast(e.message, 8000); return true; }
+      // batch 43: a failed copy keeps mine (it used to load theirs and drop my backup)
+      try { const c = await api.create({ ...mine, name: `${theirs.name} (copy)`.slice(0, 80) }); toast(`Saved as "${c.name}"`); localStorage.removeItem(backupKey(theirs.id)); } catch (e) { toast(`Copy not saved: ${e.message}`, 8000); return null; }
     } else localStorage.removeItem(backupKey(theirs.id));
     return load;
   }
@@ -367,20 +375,19 @@ export class Editor {
 
   // ---------- sheets ----------
   openSheet(title, rows, cls = '') {
-    this.swapping = true; this.closeSheet(); this.swapping = false; // one Back entry for a sheet that replaces another
+    this.closeSheet(); // a sheet that replaces another: the old one's layer goes first
     this.stage.pause();
     const s = new Sheet();
     const close = s.close.bind(s);
+    // Batch 43: the Sheet's own layer owns the Back entry (a second {sheet} entry left a dead Back press on a swap)
     s.close = () => {
       close();
       if (this.sheet !== s) return;
       this.sheet = null; s.onClose?.();
-      if (!this.swapping && history.state?.sheet) history.back();
     };
     s.open(title, rows);
     s.el.classList.add('ed-sheet');
     if (cls) s.el.classList.add(cls);
-    if (!history.state?.sheet) history.pushState({ ...history.state, sheet: true }, '');
     return (this.sheet = s);
   }
   closeSheet() { this.sheet?.close(); }
@@ -402,12 +409,18 @@ export class Editor {
     const pick = (c) => { if (c.aspect) this.doc.aspect = c.aspect; if (c.res) this.doc.res = c.res; this.commit(c.aspect ? 'frame shape' : 'quality'); };
     const s = this.openSheet('Frame shape', aspectPicker(() => this.doc, pick), 'ed-drop');
     const place = () => {
-      const r = this.shapeBtn.getBoundingClientRect();
-      s.el.style.top = `${Math.round(r.bottom + 4)}px`;
-      s.el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+      const r = this.shapeBtn.getBoundingClientRect(), w = s.el.offsetWidth;
+      const top = Math.round(r.bottom + 4);
+      s.el.style.top = `${top}px`;
+      s.el.style.maxHeight = `${Math.max(160, window.innerHeight - top - 8)}px`;
+      // right edge under the button's, but all of it on screen: on a phone the button sits at the left (batch 43)
+      s.el.style.right = 'auto';
+      s.el.style.left = `${Math.round(Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)))}px`;
     };
     s.scrim.classList.add('clear');
     s.relayout = place;
+    window.addEventListener('resize', place); // turning the phone moves the button
+    s.onClose = () => window.removeEventListener('resize', place);
     place();
   }
 
@@ -636,9 +649,8 @@ export class Editor {
       h('button.btn.primary', { type: 'button', dataset: { act: 'play-export' }, onclick: () => {
         const name = this.doc.name;
         const go = () => this.hooks.onPlayResult?.(s.result.file, { historyId: s.result.historyId, prompt: name });
-        // the sheet's Back entry goes first, or it would take the player with it
-        if (history.state?.sheet) window.addEventListener('popstate', () => setTimeout(go), { once: true }); else go();
-        this.closeSheet();
+        // the sheet's layer pops its Back entry first: history changes the player makes wait for it (layers.js)
+        this.closeSheet(); go();
       } }, 'Play')));
     const paint = (s) => {
       if (s.state === 'running') { step.textContent = `${s.step} · ${Math.round(s.progress * 100)}%`; bar.style.width = `${s.progress * 100}%`; return; }

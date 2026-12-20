@@ -22,6 +22,28 @@ export const getKidSafe = () => req('GET', '/api/kidsafe');
 export const kidSetPin = (body) => req('POST', '/api/kidsafe/pin', body);
 export const kidThisDevice = (body) => req('POST', '/api/kidsafe/device', body);
 export const kidParent = (body) => req('POST', '/api/kidsafe/parent', body);
+/** Batch 43: this is a Kid mode device, or may be one (the PC has not answered yet): fail closed. */
+export const kidDevice = () => {
+  const c = globalThis.document?.body?.classList;
+  return !!c && (c.contains('kid-mode') || c.contains('kid-pending'));
+};
+/**
+ * Batch 43: on a Kid mode device, does the PC hide any of these /view URLs (it answers them with its
+ * "Hidden by Kid mode" picture and an X-Kid-Mode header)? Save / Share ask first, so a native download
+ * (which may not carry this device's cookie) never gets the real file. Fails closed: no answer = hidden.
+ * Not a Kid mode device -> false at once (nothing is asked).
+ */
+export async function kidHides(urls, { fetchImpl = globalThis.fetch } = {}) {
+  if (!kidDevice()) return false;
+  for (const u of urls) {
+    try {
+      let r = await fetchImpl(u, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' });
+      if (r.status === 405) { r = await fetchImpl(u, { cache: 'no-store', credentials: 'same-origin' }); r.body?.cancel?.().catch?.(() => {}); } // no HEAD: the headers of a GET
+      if (!r.ok || r.headers.get('X-Kid-Mode')) return true;
+    } catch { return true; }
+  }
+  return false;
+}
 /** Before any ComfyUI queue: the server applies the memory profile (unload
  *  Ollama always on small GPUs, only when free VRAM is short on big ones). */
 export async function prepareComfyQueue(workflow) {
@@ -90,12 +112,15 @@ export const getTagger = () => req('GET', '/api/tagger');
 export const setTagger = (enabled) => req('POST', '/api/tagger', { enabled });
 /** clip: batch 36, the still is a grid of frames from the whole video (motion and camera tags). */
 export async function uploadPreview(id, blob, { clip = false } = {}) {
+  // Batch 43: a Kid mode device sends no stills (they are made on the device, unchecked).
+  if (kidDevice()) throw new Error('Not sent from a Kid mode device');
   const r = await fetch(`/api/history/${encodeURIComponent(id)}/preview${clip ? '?clip=1' : ''}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
   if (!r.ok) throw new Error(`Preview upload failed (${r.status})`);
   return r.json();
 }
 /** A 3D model's still (rendered on this device) becomes its poster on the PC (server/posters.js). */
 export async function uploadPoster(file, blob) {
+  if (kidDevice()) throw new Error('Not sent from a Kid mode device'); // batch 43, as uploadPreview
   const q = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });
   const r = await fetch(`/api/poster?${q}`, { method: 'POST', headers: { 'Content-Type': blob.type || 'image/png' }, body: blob });
   if (!r.ok) throw new Error(`Poster upload failed (${r.status})`);

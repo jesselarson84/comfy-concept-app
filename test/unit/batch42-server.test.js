@@ -230,8 +230,9 @@ test('9. lora builds: a late autosave (PUT) after delete is 404 and does not bri
 });
 
 test('multipart readBody: over the limit rejects 413 without destroying the socket', async () => {
+  // Batch 43: no "Connection: close" here, like the app's json(): closing with the body still coming resets the connection on Windows.
   const srv = http.createServer(async (req, res) => {
-    try { await readBody(req, 100); res.end('ok'); } catch (e) { res.writeHead(e.status, { 'Content-Type': 'application/json', Connection: 'close' }); res.end('{"error":"too big"}'); }
+    try { await readBody(req, 100); res.end('ok'); } catch (e) { res.writeHead(e.status, { 'Content-Type': 'application/json' }); res.end('{"error":"too big"}'); }
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   try {

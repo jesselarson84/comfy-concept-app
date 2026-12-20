@@ -16,14 +16,14 @@
 // filter (no ★ Favorites button); the stats' today / this month toggle.
 import { h, toast } from './dom.js';
 import { warmThree } from '../lib/glb.js';
-import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope } from '../api.js';
-import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords } from '../lib/history-filter.js';
+import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope, kidHides, kidDevice } from '../api.js';
+import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords, sameSearch } from '../lib/history-filter.js';
 import { clipSheet } from './qwen.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
 import { fileLabel, fileKind } from '../lib/outputs.js';
 import { bridge, has, absoluteUrl } from '../native.js';
-import { loadProjects, projectsCache } from './projects.js';
+import { loadProjects, projectsCache, scopeDeleted } from './projects.js';
 import { ActionMenu } from './action-menu.js';
 import { openLayer } from './layers.js';
 
@@ -39,13 +39,15 @@ export class HistoryView {
    * (under the top bar, which stays put); `button` shows the pressed state;
    * onChange(on) lets main hide the node view / picker.
    */
-  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit } = {}) {
+  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit, onScopeDeleted } = {}) {
     this.openViewer = openViewer; this.openFile = openFile; this.modelThumbs = modelThumbs;
     // Swipe through everything in a folder: browse(list, index) opens list[index] (a picture item
     // or { file, meta }) and lets the viewer / players move to its neighbours.
     this.browse = browse;
     // Batch 11: History is grouped by project by default ("By date" = the day groups).
     this.onMove = onMove;
+    // Batch 43: a project / folder was deleted (main repaints the project chip, which may name it).
+    this.onScopeDeleted = onScopeDeleted;
     // Batch 42: video edit projects only show on the Edit page, never in Files (onOpenEdit is still accepted, unused).
     void onOpenEdit;
     // Batch 31: no Claude button here any more: select, then tap the Claude button
@@ -54,6 +56,7 @@ export class HistoryView {
     // Projects are collapsible and start collapsed (this app load); folder groups stay open.
     this.openProjects = new Set();
     this.filterClosed = new Set(); // batch 40: groups the user closed while a search/filter is on (they open by themselves)
+    this.filterClosedFor = null;   // batch 43: the search those were closed in (a new search opens them again)
     // Batch 9: model names for search / filters / stats (main.js knows the presets).
     this.labelOf = labelOf || ((id) => id);
     this.filter = emptyFilter();
@@ -301,8 +304,9 @@ export class HistoryView {
     const d = this.drag;
     if (!d.over || !d.over.classList.contains('closed') || performance.now() - d.hoverAt < 700) return;
     const key = d.over.dataset.project;
-    if (!key || this.openProjects.has(key)) return;
-    this.openProjects.add(key);
+    if (!key || this.#isOpen(key)) return;
+    // Batch 43: while a search / filter is on, a group is open unless the user closed it (filterClosed).
+    if (isFiltering(this.filter)) this.filterClosed.delete(key); else this.openProjects.add(key);
     this.render();
     d.over = null; this.#dragMove({ clientX: d.x, clientY: d.y });
   }
@@ -334,6 +338,8 @@ export class HistoryView {
   async share() {
     const files = this.selectedFiles();
     if (!files.length) return;
+    // Batch 43: a Kid mode device never shares what the PC hides from it (the native share may not carry its cookie).
+    if (await kidHides(files.map((f) => viewUrl(f)))) { toast("Some of these are hidden by Kid mode, so they can't be shared"); return; }
     if (has('shareImages')) {
       try { bridge().shareImages(JSON.stringify(files.map((f) => ({ url: absoluteUrl(viewUrl(f)), name: f.filename })))); } catch (e) { toast('Share failed: ' + e.message); }
       return;
@@ -505,12 +511,16 @@ export class HistoryView {
   openFilters(section = 'fav') {
     const f = this.filter, s = statsOf(this.allEntries(), { labelOf: this.labelOf });
     const sheet = new Sheet();
+    // Batch 43: the filters change live, so closing the sheet any way (Show, outside, Back) shows them.
+    sheet.afterClose = () => this.render();
     const pill = (label, on, click, data = {}) => h(`button.htag${on ? '.on' : ''}`, { type: 'button', dataset: data, onclick: (e) => { click(); e.currentTarget.classList.toggle('on'); count(); } }, label);
     const toggle = (set, v) => (set.has(v) ? set.delete(v) : set.add(v));
-    const showBtn = h('button.btn.primary', { type: 'button', dataset: { act: 'show' }, onclick: () => { sheet.close(); this.render(); } });
+    const showBtn = h('button.btn.primary', { type: 'button', dataset: { act: 'show' }, onclick: () => sheet.close() });
     const count = () => { showBtn.textContent = `Show ${this.allEntries().filter((e) => matches(e, f, { labelOf: this.labelOf })).length}`; };
-    const from = h('input.sheet-input', { type: 'date', value: f.date?.from || '', 'aria-label': 'From', onchange: () => { f.date = { from: from.value, to: to.value }; dateRow.querySelectorAll('.htag').forEach((b) => b.classList.remove('on')); count(); } });
-    const to = h('input.sheet-input', { type: 'date', value: f.date?.to || '', 'aria-label': 'To', onchange: () => from.onchange() });
+    // Batch 43: one handler for both boxes (h() adds listeners, so to's old from.onchange() was null and To did nothing).
+    const setRange = () => { f.date = from.value || to.value ? { from: from.value, to: to.value } : null; dateRow.querySelectorAll('.htag').forEach((b) => b.classList.remove('on')); count(); };
+    const from = h('input.sheet-input', { type: 'date', value: f.date?.from || '', 'aria-label': 'From', onchange: () => setRange() });
+    const to = h('input.sheet-input', { type: 'date', value: f.date?.to || '', 'aria-label': 'To', onchange: () => setRange() });
     const dateRow = h('div.htags', {}, ...DATES.map((d) => h(`button.htag${f.date?.key === d.key ? '.on' : ''}`, { type: 'button', dataset: { date: d.key }, onclick: (e) => {
       const on = f.date?.key === d.key; f.date = on ? null : { key: d.key };
       dateRow.querySelectorAll('.htag').forEach((b) => b.classList.remove('on')); if (!on) e.currentTarget.classList.add('on'); from.value = ''; to.value = ''; count();
@@ -523,7 +533,7 @@ export class HistoryView {
       sec('model', 'Model', h('div.htags', {}, ...s.allModels.map((m) => pill(`${m.label} ${m.n}`, f.models.has(m.id), () => toggle(f.models, m.id), { model: m.id })))),
       sec('date', 'Date', dateRow, h('div.hdates', {}, from, h('span.muted', {}, 'to'), to)),
       sec('tags', 'Tags', s.tags.length ? h('div.htags', {}, ...s.tags.slice(0, 60).map((t) => pill(`${t.tag} ${t.n}`, f.tags.has(t.tag), () => toggle(f.tags, t.tag), { tag: t.tag }))) : h('p.muted', {}, 'No tags yet: they are added in the background while the GPU is quiet.')),
-      h('div.sp-actions.hf-actions', {}, h('button.btn', { type: 'button', dataset: { act: 'clear' }, onclick: () => { sheet.close(); this.clearFilters(); } }, 'Clear'), showBtn),
+      h('div.sp-actions.hf-actions', {}, h('button.btn', { type: 'button', dataset: { act: 'clear' }, onclick: () => { this.clearFilters(); sheet.close(); } }, 'Clear'), showBtn),
     ]);
     sheet.el.classList.add('filter-sheet');
     count();
@@ -540,15 +550,21 @@ export class HistoryView {
     const need = (e) => e && !e.tags && !e.preview && !this.previewing.has(e.id);
     const needClip = (e) => !e.clip && !e.tags?.clip && !this.previewing.has(e.id);
     const send = async (e, blob, opt) => { this.previewing.add(e.id); try { if (blob) { await uploadPreview(e.id, blob, opt); e.preview = true; if (opt?.clip) e.clip = true; } } catch { /* the tagger skips it */ } };
+    // Batch 43: nothing is sent from a Kid mode device (api.js refuses it): no frames are read for it either.
+    if (kidDevice()) return;
     if (this.modelThumbs) {
       const byFile = new Map(this.allEntries().filter((e) => need(e) && entryType(e) === '3d').map((e) => [`${e.files[0].subfolder || ''}/${e.files[0].filename}`, e]));
       this.modelThumbs.onStill = (file, blob) => { const e = byFile.get(`${file.subfolder || ''}/${file.filename}`); if (need(e)) send(e, blob); };
     }
     for (const e of this.allEntries()) {
       if (entryType(e) !== 'video' || !needClip(e)) continue;
+      // Batch 43: marked before the slow clip sheet, so an overlapping load does not send it twice, and a
+      // clip that fails (and is tagged already) is not downloaded again on every Files refresh this visit.
+      const tagged = !!e.tags || !!e.preview;
+      this.previewing.add(e.id);
       const grid = await clipSheet(viewUrl(e.files[0])).catch(() => null);
       if (grid) await send(e, grid, { clip: true });
-      else if (need(e)) await send(e, await firstFrame(viewUrl(e.files[0])));
+      else if (!tagged) await send(e, await firstFrame(viewUrl(e.files[0])));
     }
   }
 
@@ -557,6 +573,9 @@ export class HistoryView {
     this.paintStats();
     const all = this.allEntries();
     const filtering = isFiltering(this.filter);
+    // Batch 43: groups closed in one search do not stay closed in the next (refining the same words keeps them).
+    if (!filtering || !sameSearch(this.filterClosedFor, this.filter)) this.filterClosed.clear();
+    this.filterClosedFor = filtering ? snapshotFilter(this.filter) : null;
     const top = this.naming?.kind === 'top' ? [this.#nameRow()] : [];
     if (!all.length && !projectsCache()?.projects?.length) { this.list.replaceChildren(...top, h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
     const shown = filtering ? all.filter((e) => matches(e, this.filter, { labelOf: this.labelOf })) : all;
@@ -639,19 +658,18 @@ export class HistoryView {
   async deleteScope(scope) {
     let info;
     try { info = await deleteProjectScope(scope, true); } catch (e) { toast(e.message, 6000); return; }
-    const n = info.entries, what = info.kind === 'project' ? 'project' : 'folder';
-    const inside = info.kind === 'group' && info.ids.length ? ` and its ${info.ids.length} ${info.ids.length === 1 ? 'project' : 'projects'}` : '';
-    const outs = n ? ` ${n} ${n === 1 ? 'output' : 'outputs'} in it ${n === 1 ? 'is' : 'are'} deleted from the PC too (Drive copies go to the Drive trash).` : ' It is empty.';
-    const own = info.kind === 'folder' ? '' : ' Your own files in it stay on Drive.';
-    if (!(await confirmDialog(`Delete the ${what} "${info.label}"${inside}?${outs}${own}`, 'Delete'))) return;
+    const what = info.kind === 'project' ? 'project' : 'folder';
+    if (!(await confirmDialog(deleteScopeText(info), 'Delete'))) return;
     const filesOf = new Map([...this.entries.values()].map((e) => [e.id, e.files || []]));
     try {
       const r = await deleteProjectScope(scope);
       for (const id of r.deleted) for (const f of filesOf.get(id) || []) deleteThumb(thumbKey(f));
-      if (!r.removed) toast(`Deleted ${r.deleted.length}; ${r.refused.length} not deleted (${r.refused[0].reason}), so the ${what} stays`, 8000);
+      if (r.removed) scopeDeleted(scope); // batch 43: new outputs no longer go there
+      if (!r.removed) toast(`Deleted ${r.deleted.length}; ${r.refused.length} not deleted (${r.refused[0]?.reason || "it could not be removed"}), so the ${what} stays`, 8000);
       else toast(`Deleted "${info.label}"${r.kept ? ' (its folder stays on Drive: it has other files)' : ''}`, r.kept ? 6000 : 3000);
     } catch (e) { toast(e.message, 8000); }
     await this.load();
+    try { this.onScopeDeleted?.(scope); } catch { /* the list is right either way */ }
   }
 
   /** A row's menu (New folder, batch 36: Delete): right-click with a mouse, long-press on touch. */
@@ -887,6 +905,24 @@ export function dayLabel(d, now = new Date()) {
   return d.toLocaleDateString('en-US', o);
 }
 
+/**
+ * Batch 36: the confirm for deleting a project / folder / grouping folder (the server's dry answer).
+ * Batch 43: names the video edits that go with it (info.edits, counted by the server).
+ */
+export function deleteScopeText(info) {
+  const n = info.entries || 0, what = info.kind === 'project' ? 'project' : 'folder';
+  const ids = info.ids || [];
+  const inside = info.kind === 'group' && ids.length ? ` and its ${ids.length} ${ids.length === 1 ? 'project' : 'projects'}` : '';
+  const ed = Number(info.edits) || 0;
+  const edits = ed > 0 ? ` and its ${ed} video ${ed === 1 ? 'edit' : 'edits'}` : '';
+  const outs = n ? ` ${n} ${n === 1 ? 'output' : 'outputs'} in it ${n === 1 ? 'is' : 'are'} deleted from the PC too (Drive copies go to the Drive trash).` : ed ? '' : ' It is empty.';
+  const own = info.kind === 'folder' ? '' : ' Your own files in it stay on Drive.';
+  return `Delete the ${what} "${info.label}"${inside}${edits}?${outs}${own}`;
+}
+
+/** Batch 43: a copy of the filter (its Sets too), to compare the next search with. */
+function snapshotFilter(f) { return { ...f, types: new Set(f.types), models: new Set(f.models), tags: new Set(f.tags), date: f.date ? { ...f.date } : null }; }
+
 /** Batch 42: "Loading…" replaces the list only when nothing has been drawn yet. */
 export function showLoading(sessions) { return !sessions?.length; }
 
@@ -929,7 +965,11 @@ export class Sheet {
     this.layer?.release();
     this.layer = openLayer(() => this.close()); // batch 40: Back closes the sheet
   }
-  close() { this.scrim?.remove(); this.el?.remove(); const l = this.layer; this.layer = null; l?.release(); }
+  close() {
+    const was = !!this.el?.parentElement; // still on the page
+    this.scrim?.remove(); this.el?.remove(); const l = this.layer; this.layer = null; l?.release();
+    if (was) this.afterClose?.(); // batch 43: however it was closed (a button, outside, Back), once (editor.js has its own onClose)
+  }
 }
 
 /** Confirm dialog; resolves true for the action, false for Cancel. */

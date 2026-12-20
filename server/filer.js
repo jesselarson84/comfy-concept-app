@@ -96,6 +96,9 @@ export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 
           try {
             if (!rec) {
               const name = await copyIn(f, dir);
+              // Batch 43: the entry (or this file of it) was deleted while the copy was under way: drop the copy, no orphan on Drive
+              const now = history.get(e.id);
+              if (!now || !outputsOf(now).some((x) => fileKey(x) === key)) { try { fs.unlinkSync(path.join(dir, name)); } catch {} continue; }
               await history.setFiled(e.id, key, { p: want, ...(wantD ? { d: wantD } : {}), f: `${path.basename(dir)}/${name}`, s: 'ok' });
             } else {
               const src = pathOf(rec);

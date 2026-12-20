@@ -123,12 +123,15 @@ export class LoraManager {
   /** @param o.tab  'library' | 'train' | 'queue'; o.replace: take over the current Back entry; o.family: Train tab's base model */
   async open({ tab, replace = false, family } = {}) {
     if (tab) this.tab = tab;
-    if (tab === 'build') this.builder.refresh();
+    // Batch 43: back on Build (also when it was the last tab): its Back entry, and pictures that waited go out
+    const build = (tab || this.tab) === 'build';
+    if (!build) this.builder.detach();
     if (family && TRAINABLE[family] && this.draft.step === 'setup' && !this.draft.files.length) this.draft.family = family;
     if (this.root.hidden) {
       if (replace) history.replaceState({ history: true, loras: true }, ''); else history.pushState({ history: true, loras: true }, '');
       this.#paintOn(true);
     }
+    if (build) { this.builder.attach(); this.builder.refresh(); }
     this.paint();
     await this.refresh();
   }
@@ -137,6 +140,7 @@ export class LoraManager {
     if (this.root.hidden) return;
     clearInterval(this.timer); this.timer = null;
     this.builder.stop();
+    this.builder.detach(); // Batch 43: an open build's Back entry left behind ate the next Back
     this.detail = null;
     this.endSelect();
     this.#paintOn(false);
@@ -172,15 +176,21 @@ export class LoraManager {
   }
 
   async loadQueue() {
-    try { this.queue = await req('GET', '/api/train/queue'); this.toolkit = !!this.queue.available; } catch { this.toolkit = false; this.queue = null; }
+    try { this.queue = await req('GET', '/api/train/queue'); this.toolkit = !!this.queue.available; } catch { this.queue = null; } // Batch 43: a network blip keeps the last known toolkit
   }
 
-  setTab(t) { this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.body.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
+  setTab(t) {
+    if (t !== 'build') this.builder.detach(); else this.builder.attach(); // Batch 43: the build's Back entry only while it shows
+    this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.body.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
 
   /** Batch 42: true when the Train tab already holds the user's work (pictures, captions, a name). */
   draftInUse() { const d = this.draft; return !!(d && (d.files.length || d.items.length || (d.name || '').trim() || (d.trigIn || '').trim() || d.step !== 'setup')); }
   /** Batch 42: ask before the builder replaces a Train draft that has work in it. -> false if the user keeps their draft. */
   async confirmReplaceDraft() {
+    // Batch 43: a running ComfyUI-node training or caption run lives in the draft: replacing it lost track of it.
+    const d = this.draft;
+    if (d?.step === 'comfy-training' || this.comfyRun) { this.toast('A LoRA is training in the Train tab: wait for it or stop it first', 6000); return false; }
+    if (d?.busy) { this.toast('Captions are being written in the Train tab: wait for them first', 6000); return false; }
     if (!this.draftInUse()) return true;
     return confirmDialog('The Train tab already has a LoRA set up (pictures, captions or a name). Replace it with this build? The old setup is lost.', 'Replace');
   }
@@ -229,9 +239,10 @@ export class LoraManager {
     const n = (this.queue?.jobs || []).filter((j) => j.state === 'waiting' || j.running).length;
     const tab = (k, label) => h(`button.lm-tab${this.tab === k ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(this.tab === k), dataset: { tab: k }, onclick: () => this.setTab(k) }, label);
     this.tabsEl.replaceChildren(tab('library', 'Library'), tab('build', 'Build'), tab('train', 'Train'), tab('queue', n ? `Queue (${n})` : 'Queue'));
-    if (this.tab === 'library') this.body.replaceChildren(...(this.detail ? this.paintDetail() : this.paintLibrary()));
-    else if (this.tab === 'queue') this.body.replaceChildren(...this.paintQueue());
-    else if (this.tab === 'build') this.body.replaceChildren(...this.builder.paint());
+    if (this.tab === 'library') this.body.replaceChildren(...(this.detail ? this.paintDetail() : this.paintLibrary()).filter(Boolean));
+    // Batch 43: DOM replaceChildren writes a null as the word "null" (h() drops them, the DOM does not)
+    else if (this.tab === 'queue') this.body.replaceChildren(...this.paintQueue().filter(Boolean));
+    else if (this.tab === 'build') this.body.replaceChildren(...this.builder.paint().filter(Boolean));
     else this.paintTrain();
   }
 
@@ -404,7 +415,9 @@ export class LoraManager {
 
   paintTrain() {
     const d = this.draft;
-    if (this.toolkit === false && !TRAINABLE[d.family]?.unet) d.family = 'zimage'; // null = not asked yet: keep the pick
+    // null = not asked yet: keep the pick. Batch 43: the pick is remembered and comes back when AI Toolkit answers again.
+    if (this.toolkit === false && !TRAINABLE[d.family]?.unet) { d.wantFamily ??= d.family; d.family = 'zimage'; }
+    else if (this.toolkit && d.wantFamily) { if (TRAINABLE[d.wantFamily]) d.family = d.wantFamily; d.wantFamily = undefined; }
     if (d.step === 'captions') return this.paintCaptions();
     if (d.step === 'comfy-training') return this.paintComfyTraining();
     if (d.busy) { // item 171: a run is going on: show it, never the set-up form (no second run on top)
@@ -737,8 +750,9 @@ export class LoraManager {
       d.steps = comfySteps(d.items.length);
       const r = await fetch('/comfy/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: trainingGraph({ family: d.family, folder: d.folder, slug: d.slug, steps: d.steps }) }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || j.node_errors ? 'ComfyUI refused the training job (its training nodes may be missing)' : `ComfyUI answered ${r.status}`);
+      if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || (Object.keys(j.node_errors || {}).length ? 'ComfyUI refused the training job (its training nodes may be missing)' : `ComfyUI answered ${r.status}`)); // Batch 43: the real reason first
       d.promptId = j.prompt_id; d.started = Date.now(); d.step = 'comfy-training'; d.progress = { value: 0, max: d.steps };
+      this.comfyRun = d; // Batch 43: the poll and Stop follow this run, not whatever the Train tab holds later
     } catch (e) { d.error = e.message; return this.paint(); }
     this.paint();
     clearInterval(this.comfyTimer);
@@ -757,27 +771,31 @@ export class LoraManager {
   }
 
   async pollComfy() {
-    const d = this.draft;
+    const d = this.comfyRun;
+    if (!d?.promptId) { clearInterval(this.comfyTimer); return; }
     try {
       const hist = await (await fetch(`/comfy/history/${encodeURIComponent(d.promptId)}`)).json();
       const done = hist?.[d.promptId]?.status;
       if (done?.completed || done?.status_str === 'error') {
-        clearInterval(this.comfyTimer);
+        clearInterval(this.comfyTimer); this.comfyRun = null;
         if (done.status_str === 'error') { d.step = 'setup'; d.error = 'Training stopped with an error in ComfyUI (see its log on the PC).'; this.paint(); return; }
         this.toast(`LoRA "${d.name}" is ready`, 6000);
-        this.draft = this.newDraft(); this.onLorasChanged?.(); await this.loadLibrary(); this.paint();
+        if (this.draft === d) this.draft = this.newDraft();
+        this.onLorasChanged?.(); await this.loadLibrary(); this.paint();
         return;
       }
       const p = await (await fetch('/comfy/concept/progress')).json();
-      if (p?.prompt_id === d.promptId && p.max) { d.progress = p; if (this.tab === 'train') this.paint(); }
+      if (p?.prompt_id === d.promptId && p.max) { d.progress = p; if (this.tab === 'train' && this.draft === d) this.paint(); }
     } catch { /* keep polling */ }
   }
 
   async stopComfy() {
     clearInterval(this.comfyTimer);
-    try { await fetch('/comfy/interrupt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt_id: this.draft.promptId }) }); } catch { /* gone */ }
+    const d = this.comfyRun || this.draft; this.comfyRun = null;
+    try { await fetch('/comfy/interrupt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt_id: d.promptId }) }); } catch { /* gone */ }
     this.toast('Training stopped');
-    this.draft = this.newDraft(); this.paint();
+    if (this.draft === d) this.draft = this.newDraft();
+    this.paint();
   }
 
   // ---- Queue ----------------------------------------------------------------------
@@ -849,6 +867,16 @@ export class LoraManager {
           previewsPossible: !!this.toolkit,
         },
         files: d.items.length ? d.items.map((it) => it.file).filter(Boolean) : d.files,
+      };
+    }
+    if (this.tab === 'build') { // Batch 43: Claude was told this was the Library
+      const b = this.builder, p = b.view === 'project' ? b.p : null;
+      const round = p?.round || 1, vars = (p?.vars || []).filter((v) => v.round === round);
+      const c = { total: vars.length, made: vars.filter((v) => v.status === 'done').length, kept: vars.filter((v) => v.pick === 'keep').length, rejected: vars.filter((v) => v.pick === 'reject').length, failed: vars.filter((v) => v.status === 'failed').length };
+      return {
+        id: 'lora-build', label: p ? `LoRA Build, ${p.name || 'new build'}` : 'LoRA Build',
+        context: p ? { build: p.name || null, kind: p.kind || null, type: p.type || null, step: p.step, round, startingPictures: (p.starts || []).length, pictures: c, trigger: p.trigger || null, classWord: p.classWord || null }
+          : { open: b.view === 'new' ? 'starting a new build' : null, builds: (b.list || []).map((x) => ({ name: x.name, step: x.step, kept: x.kept, total: x.total })) },
       };
     }
     if (this.tab === 'queue') {

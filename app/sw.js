@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v77'; // batch 42: 26 audit fixes (stale form, Run lock, Files, server hardening)
+const VERSION = 'shell-v80'; // batch 43: second audit (kid Drive save check, top-seed batch fix, kid-mode gaps, LoRA Build, Files, editor, Create form)
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -15,6 +15,9 @@ const POSTERS = 'posters-v1', POSTER_MAX = 4000;
 // /vendor/ (three.js, the meshopt decoder) never change for a given shell: served from the
 // cache first, so the 3D viewer never waits for 2 MB of three.js after the first time.
 const MODELS = 'models-v1', MODEL_MAX = 40;
+// Batch 43: the video editor's downloaded clips (ui/editor/media-store.js) are kept for next time, so an
+// app update must not delete them (only a switch to Kid mode clears them, lib/thumb-cache.js).
+const EDITOR_MEDIA = 'editor-media-v1';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/icons.css', '/editor.css', '/editor-icons.css',
   '/js/ui/top-menu.js', '/js/ui/layers.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
@@ -38,7 +41,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== POSTERS && k !== MODELS).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== POSTERS && k !== MODELS && k !== EDITOR_MEDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -72,13 +75,29 @@ self.addEventListener('fetch', (e) => {
  * network answer still updates the cache (store). With nothing cached it keeps waiting for the network.
  */
 const NET_WAIT_MS = 3000;
+// Batch 43: one page load must not mix old cached modules with new ones from the network (an old
+// main.js next to a new viewer.js can leave a blank app until reload). The page itself (navigate)
+// decides, and that source sticks for STICK_MS: after a cache fallback the shell files come from
+// the cache too, and after a network answer a slow file waits for the network instead of falling
+// back to the cache (only a network that fails outright still falls back to it).
+const STICK_MS = 30000;
+let stick = { src: '', at: 0 };
+const stuck = () => (Date.now() - stick.at < STICK_MS ? stick.src : '');
+const mark = (src) => { stick = { src, at: Date.now() }; };
 function networkFirst(req, { fallback = null, store = null, wait = NET_WAIT_MS } = {}) {
+  const mode = req.mode === 'navigate' ? '' : stuck();
+  const cached = () => caches.match(fallback || req);
+  if (mode === 'cache') {
+    return cached().then((hit) => { if (hit) return hit; return fetch(req).then((r) => { try { store?.(r); } catch { /* keep the answer */ } return r; }); });
+  }
   const net = fetch(req).then((r) => { try { store?.(r); } catch { /* keep the answer */ } return r; });
+  if (mode === 'net') return net.catch(async (e) => (await cached()) || Promise.reject(e));
   const slow = new Promise((resolve) => setTimeout(() => resolve(null), wait));
   return Promise.race([net.catch(() => null), slow]).then(async (r) => {
-    if (r) return r;
-    const hit = await caches.match(fallback || req);
-    return hit || net;
+    if (r) { mark('net'); return r; }
+    const hit = await cached();
+    if (hit) { mark('cache'); return hit; }
+    return net;
   });
 }
 
@@ -88,7 +107,10 @@ async function keep(req, name, flag, max) {
   const cache = await caches.open(name);
   const hit = await cache.match(req);
   if (hit) return hit;
-  const r = await fetch(req);
+  // Batch 43: posters / models are sent immutable for a year, so the browser's own HTTP cache could
+  // answer with one fetched before this device became a Kid mode device: the PC is always asked
+  // (a revalidation), so its Kid mode check runs. Only misses of this cache get here.
+  const r = await fetch(req, { cache: 'no-cache' });
   if (r.ok && r.status === 200 && r.headers.get(flag) === '1') {
     await cache.put(req, r.clone());
     trim(cache, max);

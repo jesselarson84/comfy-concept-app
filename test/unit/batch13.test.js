@@ -14,7 +14,7 @@ import { parseUtilState, parsePmon, readGpuBusy } from '../../server/hardware.js
 import { TAG_GROUPS } from '../../server/tagger.js';
 import { rowsOf, reorderIds, clockLabel, nextClockTime } from '../../app/js/ui/batch-sheet.js';
 
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n'); // batch 43: a Windows checkout has CRLF
 
 const PMON = `# gpu         pid   type     sm    mem    enc    dec    jpg    ofa    command
 # Idx           #    C/G      %      %      %      %      %      %    name

@@ -13,7 +13,8 @@
 // cannot be read) the tile shows the source picture of an image-to-video job, else
 // a play-icon placeholder, never a black tile.
 import { viewUrl } from '../comfy-client.js';
-import { getThumb, putThumb, thumbKey } from '../lib/thumb-cache.js';
+import { getThumb, putThumb, thumbKey, onThumbsCleared } from '../lib/thumb-cache.js';
+import { kidDevice } from '../api.js';
 
 const SIZE = 256;
 export const stats = { renders: 0, contexts: 0, cacheHits: 0, failures: 0 };
@@ -129,6 +130,14 @@ export class ModelThumbs {
         for (const e of entries) if (e.isIntersecting) { this.io.unobserve(e.target); this.#load(e.target); }
       }, { rootMargin: '200px' })
       : null;
+    // Batch 43: a switch to Kid mode clears the stills kept on this device: the ones in memory go too.
+    onThumbsCleared(() => this.forget());
+  }
+
+  /** Batch 43: drop every still this page holds (object URLs and stills on their way). */
+  forget() {
+    for (const u of this.urls.values()) try { URL.revokeObjectURL(u); } catch { /* already gone */ }
+    this.urls.clear(); this.pending.clear();
   }
 
   /** A 3D or (batch 36) video tile: img gets the still when the tile is first seen. */
@@ -167,9 +176,10 @@ export class ModelThumbs {
     if (blob) {
       // Batch 9: History hands the still to the tagger (only stills already made for
       // tiles on screen, so the lazy one-at-a-time rendering stays as it is).
-      try { this.onStill?.(t.file, blob); } catch {}
+      // Batch 43: never from a Kid mode device (its stills are not checked, so they are not sent anywhere).
+      if (!kidDevice()) try { this.onStill?.(t.file, blob); } catch {}
       // A 3D still shown here because the PC had no poster for it: the PC keeps it (main.js).
-      if (is3dModel(t.file)) try { this.onPoster?.(t.file, blob); } catch {}
+      if (is3dModel(t.file) && !kidDevice()) try { this.onPoster?.(t.file, blob); } catch {}
       const key = thumbKey(t.file);
       let url = this.urls.get(key);
       if (!url) { url = URL.createObjectURL(blob); this.urls.set(key, url); }
@@ -181,10 +191,13 @@ export class ModelThumbs {
     const key = thumbKey(file);
     if (this.pending.has(key)) return this.pending.get(key);
     const p = (async () => {
-      const hit = await getThumb(key);
+      // Batch 43: a Kid mode device neither reads nor keeps stills on this device (ones kept from
+      // before it was one were never checked; its own are made again from what the PC lets it see).
+      const kid = kidDevice();
+      const hit = kid ? null : await getThumb(key);
       if (hit) { stats.cacheHits++; return hit; }
       const blob = await this.#enqueue(() => (wanted() ? (isVideoFile(file) ? this.renderVideo(file) : this.render(file)) : Promise.reject(SKIP)));
-      if (blob) await putThumb(key, blob);
+      if (blob && !kid) await putThumb(key, blob);
       return blob;
     })().catch((e) => { if (e !== SKIP) stats.failures++; this.pending.delete(key); throw e; });
     this.pending.set(key, p);

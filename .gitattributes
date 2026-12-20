@@ -1,0 +1,16 @@
+# Batch 43: text files are checked out with LF line endings on every PC (the tests read
+# source files and match them line by line; CRLF from a Windows checkout broke three).
+# Files already checked out keep their endings until they are checked out again.
+* text=auto eol=lf
+# Windows scripts keep CRLF (cmd.exe labels and PowerShell are happier with it)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.vbs text eol=crlf
+# binary
+*.png binary
+*.ico binary
+*.jar binary
+*.woff2 binary
+*.webm binary

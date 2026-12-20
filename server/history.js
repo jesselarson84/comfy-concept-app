@@ -94,6 +94,9 @@ export class HistoryStore {
       origin: trusted && ['desktop', 'schedule'].includes(input.origin) ? input.origin : undefined,
       // Batch 19: made by a one-off workflow Claude built: that workflow, so it can be saved as a preset later.
       claudeGraph: claudeGraphOf(input.claudeGraph),
+      // Batch 43: the device that made it (a hash set by the server, see index.js deviceTag): Kid mode shows a
+      // kid device the text of its own results only.
+      device: typeof input.device === 'string' && /^[\w-]{1,32}$/.test(input.device) ? input.device : undefined,
     };
     this.data.entries.push(e);
     await this.#save();

@@ -57,8 +57,8 @@ test('History: search box, filter chips, stats strip, no times on the tiles', as
   assert.equal(await page.isVisible('.hstats.open'), false);
 });
 
-test('search: tags and colours match ("neon blue"), the result count shows, Clear brings everything back', async () => {
-  await page.fill('.history .hsearch', 'neon blue');
+test('search: tags match ("neon moody"; batch 13 took colours out of search), the result count shows, Clear brings everything back', async () => {
+  await page.fill('.history .hsearch', 'neon moody');
   await page.waitForFunction(() => document.querySelectorAll('.history .thumb[data-id]').length === 1);
   assert.match(await page.textContent('.hresults'), /^1 result/);
   await page.fill('.history .hsearch', 'barn');
@@ -91,7 +91,7 @@ test('viewer: the picture\'s tags under the prompt; tapping one searches History
   await page.click('.history .thumb[data-id]:not(.is-file)');
   await page.waitForSelector('.viewer:not([hidden]) .viewer-tags .vtag');
   const tags = await page.$$eval('.viewer-tags .vtag', (b) => b.map((x) => x.textContent));
-  assert.ok(tags.includes('neon-lit') && tags.includes('blue'), tags.join());
+  assert.ok(tags.includes('neon-lit') && tags.includes('moody') && !tags.includes('blue'), tags.join()); // batch 13: no colour tags
   await page.screenshot({ path: path.join(SHOTS, 'b9-viewer-tags.png') });
   await page.click('.viewer-tags .vtag[data-tag="neon-lit"]');
   await page.waitForSelector('.viewer', { state: 'hidden' });

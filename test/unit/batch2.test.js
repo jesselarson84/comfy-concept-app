@@ -12,7 +12,7 @@ import { openUnique, driveKind, DRIVE_FOLDERS } from '../../server/drive.js';
 import { makeGlb, makeWav } from '../fixtures/media.js';
 
 const j = (r) => r.json();
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n'); // batch 43: a Windows checkout has CRLF
 const save = (s, body) => fetch(s.base + '/api/drive/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const put = (s, key, buf) => s.mock.files.set(key, buf);
 

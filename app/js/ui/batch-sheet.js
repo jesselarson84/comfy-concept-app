@@ -228,6 +228,9 @@ export class BatchSheet {
 
   #lift(el, index, waitingRows, y) {
     const els = [...this.body.querySelectorAll('.bs-step.waiting')];
+    // Batch 43: a collapsed variant set hides rows, so the place on screen is not the place in the list.
+    index = els.indexOf(el);
+    if (index < 0) return;
     const rects = els.map((x) => x.getBoundingClientRect());
     this.drag = { el, index, to: index, startY: y, els, rects, waitingRows, h: rects[index].height + 2 };
     el.classList.add('lifted');
@@ -255,7 +258,10 @@ export class BatchSheet {
     this.body.classList.remove('dragging');
     d.el.classList.remove('lifted');
     if (d.to === d.index) { d.els.forEach((x) => { x.style.transform = ''; }); return; }
-    await this.act(() => api.orderSchedule(reorderIds(d.waitingRows, d.index, d.to)));
+    // Batch 43: the rows' real places in the waiting list (data-row), not their places on screen.
+    const from = Number(d.els[d.index].dataset.row), to = Number(d.els[d.to].dataset.row);
+    if (!Number.isInteger(from) || !Number.isInteger(to) || d.els[d.index].dataset.row === '' || d.els[d.to].dataset.row === '') { d.els.forEach((x) => { x.style.transform = ''; }); return; }
+    await this.act(() => api.orderSchedule(reorderIds(d.waitingRows, from, to)));
   }
 
   #clock() {

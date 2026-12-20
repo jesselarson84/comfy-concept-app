@@ -84,7 +84,15 @@ export class LoraBuilder {
   saveSoon() { clearTimeout(this.saveTimer); this.saveTimer = setTimeout(() => this.save(), 600); }
 
   /** Called when the tab opens or the LoRA screen refreshes. */
-  async refresh() { await this.load(); if (this.p) await this.syncHistory(); this.#poll(); this.paintLater(); }
+  async refresh() {
+    await this.load(); if (this.p) await this.syncHistory(); this.#poll(); this.paintLater();
+    // Batch 43: pictures that waited for a training (the LoRA screen was closed meanwhile) are sent now
+    if (this.p?.vars?.some((v) => v.status === 'waiting') && ['making', 'pick', 'round2'].includes(this.p.step)) this.submitWaiting();
+  }
+  /** Batch 43: the LoRA screen left the Build tab (or closed): give back the open build's Back entry. */
+  detach() { if (this.layer) { const l = this.layer; this.layer = null; l.release(); } }
+  /** Batch 43: back on the Build tab with a build (or a new one) open: it takes a Back entry again. */
+  attach() { if (this.view === 'project' || this.view === 'new') this.#layer(); }
 
   #poll() {
     clearInterval(this.timer); this.timer = null;
@@ -300,7 +308,8 @@ export class LoraBuilder {
     const p = this.p;
     if (!p?.trainedSlug) return null;
     // Batch 42: round 2 trains the same slug again: the newest job counts, and a live one beats a finished one
-    const all = (this.m.queue?.jobs || []).filter((x) => x.slug === p.trainedSlug);
+    // Batch 43: only jobs queued after this build's last Open in Train (round 1's finished job is not round 2's)
+    const all = (this.m.queue?.jobs || []).filter((x) => x.slug === p.trainedSlug && (!p.trainAfter || (Number(x.createdAt) || 0) > p.trainAfter));
     const j = all.filter((x) => x.running || x.state === 'waiting').pop() || all[all.length - 1];
     return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
   }
@@ -465,14 +474,15 @@ export class LoraBuilder {
 
   // ---- step: making ------------------------------------------------------------------------
   stepMaking() {
-    const p = this.p, c = countsOf(p), cur = p.vars.filter((v) => v.round === (p.round || 1));
+    // Batch 43: this round's pictures only (round 2 said "Picture 3 of 40" counting round 1 too)
+    const p = this.p, cur = p.vars.filter((v) => v.round === (p.round || 1)), c = countsOf({ vars: cur });
     const nowV = cur.find((v) => v.status === 'making' || v.status === 'waiting');
     const catLabel = nowV ? categoriesFor(p.type).find((k) => k.id === nowV.cat)?.label || '' : '';
     const made = c.done + c.failed;
     const tile = (v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id, status: v.status }, title: v.label },
       v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : null),
       v.image ? h('small', {}, v.label) : null);
-    const failed = c.failed, firstErr = p.vars.find((v) => v.status === 'failed')?.error;
+    const failed = c.failed, firstErr = cur.find((v) => v.status === 'failed')?.error;
     return h('div.lb-step', { dataset: { step: 'making' } },
       h('h2.lb-h', {}, 'Making pictures'),
       h('p.lb-lead.muted', {}, 'You can start picking as they arrive, or close the app.'),
@@ -495,7 +505,7 @@ export class LoraBuilder {
   }
 
   stepPick() {
-    const p = this.p, c = countsOf(p), cur = this.currentVar(), round = p.round || 1;
+    const p = this.p, cur = this.currentVar(), round = p.round || 1, c = countsOf({ vars: p.vars.filter((v) => v.round === round) }); // Batch 43: this round
     const all = p.vars.filter((v) => v.status === 'done' && v.round === round);
     const grid = h('div.lb-pgrid', { 'aria-label': 'All the pictures' }, ...all.map((v) => h(`button.lb-pt${v.pick ? `.pick-${v.pick}` : ''}${cur && cur.id === v.id ? '.cur' : ''}`, { type: 'button', title: `${v.label}${v.pick ? (v.pick === 'keep' ? ': kept. Tap to decide again.' : ': rejected. Tap to decide again.') : ''}`, dataset: { id: v.id },
       onclick: () => { if (v.pick) { v.pick = null; v.reason = ''; if (this.lastReject?.v === v) this.lastReject = null; this.saveSoon(); } this.focusId = v.id; this.paintLater(); } },
@@ -608,6 +618,9 @@ export class LoraBuilder {
       }
     } catch (e) { this.error = e.message; this.busy = ''; return this.paintLater(); }
     this.busy = '';
+    // Batch 43: the newest job of this name so far (the PC's clock): later jobs are this round's
+    await this.m.loadQueue();
+    p.trainAfter = Math.max(0, ...(this.m.queue?.jobs || []).filter((x) => x.slug === slug).map((x) => Number(x.createdAt) || 0));
     p.trainedSlug = slug; p.step = 'training';
     await this.save();
     this.m.startTrainFrom({ files, name: p.name, trigger: cleanTrigger(p.trigger) || '', classWord: classOf(p), kind: p.kind, family: 'flux3', steps });

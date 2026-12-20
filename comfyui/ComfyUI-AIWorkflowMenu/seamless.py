@@ -18,6 +18,15 @@ import torch
 import torch.nn.functional as F
 
 
+def step_seed(seed, timestep):
+    """The roll's random seed for one model call: the node's seed and the call's timestep."""
+    try:
+        t = float(timestep.flatten()[0]) if torch.is_tensor(timestep) else float(timestep)
+    except (TypeError, ValueError, IndexError):
+        t = 0.0
+    return (int(seed) * 1000003 + int(round(t * 1000))) % (2 ** 63)
+
+
 class ConceptSeamlessModel:
     @classmethod
     def INPUT_TYPES(cls):
@@ -34,7 +43,6 @@ class ConceptSeamlessModel:
 
     def patch(self, model, direction, seed):
         m = model.clone()
-        gen = torch.Generator().manual_seed(int(seed) % (2 ** 63))
         rx = direction in ("both", "x")
         ry = direction in ("both", "y")
         previous = m.model_options.get("model_function_wrapper")
@@ -42,6 +50,9 @@ class ConceptSeamlessModel:
         def wrapper(apply_model, args):
             x = args["input"]
             h, w = x.shape[-2], x.shape[-1]
+            # batch 43: a generator per call, from the seed and this step's timestep: the patched model is
+            # cached between runs, and one generator kept across them gave a new picture for the same seed
+            gen = torch.Generator().manual_seed(step_seed(seed, args.get("timestep")))
             dy = int(torch.randint(0, h, (1,), generator=gen)) if ry else 0
             dx = int(torch.randint(0, w, (1,), generator=gen)) if rx else 0
 

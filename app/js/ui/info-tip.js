@@ -8,8 +8,10 @@
 // data-keep-live so they stay usable while a run locks the form.
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
+import { openLayer } from './layers.js';
 
 let pop = null, owner = null;
+let layer = null; // Batch 43: Android Back closes the popover (one layer while it is open)
 
 function ensurePop() {
   if (pop) return pop;
@@ -45,7 +47,8 @@ function place(btn) {
   pop.style.top = `${goBelow ? r.bottom + 6 : Math.max(8, r.top - 6 - hgt)}px`;
 }
 
-export function closeInfo() {
+export function closeInfo(keepLayer = false) {
+  if (!keepLayer) { const l = layer; layer = null; l?.release(); }
   if (!pop || pop.hidden) return;
   pop.hidden = true;
   owner?.setAttribute('aria-expanded', 'false');
@@ -56,7 +59,7 @@ export function closeInfo() {
 export function openInfo(btn, label, text) {
   ensurePop();
   if (owner === btn) { closeInfo(); return; }
-  closeInfo();
+  closeInfo(true); // another (i): the open popover's Back layer carries over
   pop.parts.title.textContent = label;
   if (text instanceof Node) pop.parts.body.replaceChildren(text); else pop.parts.body.textContent = text; // batch 32: a card (preset ⓘ)
   pop.classList.toggle('card', text instanceof Node);
@@ -65,6 +68,7 @@ export function openInfo(btn, label, text) {
   btn.setAttribute('aria-expanded', 'true');
   btn.classList.add('on');
   place(btn);
+  layer ||= openLayer(() => { layer = null; closeInfo(); });
 }
 
 /** Batch 32: the ⓘ on a preset row in the picker; the card is built when it opens. */

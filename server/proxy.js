@@ -122,7 +122,8 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
       let head101 = `HTTP/1.1 ${upRes.statusCode} ${upRes.statusMessage}\r\n`;
       for (let i = 0; i < upRes.rawHeaders.length; i += 2) head101 += `${upRes.rawHeaders[i]}: ${upRes.rawHeaders[i + 1]}\r\n`;
       socket.write(head101 + '\r\n');
-      if (upHead?.length) socket.write(upHead);
+      // Batch 43: ComfyUI's first bytes (read with its 101) go back into the stream, so they pass the kid filter too.
+      if (upHead?.length) upSocket.unshift(upHead);
       if (head?.length) upSocket.write(head);
       // Kid devices: ComfyUI's live preview frames (binary) are pictures nobody has checked, so they are not relayed.
       (dropBinary ? upSocket.pipe(binaryFrameDropper()) : upSocket).pipe(socket);

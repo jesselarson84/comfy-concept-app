@@ -186,8 +186,9 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
   /** History changed (a result was recorded): make its posters now. */
   function kick() { clearTimeout(kickTimer); kickTimer = setTimeout(() => scan({ full: Date.now() - lastFull > rescanMs }).catch(() => {}), 400); kickTimer.unref?.(); }
 
-  /** GET /api/poster */
-  async function serve(req, res, url, { cacheable = true } = {}) {
+  /** GET /api/poster. Batch 43: check(path) -> true when this poster file may be shown (Kid mode's picture
+   *  check on the poster itself: a video's frame, a 3D still, a Drive copy's picture); false -> `hidden` (an SVG) instead. */
+  async function serve(req, res, url, { cacheable = true, check = null, hidden = '' } = {}) {
     const q = url.searchParams;
     const ref = { filename: q.get('filename') || '', subfolder: q.get('subfolder') || '', type: q.get('type') || 'output' };
     const size = q.get('size') === 'lg' ? 'lg' : 'sm';
@@ -203,6 +204,10 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
       res.writeHead(204, { 'Cache-Control': 'no-store', 'X-Poster': 'none' }); res.end(); return; // no poster: the tile uses the old way (204, so the browser logs no error)
     }
     if (r && !index.has(id(ref))) ensure(ref).catch(() => {}); // its other sizes in the background
+    if (check && !(await check(p))) {
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' });
+      res.end(req.method === 'HEAD' ? undefined : hidden); return;
+    }
     const etag = `"${path.basename(p)}"`;
     const headers = {
       'Content-Type': 'image/webp', ETag: etag,

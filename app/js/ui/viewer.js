@@ -28,6 +28,7 @@
 // -----------------------------------------------------------------------------
 import { h, toast } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
+import { kidHides } from '../api.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { confirmDialog } from './history-view.js';
 import { projectLabel, projectById } from './projects.js';
@@ -464,7 +465,15 @@ export class Viewer {
     return { blob: await r.blob(), name: it.image.filename };
   }
 
+  /** Batch 43: on a Kid mode device, a picture the PC hides is never saved or shared (toast instead). */
+  async #kidRefuses(it, what) {
+    if (!it || !(await kidHides([viewUrl(it.image)]))) return false;
+    toast(`Hidden by Kid mode, so it can't be ${what}`);
+    return true;
+  }
+
   async save() {
+    if (await this.#kidRefuses(this.current(), 'saved')) return;
     // Inside the Android app: the native side downloads it into the gallery.
     if (has('saveImage')) {
       const it = this.current(); if (!it) return;
@@ -480,6 +489,7 @@ export class Viewer {
   }
 
   async share() {
+    if (await this.#kidRefuses(this.current(), 'shared')) return;
     // Inside the Android app: native share sheet with the real image file.
     if (has('shareImage')) {
       const it = this.current(); if (!it) return;
