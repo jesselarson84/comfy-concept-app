@@ -87,14 +87,16 @@ export function joinGraph(doc, segments, titles, music) {
 }
 
 /**
- * ffmpeg arguments for the join (Batch 42: -filter_complex_script, works on ffmpeg < 7 too; -/filter_complex needs 7+). With `script` (a file path) the filter graph is read
+ * ffmpeg arguments for the join. With `script` (a file path) the filter graph is read
  * from that file (written by the caller from joinGraph()): about 590 characters per clip
  * would otherwise overrun the command line limit (32,767 on Windows) at about 90 clips.
- * Without it the graph is inline (the tests).
+ * Without it the graph is inline (the tests). Batch 43: the file is read with -/filter_complex
+ * (ffmpeg 7+; ffmpeg 8 removed -filter_complex_script); `legacy` uses -filter_complex_script
+ * for ffmpeg older than 7.
  */
-export function joinArgs(doc, segments, titles, music, out, nvenc, script = null) {
+export function joinArgs(doc, segments, titles, music, out, nvenc, script = null, legacy = false) {
   const { inputs, graph, total } = joinGraph(doc, segments, titles, music);
-  return ['-v', 'error', '-y', ...inputs, ...(script ? ['-filter_complex_script', script] : ['-filter_complex', graph]), '-map', '[vout]', '-map', '[aout]', '-t', f3(total),
+  return ['-v', 'error', '-y', ...inputs, ...(script ? [legacy ? '-filter_complex_script' : '-/filter_complex', script] : ['-filter_complex', graph]), '-map', '[vout]', '-map', '[aout]', '-t', f3(total),
     ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19']),
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out];
 }
@@ -103,7 +105,7 @@ export function createExporter({ dataDir, ffmpeg = 'ffmpeg', media, store, histo
   const cache = path.join(dataDir, 'editor', 'segments');
   const work = path.join(dataDir, 'editor', 'export');
   const ffprobe = probeOf(ffmpeg);
-  let job = null, child = null, nvenc = true;
+  let job = null, child = null, nvenc = true, legacyScript = false;
 
   /** Run ffmpeg for job j; onTime(seconds done); cwd: where relative file names start. */
   function ff(j, args, onTime, cwd) {
@@ -173,7 +175,13 @@ export function createExporter({ dataDir, ffmpeg = 'ffmpeg', media, store, histo
     const tmp = path.join(jobWork, 'out.mp4');
     const script = path.join(jobWork, 'graph.txt');
     fs.writeFileSync(script, joinGraph(doc, segments, overlays, music).graph);
-    await encode(job, (nv) => joinArgs(doc, segments, overlays, music, tmp, nv, script), (s) => { job.progress = 0.6 + 0.4 * Math.min(1, s / Math.max(0.1, total)); }, cache);
+    const onJoin = (s) => { job.progress = 0.6 + 0.4 * Math.min(1, s / Math.max(0.1, total)); };
+    try { await encode(job, (nv) => joinArgs(doc, segments, overlays, music, tmp, nv, script, legacyScript), onJoin, cache); } catch (e) {
+      // ffmpeg older than 7 has no -/filter_complex: use its -filter_complex_script from now on
+      if (legacyScript || !/Unrecognized option '\/filter_complex'/.test(e.stderr || '')) throw e;
+      legacyScript = true;
+      await encode(job, (nv) => joinArgs(doc, segments, overlays, music, tmp, nv, script, true), onJoin, cache);
+    }
     try { fs.renameSync(tmp, path.join(dir, filename)); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.copyFileSync(tmp, path.join(dir, filename)); fs.rmSync(tmp); }
     const file = { filename, subfolder: sub, type: 'output' };
     const project = doc.project && projects.get(doc.project) ? doc.project : null;

@@ -18,8 +18,10 @@ export class Overlay {
   /** replace: takes over the Back entry of the viewer / player it replaces (swiping to a neighbour). */
   show({ replace = false } = {}) {
     if (this.root.hidden) {
-      const { viewer, overlay, ...base } = history.state || {};
-      if (replace) history.replaceState({ ...base, overlay: this.key }, ''); else history.pushState({ overlay: this.key }, '');
+      // Batch 43: keep the state underneath (Files, ...) on a pushed entry too, like the viewer does:
+      // a player that later hands its entry to the viewer must not make Files think it was left.
+      const { viewer, overlay, details, layer, ...base } = history.state || {};
+      history[replace ? 'replaceState' : 'pushState']({ ...base, overlay: this.key }, '');
     }
     this.root.hidden = false;
     document.body.classList.add('viewer-open');

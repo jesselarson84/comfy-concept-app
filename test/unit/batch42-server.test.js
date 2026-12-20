@@ -207,10 +207,10 @@ test('7. trainer: a pump rejection is caught, a throwing launch marks the job er
   assert.match(src, /Promise\.race\(\[ollama\?\.unloadAll/);
 });
 
-test('8. editor export reads the filter graph with -filter_complex_script (ffmpeg < 7 too)', () => {
+test('8. editor export reads the filter graph with -/filter_complex, -filter_complex_script only for ffmpeg < 7 (batch 43)', () => {
   const M = { sanitize: null };
   const src = fs.readFileSync(new URL('../../server/editor/export.js', import.meta.url), 'utf8');
-  assert.ok(src.includes("'-filter_complex_script', script") && !src.includes("'-/filter_complex'"));
+  assert.ok(src.includes("legacy ? '-filter_complex_script' : '-/filter_complex', script"));
   assert.equal(typeof joinArgs, 'function'); // the real argument list is asserted in batch40-editor.test.js
   assert.ok(M);
 });
@@ -227,7 +227,7 @@ test('9. lora builds: a late autosave (PUT) after delete is 404 and does not bri
 
 test('multipart readBody: over the limit rejects 413 without destroying the socket', async () => {
   const srv = http.createServer(async (req, res) => {
-    try { await readBody(req, 100); res.end('ok'); } catch (e) { res.writeHead(e.status, { 'Content-Type': 'application/json', Connection: 'close' }); res.end('{"error":"too big"}'); }
+    try { await readBody(req, 100); res.end('ok'); } catch (e) { res.writeHead(e.status, { 'Content-Type': 'application/json' }); res.end('{"error":"too big"}'); }
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   try {

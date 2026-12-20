@@ -141,6 +141,7 @@ export class LoraManager {
     this.endSelect();
     this.#paintOn(false);
     if (this.capLayer) { const l = this.capLayer; this.capLayer = null; l.release(); }
+    this.builder.dropLayer(); // Batch 43: the open build's Back entry goes with the screen (it comes back when Build is shown)
     if (!fromPop) whenIdle(() => { if (history.state?.loras) history.go(history.state?.loraDetail ? -2 : -1); });
   }
 
@@ -157,7 +158,7 @@ export class LoraManager {
       const a = document.activeElement;
       if (this.tab === 'build') { if (this.builder.p?.step === 'training' && !(a && this.body.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) this.loadQueue().then(() => { if (this.tab === 'build') this.paint(); }); return; }
       if (a && this.body.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-      this.loadQueue().then(() => { if (this.tab === 'queue' && JSON.stringify({ ...this.queue, now: 0 }) !== this._qsig) this.paint(); });
+      this.loadQueue().then(() => { if (this.tab === 'queue' && JSON.stringify({ ...this.queue, now: 0, stale: !!this.queueError }) !== this._qsig) this.paint(); });
     }, 4000);
     this.onChange?.(on);
   }
@@ -172,10 +173,11 @@ export class LoraManager {
   }
 
   async loadQueue() {
-    try { this.queue = await req('GET', '/api/train/queue'); this.toolkit = !!this.queue.available; } catch { this.toolkit = false; this.queue = null; }
+    // Batch 43: one failed poll keeps what was known (a blip must not switch the Train tab to ComfyUI's node / Z-Image)
+    try { this.queue = await req('GET', '/api/train/queue'); this.toolkit = !!this.queue.available; this.queueError = false; } catch { if (this.toolkit === null) this.toolkit = false; this.queueError = true; }
   }
 
-  setTab(t) { this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.body.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
+  setTab(t) { if (t !== 'build') this.builder.dropLayer(); this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.body.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
 
   /** Batch 42: true when the Train tab already holds the user's work (pictures, captions, a name). */
   draftInUse() { const d = this.draft; return !!(d && (d.files.length || d.items.length || (d.name || '').trim() || (d.trigIn || '').trim() || d.step !== 'setup')); }
@@ -678,8 +680,9 @@ export class LoraManager {
         ta.oninput = () => { d.samplePrompts[i] = ta.value; };
         return h('div.lm-sp-row', {}, ta, h('button.icon-btn', { type: 'button', 'aria-label': `Remove preview prompt ${i + 1}`, onclick: () => { d.samplePrompts.splice(i, 1); this.paint(); } }, h('i.i.i-x')));
       }), d.samplePrompts.length < 6 ? h('button.link', { type: 'button', dataset: { act: 'lm-add-prompt' }, onclick: () => { d.samplePrompts.push(`${d.trigger}, `); this.paint(); } }, h('i.i.i-plus'), 'Add a prompt') : null);
-      const total = jobMinutes(d.family, s, d.samplePrompts.length);
-      const sc = sampleCost(d.family, s, d.samplePrompts.length);
+      const np = cleanPrompts(d.samplePrompts).length; // Batch 43: empty prompts are dropped when queued: no previews then
+      const total = jobMinutes(d.family, s, np);
+      const sc = sampleCost(d.family, s, np);
       const extra = Math.round(sc.seconds / 60);
       const slow = sc.seconds && sc.seconds / 60 > total * 0.1;
       kids.push(
@@ -687,7 +690,7 @@ export class LoraManager {
         prompts,
         h('p.lt-note', {}, this.claudeOn() ? 'Tell Claude (bottom right) what the LoRA should learn: it can write these for you.' : 'Pictures made with these while it trains show whether it is learning or overfitting.'),
         d.family === 'flux3' && s.sampleEvery ? h('p.lt-warn', { role: 'note' }, 'Previews slow FLUX 3 Klein training a lot (about 3x, and each round reloads the model). Leave them off unless you need them: the checkpoints every 250 steps let you test the LoRA later.') : null,
-        slow ? h('p.lt-warn', { role: 'note' }, `Previews add about ${durationText(Math.max(1, extra))} (${sc.rounds} rounds of ${d.samplePrompts.length}). Make them less often in Advanced if you want it faster.`) : null,
+        slow ? h('p.lt-warn', { role: 'note' }, `Previews add about ${durationText(Math.max(1, extra))} (${sc.rounds} rounds of ${np}). Make them less often in Advanced if you want it faster.`) : null,
         h('p.lt-note', {}, `About ${n} steps, ${durationText(total)} on the PC${extra ? ` with previews (estimate)` : ''}. You can close the app; training goes on on the PC. ComfyUI cannot make pictures meanwhile (one graphics card).`),
         d.error ? h('p.lt-err', { role: 'alert' }, d.error) : null,
         h('div.lm-go2', {},
@@ -737,7 +740,7 @@ export class LoraManager {
       d.steps = comfySteps(d.items.length);
       const r = await fetch('/comfy/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: trainingGraph({ family: d.family, folder: d.folder, slug: d.slug, steps: d.steps }) }) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || j.node_errors ? 'ComfyUI refused the training job (its training nodes may be missing)' : `ComfyUI answered ${r.status}`);
+      if (!r.ok || !j.prompt_id) throw new Error(j.error?.message || (j.node_errors ? 'ComfyUI refused the training job (its training nodes may be missing)' : `ComfyUI answered ${r.status}`)); // Batch 43: ComfyUI's own message first
       d.promptId = j.prompt_id; d.started = Date.now(); d.step = 'comfy-training'; d.progress = { value: 0, max: d.steps };
     } catch (e) { d.error = e.message; return this.paint(); }
     this.paint();
@@ -788,10 +791,12 @@ export class LoraManager {
     const jobs = q.jobs || [];
     const waiting = jobs.filter((j) => j.state === 'waiting');
     const run = jobs.find((j) => j.running);
-    this._qsig = JSON.stringify({ ...q, now: 0 });
+    this._qsig = JSON.stringify({ ...q, now: 0, stale: !!this.queueError });
     const time = h('input.lt-input.lm-time', { type: 'time', value: this.startTime || '23:00', 'aria-label': 'Start time', oninput: (e) => { this.startTime = e.target.value; }, onchange: (e) => { this.startTime = e.target.value; } });
     const act = (fn) => async () => { try { this.queue = await fn(); } catch (e) { this.toast(e.message, 6000); } this.paint(); };
-    const status = run ? `Training "${run.name}"${waiting.length ? `, then ${waiting.length} more` : ''}.`
+    // Batch 43: Start now on one LoRA runs only it: the others wait for their start time (or Start now)
+    const rest = !waiting.length ? '' : q.active ? `, then ${waiting.length} more` : q.startAt ? `; ${waiting.length} more start at ${when(q.startAt)}` : `; ${waiting.length} more waiting`;
+    const status = run ? `Training "${run.name}"${rest}.`
       : q.startAt ? `Starts at ${when(q.startAt)} with ${waiting.length} LoRA${waiting.length === 1 ? '' : 's'}, one after another.`
         : q.active ? 'Starting…' : waiting.length ? `${waiting.length} waiting. Pick a start time or start now.` : 'Nothing waiting. Add LoRAs from the Train tab.';
     const plan = h('div.lm-card.lm-plan', {},
@@ -800,11 +805,12 @@ export class LoraManager {
         time, h('button.btn', { type: 'button', dataset: { act: 'lm-schedule' }, onclick: act(() => req('POST', '/api/train/schedule', { at: nextAt(time.value) })) }, h('i.i.i-clock'), 'Start at'),
         h('button.btn.primary', { type: 'button', dataset: { act: 'lm-start' }, onclick: act(() => req('POST', '/api/train/start', {})) }, h('i.i.i-play'), 'Start now')) : null,
       q.startAt ? h('button.link', { type: 'button', dataset: { act: 'lm-unschedule' }, onclick: act(() => req('POST', '/api/train/schedule', { at: null })) }, 'Cancel the start time') : null,
-      h('p.lt-note', {}, 'The PC runs them one after another; you can close the app. ComfyUI cannot make pictures while one trains.'));
+      h('p.lt-note', {}, 'The PC runs them one after another; you can close the app. ComfyUI cannot make pictures while one trains.'),
+      this.queueError ? h('p.lt-warn', { role: 'status' }, 'The PC did not answer just now: this may be out of date.') : null);
     const rows = jobs.map((j) => this.jobRow(j, waiting, act));
     const finished = jobs.some((j) => !j.running && j.state !== 'waiting');
     return [plan, h('div.lm-jobs', {}, ...rows),
-      finished ? h('button.link.lm-clear', { type: 'button', dataset: { act: 'lm-clear' }, onclick: act(() => req('POST', '/api/train/clear', {})) }, 'Clear finished') : null];
+      finished ? h('button.link.lm-clear', { type: 'button', dataset: { act: 'lm-clear' }, onclick: act(() => req('POST', '/api/train/clear', {})) }, 'Clear finished') : null].filter(Boolean); // Batch 43: replaceChildren prints a null as "null"
   }
 
   jobRow(j, waiting, act) {

@@ -135,7 +135,7 @@ test('wiring: History saves kick the posters; /api/poster with the Kid mode chec
   assert.match(read('server/history.js'), /this\.onChange\?\.\(\)/);
   const idx = read('server/index.js');
   assert.match(idx, /history\.onChange = \(\) => \{ posters\.kick\(\);/);
-  assert.match(idx, /p === '\/api\/poster'[\s\S]{0,300}kidsafe\.viewAllowed/);
+  assert.match(idx, /p === '\/api\/poster'[\s\S]{0,300}kidsafe\.sourceAllowed/);
   assert.match(idx, /if \(!req\.kid\)[^\n]*posters\.lqip/);
   assert.match(read('app/js/comfy-client.js'), /if \(thumb && \(img\.type \|\| 'output'\) === 'output'\) return posterUrl\(img\)/);
   assert.match(read('app/js/ui/history-view.js'), /posterUrl\(e\.files\[0\]/);

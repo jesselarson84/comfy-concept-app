@@ -500,6 +500,13 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     if (!v.ok && !v.reason && v.fresh) record({ kind: VIDEO.test(query.get('filename') || '') ? 'video' : 'picture', how: 'picture check', reason: `score ${v.score}`, device: data.devices[devId]?.name, file: `${query.get('subfolder') || ''}/${query.get('filename')}`, viewed: true });
     return v;
   }
+  /** Batch 43: gate for routes that serve the file from somewhere other than ComfyUI (posters, light 3D copies,
+   *  the editor, Claude, Qwen; they may fall back to the Drive copy): a file ComfyUI no longer has could not be
+   *  checked, so it is hidden (fail closed) instead of let through as "missing". */
+  async function sourceAllowed(query, devId) {
+    const v = await viewAllowed(query, devId);
+    return v.missing ? { ok: false, reason: 'not on ComfyUI any more, so it could not be checked' } : v;
+  }
 
   // ---- kid jobs: checked as soon as they finish ----
   function track(promptId, devId, text) {
@@ -539,7 +546,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   return {
     device, isKid, status,
     /** A device with no id yet (first request): a kid one when the parent said new devices are. */
-    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, scanFile, viewAllowed, track, watch,
+    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, scanFile, viewAllowed, sourceAllowed, track, watch,
     /** The filer waits for kid jobs that are not checked yet. */
     holds: (promptId) => !!(promptId && jobs.has(promptId)),
     pending: () => [...jobs.keys()],

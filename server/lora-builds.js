@@ -11,7 +11,7 @@
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
-import { summary, BUILD_TYPES, STEPS, newProject } from '../app/js/lib/lora-build.js';
+import { summary, BUILD_TYPES, STEPS, newProject, trainingJob } from '../app/js/lib/lora-build.js';
 
 const ID = /^lb[a-z0-9]{3,24}$/;
 const bad = (status, message) => Object.assign(new Error(message), { status });
@@ -41,6 +41,7 @@ export function cleanProject(p, id) {
     starts: (Array.isArray(p.starts) ? p.starts : []).slice(0, 12).map(image).filter(Boolean),
     trigger: text(p.trigger, 24).replace(/[^\p{L}\p{N}_-]/gu, ''), classWord: text(p.classWord, 24).toLowerCase().replace(/[^a-z\s-]/g, '').trim(),
     keepNote: text(p.keepNote, 200), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '',
+    oldJobs: (Array.isArray(p.oldJobs) ? p.oldJobs : []).filter((x) => typeof x === 'string' && /^t[a-z0-9]{1,30}$/.test(x)).slice(-50), // Batch 43: trainer jobs from before the hand-off
     createdAt: Number(p.createdAt) || Date.now(), updatedAt: Date.now(),
   };
 }
@@ -52,12 +53,8 @@ export function createLoraBuilds({ dataDir, trainer = null, log = () => {} }) {
 
   function trainingOf(p) {
     if (p.step !== 'training' || !p.trainedSlug || !trainer) return null;
-    try {
-      // Batch 42: round 2 trains the final LoRA under the same slug: prefer a running/waiting job, else the newest one
-      const all = (trainer.view?.().jobs || []).filter((x) => x.slug === p.trainedSlug);
-      const j = all.find((x) => x.running) || all.find((x) => x.state === 'waiting') || all[all.length - 1];
-      return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
-    } catch { return null; }
+    // Batch 42/43: round 2 trains the same slug: only jobs queued after the hand-off count (as the app's Build tab)
+    try { return trainingJob(p, trainer.view?.().jobs); } catch { return null; }
   }
 
   function list() {

@@ -21,7 +21,7 @@ import { splitOutputs } from '../lib/outputs.js';
 import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
-  newProject, triggerOf, classOf, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
+  newProject, triggerOf, classOf, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts, trainingJob,
 } from '../lib/lora-build.js';
 
 const REASONS = ['Face changed', 'Wrong look', 'Odd anatomy', 'Too like another'];
@@ -198,6 +198,8 @@ export class LoraBuilder {
     }).catch((e) => this.toast(e.message, 6000));
   }
   #layer() { if (!this.layer) this.layer = openLayer(() => { this.layer = null; this.closeProject(true); }); }
+  /** Batch 43: the LoRA screen closed or another tab opened: give up the Back entry (paint() takes it again on Build). */
+  dropLayer() { if (this.layer) { const l = this.layer; this.layer = null; l.release(); } }
   closeProject(fromBack) {
     if (this.layer && !fromBack) { const l = this.layer; this.layer = null; l.release(); }
     this.stop(); this.save(); this.p = null; this.view = 'list'; this.files = [];
@@ -222,6 +224,7 @@ export class LoraBuilder {
 
   // ---- painting ------------------------------------------------------------------------
   paint() {
+    if ((this.view === 'project' && this.p) || this.view === 'new') this.#layer(); // Batch 43: Back closes the build again after a tab switch
     if (this.view === 'project' && this.p) return this.paintProject();
     if (this.view === 'new') return this.paintNew();
     return this.paintList();
@@ -299,10 +302,8 @@ export class LoraBuilder {
   training() {
     const p = this.p;
     if (!p?.trainedSlug) return null;
-    // Batch 42: round 2 trains the same slug again: the newest job counts, and a live one beats a finished one
-    const all = (this.m.queue?.jobs || []).filter((x) => x.slug === p.trainedSlug);
-    const j = all.filter((x) => x.running || x.state === 'waiting').pop() || all[all.length - 1];
-    return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
+    // Batch 42/43: round 2 trains the same slug again: only jobs queued after this hand-off count (lib/lora-build.js)
+    return trainingJob(p, this.m.queue?.jobs);
   }
 
   async go(step) { this.p.step = step; this.error = ''; await this.save(); this.#poll(); this.paintLater(); this.m.body.scrollTop = 0; if (step === 'plan') this.#look(); }
@@ -465,14 +466,14 @@ export class LoraBuilder {
 
   // ---- step: making ------------------------------------------------------------------------
   stepMaking() {
-    const p = this.p, c = countsOf(p), cur = p.vars.filter((v) => v.round === (p.round || 1));
+    const p = this.p, cur = p.vars.filter((v) => (v.round || 1) === (p.round || 1)), c = countsOf({ vars: cur }); // Batch 43: this round only
     const nowV = cur.find((v) => v.status === 'making' || v.status === 'waiting');
     const catLabel = nowV ? categoriesFor(p.type).find((k) => k.id === nowV.cat)?.label || '' : '';
     const made = c.done + c.failed;
     const tile = (v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id, status: v.status }, title: v.label },
       v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : null),
       v.image ? h('small', {}, v.label) : null);
-    const failed = c.failed, firstErr = p.vars.find((v) => v.status === 'failed')?.error;
+    const failed = c.failed, firstErr = cur.find((v) => v.status === 'failed')?.error;
     return h('div.lb-step', { dataset: { step: 'making' } },
       h('h2.lb-h', {}, 'Making pictures'),
       h('p.lb-lead.muted', {}, 'You can start picking as they arrive, or close the app.'),
@@ -483,7 +484,7 @@ export class LoraBuilder {
       h('div.lt-label', {}, h('span', {}, 'Ready so far'), h('span', {}, `${c.done} of ${c.total}`)),
       h('div.lb-tiles', {}, ...cur.map(tile)),
       failed ? h('p.lt-warn', { role: 'status' }, `${failed} picture${failed === 1 ? '' : 's'} could not be made${firstErr ? `: ${firstErr}` : ''}.`) : null,
-      failed ? h('button.btn', { type: 'button', dataset: { act: 'lb-retry' }, onclick: () => { for (const v of p.vars) if (v.status === 'failed') { v.status = 'waiting'; v.error = ''; } this.submitWaiting(); this.paintLater(); } }, 'Try the failed ones again') : null,
+      failed ? h('button.btn', { type: 'button', dataset: { act: 'lb-retry' }, onclick: () => { for (const v of cur) if (v.status === 'failed') { v.status = 'waiting'; v.error = ''; } this.submitWaiting(); this.paintLater(); } }, 'Try the failed ones again') : null,
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-pick' }, disabled: !c.toPick && !c.keep && !c.reject, onclick: () => this.go('pick') }, h('i.i.i-play'), c.toPick ? `Start picking (${c.toPick} ready)` : 'Pick')));
   }
 
@@ -495,8 +496,9 @@ export class LoraBuilder {
   }
 
   stepPick() {
-    const p = this.p, c = countsOf(p), cur = this.currentVar(), round = p.round || 1;
-    const all = p.vars.filter((v) => v.status === 'done' && v.round === round);
+    const p = this.p, cur = this.currentVar(), round = p.round || 1;
+    const c = countsOf({ vars: p.vars.filter((v) => (v.round || 1) === round) }); // Batch 43: this round only
+    const all = p.vars.filter((v) => v.status === 'done' && (v.round || 1) === round);
     const grid = h('div.lb-pgrid', { 'aria-label': 'All the pictures' }, ...all.map((v) => h(`button.lb-pt${v.pick ? `.pick-${v.pick}` : ''}${cur && cur.id === v.id ? '.cur' : ''}`, { type: 'button', title: `${v.label}${v.pick ? (v.pick === 'keep' ? ': kept. Tap to decide again.' : ': rejected. Tap to decide again.') : ''}`, dataset: { id: v.id },
       onclick: () => { if (v.pick) { v.pick = null; v.reason = ''; if (this.lastReject?.v === v) this.lastReject = null; this.saveSoon(); } this.focusId = v.id; this.paintLater(); } },
       h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label }), v.pick === 'keep' ? h('span.lb-mark', {}, h('i.i.i-check')) : v.pick === 'reject' ? h('span.lb-mark', {}, h('i.i.i-x')) : null)));
@@ -517,7 +519,7 @@ export class LoraBuilder {
     const why = h('div.lb-why', {}, ...REASONS.map((r) => h(`button.lb-rchip${rj && rj.reason === r ? '.on' : ''}`, { type: 'button', disabled: !rj, dataset: { reason: r }, onclick: () => { rj.reason = r; this.saveSoon(); this.paintLater(); } }, r)),
       rj ? h('button.link', { type: 'button', dataset: { act: 'lb-undo' }, onclick: () => { rj.pick = null; rj.reason = ''; this.lastReject = null; this.saveSoon(); this.paintLater(); } }, 'Undo') : null);
     const pos = cur ? all.indexOf(cur) + 1 : all.length;
-    const kept = c.keep + (p.round === 2 ? 0 : p.starts.length);
+    const kept = keptSet(p).length; // the whole set so far (starting pictures + keeps of both rounds), as on the next screen
     return h('div.lb-step', { dataset: { step: 'pick' } },
       h('div.lb-pickcols', {}, h('div.lb-pickmain', {}, ...main),
         h('div.lb-pickside', {}, h('div.lt-label', {}, h('span', {}, cur ? `Picture ${pos} of ${c.total}` : `${all.length} pictures`), h('span', {}, `${c.keep} kept · ${c.reject} rejected`)),
@@ -608,6 +610,9 @@ export class LoraBuilder {
       }
     } catch (e) { this.error = e.message; this.busy = ''; return this.paintLater(); }
     this.busy = '';
+    // Batch 43: a job of an earlier round (same slug) is not this one: remember which were there before the hand-off
+    try { await this.m.loadQueue(); } catch { /* the last known queue */ }
+    p.oldJobs = (this.m.queue?.jobs || []).filter((x) => x.slug === slug).map((x) => x.id);
     p.trainedSlug = slug; p.step = 'training';
     await this.save();
     this.m.startTrainFrom({ files, name: p.name, trigger: cleanTrigger(p.trigger) || '', classWord: classOf(p), kind: p.kind, family: 'flux3', steps });
@@ -617,7 +622,7 @@ export class LoraBuilder {
   stepTraining() {
     const p = this.p, t = this.training();
     const state = t?.state;
-    const text = !t ? 'Waiting for you to add it to the queue in the Train tab.' : state === 'done' ? 'The rough LoRA is trained.' : state === 'error' || state === 'stopped' || state === 'interrupted' ? `Training ${state === 'error' ? 'failed' : state}. See the Queue tab.` : state === 'waiting' ? 'It is in the queue.' : `Training: step ${Math.round(t.value || 0)} of ${t.max || '?'}.`;
+    const text = !t ? 'Waiting for you to add it to the queue in the Train tab.' : state === 'done' ? (p.round === 2 ? 'The final LoRA is trained.' : 'The rough LoRA is trained.') : state === 'error' || state === 'stopped' || state === 'interrupted' ? `Training ${state === 'error' ? 'failed' : state}. See the Queue tab.` : state === 'waiting' ? 'It is in the queue.' : `Training: step ${Math.round(t.value || 0)} of ${t.max || '?'}.`;
     return h('div.lb-step', { dataset: { step: 'training' } },
       h('h2.lb-h', {}, 'Training'),
       h('p.lb-lead', {}, text),
@@ -626,7 +631,7 @@ export class LoraBuilder {
         state === 'done' && p.round !== 2 ? h('button.btn.primary', { type: 'button', dataset: { act: 'lb-round2' }, onclick: () => this.go('round2') }, h('i.i.i-sparkles'), 'Round 2: make more with it') : null,
         h('button.btn', { type: 'button', dataset: { act: 'lb-open-train2' }, onclick: () => { this.m.setTab(t ? 'queue' : 'train'); } }, t ? 'Open the Queue' : 'Open Train'),
         state === 'done' ? h('button.btn', { type: 'button', dataset: { act: 'lb-finish' }, onclick: () => this.go('done') }, 'Finish: use this LoRA') : null),
-      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-back-gaps' }, onclick: () => { p.trainedSlug = ''; this.go('gaps'); } }, 'Not training? Back to the pictures'));
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-back-gaps' }, onclick: () => { p.trainedSlug = ''; p.oldJobs = []; this.go('gaps'); } }, 'Not training? Back to the pictures'));
   }
 
   // ---- step: round 2 -------------------------------------------------------------------------

@@ -186,13 +186,14 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, trainer, log = () =>
     fs.mkdirSync(dir, { recursive: true });
     const dropDir = () => { if (madeDir) { try { fs.rmdirSync(dir); } catch { /* not empty */ } } };
     const tmp = `${to}.part`;
-    let size = 0, head = Buffer.alloc(0);
+    let size = 0, head = Buffer.alloc(0), over = false;
     await new Promise((resolve, reject) => {
       const out = fs.createWriteStream(tmp);
       req.on('data', (c) => {
         size += c.length;
         if (head.length < 16) head = Buffer.concat([head, c]).subarray(0, 16);
-        if (size > maxBytes) { req.destroy(); out.destroy(); reject(err(413, 'That file is too big')); }
+        // Batch 43: drain the rest instead of destroying the request (a destroy reset the connection, so no 413 was read)
+        if (size > maxBytes && !over) { over = true; req.unpipe(out); out.destroy(); req.resume(); reject(err(413, 'That file is too big')); }
       });
       req.on('error', reject);
       out.on('error', reject);

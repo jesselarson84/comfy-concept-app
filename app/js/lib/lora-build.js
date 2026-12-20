@@ -204,9 +204,22 @@ export function progressOf(p, { training = null } = {}) {
   let f = at, who = 'you', label = STEP_LABEL[step] || '';
   if (step === 'making') { f = 0.3 + 0.2 * (c.total ? (c.total - c.making) / c.total : 0); who = 'pc'; label = `Making pictures (${c.total - c.making} of ${c.total})`; }
   else if (step === 'pick') { const decided = c.keep + c.reject; f = 0.5 + 0.22 * (c.done ? decided / c.done : 0); label = c.toPick ? `${c.toPick} to pick` : 'Keep or reject'; if (c.making) who = 'pc'; }
-  else if (step === 'training') { who = training && training.state !== 'done' ? 'pc' : 'you'; if (training?.running && training.max) f = 0.82 + 0.1 * Math.min(1, training.value / training.max); label = !training ? 'Add it to the queue' : training.state === 'done' ? 'Rough LoRA trained' : 'Training'; }
+  else if (step === 'training') { who = training && training.state !== 'done' ? 'pc' : 'you'; if (training?.running && training.max) f = 0.82 + 0.1 * Math.min(1, training.value / training.max); label = !training ? 'Add it to the queue' : training.state === 'done' ? (p.round === 2 ? 'Final LoRA trained' : 'Rough LoRA trained') : 'Training'; }
   else if (step === 'round2') { who = c.making ? 'pc' : 'you'; f = 0.92 + 0.07 * (c.total ? 0.5 : 0); }
   return { fraction: Math.max(0, Math.min(1, f)), who, label };
+}
+
+/**
+ * Batch 43: the training job of a build that was handed to Train: jobs with its slug that were in the queue before
+ * the hand-off (p.oldJobs, e.g. round 1's when round 2 trains the same name) do not count. A live one beats a
+ * finished one; else the newest. -> { state, running, value, max } | null
+ */
+export function trainingJob(p, jobs) {
+  if (!p?.trainedSlug) return null;
+  const old = new Set(Array.isArray(p.oldJobs) ? p.oldJobs : []);
+  const all = (Array.isArray(jobs) ? jobs : []).filter((x) => x && x.slug === p.trainedSlug && !old.has(x.id));
+  const j = all.filter((x) => x.running || x.state === 'waiting').pop() || all[all.length - 1];
+  return j ? { state: j.state, running: !!j.running, value: j.value, max: j.max } : null;
 }
 
 /** A new project record. */

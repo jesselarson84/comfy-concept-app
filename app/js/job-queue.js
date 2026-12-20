@@ -142,12 +142,14 @@ export class JobQueue extends EventTarget {
   }
 
   /** Catch up on missed websocket messages: finished jobs are read from /history.
-   *  A restored job that is neither in /history nor in ComfyUI's queue any more
-   *  was lost (ComfyUI restarted): it is marked cancelled so Run unlocks. */
+   *  A job that is neither in /history nor in ComfyUI's queue any more was lost
+   *  (ComfyUI crashed or restarted): it is marked cancelled so Run unlocks.
+   *  Batch 43: not only restored jobs; a job is judged only against a queue read
+   *  taken after it was queued (a just-submitted job may be missing from an older read). */
   async resync() {
     if (this.syncing) return this.syncing;
     this.syncing = (async () => {
-      let queue = null;
+      let queue = null, queueAt = 0;
       for (const it of this.items) {
         if (!['queued', 'running'].includes(it.status) || !it.promptId) continue;
         const h = await this.comfy.history(it.promptId).catch(() => null);
@@ -156,9 +158,9 @@ export class JobQueue extends EventTarget {
           const interrupted = (h.status.messages || []).some((m) => m?.[0] === 'execution_interrupted');
           it.status = interrupted ? 'cancelled' : 'error'; if (!interrupted) it.error = 'Failed (see ComfyUI)';
           this.#record(it); this.#changed(it);
-        } else if (!h && it.restored) {
-          queue ||= await this.comfy.queueState?.().catch(() => null);
-          if (queue && !queue.has(it.promptId)) {
+        } else if (!h && !it.external) {
+          if (!queue) { queueAt = Date.now(); queue = await this.comfy.queueState?.().catch(() => null); }
+          if (queue && !queue.has(it.promptId) && (it.restored || (it.queuedAt && it.queuedAt < queueAt))) {
             // not queued: look once more (it may have finished in between)
             const h2 = await this.comfy.history(it.promptId).catch(() => null);
             if (h2?.status?.completed || Object.keys(h2?.outputs || {}).length) await this.#finish(it);
@@ -195,7 +197,7 @@ export class JobQueue extends EventTarget {
           delete it.workflow; this.#changed(it);
           continue;
         }
-        it.status = 'queued';
+        it.status = 'queued'; it.queuedAt = Date.now();
         this.byPrompt.set(it.promptId, it);
         it.historyReady = addHistory({ ...it.meta, promptId: it.promptId, status: 'queued' })
           .then((e) => { it.historyId = e.id; if (['done', 'error', 'cancelled'].includes(it.status)) this.#record(it); })
@@ -253,9 +255,17 @@ export class JobQueue extends EventTarget {
     // Batch 42: a job that started between our read of the queue and the delete is still running on the PC:
     // read the queue again and interrupt any of ours that is still in it, so Run does not unlock while it renders.
     const ours = active.filter((i) => i.promptId && i.status !== 'running').map((i) => i.promptId);
-    if (ours.length && this.comfy.queueState) {
-      const left = await this.comfy.queueState().catch(() => null);
-      if (left) for (const id of ours) if (left.has(id)) await this.comfy.interrupt(id).catch(() => {});
+    const left = (ours.length || running.length) && this.comfy.queueState ? await this.comfy.queueState().catch(() => null) : null;
+    if (left) for (const id of ours) if (left.has(id)) await this.comfy.interrupt(id).catch(() => {});
+    // Batch 43: a "running" job ComfyUI no longer has (it crashed or restarted) never sends an interrupted message,
+    // so Run stayed locked: one missing from the queue read above (taken after the interrupt) and not finished in
+    // /history is marked cancelled. Only jobs captured when Cancel was tapped are judged, never newer submits.
+    if (left) for (const r of running) {
+      if (r.status !== 'running' || left.has(r.promptId)) continue;
+      const h = await this.comfy.history(r.promptId).catch(() => null);
+      if (r.status !== 'running') continue;
+      if (h?.status?.completed || Object.keys(h?.outputs || {}).length) await this.#finish(r);
+      else { r.status = 'cancelled'; this.#record(r); }
     }
     for (const it of active) if (it.status === 'queued') { it.status = 'cancelled'; this.#record(it); }
     this.#changed();

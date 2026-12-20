@@ -107,8 +107,9 @@ const log = (...a) => console.error(new Date().toISOString(), ...a);
 
 const json = (res, status, body) => {
   if (status === 409 || status >= 500) log(`answered ${status}:`, body?.error || '', body?.detail || '');
-  // Batch 42: a 413 closes the connection after the answer (the rest of the oversize body is dropped), so the client reads the 413 instead of a reset.
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(status === 413 ? { Connection: 'close' } : {}) }); res.end(JSON.stringify(body));
+  // Batch 43: a 413 keeps the connection (readBody drains the rest of the oversize body): "Connection: close" with
+  // the body still coming reset the connection on Windows, so the client saw a network error, not the 413.
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body));
 };
 
 /** Batch 42: JSON request body -> an object. `null`, numbers, strings ("null" etc.) are a 400, not a 500 later on body.x. */
@@ -339,13 +340,13 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/poster' && (req.method === 'GET' || req.method === 'HEAD')) {
       // Kid devices: the same picture check as /view; a poster they may see is not kept by the phone's app cache.
       if (req.kid) {
-        const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId);
+        const v = await kidsafe.sourceAllowed(url.searchParams, req.deviceId);
         if (!v.ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': v.reason ? 'unchecked' : 'hidden' }); return res.end(req.method === 'HEAD' ? undefined : HIDDEN_SVG); }
       }
       return posters.serve(req, res, url, { cacheable: !req.kid });
     }
     if (p === '/api/model' && (req.method === 'GET' || req.method === 'HEAD')) {
-      if (req.kid) { const v = await kidsafe.viewAllowed(url.searchParams, req.deviceId); if (!v.ok) return json(res, 403, { error: 'Closed in Kid mode' }); }
+      if (req.kid) { const v = await kidsafe.sourceAllowed(url.searchParams, req.deviceId); if (!v.ok) return json(res, 403, { error: 'Closed in Kid mode' }); }
       return modelLite.serve(req, res, url, { cacheable: !req.kid });
     }
     if (p === '/api/poster' && req.method === 'POST') {
@@ -558,7 +559,7 @@ export function createApp(cfg, opts = {}) {
         if (p === '/api/claude/key' && req.method === 'DELETE') { claude.keys.remove(); return json(res, 200, claude.status()); }
         if (p === '/api/claude/ask' && req.method === 'POST') {
           // Kid devices: Claude may only look at pictures the kid picture check lets through.
-          const ctx = kidsafe.isKid(req.deviceId) ? { viewOk: async (img) => (await kidsafe.viewAllowed(new URLSearchParams({ filename: img.filename || '', subfolder: img.subfolder || '', type: img.type || 'output' }), req.deviceId)).ok } : {};
+          const ctx = kidsafe.isKid(req.deviceId) ? { viewOk: async (img) => (await kidsafe.sourceAllowed(new URLSearchParams({ filename: img.filename || '', subfolder: img.subfolder || '', type: img.type || 'output' }), req.deviceId)).ok } : {};
           return json(res, 200, await claude.ask(body, ctx));
         }
       } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }

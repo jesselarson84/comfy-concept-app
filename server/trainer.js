@@ -179,16 +179,17 @@ const lastLines = (text, n = 12) => String(text || '').split(/\r?\n|\r/).map((l)
 export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () => {}, env = process.env, fetchImpl = fetch, spawnImpl = spawn, exists = (p) => fs.existsSync(p), now = Date.now, tickMs = 15000 }) {
   const work = () => path.join(cfg.dataDir, 'training');
   const file = () => path.join(work(), 'queue.json');
-  let data = { jobs: [], active: false, startAt: null };
+  let data = { jobs: [], active: false, startAt: null, runNow: null }; // Batch 43: runNow = the one job "Start now" runs (the rest keep their plan)
   let child = null, waitReason = '', pumping = false;
   const dirty = { t: 0 };
 
   function load() {
-    try { const d = JSON.parse(fs.readFileSync(file(), 'utf8')); if (Array.isArray(d.jobs)) data = { jobs: d.jobs, active: !!d.active, startAt: Number.isFinite(d.startAt) ? d.startAt : null }; } catch { /* first run */ }
+    try { const d = JSON.parse(fs.readFileSync(file(), 'utf8')); if (Array.isArray(d.jobs)) data = { jobs: d.jobs, active: !!d.active, startAt: Number.isFinite(d.startAt) ? d.startAt : null, runNow: typeof d.runNow === 'string' ? d.runNow : null }; } catch { /* first run */ }
     for (const j of data.jobs) {
       if (j.state === 'starting' || j.state === 'training') {
         j.state = 'interrupted'; j.endedAt = now(); j.error = 'The app server stopped while this was training.';
         try { harvest(j, false); } catch { /* folders gone */ }
+        try { meta?.update(j.family, j.slug, { state: 'interrupted', checkpoints: j.checkpoints || [], endedAt: j.endedAt, startedAt: j.startedAt }); } catch { /* Batch 43: the record follows the job */ }
       }
     }
     save();
@@ -291,9 +292,10 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     };
     meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting' });
     if (body.startNow) {
+      // Batch 43: Start now runs THIS job (next, if one is training); the rest of the queue keeps its start time / pause
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
       data.jobs.splice(first < 0 ? data.jobs.length : first, 0, job);
-      data.active = true; data.startAt = null;
+      data.runNow = job.id;
     } else data.jobs.push(job);
     log(`train: queued ${family} "${slug}" (${job.steps} steps)${body.startNow ? ', starting now' : ''}`);
     save();
@@ -334,12 +336,15 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     pumping = true;
     try {
       if (!data.active && data.startAt && now() >= data.startAt) { data.active = true; data.startAt = null; save(); log('train: the scheduled start time is here'); }
-      if (!data.active) return;
-      const next = waiting()[0];
+      const only = data.runNow ? waiting().find((j) => j.id === data.runNow) || null : null;
+      if (data.runNow && !only) { data.runNow = null; save(); }
+      if (!data.active && !only) return;
+      const next = only || waiting()[0];
       if (!next) { data.active = false; waitReason = ''; save(); return; }
       if (await comfyBusy()) { waitReason = 'ComfyUI is still making something; training starts when it is done'; return; }
       waitReason = '';
-      try { await launch(next); } catch (e) {
+      try { await launch(next); if (next === only && next.state !== 'waiting') { data.runNow = null; save(); } } catch (e) {
+        if (next === only) data.runNow = null;
         // Batch 42: a launch that throws must not leave the job 'starting' / waiting and block the queue.
         log(`train: could not start ${next.slug}: ${e.message}`);
         next.state = 'error'; next.error = `Could not start: ${e.message}`; next.endedAt = now(); save();

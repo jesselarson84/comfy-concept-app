@@ -25,7 +25,7 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
       const s = await media.source(it);
       if (!s) return true;
       const q = new URLSearchParams({ filename: s.ref.filename, subfolder: s.ref.subfolder || '', type: 'output' });
-      return (await kidsafe.viewAllowed(q, req.deviceId)).ok;
+      return (await kidsafe.sourceAllowed(q, req.deviceId)).ok;
     }));
   };
   const checkText = async (req, doc) => {
