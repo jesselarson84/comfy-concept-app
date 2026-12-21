@@ -226,6 +226,7 @@ CHAT MODE (the Claude button, bottom right on every screen). You are here only t
 - Pictures attached to the message are numbered in the order the user picked them. Fix a picture by changing the form (keep its seed unless you say why); merge looks or load them into the preset's slots with load_pictures; "N takes / variations" go into the batch with add_variations (not started).
 - Videos, audio and 3D files are described by name, type and the settings they were made with; you cannot see or hear them.
 - On the LoRA Train screen you can write the job's preview prompts with set_sample_prompts (they start with the trigger word). That only fills in the fields; you never start, queue or stop training.
+- On the LoRA Build screen picture 1 is the picture on screen (the clean start candidate, or the one being picked). To change it ("wear an undershirt", "no glasses") call edit_build_picture once with one change; it comes back as a new picture the user accepts or not. You cannot change anything else in a build and never start training.
 - You never run, queue, delete or start anything; the user does that.
 - After changing something, say in one short sentence what you set. Your reply is always shown.`;
 
@@ -267,9 +268,10 @@ export function toolsFor(build, readOnly = false, kind = readOnly ? 'question' :
   if (kind === 'prompt' || kind === 'chat') {
     const extra = MODE_TOOLS[kind].filter((n) => kind !== 'chat' || (build ? n !== 'build_workflow' : !['get_preset_graph', 'node_info', 'propose_graph'].includes(n)));
     if (kind === 'chat' && screen === 'lora-train') extra.push('set_sample_prompts');
+    if (kind === 'chat' && screen === 'lora-build') extra.push('edit_build_picture');
     return all.filter((t) => READ_TOOLS.includes(t.name) || extra.includes(t.name));
   }
-  return all.filter((t) => !['write_prompt', 'build_workflow', 'set_sample_prompts'].includes(t.name));
+  return all.filter((t) => !['write_prompt', 'build_workflow', 'set_sample_prompts', 'edit_build_picture'].includes(t.name));
 }
 
 function allTools(build) {
@@ -283,6 +285,7 @@ function allTools(build) {
     { name: 'set_preset_settings', description: 'Change settings of the form\'s preset (keys from get_preset). Values are clamped to the allowed range.', input_schema: obj({ values: { type: 'object', description: 'key -> value' } }, ['values']) },
     { name: 'load_pictures', description: 'Put pictures into the preset\'s picture slots, in slot order. Each item is an attached picture number or a history_id.', input_schema: obj({ pictures: { type: 'array', items: { anyOf: [{ type: 'integer', description: 'attached picture number' }, { type: 'string', description: 'history id' }] } } }, ['pictures']) },
     { name: 'add_variations', description: 'Add 1-12 jobs to the user\'s batch (NOT started). Each job = the current form plus its own changes; each must differ in a real way.', input_schema: obj({ jobs: { type: 'array', maxItems: 12, items: obj({ label: { type: 'string', description: 'Short name, e.g. "Moonlit fog, low angle"' }, ...FIELD_PROPS, settings: { type: 'object', description: 'preset settings key -> value' } }, ['label']) } }, ['jobs']) },
+    { name: 'edit_build_picture', description: 'LoRA Build screen only: change the picture the user is looking at (picture 1) with one picture edit, e.g. "wearing an undershirt". target base = the clean start picture; current = the picture being picked. The edited picture comes back as a NEW picture for the user to accept; the original is never replaced. Queues nothing itself.', input_schema: obj({ target: { type: 'string', enum: ['base', 'current'] }, instruction: { type: 'string', description: 'What to change, in plain words, one change per call (max 300 characters)' } }, ['target', 'instruction']) },
     { name: 'write_prompt', description: 'Write the text this request is about (the prompt, or the negative prompt). The only change you can make here.', input_schema: obj({ text: { type: 'string', description: 'The full new text' } }, ['text']) },
     { name: 'set_sample_prompts', description: 'LoRA Train screen only: write the training job\'s preview prompts (1-6, each starting with the trigger word) into its editable fields. Fills in the fields only; never starts training.', input_schema: obj({ prompts: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'string' } } }, ['prompts']) },
     { name: 'build_workflow', description: 'Hand off to a bigger model that builds a one-off ComfyUI workflow and loads it into the form. Only when no preset can do it.', input_schema: obj({ what: { type: 'string', description: 'Everything the workflow must do, from the chat' } }, ['what']) },
@@ -387,6 +390,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const screen = kind === 'chat' && body.screen && SCREENS.includes(body.screen.id)
       ? { id: body.screen.id, label: String(body.screen.label || body.screen.id).slice(0, 80), context: String(body.screen.context || '').slice(0, 20000) } : null;
     let samplePrompts = null;
+    let buildEdit = null;
 
     const tools = {
       get_form: () => ({ ...form, ...formChanges, preset: formChanges.preset || presetId, settings: { ...(form.settings || {}), ...(params || {}) }, attachedPictures: pics.length }),
@@ -467,6 +471,14 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
         if (!list_.length) throw new Error('give 1-6 prompts');
         samplePrompts = list_;
         return `OK: ${list_.length} preview prompt(s) written into the job's fields. Training is not started.`;
+      },
+      edit_build_picture: ({ target, instruction }) => {
+        if (screen?.id !== 'lora-build') throw new Error('only on the LoRA Build screen');
+        if (target !== 'base' && target !== 'current') throw new Error('target must be base or current');
+        const ins = String(instruction || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+        if (ins.length < 3) throw new Error('say what to change');
+        buildEdit = { target, instruction: ins };
+        return 'OK: one picture edit will be queued from the picture on screen; it comes back as a new picture the user can accept. Nothing is replaced.';
       },
       write_prompt: ({ text: t }) => {
         const field = mode === 'negative' ? 'negative' : 'prompt';
@@ -592,7 +604,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
 
     const effort = key === 'sonnet' || kind === 'prompt' || kind === 'chat' ? 'medium' : 'high';
     const { reply } = await runLoop({ key, toolDefs, system: systemFor(kind, build), messages, maxSteps: build ? 14 : 8, effort });
-    function formChangesClear() { for (const k of Object.keys(formChanges)) delete formChanges[k]; params = null; pictures = null; variations.length = 0; graph = null; samplePrompts = null; }
+    function formChangesClear() { for (const k of Object.keys(formChanges)) delete formChanges[k]; params = null; pictures = null; variations.length = 0; graph = null; samplePrompts = null; buildEdit = null; }
 
     const actions = [];
     if (readOnly) formChangesClear(); // belt and braces: a question never changes the form
@@ -602,10 +614,11 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     if (pictures) actions.push({ type: 'pictures', pictures });
     if (variations.length) actions.push({ type: 'variations', preset: current()?.id, jobs: variations });
     if (samplePrompts) actions.push({ type: 'samplePrompts', prompts: samplePrompts });
+    if (buildEdit) actions.push({ type: 'buildEdit', ...buildEdit });
     const after = spend.status(s.limitUsd);
     // Batch 43: Kid mode: an answer with a word from the Kid mode list is not shown (nor what it would have changed).
     let shown = reply || 'Done.';
-    if (ctx.textOk && !ctx.textOk([shown, ...variations.map((v) => `${v.label} ${v.changes?.prompt || ''}`), formChanges.prompt || '', ...(samplePrompts || [])].join('\n'))) { formChangesClear(); actions.length = 0; shown = 'Kid mode hid this answer. Try asking a different way!'; }
+    if (ctx.textOk && !ctx.textOk([shown, ...variations.map((v) => `${v.label} ${v.changes?.prompt || ''}`), formChanges.prompt || '', ...(samplePrompts || []), buildEdit?.instruction || ''].join('\n'))) { formChangesClear(); actions.length = 0; shown = 'Kid mode hid this answer. Try asking a different way!'; }
     return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.5' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 

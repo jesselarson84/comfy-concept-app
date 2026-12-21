@@ -59,6 +59,11 @@ function script(body) {
     if (step === 0) return { content: [tool('set_sample_prompts', { prompts: ['kpr, portrait', 'kpr, full body, rain', '  '] })] };
     return { content: [text(`Wrote 2 preview prompts. (I can see ${images} picture(s).)`)] };
   }
+  // batch 51: LoRA Build chat: edit the picture on screen
+  if (/UNDERSHIRT/.test(t) && has('edit_build_picture')) {
+    if (step === 0) return { content: [tool('edit_build_picture', { target: 'base', instruction: 'he is wearing a white undershirt' })] };
+    return { content: [text(`Queued an edit: he is wearing a white undershirt. (I can see ${images} picture(s).)`)] };
+  }
   if (/PICTURES/.test(t)) return { content: [text(`I can see ${images} picture(s).`)] };
   if (/REMEMBER/.test(t)) return { content: [text(`I see ${body.messages.length - 1} earlier message(s).`)] };
   if (/SETUP/.test(t)) {

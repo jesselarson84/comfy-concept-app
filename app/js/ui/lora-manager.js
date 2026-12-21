@@ -946,9 +946,11 @@ export class LoraManager {
       const b = this.builder, p = b.view === 'project' ? b.p : null;
       const round = p?.round || 1, vars = (p?.vars || []).filter((v) => v.round === round);
       const c = { total: vars.length, made: vars.filter((v) => v.status === 'done').length, kept: vars.filter((v) => v.pick === 'keep').length, rejected: vars.filter((v) => v.pick === 'reject').length, failed: vars.filter((v) => v.status === 'failed').length };
+      const sp = p ? b.screenPicture() : null; // batch 51: Claude sees the picture on screen and can edit it
       return {
+        pictures: sp ? [{ image: sp.image, thumb: viewUrl(sp.image, { thumb: true }), meta: {} }] : undefined,
         id: 'lora-build', label: p ? `LoRA Build, ${p.name || 'new build'}` : 'LoRA Build',
-        context: p ? { build: p.name || null, kind: p.kind || null, type: p.type || null, step: p.step, round, startingPictures: (p.starts || []).length, pictures: c, trigger: p.trigger || null, classWord: p.classWord || null }
+        context: p ? { build: p.name || null, kind: p.kind || null, type: p.type || null, step: p.step, round, startingPictures: (p.starts || []).length, pictures: c, ...(sp ? { picture1: `${sp.label} (the picture on screen; edit_build_picture changes it)` } : {}), trigger: p.trigger || null, classWord: p.classWord || null }
           : { open: b.view === 'new' ? 'starting a new build' : null, builds: (b.list || []).map((x) => ({ name: x.name, step: x.step, kept: x.kept, total: x.total })) },
       };
     }

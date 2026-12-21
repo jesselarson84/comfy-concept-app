@@ -22,7 +22,7 @@ import { splitOutputs } from '../lib/outputs.js';
 import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
-  newProject, triggerOf, classOf, planBase, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
+  newProject, triggerOf, classOf, planBase, planClaudeEdit, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
 } from '../lib/lora-build.js';
 import { STEP_HELP, FIELD_HELP } from '../lib/lora-build-help.js';
 
@@ -181,7 +181,7 @@ export class LoraBuilder {
         try {
           const lora = v.lora ? { file: v.lora, strength: 1 } : null;
           const kt = lora || v.cat === 'base' || (v.cat === 'outfits' && (p.keeps || []).includes('clothing')) ? '' : this.keepText(); const keepNote = kt ? ` Also keep: ${kt}.` : '';
-          const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image: lora ? null : v.cat === 'base' ? p.starts[0] : p.baseImg || p.starts[v.from] || p.starts[0], lora });
+          const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image: lora ? null : v.src || (v.cat === 'base' ? p.starts[0] : p.baseImg || p.starts[v.from] || p.starts[0]), lora });
           v.status = 'making'; v.promptId = it.promptId || null; v.historyId = it.historyId || null;
           if (this.p === p) this.byKey.set(it.key, v.id);
         } catch (e) { v.status = 'failed'; v.error = e.message || 'Could not queue it'; this.toast(e.message, 6000); if (/not reachable/i.test(String(e.message))) break; }
@@ -541,6 +541,31 @@ export class LoraBuilder {
     const p = this.p; if (!p || !needsBase(p) || p.vars.some((v) => v.cat === 'base')) return;
     p.vars.push(planBase());
     await this.save(); this.paintLater(); this.submitWaiting();
+  }
+  /** Batch 51: the picture on screen for the Claude button (the clean start candidate, or the one being picked). */
+  screenPicture() {
+    const p = this.p; if (!p || this.view !== 'project') return null;
+    if (p.step === 'base') {
+      const b = [...p.vars].reverse().find((v) => v.cat === 'base' && v.image), img = b?.image || p.starts[0];
+      return img ? { image: img, label: b?.label || 'Starting picture' } : null;
+    }
+    if (['pick', 'gaps', 'round2'].includes(p.step)) {
+      const round = p.round || 1, v = this.currentVar() || [...p.vars].reverse().find((x) => x.round === round && x.status === 'done' && x.image);
+      return v?.image ? { image: v.image, label: v.label } : null;
+    }
+    return null;
+  }
+  /** Batch 51: Claude's edit_build_picture. The step decides what is edited; the result is a NEW picture (the original stays). */
+  async claudeEdit(instruction) {
+    const p = this.p, sp = this.screenPicture();
+    if (!p || !sp) throw new Error('there is no picture on screen to change');
+    const base = p.step === 'base';
+    if (base && p.vars.some((v) => v.cat === 'base' && (v.status === 'making' || v.status === 'waiting'))) throw new Error('the clean start is still being made');
+    const v = planClaudeEdit({ target: base ? 'base' : 'current', instruction, src: sp.image, round: p.round || 1 });
+    if (base) { const last = [...p.vars].reverse().find((x) => x.cat === 'base'); if (last) last.pick = 'reject'; }
+    p.vars.push(v);
+    await this.save(); this.paintLater(); this.submitWaiting();
+    return v;
   }
   async baseAgain() {
     const p = this.p, last = [...p.vars].reverse().find((v) => v.cat === 'base');
