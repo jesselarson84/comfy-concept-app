@@ -245,7 +245,9 @@ const cleanIns = (t) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 300
 export function claudeEditPrompt(instructions, { base = false } = {}) {
   const list = (instructions || []).map(cleanIns).filter(Boolean).map((x) => x.replace(/[.\s]+$/, ''));
   const what = list.length === 1 ? `${list[0]}.` : list.map((x, i) => `${i + 1}) ${x}.`).join(' ');
-  return `${CLAUDE_EDIT_KEEP} ${what}${base ? ` The background stays a ${GREY_BG}, whatever else is asked.` : ''}`;
+  // the clean start is made from the ORIGINAL photo again, so it must say everything the clean start says (grey room-less background, front view) plus the asked changes
+  if (base) return `${CLEAN_START_PROMPT} Keep natural skin pores and texture, no smoothing. Also change ONLY this about them: ${what} The background stays a ${GREY_BG}, whatever else is asked.`;
+  return `${CLAUDE_EDIT_KEEP} ${what}`;
 }
 export function planClaudeEdit({ target, instruction, instructions, root, src, round = 1 }) {
   const list = (instructions && instructions.length ? instructions : [instruction]).map(cleanIns).filter(Boolean);
