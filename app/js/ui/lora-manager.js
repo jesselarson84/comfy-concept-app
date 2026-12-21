@@ -295,8 +295,6 @@ export class LoraManager {
           h(`i.i.i-chevron-${shut ? 'right' : 'down'}`, { 'aria-hidden': 'true' }), h('b', {}, sec.id === 'fav' ? '★ Favorites' : sec.title), h('small', {}, String(n))),
         shut ? null : h('div.lm-list', {}, ...sec.items.flatMap((e) => this.rowWithOlder(e)))));
     }
-    const helpers = this.lib.helpers || 0;
-    if (helpers && !narrowed) out.push(h('p.muted.lm-note', {}, `${helpers} speed-up ${helpers === 1 ? 'helper is' : 'helpers are'} hidden here. Presets use them by themselves.`));
     return out;
   }
 
