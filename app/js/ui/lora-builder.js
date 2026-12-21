@@ -731,7 +731,7 @@ export class LoraBuilder {
       this.saveSoon(); this.paintLater(); } }, c.label));
     const ideas = h('textarea.lt-input.lb-keep', { rows: 2, placeholder: 'e.g. rainy street at night, a red scarf, a snowy cabin', 'aria-label': 'Your ideas', dataset: { key: 'ideas' }, oninput: (e) => { p.ideas = e.target.value; this.saveSoon(); } });
     ideas.value = p.ideas || '';
-    const setTotal = (d) => { p.total = Math.max(2, Math.min(40, total + d)); this.saveSoon(); this.paintLater(); };
+    const setTotal = (d) => { p.total = Math.max(0, Math.min(40, total + d)); this.saveSoon(); this.paintLater(); };
     return h('div.lb-step', { dataset: { step: 'plan' } },
       h('h2.lb-h', {}, `Here is my plan for your ${this.noun()}`),
       h('p.lb-lead.muted', {}, 'Pick how many pictures and what can change. I mix it up so no two look alike. Nothing is made until you tap Make.'),
