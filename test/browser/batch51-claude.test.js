@@ -55,7 +55,7 @@ test('on the clean start step the Claude button sees the picture and "undershirt
   await page.click('.claude-fab');
   await page.waitForSelector('.claude-sheet[data-screen="lora-build"]');
   assert.match(await page.textContent('.claude-sheet [data-act="chat-screen"]'), /LoRA Build, Pimbo/);
-  assert.equal(await page.$$eval('.claude-sheet .cl-pick', (x) => x.length), 1, 'the clean start picture is attached');
+  assert.equal(await page.$$eval('.claude-sheet .cl-bigpic img', (x) => x.length), 1, 'the clean start picture is shown big in the panel');
   await page.fill('.claude-sheet .cl-input', 'UNDERSHIRT make him wear an undershirt');
   await page.click('.claude-sheet [data-act="send"]');
   await page.waitForSelector('.claude-sheet .cl-changed', { timeout: 15000 });
@@ -63,6 +63,15 @@ test('on the clean start step the Claude button sees the picture and "undershirt
   const reqs = await (await fetch(s.claudeBase + '/mock/requests')).json();
   assert.ok(reqs[0].body.tools.some((t) => t.name === 'edit_build_picture'));
   assert.equal(reqs[0].body.messages.at(-1).content.filter((c) => c.type === 'image').length, 1);
+  // the edit's result shows big in the chat with Before / After; the picture opens full screen and a tap closes it
+  await page.waitForSelector('.claude-sheet .cl-ba .cl-bigpic');
+  assert.equal(await page.$$eval('.claude-sheet .cl-ba .cl-seg button', (b) => b.map((x) => x.textContent)).then((x) => x.join()), 'Before,After');
+  await page.click('.claude-sheet .cl-bigpic');
+  await page.waitForSelector('.cl-full img');
+  await page.screenshot({ path: path.join(SHOTS, 'b56-claude-full.png') });
+  await page.mouse.click(300, 300);
+  await page.waitForSelector('.cl-full', { state: 'detached' });
+  await page.screenshot({ path: path.join(SHOTS, 'b56-claude-panel.png') });
   await app(() => window.conceptApp.claude.chat.close());
   await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').length === 2, null, { timeout: 10000 });
   const vars = await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').map((v) => ({ pick: v.pick, preset: v.preset, prompt: v.prompt, src: v.src, status: v.status })));
@@ -73,4 +82,22 @@ test('on the clean start step the Claude button sees the picture and "undershirt
   await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').at(-1).status === 'done', null, { timeout: 20000 });
   assert.equal(errors.length, 0, errors.join('\n'));
   await page.screenshot({ path: path.join(SHOTS, 'b51-claude-edit.png') });
+});
+
+test('from the Plan step, tapping Pictures goes back to the clean start screen (not the add-pictures screen)', async () => {
+  await page.waitForFunction(() => !document.querySelector('[data-act="lb-base-use"]')?.disabled, null, { timeout: 20000 });
+  await page.click('[data-act="lb-base-use"]');
+  await page.waitForSelector('[data-step="plan"]');
+  await page.click('[data-act="lb-goto"][data-step="base"]');
+  await page.waitForSelector('[data-step="base"]');
+  assert.match(await page.textContent('[data-step="base"]'), /Same person, no room/);
+  await page.click('[data-act="lb-base-use"]');
+  await page.waitForSelector('[data-step="plan"]');
+  // Keep clothing on turns New outfit off; off turns it back on
+  await page.click('.lb-see .lb-chip[data-keep="clothing"]');
+  assert.equal(await page.getAttribute('.lb-chip[data-change="outfit"]', 'aria-pressed'), 'false');
+  await page.click('.lb-see .lb-chip[data-keep="clothing"]');
+  assert.equal(await page.getAttribute('.lb-chip[data-change="outfit"]', 'aria-pressed'), 'true');
+  await page.screenshot({ path: path.join(SHOTS, 'b56-plan.png') });
+  assert.equal(errors.length, 0, errors.join('\n'));
 });

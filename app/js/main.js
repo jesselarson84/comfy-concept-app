@@ -1276,12 +1276,13 @@ async function openChat({ screen } = {}) {
       const buildEdit = r.actions.find((a) => a.type === 'buildEdit');
       const rest = { ...r, actions: r.actions.filter((a) => a.type !== 'samplePrompts' && a.type !== 'buildEdit') };
       const changed = [];
+      let result = null;
       // batch 51: Claude edits the picture on screen in a LoRA build: one Klein edit, back as a new picture
       if (buildEdit) {
-        try { await loraManager.builder.claudeEdit(buildEdit.instruction); changed.push('picture edit queued (about 40 s), it comes back as a new picture'); } catch (e) { changed.push(`edit not queued: ${e.message}`); }
+        try { const v = await loraManager.builder.claudeEdit(buildEdit.instruction); result = { beforeImage: v.src, live: v }; changed.push('picture edit queued (about 40 s), it comes back as a new picture'); } catch (e) { changed.push(`edit not queued: ${e.message}`); }
       }
       if (sample && loraManager.setSamplePrompts(sample.prompts)) changed.push(`${sample.prompts.length} preview prompts written`);
-      if (!rest.actions.length) return { changed };
+      if (!rest.actions.length) return { changed, result };
       let showForm = null;
       // The form changes. Files and the LoRA Manager stay (the selection stays while the
       // chat is open; "Show the form" goes there); other screens close to show the form.
@@ -1291,7 +1292,7 @@ async function openChat({ screen } = {}) {
       if (historyView.on) showForm = async () => { if (historyView.on) { historyView.close(); await afterBack(); } };
       else if (loraManager.on) showForm = async () => { if (loraManager.on) { loraManager.close(); await afterBack(); } };
       const res = await applyClaude(rest);
-      return { changed: [...changed, ...res.changed], showForm, screen: showForm ? null : createScreen() };
+      return { changed: [...changed, ...res.changed], showForm, result, screen: showForm ? null : createScreen() };
     },
   });
 }

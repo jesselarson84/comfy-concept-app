@@ -1811,3 +1811,41 @@ button.lb-seg:disabled { cursor: default; }
 .lb-live[data-state=waiting] .lb-spin { display: none; }
 .lb-live[data-state=waiting] .lb-pct:empty { display: none; }
 .lb-tile .lb-live[data-state=waiting] .lb-live-txt { display: block; font-size: 11px; line-height: 1.2; padding: 0 4px; }
+
+/* ==== Jesse's plan screen (one screen): the clean start shown big, one count, "what can change" chips ==== */
+.lb-cleanbig { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 1; max-height: 520px; width: 100%; margin: 0 auto; background: #232427; }
+.lb-cleanbig img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lb-cleanbig .lb-badge { position: absolute; left: 10px; top: 10px; }
+.lb-total-row { justify-content: space-between; }
+
+/* ==== Claude panel: the picture is the main thing (big, pinch, full screen, before / after) ==== */
+.cl-attach-strip { display: flex; flex-direction: column; align-items: stretch; gap: 8px; overflow: visible; }
+.cl-bigpic { position: relative; width: 100%; height: min(46dvh, 560px); border-radius: 14px; overflow: hidden; background: #0b0b0c; display: grid; place-items: center; cursor: zoom-in; flex: none; }
+.cl-bigpic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cl-bigtag { position: absolute; left: 8px; top: 8px; background: #000b; color: #fff; font-size: 12px; border-radius: 999px; padding: 3px 10px; }
+.cl-bigfull { position: absolute; right: 8px; top: 8px; display: inline-flex; align-items: center; gap: 6px; background: #000b; color: #fff; font-size: 12px; border-radius: 999px; padding: 3px 10px; }
+.cl-bigfull .i { width: 14px; height: 14px; }
+.cl-thumbs { display: flex; gap: 8px; overflow-x: auto; }
+.cl-thumbs .cl-pick { width: 40px; height: 40px; flex: none; border: 0; padding: 0; background: #2a2b2e; border-radius: 8px; }
+.cl-thumbs .cl-pick img { width: 40px; height: 40px; }
+.cl-thumbs .cl-pick.on { outline: 2px solid #d97757; outline-offset: 1px; }
+.claude-sheet.kb .cl-bigpic { height: min(24dvh, 300px); }
+.claude-sheet.cl-chat-sheet { max-height: 94dvh; }
+.cl-chat { max-height: none; flex: 1 1 auto; min-height: 90px; }
+.cl-ba { display: grid; gap: 8px; }
+.cl-ba .cl-seg { width: max-content; }
+.cl-ba .cl-bigpic { height: min(52dvh, 560px); }
+.cl-ba-wait { display: flex; align-items: center; gap: 8px; color: #c9c9cd; font-size: 14px; padding: 24px; text-align: center; }
+.cl-ba-wait .claude-logo { animation: cl-spin 2.4s linear infinite; }
+.cl-full { position: fixed; inset: 0; z-index: 400; background: #000; display: grid; place-items: center; touch-action: none; overflow: hidden; }
+.cl-full img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; user-select: none; -webkit-user-drag: none; touch-action: none; }
+.cl-full-tag { position: absolute; left: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); background: #000b; color: #fff; font-size: 13px; border-radius: 999px; padding: 4px 12px; z-index: 1; }
+.cl-full-hint { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: #000b; color: #d6d6da; font-size: 12.5px; border-radius: 999px; padding: 4px 12px; z-index: 1; white-space: nowrap; }
+/* tablet sideways: the chat sits beside the picture instead of covering it */
+@media (orientation: landscape) and (min-width: 900px) {
+  .claude-sheet.cl-chat-sheet { left: auto; right: 0; top: 0; bottom: 0; width: 440px; max-height: none; border-radius: 0; border-top: 0; border-left: 1px solid #3a3b3f; }
+  .sheet-scrim:has(+ .cl-chat-sheet) { background: transparent; pointer-events: none; }
+  .cl-bigpic { height: min(30dvh, 300px); }
+  .claude-sheet.kb .cl-bigpic { height: min(18dvh, 180px); }
+}
+.lb-cleanbig .lb-badge { position: absolute; left: 10px; top: 10px; right: auto; bottom: auto; width: auto; height: auto; min-height: 0; padding: 3px 10px; border-radius: 999px; background: #000b; color: #fff; font-size: 12px; }

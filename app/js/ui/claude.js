@@ -144,6 +144,28 @@ export function renderMarkdown(text) {
 }
 
 /** A bottom sheet with a scrim; Escape and a tap on the scrim close it. */
+/** The Claude panel's full-screen picture: pinch to zoom, drag when zoomed, tap to go back to the chat. */
+export function openFullPicture(src, label = '') {
+  const img = h('img', { src, alt: label, draggable: 'false' });
+  const ov = h('div.cl-full', { role: 'dialog', 'aria-label': label || 'Picture' }, h('span.cl-full-tag', {}, label), img, h('span.cl-full-hint', {}, 'Pinch to zoom · tap to go back'));
+  let sc = 1, tx = 0, ty = 0, d0 = 0, sc0 = 1, moved = false, layer = null;
+  const pts = new Map();
+  const apply = () => { img.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`; };
+  const close = () => { const l = layer; layer = null; ov.remove(); l?.release(); };
+  ov.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; sc0 = sc; } });
+  ov.addEventListener('pointermove', (e) => {
+    const q = pts.get(e.pointerId); if (!q) return;
+    if (pts.size === 2) { q.x = e.clientX; q.y = e.clientY; const [a, b] = [...pts.values()]; sc = Math.max(1, Math.min(6, sc0 * Math.hypot(a.x - b.x, a.y - b.y) / d0)); if (sc === 1) { tx = 0; ty = 0; } moved = true; apply(); }
+    else if (sc > 1) { tx += e.clientX - q.x; ty += e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; moved = true; apply(); }
+    else if (Math.hypot(e.clientX - q.x, e.clientY - q.y) > 8) moved = true;
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (!pts.size && !moved) close(); };
+  ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); });
+  ov.addEventListener('dblclick', () => { sc = 1; tx = 0; ty = 0; apply(); });
+  document.body.append(ov);
+  layer = openLayer(() => { layer = null; ov.remove(); });
+}
+
 class Sheet {
   show(el) {
     this.close();
@@ -159,7 +181,7 @@ class Sheet {
   }
   get isOpen() { return !!this.el?.isConnected; }
   close() {
-    this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
+    this.talk?.session?.cancel?.(); this.onClose?.(); this.onClose = null; this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
     document.body.classList.remove('chat-open');
     if (this.onDocKey) { document.removeEventListener('keydown', this.onDocKey); this.onDocKey = null; }
     const l = this.layer; this.layer = null; l?.release();
@@ -219,6 +241,8 @@ export class ClaudeSheet extends Sheet {
       out, talk.root,
       question ? null : h('span.cl-hint', {}, negative ? 'Only the negative prompt is written; nothing else changes. You press Run. Qwen is free and runs on your PC.' : 'Qwen writes the prompt. Ask for something this preset can’t make (a video, music, a 3D model) and it switches to the preset that can. You press Run. Qwen is free and runs on your PC.'));
     this.show(el);
+    const vv = window.visualViewport;
+    if (vv) { const onVv = () => el.classList.toggle('kb', vv.height < window.innerHeight * 0.78); vv.addEventListener('resize', onVv); this.onClose = () => vv.removeEventListener('resize', onVv); onVv(); }
     this.talk = talk;
     if (talkNow && talk.speech) talk.startListening(); else setTimeout(() => talk.ta.focus(), 50);
   }
@@ -237,7 +261,7 @@ export class ClaudeSheet extends Sheet {
  */
 export const CHAT_KEY = 'claudeChat.v1';
 export function loadChat() { try { const c = JSON.parse(sessionStorage.getItem(CHAT_KEY) || '[]'); return Array.isArray(c) ? c : []; } catch { return []; } }
-function saveChat(c) { try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(c.slice(-40))); } catch { /* full: the chat just isn't kept */ } }
+function saveChat(c) { try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(c.slice(-40).map((m) => (m.result ? { ...m, result: { beforeImage: m.result.beforeImage, afterImage: m.result.live?.image || m.result.afterImage || null } } : m)))); } catch { /* full: the chat just isn't kept */ } }
 
 export class ChatSheet extends Sheet {
   constructor({ defaultModel = () => 'opus' } = {}) { super(); this.defaultModel = defaultModel; this.model = null; }
@@ -253,19 +277,51 @@ export class ChatSheet extends Sheet {
     const log = h('div.cl-chat', { 'aria-live': 'polite' });
     const label = h('span.cl-screen', { dataset: { act: 'chat-screen' }, title: 'What Claude is looking at' });
     const attach = h('div.cl-attach-strip', { dataset: { act: 'chat-attach' } });
+    let sel = 0;
+    const full = (p, label) => openFullPicture(viewUrl(p.image || p.thumb), label);
     const paintScreen = () => {
       const sc = this.screen;
       label.textContent = sc.label;
       const pics = sc.pictures || [];
       const sent = pics.slice(0, maxPictures);
+      if (sel >= pics.length) sel = 0;
       attach.hidden = !pics.length && !sc.files?.length;
-      attach.replaceChildren(
-        ...sent.slice(0, 24).map((p, i) => h('span.cl-pick', {}, p.thumb ? h('img', { src: p.thumb, alt: `Picture ${i + 1}` }) : null, h('b', {}, String(i + 1)))),
+      const cur = pics[sel];
+      attach.replaceChildren(...[
+        cur ? h('div.cl-bigpic', { dataset: { act: 'chat-bigpic' }, onclick: () => full(cur, `Picture ${sel + 1}`) },
+          h('img', { src: viewUrl(cur.image || cur.thumb), alt: `Picture ${sel + 1}` }), h('span.cl-bigtag', {}, pics.length > 1 ? `Picture ${sel + 1} of ${pics.length}` : 'Picture'), h('span.cl-bigfull', {}, h('i.i.i-maximize-2'), 'Full screen')) : null,
+        pics.length > 1 ? h('div.cl-thumbs', {}, ...sent.slice(0, 24).map((p, i) => h(`button.cl-pick${i === sel ? '.on' : ''}`, { type: 'button', 'aria-label': `Show picture ${i + 1}`, onclick: () => { sel = i; paintScreen(); } }, p.thumb ? h('img', { src: p.thumb, alt: `Picture ${i + 1}` }) : null, h('b', {}, String(i + 1))))) : null,
         h('small.cl-attach-note.muted', {}, [
           pics.length ? `${sent.length} ${sent.length === 1 ? 'picture' : 'pictures'} sent with each message` : null,
           pics.length > maxPictures ? `${pics.length - maxPictures} more not sent (limit ${maxPictures} in Settings)` : null,
           sc.files?.length ? `${sc.files.length} other ${sc.files.length === 1 ? 'file' : 'files'} described by name and settings` : null,
-        ].filter(Boolean).join(' · ')));
+        ].filter(Boolean).join(' · '))].filter(Boolean));
+    };
+    // the edit's result, big in the chat: Before / After (tap a picture for full screen)
+    const beforeAfter = (r) => {
+      const wrap = h('div.cl-ba', {}), pic = h('div.cl-bigpic'), seg = h('div.cl-seg', { role: 'radiogroup' });
+      let which = 'after', timer = null;
+      const live = () => r.live || null;
+      const afterImg = () => live()?.image || r.afterImage || null;
+      const paintBA = () => {
+        const img = which === 'after' ? afterImg() : r.beforeImage;
+        for (const b of seg.children) b.classList.toggle('on', b.dataset.w === which);
+        if (!img) {
+          pic.replaceChildren(h('div.cl-ba-wait', {}, claudeLogo(16), live()?.status === 'failed' ? 'The edit failed. Try again.' : 'Making the new picture… about 40 seconds'));
+          pic.onclick = null; return;
+        }
+        pic.replaceChildren(h('img', { src: viewUrl(img), alt: which === 'after' ? 'After' : 'Before' }), h('span.cl-bigtag', {}, which === 'after' ? 'After' : 'Before'), h('span.cl-bigfull', {}, h('i.i.i-maximize-2'), 'Full screen'));
+        pic.onclick = () => openFullPicture(viewUrl(img), which === 'after' ? 'After' : 'Before');
+      };
+      seg.append(...[['before', 'Before'], ['after', 'After']].map(([w, t]) => h('button', { type: 'button', role: 'radio', dataset: { w }, onclick: () => { which = w; paintBA(); } }, t)));
+      // swipe left or right on the picture to compare
+      let x0 = null;
+      pic.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
+      pic.addEventListener('pointerup', (e) => { if (x0 != null && Math.abs(e.clientX - x0) > 40) { which = which === 'after' ? 'before' : 'after'; paintBA(); pic.dataset.swiped = '1'; setTimeout(() => delete pic.dataset.swiped, 50); } x0 = null; });
+      pic.addEventListener('click', (e) => { if (pic.dataset.swiped) e.stopImmediatePropagation(); }, true);
+      wrap.append(seg, pic); paintBA();
+      if (!afterImg() && live() && live().status !== 'failed') timer = setInterval(() => { if (!wrap.isConnected) { clearInterval(timer); return; } if (afterImg() || live()?.status === 'failed') { clearInterval(timer); paintBA(); } }, 1500);
+      return wrap;
     };
     const bubble = (m) => (m.role === 'user' ? h('div.cl-you', {}, m.text)
       : m.role === 'error' ? h('div.cl-error', { role: 'alert' }, h('div', {}, `Not sent: ${m.retry}`), h('div', {}, m.text),
@@ -275,6 +331,7 @@ export class ChatSheet extends Sheet {
       : h('div.cl-said', {}, h('div.cl-text.cl-md', {}, renderMarkdown(m.text)),
         m.changed?.length ? h('div.cl-changed', {}, h('i.i.i-check'), `Changed: ${m.changed.join(', ')}`,
           m.showForm ? h('button.link.cl-goform', { type: 'button', dataset: { act: 'show-form' }, onclick: () => { this.close(); m.showForm(); } }, 'Show the form') : null) : null,
+        m.result ? beforeAfter(m.result) : null,
         m.cost ? h('span.cl-cost', {}, m.cost) : null));
     const waitEl = () => h('div.cl-wait', {}, claudeLogo(14), h('span', {}, this.screen.pictures?.length ? 'Claude is looking…' : 'Claude is thinking…'));
     // atReply: scroll to the start of the newest reply (a long answer is read from its top)
@@ -298,9 +355,10 @@ export class ChatSheet extends Sheet {
       const live = () => (this.isOpen ? this.view : null);
       try {
         const r = await onAsk(text, this.model, before);
-        const { changed = [], screen: next, showForm } = r.actions?.length ? await onApplied(r) : {};
+        const applied = r.actions?.length ? await onApplied(r) : {};
+        const { changed = [], screen: next, showForm } = applied;
         if (next) { this.screen = { ...next, pictures: this.screen.pictures, files: this.screen.files }; live()?.paintScreen(); }
-        chat.push({ role: 'assistant', text: r.reply, changed, showForm, cost: `${r.modelName || MODEL_NAMES[r.model] || ''} · ${fmtCost(r.costUsd)}` });
+        chat.push({ role: 'assistant', text: r.reply, changed, showForm, result: applied.result || null, cost: `${r.modelName || MODEL_NAMES[r.model] || ''} · ${fmtCost(r.costUsd)}` });
         saveChat(chat);
         this.pending = null;
         live()?.paint([], true);

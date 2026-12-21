@@ -166,7 +166,7 @@ test('225: the plan, round 2, kept set, coverage and progress', () => {
   assert.equal(vars.length, 18);
   assert.equal(vars.filter((v) => v.cat === 'angles').length, 4);
   assert.ok(vars.filter((v) => v.cat === 'angles').every((v) => v.preset === CAMERA_ANGLES && v.settings.azimuth));
-  assert.ok(vars.filter((v) => v.cat === 'poses').every((v) => v.preset === KLEIN_EDIT && /keep exactly the same face, hair and body shape/.test(v.prompt) && !/clothing/.test(v.prompt)));
+  assert.ok(vars.filter((v) => v.cat === 'poses').every((v) => v.preset === KLEIN_EDIT && /keep the same facial features, age, skin, hair and body build/.test(v.prompt) && !/clothing/.test(v.prompt)));
   assert.equal(new Set(vars.map((v) => v.id)).size, 18);
   // a second round of the same plan uses the next ideas / a new lap, never the same prompt twice in a row
   const more = planVariations('character', { poses: 8 }, { starts: 1, have: vars });
@@ -237,4 +237,39 @@ test('225: the Build tab is wired (tab, hand-off to Train, generation through th
   assert.match(sw, /shell-v\d+/);
   const css = read('app/styles.css');
   assert.match(css, /\.lb-bar i \{[^}]*background: #5b8def/); assert.match(css, /\.lb-bar\.pc i \{ background: #c9a14a/);
+});
+
+import { planCharacter, defaultChanges, CAMERA_VIEWS } from '../../app/js/lib/lora-build.js';
+test('claude panel batch: one-screen character plan mixes the ticked changes, every Klein picture has a camera view and a head direction', () => {
+  const { vars, counts } = planCharacter({ total: 14, changes: defaultChanges(false), ideas: 'rainy street, red scarf', starts: 1 });
+  assert.equal(vars.length, 14);
+  assert.equal(vars.filter((v) => v.cat === 'angles').length, 4);
+  const klein = vars.filter((v) => v.cat !== 'angles');
+  assert.ok(klein.every((v) => /CAMERA \(important, follow it\): seen/.test(v.prompt) && /NOT copied/.test(v.prompt) && /Lit by/.test(v.prompt) && /wearing/.test(v.prompt)));
+  assert.ok(klein.some((v) => /rainy street/.test(v.prompt)) && klein.some((v) => /red scarf/.test(v.prompt)));
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 14);
+  assert.ok(new Set(klein.map((v) => v.prompt.match(/CAMERA \(important, follow it\): ([^.]*)\./)[1])).size >= 3);
+  assert.ok(CAMERA_VIEWS.length >= 6);
+});
+test('claude panel batch: Keep clothing on means no New outfit; off means New outfit', () => {
+  assert.ok(defaultChanges(false).includes('outfit'));
+  assert.ok(!defaultChanges(true).includes('outfit'));
+  const { vars } = planCharacter({ total: 8, changes: defaultChanges(true), starts: 1 });
+  assert.ok(vars.filter((v) => v.cat !== 'angles').every((v) => !/wearing/.test(v.prompt)));
+});
+test('claude panel batch: running pose names where the head points', () => {
+  const { vars } = planCharacter({ total: 24, changes: ['pose'], starts: 1 });
+  assert.ok(vars.some((v) => /running hard[^.]*head and eyes turned the way they run/.test(v.prompt)));
+});
+
+test('PR 56 follow-ups: no invented scars, a strong behind view, running early, class word in the heading', () => {
+  const { vars } = planCharacter({ total: 14, changes: defaultChanges(false), starts: 1 });
+  const klein = vars.filter((v) => v.cat !== 'angles');
+  assert.ok(klein.every((v) => /Add no scars, cuts, tattoos or marks/.test(v.prompt)));
+  assert.ok(CAMERA_VIEWS.some((c) => /directly behind: the back of the head and the shoulders toward the camera, the face not visible/.test(c)));
+  assert.ok(klein.slice(0, 4).some((v) => /running hard/.test(v.prompt)), 'running is among the first Klein pictures');
+  assert.ok(klein.every((v) => v.prompt.indexOf('CAMERA (important') < v.prompt.indexOf('Show them')), 'the camera view comes first');
+  const src = fs.readFileSync(path.join(ROOT, 'app/js/ui/lora-builder.js'), 'utf8');
+  assert.match(src, /defaultKeeps\(\) \{ return this\.p\.kind === 'character' \? \[\] :/);
+  assert.match(src, /noun\(\) \{ const w = String\(this\.p\?\.classWord/);
 });
