@@ -832,8 +832,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
   const turnViews = ai?.params?.azimuth && params.azimuth === 'turntable' ? ai.params.azimuth.options.filter((o) => o !== 'turntable' && !/\bfront view$/.test(o)) : null;
   const plan = turnViews ? seeds.flatMap((seed) => turnViews.map((az) => ({ seed, az }))) : seeds.map((seed) => ({ seed }));
   const jobs = plan.map(({ seed, az }, i) => {
-    // a left view is the matching right view, flipped (the preset's Mirror result), see lib/lora-build.js angle()
-    const jp = az ? { ...params, ...(/left/.test(az) ? { azimuth: az.replace('left', 'right'), mirror: 'on' } : { azimuth: az, mirror: 'off' }) } : params;
+    const jp = az ? { ...params, azimuth: az } : params;
     const values = { ...v, prompt: promptOf(i), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {

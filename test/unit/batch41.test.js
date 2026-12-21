@@ -291,9 +291,8 @@ test('Camera Angles has a Turntable choice that main.js turns into one job per o
   assert.equal(a.options.at(-1), 'turntable'); assert.match(a.labels.turntable, /Turntable: all 7 other views/);
   const others = a.options.filter((o) => o !== 'turntable' && !/\bfront view$/.test(o));
   assert.equal(others.length, 7);
-  const eff = (o) => (/left/.test(o) ? [o.replace('left', 'right'), 'on'] : [o, 'off']);
-  assert.deepEqual(others.map(eff), TURNAROUND.map((t) => [t.settings.azimuth, t.settings.mirror || 'off']), 'the same 7 views (left ones mirrored) as the LoRA Build turnaround, in the same order');
-  assert.deepEqual(TURNAROUND.map((t) => !!t.settings.mirror), [false, false, false, false, true, true, true], 'back left, left side and front left use the mirror trick');
+  assert.deepEqual(others, TURNAROUND.map((t) => t.settings.azimuth), 'the same 7 views as the LoRA Build turnaround, in the same order');
+  assert.deepEqual(TURNAROUND.map((t) => !!t.settings.mirror), [false, false, false, false, false, false, false], 'left views are asked for natively, not mirrored');
   assert.deepEqual(a.options && JSON.parse(read('workflows/ai/wf-camera-angles.json')).preset.params.mirror.options, ['off', 'on']);
   const main = read('app/js/main.js');
   assert.match(main, /params\.azimuth === 'turntable'/); assert.match(main, /applyPresetParams\(ai, workflow, jp, filled\)/);

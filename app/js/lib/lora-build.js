@@ -51,11 +51,9 @@ const KEEP_LOOK = 'Use exactly the same visual style, materials, colours and ren
 const AZ = { 'front-right': '<sks> front-right quarter view', right: '<sks> right side view', 'back-right': '<sks> back-right quarter view', back: '<sks> back view', 'back-left': '<sks> back-left quarter view', left: '<sks> left side view', 'front-left': '<sks> front-left quarter view', front: '<sks> front view' };
 const EL = { low: 'low-angle shot', eye: 'eye-level shot', raised: 'elevated shot', high: 'high-angle shot' };
 const DI = { close: 'close-up', medium: 'medium shot', wide: 'wide shot' };
-// The model draws right-hand views much better than left-hand ones (left side came out the same as right side), so a left
-// view is the matching right view with the result flipped (the preset's Mirror result switch).
-const angle = (label, az, el, di) => (/left/.test(az)
-  ? { label, settings: { azimuth: AZ[az.replace('left', 'right')], elevation: EL[el], distance: DI[di], mirror: 'on' } }
-  : { label, settings: { azimuth: AZ[az], elevation: EL[el], distance: DI[di] } });
+// Every view, left ones too, is asked for as it is: from a true front-on clean start the model turns the character to the
+// real left (a mirrored right view put one-sided details such as a sleeve pocket on the wrong side).
+const angle = (label, az, el, di) => ({ label, settings: { azimuth: AZ[az], elevation: EL[el], distance: DI[di] } });
 
 const ANGLES = [
   angle('Front right, eye level', 'front-right', 'eye', 'medium'), angle('Right side', 'right', 'eye', 'medium'), angle('Back right', 'back-right', 'eye', 'medium'),
