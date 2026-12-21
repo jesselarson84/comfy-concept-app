@@ -6,6 +6,8 @@
 // on the PC as usual. Only the one configured program is ever started:
 //   config.local.json "comfyLaunchPath", else COMFY_LAUNCH_PATH, else Comfy
 //   Desktop's default install: %LOCALAPPDATA%\Programs\Comfy Desktop\Comfy Desktop.exe
+// Since the background setup (scripts/comfy-background), the scheduled task "ComfyUI Background"
+// is run first; Comfy Desktop is only the fallback when that task is not installed.
 // Nothing happens when ComfyUI already answers. The phone then waits for
 // /api/config to say comfyReachable (ComfyUI takes 20-40 s to start).
 // -----------------------------------------------------------------------------
@@ -30,8 +32,19 @@ export function createComfyLauncher({ cfg, probe, env = process.env, exists = (p
   let startedAt = 0;
   const run = start || ((exe) => { const c = spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) }); c.on('error', (e) => log('launch:', e.message)); c.unref(); });
 
+  // schtasks /Run the background task; false when the task is not installed (then Comfy Desktop is started as before).
+  const runTask = (name) => new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(false);
+    execFile('schtasks', ['/Run', '/TN', name], { windowsHide: true, timeout: 8000 }, (e) => resolve(!e));
+  });
+
   async function launch() {
     if ((await probe()).ok) return { started: false, running: true };
+    // The background ComfyUI (scheduled task "ComfyUI Background") is the normal way to start it.
+    if (!start && cfg.comfyBackgroundTask !== false) {
+      if (Date.now() - startedAt < 90000) return { started: true, already: true };
+      if (await runTask(cfg.comfyBackgroundTask || 'ComfyUI Background')) { startedAt = Date.now(); log('launch: started the background ComfyUI task'); return { started: true, background: true }; }
+    }
     const exe = launchPath(cfg, env);
     if (!exe || !exists(exe)) {
       const e = new Error(`Comfy Desktop was not found${exe ? ` at ${exe}` : ''}. Set "comfyLaunchPath" in config.local.json to the program that starts ComfyUI.`);

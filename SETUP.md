@@ -391,13 +391,15 @@ git status --short config.local.json   # prints nothing: git ignores the file
 **Steps**
 
 - [ ] Double-click **`install-autostart.bat`** once. It adds a launcher to your Windows Startup folder and starts the app hidden now. (`remove-autostart.bat` undoes it.)
-- [ ] Keep Comfy Desktop running too. The app and ComfyUI are separate programs.
+- [ ] Run **ComfyUI in the background too** (replaces keeping Comfy Desktop open): in PowerShell, `scripts\comfy-background\Install-ComfyBackground.ps1`. It adds a hidden task, **ComfyUI Background**, that starts ComfyUI on port 8188 at logon with the same python, arguments and models as Comfy Desktop, and restarts it if it crashes. It also turns off Auto start in Comfy Desktop so they never fight over the port, and adds a Start menu shortcut **Use ComfyUI Desktop** (stops the background copy, opens Desktop, and the background copy comes back when Desktop closes).
 - [ ] *(Optional)* Add a tray icon with Start / Stop / Restart / Open log: double-click `tools\tray\Tray.vbs` (see `tools\tray\README.md`).
 
 | To… | Use |
 |---|---|
 | Start hidden now | `start-background.vbs` (logs to `data\server.log`) |
 | Stop | `stop-app.bat` |
+| Start / stop / restart ComfyUI | `scripts\comfy-background\Comfy-Control.ps1 -Action Start|Stop|Restart|Status|UseDesktop` (the app's **Launch ComfyUI** button runs the same task) |
+| ComfyUI's log | `%LOCALAPPDATA%\ComfyBackground\comfy.log` and `supervisor.log` |
 | See the log | `data\server.log` |
 
 **Done when:** after signing out and back in (or a reboot):

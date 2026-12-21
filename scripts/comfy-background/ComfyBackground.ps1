@@ -1,0 +1,38 @@
+# ComfyBackground.ps1 - keeps ComfyUI running hidden in the background (port 8188).
+# Started at logon by the "ComfyUI Background" scheduled task (see Install-ComfyBackground.ps1).
+# Uses the same python, arguments, base path and models as ComfyUI Desktop does.
+# Restarts ComfyUI if it crashes. If something else already holds port 8188 (for example
+# ComfyUI Desktop), it waits and does not fight over the port.
+param(
+    [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'Comfy-Desktop\ComfyUI-Installs\ComfyUI'),
+    [string]$SharedRoot  = (Join-Path $env:LOCALAPPDATA 'Comfy-Desktop\ComfyUI-Shared'),
+    [string]$ModelPathsYaml = (Join-Path $env:APPDATA 'Comfy Desktop\instance-model-paths\inst-1784150119408.yaml'),
+    [int]$Port = 8188,
+    [string]$LogDir = (Join-Path $env:LOCALAPPDATA 'ComfyBackground')
+)
+$ErrorActionPreference = 'Continue'
+New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
+$log = Join-Path $LogDir 'comfy.log'
+if ((Test-Path $log) -and (Get-Item $log).Length -gt 5MB) { Move-Item $log "$log.old" -Force }
+function Say($m) { "$((Get-Date).ToString('s')) $m" | Add-Content -Path (Join-Path $LogDir 'supervisor.log') }
+
+$python = Join-Path $InstallRoot 'ComfyUI\.venv\Scripts\python.exe'
+if (-not (Test-Path $python)) { Say "python not found: $python"; exit 2 }
+$args = @('-s', 'ComfyUI\main.py', '--port', "$Port", '--enable-assets', '--enable-manager', '--disable-partner-nodes', '--fast',
+          '--input-directory', (Join-Path $SharedRoot 'input'), '--output-directory', (Join-Path $SharedRoot 'output'))
+if (Test-Path $ModelPathsYaml) { $args += @('--extra-model-paths-config', $ModelPathsYaml) }
+$argLine = ($args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+
+function PortBusy { [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) }
+
+Say "supervisor started (pid $PID)"
+while ($true) {
+    if (PortBusy) { Start-Sleep -Seconds 15; continue }
+    Say "starting ComfyUI"
+    $env:PYTHONUTF8 = '1'
+    $p = Start-Process -FilePath $python -ArgumentList $argLine -WorkingDirectory $InstallRoot -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $p.WaitForExit()
+    Say "ComfyUI exited with code $($p.ExitCode); restarting in 10 s"
+    Start-Sleep -Seconds 10
+}
