@@ -9,6 +9,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
+import { onViewport } from './viewport.js';
 
 let pop = null, owner = null;
 let layer = null; // Batch 43: Android Back closes the popover (one layer while it is open)
@@ -23,8 +24,11 @@ function ensurePop() {
   // Outside tap closes (pointerdown, so it also works before a scroll starts).
   document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest?.('.info-btn')) closeInfo(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { const b = owner; closeInfo(); b?.focus(); } });
-  window.addEventListener('resize', () => closeInfo());
-  document.addEventListener('scroll', () => { if (owner) place(owner); }, true);
+  // Keyboard sweep (Dec 2026): the keyboard hiding (the tap on this very button took focus off a text box)
+  // resizes the page right AFTER the popup opened. It used to close here, so the first tap seemed swallowed.
+  // Now it follows its button; it closes only when the button is gone from the page.
+  onViewport(() => { if (!owner) return; if (!owner.isConnected) closeInfo(); else place(owner); });
+  document.addEventListener('scroll', () => { if (owner?.isConnected) place(owner); }, true);
   return pop;
 }
 

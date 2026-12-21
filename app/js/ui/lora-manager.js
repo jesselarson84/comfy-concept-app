@@ -187,7 +187,7 @@ export class LoraManager {
 
   setTab(t) {
     if (t !== 'build') this.builder.detach(); else this.builder.attach(); // Batch 43: the build's Back entry only while it shows
-    this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.body.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
+    this.tab = t; this.detail = null; this.endSelect(); this.paint(); this.root.scrollTop = 0; if (t === 'queue') this.loadQueue().then(() => this.paint()); if (t === 'build') Promise.all([this.loadQueue(), this.builder.refresh()]).then(() => this.paint()); }
 
   /** Batch 42: true when the Train tab already holds the user's work (pictures, captions, a name). */
   draftInUse() { const d = this.draft; return !!(d && (d.files.length || d.items.length || (d.name || '').trim() || (d.trigIn || '').trim() || d.step !== 'setup')); }
@@ -212,20 +212,21 @@ export class LoraManager {
 
   /** Item 174: remember the scroll position and the focused field (and its caret) across a redraw. */
   snapshot() {
-    const b = this.body, top = b.scrollTop, a = document.activeElement;
+    // Keyboard sweep: the scroller is .lora-manager (this.root); .lm-body is only a grid, so its scrollTop was always 0.
+    const b = this.body, sc = this.root, top = sc.scrollTop, a = document.activeElement;
     let key = null, sel = null;
     if (a && b.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) {
       key = { tag: a.tagName.toLowerCase(), label: a.getAttribute('aria-label'), k: a.dataset?.key, i: a.dataset?.i, type: a.type };
       try { sel = [a.selectionStart, a.selectionEnd]; } catch { /* not a text field */ }
     }
     return () => {
-      b.scrollTop = top;
+      sc.scrollTop = top;
       if (!key) return;
       const q = [...b.querySelectorAll(key.tag)].find((x) => x.getAttribute('aria-label') === key.label && x.dataset?.key === key.k && x.dataset?.i === key.i && x.type === key.type);
       if (!q) return;
       q.focus({ preventScroll: true });
       try { if (sel && sel[0] != null) q.setSelectionRange(sel[0], sel[1]); } catch { /* number inputs have no caret */ }
-      b.scrollTop = top;
+      sc.scrollTop = top;
     };
   }
 
@@ -259,16 +260,27 @@ export class LoraManager {
 
   endSelect() { this.selecting = false; this.selected.clear(); }
 
-  paintLibrary() {
+  /** rest = true: only what sits under the search bar (typing in the search box redraws that, never the box itself). */
+  paintLibrary(rest = false) { const a = this.paintLibraryAll(rest); return rest ? a.slice(1) : a; }
+  paintLibraryAll(rest) {
     const list = this.entries();
-    const head = this.selecting
+    const head = rest ? null : this.selecting
       ? h('div.lm-bar.sel', {},
         h('button.icon-btn', { type: 'button', 'aria-label': 'Cancel selection', dataset: { act: 'lm-cancel-sel' }, onclick: () => { this.endSelect(); this.paint(); } }, h('i.i.i-x')),
         h('span.lm-count', {}, `${this.selected.size} selected`), h('span.spacer'),
         h('button.btn.danger', { type: 'button', dataset: { act: 'lm-delete' }, disabled: !this.selected.size, onclick: () => this.deleteSelected() }, h('i.i.i-trash-2'), 'Delete'))
       : h('div.lm-bar', {},
         h('label.lm-search', {}, h('i.i.i-search', { 'aria-hidden': 'true' }),
-          h('input', { type: 'search', placeholder: 'Search LoRAs', 'aria-label': 'Search LoRAs', dataset: { key: 'lm-q' }, value: this.q, oninput: (ev) => { this.q = ev.target.value; this.paint(); } })),
+          h('input', { type: 'search', placeholder: 'Search LoRAs', 'aria-label': 'Search LoRAs', dataset: { key: 'lm-q' }, value: this.q,
+            // Keyboard sweep: typing redraws only the list under the bar. Rebuilding the page replaced this very box on every key,
+            // which made the Android keyboard flicker and broke autocorrect.
+            oninput: (ev) => {
+              this.q = ev.target.value;
+              const bar = this.body.firstElementChild;
+              if (this.tab !== 'library' || this.detail || !bar?.contains(ev.target)) { this.paint(); return; }
+              while (bar.nextSibling) bar.nextSibling.remove();
+              bar.after(...this.paintLibrary(true).filter(Boolean));
+            } })),
         list.length ? h('button.btn', { type: 'button', dataset: { act: 'lm-select' }, onclick: () => { this.selecting = true; this.paint(); } }, 'Select') : null,
         h('button.btn', { type: 'button', dataset: { act: 'lm-add' }, onclick: () => this.openImport() }, h('i.i.i-plus'), 'Add'));
     if (this.libError) return [head, h('p.muted.lm-empty', {}, this.libError)];
@@ -353,7 +365,7 @@ export class LoraManager {
     this.detail = key;
     history.pushState({ history: true, loras: true, loraDetail: true }, '');
     this.paint();
-    this.body.scrollTop = 0;
+    this.root.scrollTop = 0;
   }
 
   closeDetail() { if (history.state?.loraDetail) history.back(); else { this.detail = null; this.paint(); } }
@@ -553,7 +565,14 @@ export class LoraManager {
     if (pending.length && !this._hashing) {
       this._hashing = true;
       Promise.all(pending.map((f) => pictureHash(f).then((x) => { f._hash = x; }, () => { f._hash = null; f._bad = true; })))
-        .finally(() => { this._hashing = false; if (this.draft === d && d.step === 'setup') this.paint(); });
+        .finally(() => {
+          this._hashing = false;
+          if (this.draft !== d || d.step !== 'setup') return;
+          // Keyboard sweep: not while a box is being typed in (the redraw replaced it and the keyboard dropped): redraw once the person leaves it.
+          const a = document.activeElement;
+          if (a && this.body.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) this.body.addEventListener('focusout', () => setTimeout(() => { if (this.draft === d && d.step === 'setup') this.paint(); }, 350), { once: true });
+          else this.paint();
+        });
     }
     const c = trainingChecklist({ kind: d.kind, family: d.family, pictures: d.files.length, hashes: d.files.map((f) => f._hash || null), toolkit: this.toolkit !== false });
     const bad = d.files.filter((f) => f._bad).length;
@@ -669,7 +688,7 @@ export class LoraManager {
     const px = this.toolkit ? Math.max(d.settings.resolution, TRAINABLE[d.family].px) : 512;
     const sig = JSON.stringify([d.slug, trigger, this.cwText(), d.kind, d.family, px, d.files.map((f) => f._key || `${f.name}|${f.size}|${f.lastModified}`)]);
     // item 172: the same pictures, name and trigger: keep the captions you edited, upload and caption nothing again
-    if (d.items.length === d.files.length && d.sig === sig) { d.trigger = trigger; d.step = 'captions'; this.paint(); this.body.scrollTop = 0; return; }
+    if (d.items.length === d.files.length && d.sig === sig) { d.trigger = trigger; d.step = 'captions'; this.paint(); this.root.scrollTop = 0; return; }
     d.busy = true;
     try {
       // a name that is queued would overwrite that job's pictures; one that exists trains afresh
@@ -713,7 +732,7 @@ export class LoraManager {
     } finally {
       d.busy = false;
       this.paint();
-      if (d.step === 'captions') this.body.scrollTop = 0;
+      if (d.step === 'captions') this.root.scrollTop = 0;
     }
   }
 
@@ -722,7 +741,10 @@ export class LoraManager {
     const d = this.draft;
     for (let i = 0; i < d.items.length; i++) {
       onEach(i);
-      d.items[i].caption = (await this.captionOne(i, i < d.items.length - 1)).caption;
+      // Keyboard sweep: a caption the person edited while Qwen was writing is theirs: Qwen's text goes in only if the box is unchanged.
+      const before = d.items[i].caption;
+      const got = (await this.captionOne(i, i < d.items.length - 1)).caption;
+      if (d.items[i].caption === before) d.items[i].caption = got;
     }
     d.qwenCaptioned = true;
   }
@@ -740,7 +762,7 @@ export class LoraManager {
       const ta = h('textarea', { rows: 2, 'aria-label': `Caption for ${it.name}` }); ta.value = it.caption; ta.oninput = () => { it.caption = ta.value; };
       const redo = h('button.icon-btn.lt-redo', { type: 'button', 'aria-label': `Write caption ${i + 1} again`, title: 'Write it again', dataset: { act: 'lt-redo' }, onclick: async () => {
         redo.disabled = true; redo.classList.add('busy');
-        try { it.caption = ta.value = (await this.captionOne(i)).caption; } catch (e) { this.toast(e.message, 6000); }
+        try { const before = it.caption, got = (await this.captionOne(i)).caption; if (it.caption === before) it.caption = ta.value = got; } catch (e) { this.toast(e.message, 6000); }
         redo.disabled = false; redo.classList.remove('busy');
       } }, h('i.i.i-rotate-cw'));
       return h('div.lt-cap', {}, h('img', { src: it.url, alt: '' }), ta, redo);

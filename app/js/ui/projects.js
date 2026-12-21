@@ -89,6 +89,7 @@ export class ProjectSheet {
         this.el = h('div.dd-pop.pj-pop', { role: 'dialog', 'aria-label': title }, this.head, this.body);
         anchor.setAttribute('aria-expanded', 'true'); anchor.classList.add('open');
         // The keyboard (New project's name box) shrinks the window: keep the list fitted under the button.
+        this.down = undefined;
         this.onResize = () => this.place();
         window.addEventListener('resize', this.onResize);
         window.visualViewport?.addEventListener('resize', this.onResize);
@@ -113,7 +114,9 @@ export class ProjectSheet {
     this.el.style.width = `${Math.round(w)}px`;
     this.el.style.left = `${Math.round(Math.max(8, Math.min(r.left, innerWidth - w - 8)))}px`;
     const below = vh - r.bottom - 14, above = r.top - 14;
-    const down = below >= 260 || below >= above;
+    // Keyboard sweep: pick above/below once when it opens; the keyboard coming and going must not flip the list under the finger.
+    if (this.down === undefined) this.down = below >= 260 || below >= above;
+    const down = this.down;
     const max = Math.max(160, Math.min(down ? below : above, 560));
     this.el.style.maxHeight = `${Math.round(max)}px`;
     if (down) { this.el.style.top = `${Math.round(r.bottom + 6)}px`; this.el.style.bottom = ''; }

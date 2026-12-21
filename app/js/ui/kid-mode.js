@@ -59,6 +59,8 @@ export function kidCard(sheet) {
   const st = sheet.kid;
   const ui = sheet.kidUi || (sheet.kidUi = {});
   const redraw = () => sheet.paint();
+  // Keyboard sweep: a redraw rebuilds the card; what is half-typed in the blocked-words box or a device name box is kept in ui.drafts.
+  const drafts = ui.drafts || (ui.drafts = {});
   const fail = (e) => toast(e.message, /Try again|Locked/.test(e.message) ? 12000 : 5000);
   const head = h('span.st-section', {}, h('i.i.i-lock'), 'Kid mode');
   if (!st) return h('div.st-group.kid-card', {}, head, h('small.muted', {}, 'Kid mode settings could not be loaded.'));
@@ -109,8 +111,9 @@ export function kidCard(sheet) {
     const mine = d.id === pv.thisId;
     const cb = h('input', { type: 'checkbox', role: 'switch', checked: d.kid, 'aria-label': `Kid mode on ${d.name}`, onchange: () => act({ device: { id: d.id, kid: cb.checked } }, `${d.name}: Kid mode ${cb.checked ? 'on' : 'off'}`) });
     const label = h('label.st-switch.kid-dev', { dataset: { dev: d.id } }, h('span.st-sw-t', {}, h('b', {}, d.name, mine ? ' (this device)' : ''), h('small', {}, d.lastSeen ? `Last used ${when(d.lastSeen)}` : '')), cb);
-    const nameBox = h('input.st-key', { type: 'text', maxlength: 40, value: d.name, 'aria-label': `Name for ${d.name}`, placeholder: 'Device name', dataset: { rename: d.id } });
-    const save = () => { const v = nameBox.value.trim(); if (v && v !== d.name) act({ device: { id: d.id, name: v } }, 'Renamed'); };
+    const nameBox = h('input.st-key', { type: 'text', maxlength: 40, value: drafts['n' + d.id] ?? d.name, 'aria-label': `Name for ${d.name}`, placeholder: 'Device name', dataset: { rename: d.id } });
+    nameBox.addEventListener('input', () => { drafts['n' + d.id] = nameBox.value; });
+    const save = () => { const v = nameBox.value.trim(); delete drafts['n' + d.id]; if (v && v !== d.name) act({ device: { id: d.id, name: v } }, 'Renamed'); };
     nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
     return h('div.kid-dev-wrap', {}, label, h('div.kid-rename', {}, nameBox, h('button.btn', { type: 'button', dataset: { act: 'kid-rename' }, onclick: save }, 'Rename')));
   });
@@ -120,7 +123,7 @@ export function kidCard(sheet) {
     h('small', {}, [e.how, e.category, e.reason].filter(Boolean).join(' · ') + (e.deleted ? ' · deleted' : '')),
     e.prompt ? h('small.muted.kid-log-prompt', {}, e.prompt) : null)) : [h('small.muted', {}, 'Nothing blocked yet.')];
   rows.push(h('div.kid-parent', {},
-    h('div.kid-parent-head', {}, h('b', {}, 'Parent controls'), h('button.btn', { type: 'button', dataset: { act: 'kid-close' }, onclick: () => { ui.parent = null; ui.pin = null; redraw(); } }, 'Close')),
+    h('div.kid-parent-head', {}, h('b', {}, 'Parent controls'), h('button.btn', { type: 'button', dataset: { act: 'kid-close' }, onclick: () => { ui.parent = null; ui.pin = null; for (const k of Object.keys(drafts)) delete drafts[k]; redraw(); } }, 'Close')),
     h('small.muted', { id: 'kid-check' }, checkLine(st.check)),
     h('span.st-lbl', {}, 'Devices'), ...(devRows.length ? devRows : [h('small.muted', {}, 'No devices yet.')]),
     h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'New devices start in Kid mode'), h('small', {}, 'A phone, tablet or browser that has never opened the app (or had its data cleared) starts in Kid mode. Turn this on once your own devices are listed above.')), newSw),
@@ -128,22 +131,23 @@ export function kidCard(sheet) {
     h('div.kid-log-head', {}, h('span.st-lbl', {}, `Blocked (${pv.log.length})`), pv.log.length ? h('button.btn', { type: 'button', dataset: { act: 'kid-clear' }, onclick: () => act({ clearLog: true }, 'Log cleared') }, 'Clear') : null),
     h('div.kid-log', { id: 'kid-log' }, ...logRows),
     h('span.st-lbl', {}, 'Blocked words'),
-    wordsBox(pv, act),
+    wordsBox(pv, act, drafts),
     h('span.st-lbl', {}, 'Change PIN'),
     pinRow({ id: 'kid-chpin', label: 'New parent PIN', button: 'Change', confirm: true, go: async (pin, input, clear) => { try { sheet.kid = await api.kidSetPin({ pin, oldPin: ui.pin }); ui.pin = pin; clear(); toast('PIN changed'); } catch (e) { fail(e); } } })));
   return h('div.st-group.kid-card', {}, ...rows);
 }
 
 /** Parent controls: the word list, one word or phrase per line, editable. */
-function wordsBox(pv, act) {
+function wordsBox(pv, act, drafts) {
   const ta = h('textarea.kid-words', { id: 'kid-words', rows: 8, spellcheck: false, 'aria-label': 'Blocked words, one per line' });
-  ta.value = (pv.words || []).join('\n');
+  ta.value = drafts.words ?? (pv.words || []).join('\n');
+  ta.addEventListener('input', () => { drafts.words = ta.value; });
   return h('div.st-row', {},
     ta,
     h('small.muted', {}, `One word or phrase per line. A * at the end matches any ending (nud* = nude, nudes, nudity). Checked before Qwen, so a match is blocked at once. ${pv.wordsDefault ? 'This is the default list.' : 'Your own list.'}`),
     h('div.st-keyrow', {},
-      h('button.btn.cl-strong', { type: 'button', dataset: { act: 'kid-words-save' }, onclick: () => act({ words: ta.value.split(/\r?\n/) }, 'Word list saved') }, 'Save words'),
-      pv.wordsDefault ? null : h('button.btn', { type: 'button', dataset: { act: 'kid-words-reset' }, onclick: () => act({ resetWords: true }, 'Default word list back') }, 'Reset to default')));
+      h('button.btn.cl-strong', { type: 'button', dataset: { act: 'kid-words-save' }, onclick: () => { delete drafts.words; act({ words: ta.value.split(/\r?\n/) }, 'Word list saved'); } }, 'Save words'),
+      pv.wordsDefault ? null : h('button.btn', { type: 'button', dataset: { act: 'kid-words-reset' }, onclick: () => { delete drafts.words; act({ resetWords: true }, 'Default word list back'); } }, 'Reset to default')));
 }
 
 const pickStatus = (p) => ({ pinSet: p.pinSet, device: p.device, kidDevices: p.kidDevices, check: p.check });

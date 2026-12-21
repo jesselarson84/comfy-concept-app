@@ -78,6 +78,8 @@ export class TalkInput {
     this.ta = h('textarea.cl-input', { rows: 1, placeholder, 'aria-label': placeholder, enterkeyhint: 'send' });
     this.mic = h('button.cl-mic', { type: 'button', 'aria-label': 'Talk to Claude', title: 'Talk', dataset: { act: 'talk' }, hidden: !this.speech, onclick: () => this.startListening() }, h('i.i.i-mic'));
     this.sendBtn = h('button.cl-send', { type: 'button', 'aria-label': 'Send to Claude', title: 'Send', dataset: { act: 'send' }, onclick: () => this.send() }, h('i.i.i-arrow-up'));
+    // Tapping send keeps the cursor in the box (and the keyboard up) instead of moving focus to the button.
+    this.sendBtn.addEventListener('pointerdown', (e) => { if (document.activeElement === this.ta) e.preventDefault(); });
     this.row = h('div.cl-pill', {}, h('label.cl-field', {}, this.ta), this.mic, this.sendBtn);
     this.listenEl = h('div.cl-listen', { hidden: true });
     this.root = h('div.cl-talk', {}, this.row, this.listenEl);
@@ -95,7 +97,9 @@ export class TalkInput {
     if (this.ta.scrollHeight) this.ta.style.height = `${Math.min(this.ta.scrollHeight, 120)}px`;
   }
 
-  set busy(on) { this.isBusy = !!on; this.ta.disabled = !!on; this.mic.disabled = !!on; this.root.classList.toggle('busy', !!on); this.paint(); }
+  // Keyboard sweep: read-only, not disabled, while Claude answers: a disabled box loses focus, so the keyboard dropped on
+  // every send and popped back on the reply (and the sheet jumped each time).
+  set busy(on) { this.isBusy = !!on; this.ta.readOnly = !!on; this.mic.disabled = !!on; this.root.classList.toggle('busy', !!on); this.paint(); }
 
   send() {
     const t = this.ta.value.trim();
@@ -310,7 +314,7 @@ export class ChatSheet extends Sheet {
         live()?.paint();
       }
       const v = live();
-      if (v) { v.talk.busy = false; v.talk.ta.focus(); }
+      if (v) { v.talk.busy = false; } // no refocus: the keyboard only comes back if it never left
       else talk.busy = false;
     } });
     this.view = { paint, paintScreen, talk };

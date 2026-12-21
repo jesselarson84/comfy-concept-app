@@ -156,9 +156,9 @@ img.ed-layer:not([src]) { visibility: hidden; }
 .sheet.ed-sheet.ed-drop { left: auto; bottom: auto; margin: 0; width: min(320px, calc(100vw - 16px)); border: 1px solid var(--c-border); border-radius: 12px; box-shadow: 0 8px 28px #000a; }
 .ed-drop .sheet-title { display: none; }
 .ed-add-view { display: grid; place-items: center; min-height: 120px; }
-.ed-add-view video, .ed-add-view img { max-width: 100%; max-height: 40vh; border-radius: 8px; }
+.ed-add-view video, .ed-add-view img { max-width: 100%; max-height: 40dvh; border-radius: 8px; }
 .ed-add-view audio { width: 100%; }
-.ed-sheet.ed-media-sheet { height: 70vh; align-content: start; }
+.ed-sheet.ed-media-sheet { height: 70dvh; align-content: start; }
 .ed-media-sheet .ed-media { width: auto; border: 0; padding: 0; overflow: visible; }
 .ed-export-body { display: grid; gap: 8px; }
 .ed-progress { height: 10px; border-radius: 5px; background: var(--c-card); overflow: hidden; }

@@ -61,6 +61,8 @@ import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
 import { TopMenu } from './ui/top-menu.js';
 import { EditsView } from './ui/editor/edits-view.js';
+import { installFocusScroll } from './ui/viewport.js';
+installFocusScroll();
 
 /** Batch 36: the session pictures Qwen is checking right now (auto-check). */
 const checking = new Set();

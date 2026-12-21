@@ -18,6 +18,7 @@ import { infoFor } from '../lib/setting-info.js';
 import { infoButton } from './info-tip.js';
 import { dropdown, tapOutScrim } from './dropdown.js';
 import { openLayer } from './layers.js';
+import { onViewport } from './viewport.js';
 
 const STORE = 'conceptPanel.v1';
 const OPEN_KEY = 'conceptSettingsOpen';
@@ -150,16 +151,24 @@ export class PromptPanel {
     // Batch 43: Android Back closes the grid (and only the grid).
     this.aspectLayer?.release();
     this.aspectLayer = openLayer(() => { this.aspectLayer = null; this.closeAspect(); });
-    // Fixed position (the form scrolls and the Run bar covers its bottom): below the
-    // button when it fits, else above it.
-    const r = e.aspectBtn.getBoundingClientRect(), pop = e.aspectPop, ph = pop.offsetHeight, pw = pop.offsetWidth;
-    const below = r.bottom + 6 + ph <= innerHeight - 8;
-    pop.style.top = `${Math.max(8, below ? r.bottom + 6 : r.top - 6 - ph)}px`;
-    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pw - 8))}px`;
+    this.#placeAspect();
+    // Keyboard sweep: the keyboard hiding moves the form after the grid opened; follow the button.
+    this.aspectOff?.(); this.aspectOff = onViewport(() => this.#placeAspect());
     e.aspectBtn.setAttribute('aria-expanded', 'true'); e.aspectBtn.classList.add('open');
   }
 
+  /** Fixed position (the form scrolls and the Run bar covers its bottom): below the button when it fits, else above it. */
+  #placeAspect() {
+    const e = this.el, pop = e.aspectPop;
+    if (pop.hidden || !e.aspectBtn.isConnected) return;
+    const r = e.aspectBtn.getBoundingClientRect(), ph = pop.offsetHeight, pw = pop.offsetWidth;
+    const below = r.bottom + 6 + ph <= innerHeight - 8;
+    pop.style.top = `${Math.max(8, below ? r.bottom + 6 : r.top - 6 - ph)}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pw - 8))}px`;
+  }
+
   closeAspect() {
+    this.aspectOff?.(); this.aspectOff = null;
     const e = this.el, l = this.aspectLayer;
     this.aspectLayer = null; l?.release();
     this.aspectScrim?.remove(); e.aspectPop.hidden = true; e.aspectBtn.setAttribute('aria-expanded', 'false'); e.aspectBtn.classList.remove('open'); }
@@ -211,6 +220,10 @@ export class PromptPanel {
 
   /** Show/hide controls for a preset ({ id, label, controls, ok, error, ai?, availability? }). */
   setWorkflow(wf) {
+    // Keyboard sweep: the list refreshing in the background (server event, coming back to the app, going online) must not rebuild
+    // the Settings grid under a box being typed in: the box was destroyed, the keyboard dropped and the typing was lost.
+    { const a = document.activeElement, pe = this.el;
+      if (wf && this.wf && wf.id === this.wf.id && a && (pe.params.contains(a) || pe.paramsOpen.contains(a)) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { this.wf = wf; return; } }
     // a reload of the same preset (the list refreshing in the background) must not shut an open aspect menu
     if (wf?.id !== this.wf?.id) this.closeAspect();
     this.wf = wf;
@@ -338,7 +351,19 @@ export class PromptPanel {
       if (p.when?.param === key) rerender = true;
     }
     this.save();
-    if (rerender) this.renderSettings();
+    if (!rerender) return;
+    // Keyboard sweep: typing the first digit of a setting that others depend on rebuilt the whole grid (focus and keyboard lost).
+    // While a box in the grid is focused the rebuild waits until the person leaves it.
+    const a = document.activeElement, pe = this.el;
+    if (a && (pe.params.contains(a) || pe.paramsOpen.contains(a)) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) {
+      if (!this.rerenderWait) {
+        this.rerenderWait = true;
+        const again = () => { pe.params.removeEventListener('focusout', again); pe.paramsOpen.removeEventListener('focusout', again); setTimeout(() => { const b = document.activeElement; this.rerenderWait = false; if (b && (pe.params.contains(b) || pe.paramsOpen.contains(b)) && /^(INPUT|TEXTAREA)$/.test(b.tagName)) { this.rerenderWait = true; pe.params.addEventListener('focusout', again); pe.paramsOpen.addEventListener('focusout', again); return; } this.renderSettings(); }, 350); };
+        pe.params.addEventListener('focusout', again); pe.paramsOpen.addEventListener('focusout', again);
+      }
+      return;
+    }
+    this.renderSettings();
   }
 
   /** Builds the Settings grid (and the open text boxes, e.g. Lyrics). */

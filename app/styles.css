@@ -475,7 +475,7 @@ input[type=range].sl::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .folder-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-count { color: var(--c-muted); font-size: 13px; }
 .sheet-scrim { position: fixed; inset: 0; z-index: 70; background: #0008; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; background: var(--c-bg); border-top: 1px solid var(--c-border); border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 10px 12px calc(12px + var(--sab, 0px)); display: grid; gap: 4px; max-height: 70vh; overflow-y: auto; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; background: var(--c-bg); border-top: 1px solid var(--c-border); border-radius: var(--r-xl) var(--r-xl) 0 0; padding: 10px 12px calc(12px + var(--sab, 0px)); display: grid; gap: 4px; max-height: 70dvh; overflow-y: auto; }
 .sheet-title { font-weight: 600; padding: 6px 4px 8px; }
 .sheet-row { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px; border: 0; border-radius: var(--r-lg); background: transparent; color: var(--c-fg); font: inherit; text-align: left; cursor: pointer; }
 .sheet-row:hover, .sheet-row:focus-visible { background: var(--c-card); }
@@ -485,6 +485,7 @@ input[type=range].sl::-moz-range-thumb { width: 14px; height: 14px; border-radiu
 .confirm p { margin: 0 0 16px; font-size: 15px; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .confirm .btn.danger { background: var(--c-destructive); border-color: var(--c-destructive); color: #fff; }
+.confirm.settling button { pointer-events: none; }
 
 /* ---- 3D tiles: rendered preview still / source picture / placeholder (batch 3 item 9) ---- */
 .thumb.is-3d img { display: block; }
@@ -630,7 +631,7 @@ body.node-view-on #btn-import-media { display: none; }
 .import-sheet .sheet-row span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
 .import-sheet .sheet-row small { font-size: 12px; }
 .pc-preview { display: flex; justify-content: center; padding: 8px 10px 12px; }
-.pc-preview img, .pc-preview video { max-width: 100%; max-height: 32vh; border-radius: 8px; object-fit: contain; background: #000; }
+.pc-preview img, .pc-preview video { max-width: 100%; max-height: 32dvh; border-radius: 8px; object-fit: contain; background: #000; }
 .pc-preview audio { width: 100%; }
 .rec-sheet .sheet-title { display: flex; align-items: center; gap: 8px; }
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: rec-blink 1s infinite; }
@@ -641,7 +642,7 @@ body.node-view-on #btn-import-media { display: none; }
 .rec-time { font-variant-numeric: tabular-nums; min-width: 3.5ch; text-align: right; }
 .rec-btn.on { color: #e5484d; border-color: #e5484d; }
 /* ==== batch 8: Save to Drive asks where (ui/drive-folder.js) ==== */
-.drive-sheet { max-height: 80vh; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.drive-sheet { max-height: 80dvh; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .drive-sheet .sp-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--c-border); }
 .drive-sheet .sp-actions .btn.primary { background: var(--c-primary); color: #fff; }
 .df-crumbs { display: flex; align-items: center; gap: 2px; overflow-x: auto; white-space: nowrap; padding: 0 2px 6px; scrollbar-width: none; }
@@ -738,7 +739,7 @@ body.node-view-on #btn-import-media { display: none; }
 .hresults .link { margin-left: auto; min-height: 32px; }
 .history-session h3 { display: flex; align-items: baseline; gap: 8px; }
 .history-session h3 .day-n { color: var(--c-muted); font-weight: 400; font-size: 12px; }
-.filter-sheet { max-height: 80vh; }
+.filter-sheet { max-height: 80dvh; }
 .filter-sheet .hf-sec { padding: 0 4px; }
 .hdates { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .hdates .sheet-input { flex: 1; min-width: 0; color-scheme: dark; }
@@ -768,7 +769,7 @@ body.node-view-on #btn-import-media { display: none; }
 
 /* ==== batch 10: the picture's details sheet (viewer.js) ==== */
 .vd-scrim { z-index: 70; }
-.viewer-details { gap: 8px; max-height: 80vh; padding-left: calc(18px + var(--sal)); padding-right: calc(18px + var(--sar)); }
+.viewer-details { gap: 8px; max-height: 80dvh; padding-left: calc(18px + var(--sal)); padding-right: calc(18px + var(--sar)); }
 .vd-grab { justify-self: center; width: 40px; height: 18px; border: 0; padding: 0; background: transparent; cursor: pointer; position: relative; }
 .vd-grab::after { content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: #4a4d54; }
 .viewer-details .sheet-title { padding: 0 0 4px; }
@@ -1026,7 +1027,7 @@ body.node-view-on #btn-import-media { display: none; }
 .claude-changed > .label > span:first-child::after { content: ''; width: 7px; height: 7px; border-radius: 4px; background: #d97757; display: inline-block; margin-left: 6px; vertical-align: middle; }
 .claude-changed .prompt-box, .claude-changed #negative, .claude-changed .ctl textarea, .claude-changed .aspect-btn, .claude-changed .dd-btn, .claude-changed .stepper, .claude-changed .slider-box, .claude-changed .seg, #preset-btn.claude-changed, #refs.claude-changed .ref { box-shadow: inset 0 0 0 1px #d97757; }
 /* sheets: Fix this result, Files, Variations */
-.claude-sheet { gap: 12px; padding: 14px 14px calc(20px + var(--sab, 0px)); border-radius: 20px 20px 0 0; border-top-color: #3a3b3f; max-height: 85vh; grid-template-columns: minmax(0, 1fr); }
+.claude-sheet { gap: 12px; padding: 14px 14px calc(20px + var(--sab, 0px)); border-radius: 20px 20px 0 0; border-top-color: #3a3b3f; max-height: 85dvh; grid-template-columns: minmax(0, 1fr); }
 .settings-sheet { grid-template-columns: minmax(0, 1fr); }
 /* a workflow Claude built: "Claude › name" with a small one-off tag */
 #preset-btn.one-off .name::after { content: 'one-off'; margin-left: 8px; font-size: 11px; font-weight: 400; color: #9a9aa0; }
@@ -1048,7 +1049,7 @@ body.node-view-on #btn-import-media { display: none; }
 .cl-sheet-btns .btn { flex: 1; height: 44px; border: 1px solid #3a3b3f; background: transparent; }
 .btn.cl-strong, .cl-sheet-btns .btn.cl-strong { background: #3c3d42; border: 0; font-weight: 600; }
 /* Settings */
-.settings-sheet { gap: 18px; padding: 14px 16px calc(22px + var(--sab, 0px)); border-radius: 20px 20px 0 0; max-height: 90vh; }
+.settings-sheet { gap: 18px; padding: 14px 16px calc(22px + var(--sab, 0px)); border-radius: 20px 20px 0 0; max-height: 90dvh; }
 .st-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 600; }
 .st-body { display: flex; flex-direction: column; gap: 18px; }
 .st-section { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; color: #f2f2f4; }
@@ -1094,7 +1095,7 @@ body.node-view-on #btn-import-media { display: none; }
 /* ==== batch 17: Claude sheets (Write prompt, Ask Claude, Fix, Files), the input bar, the floating button ==== */
 .i-maximize-2{--svg:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'/%3E%3C/svg%3E")}
 .cl-grab { width: 40px; height: 4px; border-radius: 2px; background: #3a3b3f; justify-self: center; }
-.cl-out { display: flex; flex-direction: column; gap: 8px; max-height: 45vh; overflow-y: auto; font-size: 14px; line-height: 1.5; }
+.cl-out { display: flex; flex-direction: column; gap: 8px; max-height: 45dvh; overflow-y: auto; font-size: 14px; line-height: 1.5; }
 .cl-out[hidden], .cl-listen[hidden], .cl-pill[hidden] { display: none; }
 .cl-you { align-self: flex-end; max-width: 85%; background: #3c3d42; border-radius: 12px 12px 4px 12px; padding: 8px 10px; font-size: 13px; }
 .cl-text { color: #e8e8ea; white-space: pre-wrap; }
@@ -1171,7 +1172,7 @@ body.node-view-on #btn-import-media { display: none; }
 .hgroup-card .history-session + .history-session { border-top: 1px solid #2e2f33; }
 .hgroup-card .history-session .thumbs.grid { padding: 0 8px 8px; }
 /* Batch 19: the floating Claude button's chat (ui/claude.js ChatSheet) */
-.cl-chat { display: flex; flex-direction: column; gap: 10px; min-height: 120px; max-height: 55vh; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.5; }
+.cl-chat { display: flex; flex-direction: column; gap: 10px; min-height: 120px; max-height: 55dvh; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.5; }
 .cl-said { display: flex; flex-direction: column; gap: 4px; max-width: 92%; }
 .cl-changed { display: flex; align-items: flex-start; gap: 6px; font-size: 12.5px; color: #c9c9cd; background: #26272a; border-radius: 10px; padding: 6px 9px; }
 .cl-changed .i { width: 14px; height: 14px; color: #8fd19e; margin-top: 2px; }
@@ -1696,7 +1697,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 @media (min-width: 800px) { .lb-pickcols { grid-template-columns: 1fr 1fr; align-items: start; } }
 .lb-pickmain { display: grid; gap: 10px; align-content: start; }
 .lb-stage { position: relative; border-radius: 20px; overflow: hidden; background: #1b1c1f; touch-action: pan-y; }
-.lb-big { width: 100%; max-height: 60vh; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
+.lb-big { width: 100%; max-height: 60dvh; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
 .lb-badges { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; }
 .lb-badges span { background: #000a; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 15px; }
 .lb-decide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -1739,7 +1740,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 }
 
 /* Batch 44 (COMFY-140): audio cover art in the player; the tile shows it through the poster. */
-.ap-cover { display: block; width: min(100%, 360px); max-height: 38vh; aspect-ratio: 1; object-fit: cover; border-radius: 14px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+.ap-cover { display: block; width: min(100%, 360px); max-height: 38dvh; aspect-ratio: 1; object-fit: cover; border-radius: 14px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
 .ap-body.has-cover .ap-icon { display: none; }
 .thumb.is-audio img { object-fit: cover; }
 
@@ -1777,3 +1778,14 @@ button.lb-seg:disabled { cursor: default; }
 .lb-menu button.danger:not(:disabled):active { filter: brightness(1.2); }
 .lb-menu button:not(:disabled):active { background: #3a3b41; }
 .lb-group { margin: 10px 2px 2px; color: var(--muted); font-size: 14px; font-weight: 600; }
+
+/* Keyboard sweep (Dec 2026) --------------------------------------------------- */
+/* Phone: the Claude chat sheet is a column whose log takes the room that is left (it used to keep 120px and push the head off the top). */
+.sheet.cl-chat-sheet { display: flex; flex-direction: column; }
+.cl-chat-sheet .cl-chat { flex: 1 1 auto; min-height: 0; max-height: none; }
+.cl-chat-sheet .cl-sheet-head, .cl-chat-sheet .cl-talk { flex: none; }
+.cl-chat-sheet:focus-within .cl-hint { display: none; }
+/* Phone: while a text box has the keyboard, the results strip steps aside so the prompt panel keeps its room. */
+@media (max-width: 819px) { body.kb-open .results { display: none; } }
+/* A long build name plus the Saved line and Switch button no longer push the header off a phone. */
+.lb-top .lb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
