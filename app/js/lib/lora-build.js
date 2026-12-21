@@ -45,12 +45,14 @@ export const typeOf = (id) => BUILD_TYPES.find((t) => t.id === id) || BUILD_TYPE
 const KEEP = 'Same person: keep the same facial features, age, skin, hair and body build. Their head, eyes and expression follow what they are doing, as in a real photograph, and are NOT copied from the original picture. Add no scars, cuts, tattoos or marks that are not on the person in the original.';
 const NEW_SCENE = 'Completely new background: nothing from the original picture\'s room, furniture or props.';
 /** The clean start (character builds): the same person alone on a plain background, so the room of the starting picture never reaches the set. */
-export const CLEAN_START_PROMPT = `${KEEP} Remove everything else from the picture: plain even light-grey studio background, no furniture, no props, nothing in the hands, standing relaxed and facing the camera, full body, soft even light. Keep the clothes as they are.`;
+export const CLEAN_START_PROMPT = `${KEEP} Remove everything else from the picture: plain even light-grey studio background, no furniture, no props, nothing in the hands. Turn them to face straight toward the camera: a true front view, hips and shoulders square to the camera (not turned to either side), head straight and level, looking into the camera, arms relaxed at the sides, standing upright, full body, soft even light. Keep the clothes as they are.`;
 const KEEP_LOOK = 'Use exactly the same visual style, materials, colours and rendering as the picture.';
 
 const AZ = { 'front-right': '<sks> front-right quarter view', right: '<sks> right side view', 'back-right': '<sks> back-right quarter view', back: '<sks> back view', 'back-left': '<sks> back-left quarter view', left: '<sks> left side view', 'front-left': '<sks> front-left quarter view', front: '<sks> front view' };
 const EL = { low: 'low-angle shot', eye: 'eye-level shot', raised: 'elevated shot', high: 'high-angle shot' };
 const DI = { close: 'close-up', medium: 'medium shot', wide: 'wide shot' };
+// Every view, left ones too, is asked for as it is: from a true front-on clean start the model turns the character to the
+// real left (a mirrored right view put one-sided details such as a sleeve pocket on the wrong side).
 const angle = (label, az, el, di) => ({ label, settings: { azimuth: AZ[az], elevation: EL[el], distance: DI[di] } });
 
 const ANGLES = [
@@ -59,6 +61,8 @@ const ANGLES = [
   angle('Front left', 'front-left', 'eye', 'medium'), angle('Front, low angle', 'front', 'low', 'medium'), angle('Front, from above', 'front', 'high', 'medium'),
   angle('Front, close-up', 'front', 'eye', 'close'), angle('Front, wide', 'front', 'eye', 'wide'), angle('Front right, from above', 'front-right', 'raised', 'medium'),
 ];
+/** The turnaround: the 7 other compass views round the clean start (the start itself is the front). Always made, never a chip. */
+export const TURNAROUND = ANGLES.slice(0, 7);
 const POSE_LIST = [
   'sitting on a wooden chair, full body, glancing off to one side',
   'walking, mid-stride, looking ahead where they are going',
@@ -113,7 +117,7 @@ const MOODS = ['a quiet street', 'a forest path', 'a kitchen', 'a harbour', 'a d
 export function categoriesFor(type) {
   switch (type) {
     case 'character': return [
-      { id: 'angles', label: 'Angles', icon: 'i-rotate-cw', how: 'Camera Angles: front, side, 3/4, back, from above', preset: CAMERA_ANGLES, target: 4, list: ANGLES },
+      { id: 'angles', label: 'Turnaround', icon: 'i-rotate-cw', how: 'Camera Angles: all 7 other views round the character', preset: CAMERA_ANGLES, target: TURNAROUND.length, list: TURNAROUND },
       { id: 'poses', label: 'Poses in new places', icon: 'i-sparkles', how: 'FLUX 3 Klein: new pose, new place, new outfit each time', preset: KLEIN_EDIT, target: 6, list: POSES },
       { id: 'outfits', label: 'Outfits', icon: 'i-image', how: 'FLUX 3 Klein: coat, suit, sportswear, pyjamas', preset: KLEIN_EDIT, target: 4, list: OUTFITS },
       { id: 'light', label: 'Light in new places', icon: 'i-sliders-horizontal', how: 'FLUX 3 Klein: golden hour, night, neon, mist', preset: KLEIN_EDIT, target: 4, list: LIGHT },
@@ -140,9 +144,11 @@ export function defaultCounts(type, startCount = 1) {
   const out = {};
   for (const c of categoriesFor(type)) out[c.id] = c.target;
   // more starting pictures = fewer new ones needed to reach about 18
-  const total = Object.values(out).reduce((a, b) => a + b, 0);
+  // the character turnaround (7 views) is fixed: only the other groups scale
+  const fixed = type === 'character' ? ['angles'] : [], ids = Object.keys(out).filter((id) => !fixed.includes(id));
+  const total = ids.reduce((a, id) => a + out[id], 0);
   const want = Math.max(6, 18 - Math.max(1, startCount));
-  if (total > want) { const k = want / total; for (const id of Object.keys(out)) out[id] = Math.max(1, Math.round(out[id] * k)); }
+  if (total > want) { const k = want / total; for (const id of ids) out[id] = Math.max(1, Math.round(out[id] * k)); }
   return out;
 }
 
@@ -172,22 +178,16 @@ export const CHANGES = [{ id: 'angle', label: 'New angle' }, { id: 'pose', label
 export const defaultChanges = (keepClothing) => ['angle', 'pose', 'place', 'light', ...(keepClothing ? [] : ['outfit'])];
 const ideaList = (t) => String(t || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
 /**
- * Character plan (one screen): total new pictures, each mixing the ticked changes. A quarter are Camera Angles shots
- * when "angle" is ticked; every other picture is a Klein edit with its own camera view, pose with a natural head
+ * Character plan (one screen): total new pictures, each mixing the ticked changes. Every picture is a Klein edit with its own camera view, pose with a natural head
  * direction, place, outfit and light, and one of the person's own ideas. -> { vars, counts }
  */
 export function planCharacter({ total = 14, changes = [], ideas = '', starts = 1, have = [], round = 1 } = {}) {
   const ch = new Set(changes), n = Math.max(0, Math.min(40, Math.round(Number(total) || 0)));
-  const nAng = ch.has('angle') ? Math.min(n, Math.max(n >= 4 ? 1 : 0, Math.round(n * 0.25))) : 0;
-  const idea = ideaList(ideas), cnt = { angles: 0, poses: 0, outfits: 0, light: 0 };
-  const out = [], usedAng = have.filter((v) => v.cat === 'angles').length, usedK = have.filter((v) => v.cat !== 'angles' && v.cat !== 'base').length;
+  const idea = ideaList(ideas), cnt = { poses: 0, outfits: 0, light: 0 };
+  const out = [], usedK = have.filter((v) => v.cat !== 'angles' && v.cat !== 'base').length;
   const cats = [ch.has('pose') || ch.has('place') ? 'poses' : null, ch.has('outfit') ? 'outfits' : null, ch.has('light') ? 'light' : null].filter(Boolean);
   if (!cats.length) cats.push('poses');
-  for (let i = 0; i < nAng; i++) {
-    const a = ANGLES[(usedAng + i) % ANGLES.length]; cnt.angles++;
-    out.push({ id: `v${rid()}`, cat: 'angles', label: a.label, preset: CAMERA_ANGLES, prompt: '', settings: a.settings, from: out.length % Math.max(1, starts), lap: Math.floor((usedAng + i) / ANGLES.length), status: 'waiting', pick: null, round });
-  }
-  for (let i = 0; i < n - nAng; i++) {
+  for (let i = 0; i < n; i++) {
     const k = usedK + i, cat = cats[i % cats.length]; cnt[cat]++;
     const bits = [];
     if (ch.has('angle')) bits.push(`CAMERA (important, follow it): ${at(CAMERA_VIEWS, k * 3 + 2)}.`);
@@ -201,6 +201,15 @@ export function planCharacter({ total = 14, changes = [], ideas = '', starts = 1
     out.push({ id: `v${rid()}`, cat, label: own ? short(own, 3) : ch.has('pose') ? POSE_LABEL[(k * 5 + 1) % POSE_LABEL.length] : ch.has('outfit') ? short(at(OUTFIT_LIST, k * 3 + 1), 3) : ch.has('light') ? short(at(LIGHT_LIST, k * 3 + 1), 3) : 'New picture', preset: KLEIN_EDIT, prompt: `${KEEP} ${bits.join(' ')}`, settings: { change: 1 }, from: out.length % Math.max(1, starts), lap: Math.floor(k / POSE_LIST.length), status: 'waiting', pick: null, round });
   }
   return { vars: out, counts: cnt };
+}
+
+/**
+ * The turnaround (character builds): the 7 other compass views from the clean start with Camera Angles. Always made once,
+ * first, apart from the plan's variety pictures. have = the vars already in the project (a repeat is made only when none exist).
+ */
+export function planTurnaround({ starts = 1, have = [], round = 1 } = {}) {
+  if (have.some((v) => v.cat === 'angles')) return [];
+  return TURNAROUND.map((a, i) => ({ id: `v${rid()}`, cat: 'angles', label: a.label, preset: CAMERA_ANGLES, prompt: '', settings: a.settings, from: 0, lap: 0, status: 'waiting', pick: null, round }));
 }
 
 /** The clean start picture (character builds): one Klein edit of the first starting picture; round 0 keeps it out of the plan's counts. */
@@ -236,8 +245,8 @@ export function keptSet(p) {
 export function trainSet(p, max = TRAIN_MAX) {
   const all = keptSet(p);
   if (all.length <= max) return { use: all, dropped: [] };
-  const first = all.filter((x) => x.start || x.round === 2);
-  const rest = all.filter((x) => !x.start && x.round !== 2);
+  const first = all.filter((x) => x.start || x.cat === 'angles' || x.round === 2);
+  const rest = all.filter((x) => !x.start && x.cat !== 'angles' && x.round !== 2);
   const room = Math.max(0, max - first.length);
   const keep = new Set([...first.slice(0, max), ...rest.slice(0, room)]);
   return { use: all.filter((x) => keep.has(x)), dropped: all.filter((x) => !keep.has(x)) };

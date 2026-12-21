@@ -7,7 +7,7 @@
   "menuOrder": 5,
   "source": "Batch 35: Qwen Image Edit 2511 preset + fal Qwen-Image-Edit-2511-Multiple-Angles-LoRA (Apache 2.0, huggingface.co/fal). Prompt format \"<sks> [view] [height] [distance]\" from its model card. Tested on the RTX 5080 against the same seed at strength 0: the LoRA follows the asked view, height and distance where the plain model often does not.",
   "output": "image",
-  "description": "The same subject from another camera position: pick the side, the camera height and the distance (Qwen Image Edit 2511 + the Multiple-Angles LoRA, 96 positions). Works best on one clear subject.",
+  "description": "The same subject from another camera position: pick the side, the camera height and the distance (Qwen Image Edit 2511 + the Multiple-Angles LoRA, 96 positions). Works best on one clear subject. Pick View from: Turntable to get every angle of one picture as a batch.",
   "params": {
    "azimuth": {
     "node": "31",
@@ -21,7 +21,8 @@
      "<sks> back view",
      "<sks> back-left quarter view",
      "<sks> left side view",
-     "<sks> front-left quarter view"
+     "<sks> front-left quarter view",
+     "turntable"
     ],
     "default": "<sks> front-right quarter view",
     "label": "View from",
@@ -34,9 +35,10 @@
      "<sks> back view": "Back",
      "<sks> back-left quarter view": "Back left",
      "<sks> left side view": "Left side",
-     "<sks> front-left quarter view": "Front left"
+     "<sks> front-left quarter view": "Front left",
+    "turntable": "Turntable: all 7 other views"
     },
-    "info": "Which side the camera looks from, going round the subject: front, the quarter views between, the sides and the back."
+    "info": "Which side the camera looks from, going round the subject: front, the quarter views between, the sides and the back. Turntable makes all 7 other views in one go (front right, right side, back right, back, back left, left side, front left), one picture each, with the same height and distance."
    },
    "elevation": {
     "node": "31",
@@ -90,6 +92,49 @@
     "label": "Effect strength",
     "control": "slider",
     "info": "How strongly the angle LoRA steers the camera. 0.8-0.9 is what it is made for; lower keeps more of the original framing."
+   },
+   "mirror": {
+    "node": "41",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     "off",
+     "on"
+    ],
+    "default": "off",
+    "label": "Mirror result",
+    "control": "seg",
+    "labels": {
+     "off": "Off",
+     "on": "On"
+    },
+    "set": {
+     "off": [
+      {
+       "node": "41",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "43",
+       "input": "switch",
+       "value": false
+      }
+     ],
+     "on": [
+      {
+       "node": "41",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "43",
+       "input": "switch",
+       "value": true
+      }
+     ]
+    },
+    "info": "Flips the finished picture left to right. The model draws right-hand views much better than left-hand ones (a plain left view just came out like the right view), so for a left view pick the matching right view and turn this on: Left side = Right side + Mirror, Back left = Back right + Mirror, Front left = Front right + Mirror. Details that are on one side only (a logo, a pocket) end up on the other side."
    },
    "lightning": {
     "node": "20",
@@ -385,11 +430,71 @@
     "title": "VAE Decode"
    }
   },
+  "40": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ],
+    "flip_method": "y-axis: horizontally"
+   },
+   "class_type": "ImageFlip",
+   "_meta": {
+    "title": "Mirror the input"
+   }
+  },
+  "41": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "6",
+     0
+    ],
+    "on_true": [
+     "40",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mirror input on/off"
+   }
+  },
+  "42": {
+   "inputs": {
+    "image": [
+     "11",
+     0
+    ],
+    "flip_method": "y-axis: horizontally"
+   },
+   "class_type": "ImageFlip",
+   "_meta": {
+    "title": "Mirror the result back"
+   }
+  },
+  "43": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "11",
+     0
+    ],
+    "on_true": [
+     "42",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mirror result on/off"
+   }
+  },
   "12": {
    "inputs": {
     "filename_prefix": "concept-app/camera_angle",
     "images": [
-     "11",
+     "43",
      0
     ]
    },
@@ -414,7 +519,7 @@
   "14": {
    "inputs": {
     "image": [
-     "6",
+     "41",
      0
     ]
    },

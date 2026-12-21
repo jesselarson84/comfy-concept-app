@@ -87,7 +87,9 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
   assert.ok(await page.$('.lb-cleanbig img'), 'the clean start is shown big on the plan screen');
   assert.match(await page.textContent('.lb-see'), /What I see/);
   assert.equal(await page.$$eval('.lb-see .lb-chip', (c) => c.length), 2);
-  assert.match(await page.textContent('.lb-total'), /14 new pictures, about 9 min/);
+  assert.match(await page.textContent('.lb-turn'), /Turnaround: 7 views, always made[^]*back-left/);
+  assert.match(await page.textContent('.lb-total'), /14 new pictures plus the 7 turnaround views/);
+  assert.match(await page.textContent('[data-act="lb-make"]'), /Make the first 21/);
   const starts = await app(() => window.conceptApp.loraManager.builder.p.starts);
   assert.equal(starts.length, 1); assert.match(starts[0].subfolder, /^concept-build\/lb/);
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-plan.png') });
@@ -96,6 +98,8 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
 test('make pictures with the presets: the PC makes them, they arrive, and picking works', async () => {
   // a small plan: only 2 poses (the mock has no Camera Angles model, so angles are tested separately)
   // 2 pictures, no angle shots (the mock has no Camera Angles model, so angles are tested separately)
+  // the turnaround (7 Camera Angles views) is made with the first Make; the mock has no Camera Angles model, so a made one stands in for it
+  await app(() => { const b = window.conceptApp.loraManager.builder; b.p.vars.push({ id: 'vturn', cat: 'angles', label: 'Back view', preset: 'ai:wf-camera-angles', prompt: '', settings: {}, from: 0, status: 'done', image: { filename: 'turn.png', subfolder: '', type: 'output' }, pick: 'reject', round: 1 }); });
   await page.click('.lb-chip[data-change="angle"]');
   for (let i = 0; i < 6; i++) await page.click('[data-act="lb-less"]');
   assert.match(await page.textContent('.lb-total'), /2 new pictures/);
@@ -103,7 +107,7 @@ test('make pictures with the presets: the PC makes them, they arrive, and pickin
   await page.waitForSelector('[data-step="making"]');
   await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.every((v) => v.status === 'done'), null, { timeout: 20000 }).catch(async () => { console.log('VARS', JSON.stringify(await app(() => ({ e: window.conceptApp.loraManager.builder.error, v: window.conceptApp.loraManager.builder.p.vars })))); });
   const st = await B();
-  assert.deepEqual(st.vars.filter((v) => v.cat !== 'base').map((v) => v.preset), ['ai:flux3-klein-edit', 'ai:flux3-klein-edit']);
+  assert.deepEqual(st.vars.filter((v) => v.cat !== 'base' && v.cat !== 'angles').map((v) => v.preset), ['ai:flux3-klein-edit', 'ai:flux3-klein-edit']);
   assert.equal(errors.length, 0, errors.join('\n'));
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-making.png') });
   await page.click('[data-act="lb-to-pick"]');
@@ -113,8 +117,8 @@ test('make pictures with the presets: the PC makes them, they arrive, and pickin
   await page.click('[data-act="lb-reject"]');
   await page.waitForSelector('.lb-why');
   await page.click('.lb-why [data-reason="Wrong look"]');
-  assert.deepEqual((await B()).vars.filter((v) => v.cat !== 'base').map((v) => v.pick), ['keep', 'reject']);
-  assert.equal(await app(() => window.conceptApp.loraManager.builder.p.vars[2].reason), 'Wrong look');
+  assert.deepEqual((await B()).vars.filter((v) => v.cat !== 'base' && v.cat !== 'angles').map((v) => v.pick), ['keep', 'reject']);
+  assert.equal(await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat !== 'angles')[2].reason), 'Wrong look');
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-pick.png') });
   await page.click('[data-act="lb-to-gaps"]');
   await page.waitForSelector('[data-step="gaps"] .lb-cov');
@@ -158,7 +162,7 @@ test('the build is a saved project: the list shows its bar; leaving and coming b
   await page.click('.lb-row [data-act="lb-open"]');
   await page.waitForSelector('[data-step="training"]');
   const p = await app(() => window.conceptApp.loraManager.builder.p);
-  assert.equal(p.vars.length, 3); assert.equal(p.name, 'Pimbo'); assert.equal(p.trainedSlug, 'pimbo');
+  assert.equal(p.vars.length, 4); assert.equal(p.name, 'Pimbo'); assert.equal(p.trainedSlug, 'pimbo');
 });
 
 test('no pictures are made while a LoRA trains', async () => {

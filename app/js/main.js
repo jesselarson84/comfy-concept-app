@@ -828,12 +828,16 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
   const seeds = c.seed.length ? (reroll ? [randomSeed()] : batchSeeds(batch, v.seedMode, v.seed, prompts?.length ? prompts.length : 20)) : Array.from({ length: batch }, () => undefined);
   const promptOf = (i) => (prompts?.[i] ? (ai ? formatPrompt(ai, prompts[i]) : prompts[i]) : prompt);
   const outputPrefix = config.outputSubfolder || '';
-  const jobs = seeds.map((seed, i) => {
+  // Camera Angles "Turntable": one job per other view (the same seed for every view, so it is the same look), for each seed.
+  const turnViews = ai?.params?.azimuth && params.azimuth === 'turntable' ? ai.params.azimuth.options.filter((o) => o !== 'turntable' && !/\bfront view$/.test(o)) : null;
+  const plan = turnViews ? seeds.flatMap((seed) => turnViews.map((az) => ({ seed, az }))) : seeds.map((seed) => ({ seed }));
+  const jobs = plan.map(({ seed, az }, i) => {
+    const jp = az ? { ...params, azimuth: az } : params;
     const values = { ...v, prompt: promptOf(i), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
     if (ai) {
       const filled = new Set([...Object.keys(refs.values).filter((n) => refs.values[n]), ...fileInputs.filled()]);
-      workflow = applyPresetParams(ai, workflow, params, filled); fileInputs.apply(workflow); maskSlot.apply(workflow); cornerSlot.apply(workflow);
+      workflow = applyPresetParams(ai, workflow, jp, filled); fileInputs.apply(workflow); maskSlot.apply(workflow); cornerSlot.apply(workflow);
       if (ai.lora && loraRow.picks.length) workflow = injectLoras(workflow, ai.lora, loraRow.picks); // batch 29
       dropEmptyOptional(ai, workflow, filled);
     }
@@ -842,7 +846,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
       workflow,
       meta: {
         workflow: current.id, prompt: prompts?.[i] || v.prompt, negative: v.negative || undefined, seed, aspect: v.aspect, res: v.res,
-        width: size.width * upscale, height: size.height * upscale, renderWidth: upscale > 1 ? size.width : undefined, renderHeight: upscale > 1 ? size.height : undefined, steps: v.steps, strength: v.strength, params: ai ? params : undefined, output: ai?.output,
+        width: size.width * upscale, height: size.height * upscale, renderWidth: upscale > 1 ? size.width : undefined, renderHeight: upscale > 1 ? size.height : undefined, steps: v.steps, strength: v.strength, params: ai ? jp : undefined, output: ai?.output,
         reference: c.images.length ? Object.fromEntries(c.images.map((s) => [s.node, refs.values[s.node]])) : undefined,
         mask: maskSlot.value || undefined,
         corners: cornerSlot.value || undefined, // batch 39

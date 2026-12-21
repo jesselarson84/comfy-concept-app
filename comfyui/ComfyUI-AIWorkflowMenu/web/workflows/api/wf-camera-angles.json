@@ -177,7 +177,7 @@
   "inputs": {
    "filename_prefix": "concept-app/camera_angle",
    "images": [
-    "11",
+    "43",
     0
    ]
   },
@@ -202,7 +202,7 @@
  "14": {
   "inputs": {
    "image": [
-    "6",
+    "41",
     0
    ]
   },
@@ -291,6 +291,66 @@
   "class_type": "StringConcatenate",
   "_meta": {
    "title": "Camera prompt"
+  }
+ },
+ "40": {
+  "inputs": {
+   "image": [
+    "6",
+    0
+   ],
+   "flip_method": "y-axis: horizontally"
+  },
+  "class_type": "ImageFlip",
+  "_meta": {
+   "title": "Mirror the input"
+  }
+ },
+ "41": {
+  "inputs": {
+   "switch": false,
+   "on_false": [
+    "6",
+    0
+   ],
+   "on_true": [
+    "40",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Mirror input on/off"
+  }
+ },
+ "42": {
+  "inputs": {
+   "image": [
+    "11",
+    0
+   ],
+   "flip_method": "y-axis: horizontally"
+  },
+  "class_type": "ImageFlip",
+  "_meta": {
+   "title": "Mirror the result back"
+  }
+ },
+ "43": {
+  "inputs": {
+   "switch": false,
+   "on_false": [
+    "11",
+    0
+   ],
+   "on_true": [
+    "42",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Mirror result on/off"
   }
  }
 }
