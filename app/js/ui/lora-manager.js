@@ -24,6 +24,7 @@ import { viewUrl } from '../comfy-client.js';
 import { askQwen } from '../api.js';
 import { confirmDialog } from './history-view.js';
 import { LoraBuilder } from './lora-builder.js';
+import { loraInfoButton, loraCard } from './lora-info-card.js';
 import {
   TRAINABLE, FAMILIES, RESOLUTIONS, SETTING_LIMITS, slugify, comfySteps, trainMinutes, durationText, trainingGraph,
   defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, jobMinutes, sampleCost, fmtSize, trainingChecklist,
@@ -335,6 +336,7 @@ export class LoraManager {
       h('span.lm-tags', {}, type ? h('span.lm-tag', {}, type) : null, e.pair ? h('span.lm-tag', {}, 'Wan pair') : null, e.checkpoints?.length ? h('span.lm-tag', {}, `${e.checkpoints.length} checkpoint${e.checkpoints.length === 1 ? '' : 's'}`) : null,
         e.training ? h('span.lm-tag.hot', {}, 'In the queue') : null, e.meta?.source === 'imported' ? h('span.lm-tag', {}, 'Added') : e.mine ? h('span.lm-tag', {}, 'Yours') : null,
         e.prefs?.note ? h('span.lm-tag.warn', {}, e.prefs.note) : null)),
+    this.selecting ? null : loraInfoButton(e, name),
     star,
     this.selecting ? null : h('i.i.i-chevron-right.lm-go', { 'aria-hidden': 'true' }));
   }
@@ -372,6 +374,7 @@ export class LoraManager {
       h('div.lm-go2', {},
         h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.setFav(e, !e.prefs?.fav) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to favorites'),
         h('button.btn', { type: 'button', dataset: { act: 'lm-prefs-save' }, onclick: () => this.savePrefs(e, { label: nameIn.value, note: noteIn.value }, 'Saved') }, 'Save')));
+    const about = h('div.lm-card.lm-about', {}, h('div.lm-sub', {}, 'About this LoRA'), loraCard(e));
     const facts = h('div.lm-card', {},
       kv('Model', e.familyName), kv('Trigger word', e.trigger || (e.mine ? 'unknown' : 'unknown (made elsewhere)')),
       e.trigger && m.kind !== null ? kv('Use it like', useLine(e.trigger, m.classWord, m.kind).replace(/^Use it like: /, '')) : null,
@@ -394,7 +397,7 @@ export class LoraManager {
       ...e.checkpoints.map((c) => h('div.lm-cp', { dataset: { step: String(c.step) } }, h('span', {}, `Step ${c.step}`, h('small.muted', {}, c.size ? ` · ${fmtSize(c.size)}` : '')),
         h('button.btn', { type: 'button', dataset: { act: 'lm-keep' }, disabled: e.training, onclick: () => this.keep(e, c.step) }, 'Keep this one'))),
       h('p.muted.lm-note', {}, 'Keep this one: it becomes the LoRA (under its main name) and the other checkpoints are deleted.')) : null;
-    return [back, h('div.lm-detail', {}, mine, facts, settings, samples, cps,
+    return [back, h('div.lm-detail', {}, about, mine, facts, settings, samples, cps,
       h('button.btn.danger.lm-del', { type: 'button', dataset: { act: 'lm-delete-one' }, disabled: e.training, onclick: () => this.deleteKeys([e.key]) }, h('i.i.i-trash-2'), 'Delete this LoRA'))];
   }
 

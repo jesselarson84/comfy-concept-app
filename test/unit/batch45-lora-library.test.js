@@ -93,3 +93,39 @@ test('the library list carries prefs and the helper count; setPrefs needs a real
   assert.equal(l.helpers, 1);
   assert.deepEqual(l.loras.map((e) => [e.key, e.prefs]), [['pbr', { fav: true, label: 'PBR' }]]);
 });
+
+// ---- LoRA info cards ----
+import { INFO, infoKey, loraInfo } from '../../app/js/lib/lora-info.js';
+import { FAMILIES } from '../../app/js/lib/loras.js';
+
+test('info catalog: every entry is complete, keyed like infoKey, licence + a real https source', () => {
+  assert.equal(infoKey('loras/Sub/My_File_high_noise.safetensors'), 'my_file');
+  for (const [k, v] of Object.entries(INFO)) {
+    assert.equal(k, k.toLowerCase());
+    for (const f of ['what', 'use', 'how', 'works', 'licence']) assert.ok(v[f] && v[f].length > 5, `${k}.${f}`);
+    assert.match(v.source[1], /^https:\/\//, k);
+    assert.ok(!/\bAnyLight\b/.test(v.what));
+  }
+});
+
+test('info card: catalog entry, app-trained LoRA from its record, unknown LoRA says no info yet; the note shows', () => {
+  const k = loraInfo({ files: ['zimage_lenovo_ultrareal.safetensors'], family: 'zimage', prefs: { note: 'client no' } });
+  assert.equal(k.known, true);
+  assert.deepEqual(k.sections.map((s) => s.head), ['What it does', 'Use it for', 'How to use it', 'Works with', 'Licence', 'Source', 'Your note']);
+  assert.match(k.sections[2].text, /l3n0v0/);
+  const t = loraInfo({ files: ['concept/flux3/robo.safetensors'], family: 'flux3', mine: true, trigger: 'robo7x', date: Date.UTC(2026, 11, 17), meta: { kind: 'character', classWord: 'robot', captions: 15, steps: 1500 } });
+  assert.match(t.sections[0].text, /FLUX 3 Klein a character/);
+  assert.match(t.sections[1].text, /robo7x robot/);
+  assert.match(t.sections.at(-1).text, /15 pictures, 1500 steps/);
+  const u = loraInfo({ files: ['mystery.safetensors'], family: 'other' });
+  assert.equal(u.known, false);
+  assert.match(u.sections[0].text, /No info yet/);
+});
+
+test('info catalog covers every LoRA the repo installs by name (SETUP.md optional LoRAs)', () => {
+  const setup = fs.readFileSync(new URL('../../SETUP.md', import.meta.url), 'utf8');
+  for (const f of ['ltx-2-19b-lora-camera-control-dolly-in', 'zimage_lenovo_ultrareal', 'zimage_flow_dpo_lighting', 'qwen-image-edit-2511-pbr-v2', 'qwen-image-edit-2511-multiple-angles-lora', 'anything2real_2601_a_final_patched']) {
+    assert.ok(INFO[f], f); assert.ok(setup.toLowerCase().includes(f), `${f} is in SETUP.md`);
+  }
+  assert.ok(FAMILIES.zimage);
+});
