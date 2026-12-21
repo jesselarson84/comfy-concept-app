@@ -42,7 +42,7 @@ export const typeOf = (id) => BUILD_TYPES.find((t) => t.id === id) || BUILD_TYPE
 // Batch 49: a character LoRA must learn the face and body, NOT the room, props or clothes of the one starting
 // picture. So the edit prompts keep only the identity and always ask for a new background (and usually a new
 // outfit and light as well); "keep clothing" is an opt-in chip on the plan screen.
-const KEEP = 'Same person: keep the same facial features, age, skin, hair and body build. Their head, eyes and expression follow what they are doing, as in a real photograph, and are NOT copied from the original picture.';
+const KEEP = 'Same person: keep the same facial features, age, skin, hair and body build. Their head, eyes and expression follow what they are doing, as in a real photograph, and are NOT copied from the original picture. Add no scars, cuts, tattoos or marks that are not on the person in the original.';
 const NEW_SCENE = 'Completely new background: nothing from the original picture\'s room, furniture or props.';
 /** The clean start (character builds): the same person alone on a plain background, so the room of the starting picture never reaches the set. */
 export const CLEAN_START_PROMPT = `${KEEP} Remove everything else from the picture: plain even light-grey studio background, no furniture, no props, nothing in the hands, standing relaxed and facing the camera, full body, soft even light. Keep the clothes as they are.`;
@@ -60,10 +60,18 @@ const ANGLES = [
   angle('Front, close-up', 'front', 'eye', 'close'), angle('Front, wide', 'front', 'eye', 'wide'), angle('Front right, from above', 'front-right', 'raised', 'medium'),
 ];
 const POSE_LIST = [
-  'sitting on a wooden chair, full body, glancing off to one side', 'walking, mid-stride, looking ahead where they are going', 'crouching down, head tilted down, looking at something on the ground',
-  'running hard, body leaning forward, head and eyes turned the way they run, effort on the face, not looking at the camera', 'waving with one hand, smiling at the camera', 'standing with arms crossed, confident, chin slightly raised',
-  'jumping in the air, head up, mouth open in a laugh', 'reaching up to a high shelf, head tilted up toward it', 'leaning on a wall, relaxed, looking away into the distance',
-  'looking surprised, hands raised, eyes wide', 'sitting on the ground, head back, laughing', 'holding a small lantern, looking at its glow',
+  'sitting on a wooden chair, full body, glancing off to one side',
+  'walking, mid-stride, looking ahead where they are going',
+  'crouching down, head tilted down, looking at something on the ground',
+  'jumping in the air, head up, mouth open in a laugh',
+  'waving with one hand, smiling at the camera',
+  'standing with arms crossed, confident, chin slightly raised',
+  'running hard, body leaning forward, head and eyes turned the way they run, effort on the face, not looking at the camera',
+  'reaching up to a high shelf, head tilted up toward it',
+  'leaning on a wall, relaxed, looking away into the distance',
+  'looking surprised, hands raised, eyes wide',
+  'sitting on the ground, head back, laughing',
+  'holding a small lantern, looking at its glow',
 ];
 const PLACE_LIST = [
   'a forest clearing', 'a busy city street', 'a sandy beach at sunset', 'a snowy mountain path', 'a cluttered workshop', 'a quiet library', 'a rainy rooftop at night', 'a sunny meadow with flowers',
@@ -79,10 +87,10 @@ const LIGHT_LIST = [
 const short = (s, n) => s.split(/[,]/)[0].split(' ').slice(0, n).join(' ').replace(/^an? /, '');
 const at = (list, i) => list[((i % list.length) + list.length) % list.length];
 /** One idea that changes several things at once (pose, place, outfit, light), never only one. */
-export const CAMERA_VIEWS = ['seen from the front', 'seen three-quarter from the left', 'seen from the side', 'seen three-quarter from the right', 'seen from slightly above', 'seen from a low angle', 'seen from behind, head turned back over the shoulder'];
+export const CAMERA_VIEWS = ['seen from the front', 'seen three-quarter from the left', 'seen from the side', 'seen three-quarter from the right', 'seen from slightly above', 'seen from a low angle', 'seen from directly behind: the back of the head and the shoulders toward the camera, the face not visible'];
 let mixN = 0;
 const mix = (label, bits) => ({ label, prompt: `${KEEP} ${bits} Camera: ${at(CAMERA_VIEWS, mixN++ * 3 + 1)}. ${NEW_SCENE}`, settings: { change: 1 } });
-const POSE_LABEL = ['Sitting', 'Walking', 'Crouching', 'Running', 'Waving', 'Arms crossed', 'Jumping', 'Reaching up', 'Leaning', 'Surprised', 'Laughing', 'With lantern'];
+const POSE_LABEL = ['Sitting', 'Walking', 'Crouching', 'Jumping', 'Waving', 'Arms crossed', 'Running', 'Reaching up', 'Leaning', 'Surprised', 'Laughing', 'With lantern'];
 export const POSES = POSE_LIST.map((p, i) => mix(POSE_LABEL[i], `Show them ${p}, wearing ${at(OUTFIT_LIST, i * 3)}, in ${at(PLACE_LIST, i * 5 + 1)}.`));
 export const OUTFITS = OUTFIT_LIST.map((o, i) => mix(short(o.replace(/^(a|an) /, ''), 3), `Dress them in ${o}. They are ${at(POSE_LIST, i * 5 + 2)}, in ${at(PLACE_LIST, i * 3 + 4)}.`));
 export const LIGHT = LIGHT_LIST.map((l, i) => mix(short(l, 3), `They are ${at(POSE_LIST, i * 7)}, in ${at(PLACE_LIST, i * 3 + 2)}, wearing ${at(OUTFIT_LIST, i * 2 + 1)}. Lit by ${l}.`));
@@ -182,13 +190,13 @@ export function planCharacter({ total = 14, changes = [], ideas = '', starts = 1
   for (let i = 0; i < n - nAng; i++) {
     const k = usedK + i, cat = cats[i % cats.length]; cnt[cat]++;
     const bits = [];
+    if (ch.has('angle')) bits.push(`CAMERA (important, follow it): ${at(CAMERA_VIEWS, k * 3 + 2)}.`);
     bits.push(ch.has('pose') ? `Show them ${at(POSE_LIST, k * 5 + 1)}.` : 'Keep the same pose.');
     if (ch.has('outfit')) bits.push(`They are wearing ${at(OUTFIT_LIST, k * 3 + 1)}.`);
     if (ch.has('place')) bits.push(`The setting is ${at(PLACE_LIST, k * 5 + 2)}.`);
     if (ch.has('light')) bits.push(`Lit by ${at(LIGHT_LIST, k * 3 + 1)}.`);
     const own = idea.length ? idea[k % idea.length] : '';
     if (own) bits.push(`Include this idea: ${own}.`);
-    if (ch.has('angle')) bits.push(`Camera: ${at(CAMERA_VIEWS, k * 3 + 2)}.`);
     bits.push(ch.has('place') ? NEW_SCENE : 'Keep the plain background.');
     out.push({ id: `v${rid()}`, cat, label: own ? short(own, 3) : ch.has('pose') ? POSE_LABEL[(k * 5 + 1) % POSE_LABEL.length] : ch.has('outfit') ? short(at(OUTFIT_LIST, k * 3 + 1), 3) : ch.has('light') ? short(at(LIGHT_LIST, k * 3 + 1), 3) : 'New picture', preset: KLEIN_EDIT, prompt: `${KEEP} ${bits.join(' ')}`, settings: { change: 1 }, from: out.length % Math.max(1, starts), lap: Math.floor(k / POSE_LIST.length), status: 'waiting', pick: null, round });
   }

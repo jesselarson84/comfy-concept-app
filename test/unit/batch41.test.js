@@ -245,10 +245,10 @@ test('claude panel batch: one-screen character plan mixes the ticked changes, ev
   assert.equal(vars.length, 14);
   assert.equal(vars.filter((v) => v.cat === 'angles').length, 4);
   const klein = vars.filter((v) => v.cat !== 'angles');
-  assert.ok(klein.every((v) => /Camera: seen/.test(v.prompt) && /NOT copied/.test(v.prompt) && /Lit by/.test(v.prompt) && /wearing/.test(v.prompt)));
+  assert.ok(klein.every((v) => /CAMERA \(important, follow it\): seen/.test(v.prompt) && /NOT copied/.test(v.prompt) && /Lit by/.test(v.prompt) && /wearing/.test(v.prompt)));
   assert.ok(klein.some((v) => /rainy street/.test(v.prompt)) && klein.some((v) => /red scarf/.test(v.prompt)));
   assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 14);
-  assert.ok(new Set(klein.map((v) => v.prompt.match(/Camera: ([^.]*)\./)[1])).size >= 3);
+  assert.ok(new Set(klein.map((v) => v.prompt.match(/CAMERA \(important, follow it\): ([^.]*)\./)[1])).size >= 3);
   assert.ok(CAMERA_VIEWS.length >= 6);
 });
 test('claude panel batch: Keep clothing on means no New outfit; off means New outfit', () => {
@@ -260,4 +260,16 @@ test('claude panel batch: Keep clothing on means no New outfit; off means New ou
 test('claude panel batch: running pose names where the head points', () => {
   const { vars } = planCharacter({ total: 24, changes: ['pose'], starts: 1 });
   assert.ok(vars.some((v) => /running hard[^.]*head and eyes turned the way they run/.test(v.prompt)));
+});
+
+test('PR 56 follow-ups: no invented scars, a strong behind view, running early, class word in the heading', () => {
+  const { vars } = planCharacter({ total: 14, changes: defaultChanges(false), starts: 1 });
+  const klein = vars.filter((v) => v.cat !== 'angles');
+  assert.ok(klein.every((v) => /Add no scars, cuts, tattoos or marks/.test(v.prompt)));
+  assert.ok(CAMERA_VIEWS.some((c) => /directly behind: the back of the head and the shoulders toward the camera, the face not visible/.test(c)));
+  assert.ok(klein.slice(0, 4).some((v) => /running hard/.test(v.prompt)), 'running is among the first Klein pictures');
+  assert.ok(klein.every((v) => v.prompt.indexOf('CAMERA (important') < v.prompt.indexOf('Show them')), 'the camera view comes first');
+  const src = fs.readFileSync(path.join(ROOT, 'app/js/ui/lora-builder.js'), 'utf8');
+  assert.match(src, /defaultKeeps\(\) \{ return this\.p\.kind === 'character' \? \[\] :/);
+  assert.match(src, /noun\(\) \{ const w = String\(this\.p\?\.classWord/);
 });

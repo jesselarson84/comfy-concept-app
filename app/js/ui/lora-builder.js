@@ -366,7 +366,7 @@ export class LoraBuilder {
   }
   /** "Next: ..." at the bottom of a step. */
   nextLine(step) { const g = STEP_HELP[step]; return g ? h('p.lb-next.muted', { dataset: { next: step } }, h('b', {}, 'Next: '), g.next.replace(/^Next,? /, '')) : null; }
-  noun() { const w = String(this.p?.name || '').trim().split(/\s+/).pop(); return (w || typeOf(this.p?.type).unit).toLowerCase(); }
+  noun() { const w = String(this.p?.classWord || '').trim() || String(this.p?.name || '').trim().split(/\s+/).pop(); return (w || typeOf(this.p?.type).unit).toLowerCase(); }
 
   paintList() {
     const n = this.list?.length || 0;
@@ -500,11 +500,11 @@ export class LoraBuilder {
   }
   keepChips() {
     return this.p.kind === 'character'
-      ? [{ id: 'markings', label: 'Keep markings', phrase: 'the markings (scars, tattoos, freckles)' }, { id: 'clothing', label: 'Keep clothing', phrase: 'the clothing' }]
+      ? [{ id: 'markings', label: 'Keep markings', phrase: 'only the markings already on the person in the picture (add no new scars, cuts or tattoos)' }, { id: 'clothing', label: 'Keep clothing', phrase: 'the clothing' }]
       : [{ id: 'colours', label: 'Keep colours', phrase: 'the colours' }, { id: 'materials', label: 'Keep materials', phrase: 'the materials and textures' }, { id: 'rendering', label: 'Keep the rendering', phrase: 'the rendering style' }];
   }
   changesOn() { const p = this.p; return p.changes ?? defaultChanges((p.keeps ?? this.defaultKeeps()).includes('clothing')); }
-  defaultKeeps() { return this.p.kind === 'character' ? ['markings'] : ['colours']; }
+  defaultKeeps() { return this.p.kind === 'character' ? [] : ['colours']; }
   keepText() {
     const p = this.p, on = p.keeps ?? this.defaultKeeps();
     return [...this.keepChips().filter((c) => on.includes(c.id)).map((c) => c.phrase), (p.keepNote || '').trim()].filter(Boolean).join(', ');
