@@ -32,7 +32,7 @@ export function cleanProject(p, id) {
     settings: settingsOf(v.settings), lora: /^[\w./\\ -]{0,160}$/.test(v.lora || '') ? v.lora || '' : '',
     from: Math.max(0, Math.min(50, Math.round(Number(v.from) || 0))), lap: Math.max(0, Math.round(Number(v.lap) || 0)), round: v.round === 2 ? 2 : v.round === 0 ? 0 : 1,
     status: ['waiting', 'making', 'done', 'failed'].includes(v.status) ? v.status : 'waiting', pick: v.pick === 'keep' || v.pick === 'reject' ? v.pick : null, reason: text(v.reason, 40),
-    promptId: text(v.promptId, 80) || null, historyId: text(v.historyId, 80) || null, image: image(v.image), error: text(v.error, 200),
+    src: image(v.src), promptId: text(v.promptId, 80) || null, historyId: text(v.historyId, 80) || null, image: image(v.image), error: text(v.error, 200),
   }));
   const counts = {};
   for (const [k, n] of Object.entries(p.counts && typeof p.counts === 'object' ? p.counts : {})) if (/^\w{1,24}$/.test(k)) counts[k] = Math.max(0, Math.min(40, Math.round(Number(n) || 0)));

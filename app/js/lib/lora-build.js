@@ -160,6 +160,14 @@ export function planVariations(type, counts, { starts = 1, have = [], round = 1 
 export function planBase() {
   return { id: `v${rid()}`, cat: 'base', label: 'Clean start', preset: KLEIN_EDIT, prompt: CLEAN_START_PROMPT, settings: { change: 1 }, from: 0, lap: 0, status: 'waiting', pick: null, round: 0 };
 }
+/** Batch 51: one Claude-requested picture edit (the Claude button on a build step). src = the picture it edits. */
+export const CLAUDE_EDIT_KEEP = 'Keep this picture exactly as it is: the same person, face, hair, body, pose, framing, background and light. Change ONLY this:';
+export function planClaudeEdit({ target, instruction, src, round = 1 }) {
+  const ins = String(instruction || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const short = ins.length > 28 ? `${ins.slice(0, 27)}…` : ins;
+  const base = target === 'base';
+  return { id: `v${rid()}`, cat: base ? 'base' : 'claude', label: base ? 'Clean start (Claude edit)' : `Claude: ${short}`, preset: KLEIN_EDIT, prompt: `${CLAUDE_EDIT_KEEP} ${ins}.`, settings: { change: 1 }, from: 0, lap: 0, status: 'waiting', pick: null, round: base ? 0 : round, src };
+}
 /** Does this build make a clean start first? (Characters only: the other types want the look of the picture kept.) */
 export const needsBase = (p) => p.type === 'character';
 

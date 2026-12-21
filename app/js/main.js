@@ -1214,7 +1214,7 @@ async function nodeScreen() {
 /** LoRA Manager: its own description; training pictures go along small (384 px). */
 function loraScreen() {
   const sc = loraManager.screen();
-  const pictures = (sc.files || []).filter((f) => f instanceof Blob && /^image\//.test(f.type)).map((f, i) => ({ blob: f, meta: { caption: sc.context?.captions?.[i] } }));
+  const pictures = sc.pictures || (sc.files || []).filter((f) => f instanceof Blob && /^image\//.test(f.type)).map((f, i) => ({ blob: f, meta: { caption: sc.context?.captions?.[i] } }));
   return { id: sc.id, label: sc.label, context: `${sc.label}:\n${JSON.stringify(sc.context)}`, pictures, small: true };
 }
 function settingsScreen() {
@@ -1271,8 +1271,13 @@ async function openChat({ screen } = {}) {
     onApplied: async (r) => {
       // The LoRA job's preview prompts: filled in where they are (never starts anything).
       const sample = r.actions.find((a) => a.type === 'samplePrompts');
-      const rest = { ...r, actions: r.actions.filter((a) => a.type !== 'samplePrompts') };
+      const buildEdit = r.actions.find((a) => a.type === 'buildEdit');
+      const rest = { ...r, actions: r.actions.filter((a) => a.type !== 'samplePrompts' && a.type !== 'buildEdit') };
       const changed = [];
+      // batch 51: Claude edits the picture on screen in a LoRA build: one Klein edit, back as a new picture
+      if (buildEdit) {
+        try { await loraManager.builder.claudeEdit(buildEdit.instruction); changed.push('picture edit queued (about 40 s), it comes back as a new picture'); } catch (e) { changed.push(`edit not queued: ${e.message}`); }
+      }
       if (sample && loraManager.setSamplePrompts(sample.prompts)) changed.push(`${sample.prompts.length} preview prompts written`);
       if (!rest.actions.length) return { changed };
       let showForm = null;
