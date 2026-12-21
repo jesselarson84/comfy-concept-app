@@ -114,13 +114,19 @@ export const FIELD_HELP = {
   },
   change: {
     title: 'What can change',
-    what: 'Each new picture mixes the things you tick: a new camera angle, pose, place, outfit and light. The face, hair and body stay the same person.',
+    what: 'Each new picture mixes the things you tick: a new camera view, pose, place, outfit and light (the plain turnaround views are separate and always made). The face, hair and body stay the same person.',
     example: 'All five ticked gives the most variety. Untick New outfit (or tick Keep clothing) if the outfit is part of the character.',
     ifWrong: 'Too few ticked and the pictures look alike, which teaches the LoRA the wrong things.',
   },
+  turn: {
+    title: 'Turnaround',
+    what: 'Seven views round your character on the plain background: front-right, right side, back-right, back, back-left, left side and front-left. Your clean start is the front. They are always made once, so the LoRA always sees the back and the sides.',
+    example: 'Back and side views are what let the LoRA draw your character from behind.',
+    ifWrong: 'A view that comes out wrong can be rejected in Pick, and Make more fills the gap.',
+  },
   count: {
-    title: 'How many new pictures',
-    what: 'How many new pictures to make. For a character each one mixes the changes you tick (angle, pose, place, outfit, light). For other kinds, per group. Angles: the same person from different sides. Poses in new places: new pose, new place and new outfit each time. Outfits: different clothes. Light in new places: different light and place.',
+    title: 'How many other pictures',
+    what: 'How many new pictures to make. For a character each one mixes the changes you tick (camera view, pose, place, outfit, light), on top of the 7 turnaround views. For other kinds, per group. Poses in new places: new pose, new place and new outfit each time. Outfits: different clothes. Light in new places: different light and place.',
     example: 'Defaults add up to about 18. About 15 to 30 kept pictures train well.',
     ifWrong: 'Too few and the LoRA copies your one picture. Too many costs PC time (about 40 seconds each). More of one kind and none of the others leaves a gap.',
   },

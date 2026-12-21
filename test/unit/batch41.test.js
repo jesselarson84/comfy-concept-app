@@ -147,7 +147,7 @@ test('225: eight types, each with a plan; characters get angles (Camera Angles),
   assert.deepEqual(BUILD_TYPES.map((t) => t.kind), ['character', 'style', 'style', 'style', 'style', 'style', 'style', 'style'], 'the two training presets are reused');
   const cats = categoriesFor('character');
   assert.deepEqual(cats.map((c) => [c.id, c.preset]), [['angles', CAMERA_ANGLES], ['poses', KLEIN_EDIT], ['outfits', KLEIN_EDIT], ['light', KLEIN_EDIT]]);
-  for (const t of BUILD_TYPES) for (const c of categoriesFor(t.id)) { assert.ok(c.list.length >= 8 && c.target >= 3, `${t.id}/${c.id}`); for (const i of c.list) assert.ok(i.label); }
+  for (const t of BUILD_TYPES) for (const c of categoriesFor(t.id)) { assert.ok(c.list.length >= 7 && c.target >= 3, `${t.id}/${c.id}`); for (const i of c.list) assert.ok(i.label); }
   for (const f of ['wf-camera-angles', 'flux3-klein-edit', 'flux3-klein-t2i']) assert.ok(fs.existsSync(path.join(ROOT, 'workflows/ai', f + '.json')), f);
   assert.equal(CAMERA_ANGLES, 'ai:wf-camera-angles'); assert.equal(KLEIN_T2I, 'ai:flux3-klein-t2i');
   // the camera angle settings are real options of the preset
@@ -160,22 +160,22 @@ test('225: eight types, each with a plan; characters get angles (Camera Angles),
 test('225: the plan, round 2, kept set, coverage and progress', () => {
   const p = newProject({ type: 'character', name: 'Pimbo', starts: [{ filename: 'a.png', subfolder: 'concept-build/x', type: 'input' }] });
   assert.equal(p.kind, 'character'); assert.equal(p.step, 'pictures');
-  assert.deepEqual(p.counts, { angles: 4, poses: 6, outfits: 4, light: 4 });
+  assert.deepEqual(p.counts, { angles: 7, poses: 6, outfits: 4, light: 4 });
   assert.equal(defaultCounts('theme', 1).objects, 12);
   const vars = planVariations('character', p.counts, { starts: 1 });
-  assert.equal(vars.length, 18);
-  assert.equal(vars.filter((v) => v.cat === 'angles').length, 4);
+  assert.equal(vars.length, 21);
+  assert.equal(vars.filter((v) => v.cat === 'angles').length, 7);
   assert.ok(vars.filter((v) => v.cat === 'angles').every((v) => v.preset === CAMERA_ANGLES && v.settings.azimuth));
   assert.ok(vars.filter((v) => v.cat === 'poses').every((v) => v.preset === KLEIN_EDIT && /keep the same facial features, age, skin, hair and body build/.test(v.prompt) && !/clothing/.test(v.prompt)));
-  assert.equal(new Set(vars.map((v) => v.id)).size, 18);
+  assert.equal(new Set(vars.map((v) => v.id)).size, 21);
   // a second round of the same plan uses the next ideas / a new lap, never the same prompt twice in a row
   const more = planVariations('character', { poses: 8 }, { starts: 1, have: vars });
   assert.equal(more.length, 8); assert.notEqual(more[0].prompt, vars.find((v) => v.cat === 'poses').prompt);
-  assert.equal(makeMinutes(18), 12);
+  assert.equal(makeMinutes(21), 14);
   p.vars = vars.map((v, i) => ({ ...v, status: i < 12 ? 'done' : 'making', image: i < 12 ? { filename: `p${i}.png`, subfolder: '', type: 'output' } : null, pick: i < 6 ? 'keep' : i < 8 ? 'reject' : null }));
-  assert.deepEqual(counts(p), { total: 18, done: 12, making: 6, failed: 0, keep: 6, reject: 2, toPick: 4 });
+  assert.deepEqual(counts(p), { total: 21, done: 12, making: 9, failed: 0, keep: 6, reject: 2, toPick: 4 });
   assert.equal(keptSet(p).length, 7, 'the starting picture + 6 kept');
-  assert.deepEqual(coverage(p).map((c) => [c.id, c.kept]), [['angles', 4], ['poses', 2], ['outfits', 0], ['light', 0]]);
+  assert.deepEqual(coverage(p).map((c) => [c.id, c.kept]), [['angles', 6], ['poses', 0], ['outfits', 0], ['light', 0]]);
   assert.equal(hasBackView(p), true, 'the back angle is among the kept angles');
   p.step = 'making';
   const pr = progressOf(p);
@@ -243,19 +243,31 @@ import { planCharacter, defaultChanges, CAMERA_VIEWS } from '../../app/js/lib/lo
 test('claude panel batch: one-screen character plan mixes the ticked changes, every Klein picture has a camera view and a head direction', () => {
   const { vars, counts } = planCharacter({ total: 14, changes: defaultChanges(false), ideas: 'rainy street, red scarf', starts: 1 });
   assert.equal(vars.length, 14);
-  assert.equal(vars.filter((v) => v.cat === 'angles').length, 4);
-  const klein = vars.filter((v) => v.cat !== 'angles');
+  assert.equal(vars.filter((v) => v.cat === 'angles').length, 0, 'the turnaround is its own step, not part of the plan');
+  const klein = vars;
   assert.ok(klein.every((v) => /CAMERA \(important, follow it\): seen/.test(v.prompt) && /NOT copied/.test(v.prompt) && /Lit by/.test(v.prompt) && /wearing/.test(v.prompt)));
   assert.ok(klein.some((v) => /rainy street/.test(v.prompt)) && klein.some((v) => /red scarf/.test(v.prompt)));
   assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 14);
   assert.ok(new Set(klein.map((v) => v.prompt.match(/CAMERA \(important, follow it\): ([^.]*)\./)[1])).size >= 3);
   assert.ok(CAMERA_VIEWS.length >= 6);
 });
+import { planTurnaround, TURNAROUND, trainSet } from '../../app/js/lib/lora-build.js';
+test('turnaround: 7 fixed Camera Angles views from the clean start, made once, kept for training', () => {
+  assert.equal(TURNAROUND.length, 7);
+  const t = planTurnaround({ starts: 1 });
+  assert.deepEqual(t.map((v) => v.settings.azimuth.replace('<sks> ', '')), ['front-right quarter view', 'right side view', 'back-right quarter view', 'back view', 'back-left quarter view', 'left side view', 'front-left quarter view']);
+  assert.ok(t.every((v) => v.cat === 'angles' && v.preset === CAMERA_ANGLES && v.from === 0 && v.round === 1));
+  assert.deepEqual(planTurnaround({ starts: 1, have: t }), [], 'made once');
+  const p = { starts: [{ filename: 's.png' }], vars: [...t.map((v, i) => ({ ...v, pick: 'keep', image: { filename: `t${i}.png` } })), ...Array.from({ length: 30 }, (_, i) => ({ id: `k${i}`, cat: 'poses', label: 'x', pick: 'keep', round: 1, image: { filename: `k${i}.png` } }))] };
+  const { use } = trainSet(p, 20);
+  assert.equal(use.filter((x) => x.cat === 'angles').length, 7, 'the turnaround always goes to training');
+  assert.equal(defaultCounts('character', 1).angles, 7); assert.equal(defaultCounts('character', 6).angles, 7);
+});
 test('claude panel batch: Keep clothing on means no New outfit; off means New outfit', () => {
   assert.ok(defaultChanges(false).includes('outfit'));
   assert.ok(!defaultChanges(true).includes('outfit'));
   const { vars } = planCharacter({ total: 8, changes: defaultChanges(true), starts: 1 });
-  assert.ok(vars.filter((v) => v.cat !== 'angles').every((v) => !/wearing/.test(v.prompt)));
+  assert.ok(vars.every((v) => !/wearing/.test(v.prompt)));
 });
 test('claude panel batch: running pose names where the head points', () => {
   const { vars } = planCharacter({ total: 24, changes: ['pose'], starts: 1 });
@@ -272,4 +284,14 @@ test('PR 56 follow-ups: no invented scars, a strong behind view, running early, 
   const src = fs.readFileSync(path.join(ROOT, 'app/js/ui/lora-builder.js'), 'utf8');
   assert.match(src, /defaultKeeps\(\) \{ return this\.p\.kind === 'character' \? \[\] :/);
   assert.match(src, /noun\(\) \{ const w = String\(this\.p\?\.classWord/);
+});
+
+test('Camera Angles has a Turntable choice that main.js turns into one job per other view', () => {
+  const a = JSON.parse(read('workflows/ai/wf-camera-angles.json')).preset.params.azimuth;
+  assert.equal(a.options.at(-1), 'turntable'); assert.match(a.labels.turntable, /Turntable: all 7 other views/);
+  const others = a.options.filter((o) => o !== 'turntable' && !/\bfront view$/.test(o));
+  assert.equal(others.length, 7);
+  assert.deepEqual(others.map((o) => o.replace('<sks> ', '')), TURNAROUND.map((t) => t.settings.azimuth.replace('<sks> ', '')), 'the same 7 views as the LoRA Build turnaround, in the same order');
+  const main = read('app/js/main.js');
+  assert.match(main, /params\.azimuth === 'turntable'/); assert.match(main, /applyPresetParams\(ai, workflow, jp, filled\)/);
 });

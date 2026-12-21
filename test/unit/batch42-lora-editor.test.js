@@ -119,7 +119,7 @@ test('lora build: round-2 extras are made as round 2', () => {
 });
 
 test('lora build: over the training limit the starting pictures and round-2 keeps stay, round-1 keeps are cut', () => {
-  const kept = (n, round) => Array.from({ length: n }, (_, i) => v({ id: `r${round}-${i}`, label: `R${round} ${i}`, pick: 'keep', image: { filename: `r${round}-${i}.png` }, round }));
+  const kept = (n, round) => Array.from({ length: n }, (_, i) => v({ cat: 'poses', id: `r${round}-${i}`, label: `R${round} ${i}`, pick: 'keep', image: { filename: `r${round}-${i}.png` }, round }));
   const p = proj({ starts: [{ filename: 's1.png' }, { filename: 's2.png' }], vars: [...kept(28, 1), ...kept(6, 2)] });
   assert.equal(keptSet(p).length, 36);
   const { use, dropped } = trainSet(p);

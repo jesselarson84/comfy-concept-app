@@ -23,7 +23,7 @@ import { splitOutputs } from '../lib/outputs.js';
 import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
-  newProject, triggerOf, classOf, planBase, planCharacter, CHANGES, defaultChanges, planClaudeEdit, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
+  newProject, triggerOf, classOf, planBase, planCharacter, planTurnaround, CHANGES, defaultChanges, planClaudeEdit, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
 } from '../lib/lora-build.js';
 import { STEP_HELP, FIELD_HELP } from '../lib/lora-build-help.js';
 
@@ -737,13 +737,14 @@ export class LoraBuilder {
       h('p.lb-lead.muted', {}, 'Pick how many pictures and what can change. I mix it up so no two look alike. Nothing is made until you tap Make.'),
       h('div.lb-cols', {}, h('div.lb-col', {}, see, big, h('p.lt-note', {}, 'Every new picture is made from this one.'), this.lbl('Anything else it must keep', 'keepNote', 'optional'), keep),
         h('div.lb-col', {},
-          h('div.lb-plan-row.lb-total-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'How many new pictures ', this.info('count')), h('small', {}, `About ${makeMinutes(total)} min on the PC`)),
+          h('div.lb-card.lb-turn', { dataset: { turn: '1' } }, h('b', {}, 'Turnaround: 7 views, always made ', this.info('turn')), h('p.lt-note', {}, p.vars.some((v) => v.cat === 'angles') ? 'Already made. They stay as they are.' : 'Front-right, right side, back-right, back, back-left, left side and front-left, from your clean start on the plain background. These are on top of the number below.')),
+          h('div.lb-plan-row.lb-total-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'How many other pictures ', this.info('count')), h('small', {}, `About ${makeMinutes(total)} min on the PC`)),
             h('span.lb-stepper', {}, h('button', { type: 'button', 'aria-label': 'Fewer pictures', dataset: { act: 'lb-less' }, onclick: () => setTotal(-2) }, h('i.i.i-minus')), h('b.lb-count', { 'aria-label': 'Picture count' }, String(total)), h('button', { type: 'button', 'aria-label': 'More pictures', dataset: { act: 'lb-more' }, onclick: () => setTotal(2) }, h('i.i.i-plus')))),
           h('div.lb-card', {}, h('b', {}, 'What can change in each picture ', this.info('change')), h('p.lt-note', {}, 'Each picture mixes the ones you tick, so one picture can have a new angle and new light together.'), h('div.lb-chips', {}, ...chips)),
           h('div.lb-card', {}, this.lbl('Your ideas', 'ideas', 'optional'), h('p.lt-note', {}, 'Places, clothes, moods or things you want to see. I work them in.'), ideas))),
-      h('p.lt-note.lb-total', {}, `${total} new pictures, about ${makeMinutes(total)} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
+      h('p.lt-note.lb-total', {}, `${total} new pictures${p.vars.some((v) => v.cat === 'angles') ? '' : ' plus the 7 turnaround views'}, about ${makeMinutes(total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7))} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !total, onclick: () => this.makeFromPlan() }, `Make the first ${total}`)),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !total, onclick: () => this.makeFromPlan() }, `Make the first ${total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7)}`)),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
   bump(cat, d) { const p = this.p; p.counts[cat] = Math.max(0, Math.min(24, (Number(p.counts[cat]) || 0) + d)); this.saveSoon(); this.paintLater(); }
@@ -751,7 +752,7 @@ export class LoraBuilder {
   async makeFromPlan() {
     const p = this.p;
     let add;
-    if (p.kind === 'character') { const r = planCharacter({ total: p.total ?? 14, changes: this.changesOn(), ideas: p.ideas, starts: p.starts.length, have: p.vars }); add = r.vars; p.counts = { ...(p.counts || {}), ...r.counts }; }
+    if (p.kind === 'character') { const r = planCharacter({ total: p.total ?? 14, changes: this.changesOn(), ideas: p.ideas, starts: p.starts.length, have: p.vars }); const turn = planTurnaround({ starts: p.starts.length, have: p.vars }); add = [...turn, ...r.vars]; p.counts = { ...(p.counts || {}), ...r.counts, angles: 7 }; }
     else add = planVariations(p.type, p.counts, { starts: p.starts.length, have: p.vars });
     if (!add.length) return;
     p.vars.push(...add);

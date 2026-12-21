@@ -26,7 +26,7 @@ test('Qwen Edit 2511: Lightning Off / 4-step / 8-step picks the LoRA file and th
 test('Camera Angles: the three choices build the LoRA prompt "<sks> view height distance"; no prompt box', () => {
   const p = load('wf-camera-angles');
   assert.ok(p.ok, p.error);
-  assert.equal(p.manifest.params.azimuth.options.length, 8);
+  assert.equal(p.manifest.params.azimuth.options.length, 9, '8 views + the Turntable choice');
   const g = run(p, { azimuth: '<sks> back-left quarter view', elevation: 'high-angle shot', distance: 'wide shot' });
   const a = g['31'].inputs, b = g['32'].inputs;
   assert.equal([a.string_a, a.string_b].join(a.delimiter) + b.delimiter + b.string_b, '<sks> back-left quarter view high-angle shot wide shot');
