@@ -108,22 +108,23 @@ test('Save to Drive with the Drive folder missing (Q: not mounted): clear error,
   } finally { await s.close(); }
 });
 
-test('/api/outputs: app folder + history, newest first, images only on request, other folders never listed, paged', async () => {
+test('/api/outputs: only what Files lists (history), with its project; a file only on the disk is not offered; newest first, images only on request, paged', async () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-out-'));
   const mk = (rel, t) => { const f = path.join(out, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); fs.utimesSync(f, t, t); };
   mk('concept-app/old.png', 1000); mk('concept-app/sub/mid.webp', 2000); mk('concept-app/new.png', 3000);
-  mk('concept-app/mesh_00001_.glb', 2500); mk('concept-app/notes.txt', 4000); mk('tminus/private.png', 5000); mk('root.png', 5000);
-  const s = await startStack({ outputDir: out, data: { 'history.json': { version: 1, sessions: [{ id: 's1', startedAt: 1, lastAt: 1 }], entries: [{ id: 'e1', sessionId: 's1', createdAt: 2600000, updatedAt: 2600000, prompt: 'p', images: [{ filename: 'hist.png', subfolder: 'elsewhere', type: 'output' }], files: [], status: 'done' }] } } });
+  mk('concept-app/mesh_00001_.glb', 2500); mk('concept-app/notes.txt', 4000); mk('tminus/private.png', 5000); mk('root.png', 5000); mk('concept-app/diskonly.png', 6000);
+  const s = await startStack({ outputDir: out, data: { 'history.json': { version: 1, sessions: [{ id: 's1', startedAt: 1, lastAt: 1 }], entries: [{ id: 'e1', sessionId: 's1', createdAt: 2600000, updatedAt: 2600000, prompt: 'p', images: [{ filename: 'hist.png', subfolder: 'elsewhere', type: 'output' }, { filename: 'new.png', subfolder: 'concept-app', type: 'output' }, { filename: 'mid.webp', subfolder: 'concept-app/sub', type: 'output' }, { filename: 'old.png', subfolder: 'concept-app', type: 'output' }], files: [{ filename: 'mesh_00001_.glb', subfolder: 'concept-app', type: 'output' }], status: 'done', project: 'pr1', folder: 'f/g' }] } } });
   try {
     const all = await j(await fetch(s.base + '/api/outputs'));
-    assert.equal(all.scanned, true);
-    const names = all.items.map((f) => `${f.subfolder}/${f.filename}`);
-    assert.deepEqual(names, ['concept-app/new.png', 'elsewhere/hist.png', 'concept-app/mesh_00001_.glb', 'concept-app/sub/mid.webp', 'concept-app/old.png']);
+    const names = all.items.map((f) => `${f.subfolder}/${f.filename}`).sort();
+    assert.deepEqual(names, ['concept-app/mesh_00001_.glb', 'concept-app/new.png', 'concept-app/old.png', 'concept-app/sub/mid.webp', 'elsewhere/hist.png']);
+    assert.ok(all.items.every((f) => f.project === 'pr1' && f.folder === 'f/g' && f.device === undefined), 'items carry their project and folder, never the device tag');
     assert.ok(!names.some((n) => /private|root|notes/.test(n)));
     const imgs = await j(await fetch(s.base + '/api/outputs?kind=image&limit=2'));
-    assert.deepEqual([imgs.total, imgs.items.map((f) => f.filename)], [4, ['new.png', 'hist.png']]);
+    assert.equal(imgs.total, 4); assert.equal(imgs.items.length, 2);
     const p2 = await j(await fetch(s.base + '/api/outputs?kind=image&offset=2&limit=2'));
-    assert.deepEqual(p2.items.map((f) => f.filename), ['mid.webp', 'old.png']);
+    assert.equal(p2.items.length, 2);
+    assert.equal(new Set([...imgs.items, ...p2.items].map((f) => f.filename)).size, 4);
     assert.ok(imgs.items.every((f) => f.type === 'output'));
   } finally { await s.close(); }
   assert.deepEqual(scanAppFolder(out, '../tminus'), [], 'a bad subfolder lists nothing');

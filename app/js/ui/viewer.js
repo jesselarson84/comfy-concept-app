@@ -151,8 +151,10 @@ export class Viewer {
    * edge: { can(dir), go(dir) } - a neighbour past either end (Files: videos, audio, 3D).
    * replace: takes over the Back entry of the player it replaces; dir: slides in from that side.
    */
-  open(getItems, index, { edge = null, replace = false, dir = 0 } = {}) {
+  open(getItems, index, { edge = null, replace = false, dir = 0, bare = false } = {}) {
     this.getItems = getItems;
+    // Batch 54: bare = just the pictures (swipe, pinch, thumbnails): no ⋮ menu (no Reuse / Favorite / Delete) and no Details, for the LoRA Build's pictures
+    this.bare = !!bare; this.moreBtn.hidden = this.bare; this.meta.classList.toggle('bare', this.bare);
     this.edge = edge;
     this.index = Math.max(0, index);
     const wasHidden = this.root.hidden;
@@ -313,7 +315,7 @@ export class Viewer {
 
   // ---- ⋮ menu ----------------------------------------------------------------
   openMenu() {
-    const it = this.current(); if (!it) return;
+    const it = this.current(); if (!it || this.bare) return;
     const run = (fn) => () => { const cur = this.current(); if (cur) fn(cur); };
     this.menu.open(this.moreBtn, [
       { items: [{ act: 'favorite', icon: it.favorite ? 'i-star-fill' : 'i-star', label: it.favorite ? 'Remove from favorites' : 'Favorite', on: !!it.favorite, fn: () => this.favorite() }] },
@@ -342,7 +344,7 @@ export class Viewer {
 
   // ---- details sheet ----------------------------------------------------------
   openDetails() {
-    if (!this.current() || this.details) return;
+    if (!this.current() || this.details || this.bare) return;
     this.detailsBody = h('div.vd-body');
     this.detailsScrim = h('div.sheet-scrim.vd-scrim', { onclick: () => this.closeDetails() });
     this.details = h('div.sheet.viewer-details', { role: 'dialog', 'aria-label': 'Details' },

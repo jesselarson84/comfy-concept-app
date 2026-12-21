@@ -5,7 +5,7 @@
   "label": "Camera Angles",
   "menuPath": "Concept/Camera Angles",
   "menuOrder": 5,
-  "source": "Batch 35: Qwen Image Edit 2511 preset + fal Qwen-Image-Edit-2511-Multiple-Angles-LoRA (Apache 2.0, huggingface.co/fal). Prompt format \"<sks> [view] [height] [distance]\" from its model card. Tested on the RTX 5080 against the same seed at strength 0: the LoRA follows the asked view, height and distance where the plain model often does not.",
+  "source": "Batch 35: Qwen Image Edit 2511 preset + fal Qwen-Image-Edit-2511-Multiple-Angles-LoRA (Apache 2.0, huggingface.co/fal). Prompt format \"<sks> [view] [height] [distance]\" from its model card. Tested on the RTX 5080 against the same seed at strength 0: the LoRA follows the asked view, height and distance where the plain model often does not.; 2026-12-21: Sharpen option (4x-UltraSharp then back to ~1.5 MP) used by the LoRA Build turnaround",
   "output": "image",
   "description": "The same subject from another camera position: pick the side, the camera height and the distance (Qwen Image Edit 2511 + the Multiple-Angles LoRA, 96 positions). Works best on one clear subject. Pick View from: Turntable to get every angle of one picture as a batch.",
   "params": {
@@ -36,7 +36,7 @@
      "<sks> back-left quarter view": "Back left",
      "<sks> left side view": "Left side",
      "<sks> front-left quarter view": "Front left",
-    "turntable": "Turntable: all 7 other views"
+     "turntable": "Turntable: all 7 other views"
     },
     "info": "Which side the camera looks from, going round the subject: front, the quarter views between, the sides and the back. Turntable makes all 7 other views in one go (front right, right side, back right, back, back left, left side, front left), one picture each, with the same height and distance."
    },
@@ -224,6 +224,39 @@
      }
     },
     "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
+   },
+   "sharp": {
+    "node": "47",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     "off",
+     "on"
+    ],
+    "default": "off",
+    "label": "Sharpen",
+    "control": "seg",
+    "labels": {
+     "off": "Off",
+     "on": "On"
+    },
+    "set": {
+     "off": [
+      {
+       "node": "47",
+       "input": "switch",
+       "value": false
+      }
+     ],
+     "on": [
+      {
+       "node": "47",
+       "input": "switch",
+       "value": true
+      }
+     ]
+    },
+    "info": "Makes the finished picture about 1.5 times bigger in area and crisper: an upscale model enlarges it 4x and it is scaled back to about 1.5 megapixels, so faces and fabric have more detail. Nothing is repainted. The LoRA Build uses it for the turnaround."
    }
   },
   "maxBatch": 4,
@@ -252,7 +285,8 @@
    }
   ],
   "info": {
-   "image": "The picture to see from another angle: one clear subject (a character, a product, a vehicle) works best. The result keeps its shape."
+   "image": "The picture to see from another angle: one clear subject (a character, a product, a vehicle) works best. The result keeps its shape.",
+   "prompt": "Optional: what must stay the same, in a sentence (for example \"The same man: grey hair, glasses on his head. Only the camera angle changes.\"). It is added after the camera instruction. The LoRA Build uses it to keep the same person."
   }
  },
  "workflow": {
@@ -326,7 +360,7 @@
   "7": {
    "inputs": {
     "prompt": [
-     "32",
+     "49",
      0
     ],
     "clip": [
@@ -430,71 +464,11 @@
     "title": "VAE Decode"
    }
   },
-  "40": {
-   "inputs": {
-    "image": [
-     "6",
-     0
-    ],
-    "flip_method": "y-axis: horizontally"
-   },
-   "class_type": "ImageFlip",
-   "_meta": {
-    "title": "Mirror the input"
-   }
-  },
-  "41": {
-   "inputs": {
-    "switch": false,
-    "on_false": [
-     "6",
-     0
-    ],
-    "on_true": [
-     "40",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "Mirror input on/off"
-   }
-  },
-  "42": {
-   "inputs": {
-    "image": [
-     "11",
-     0
-    ],
-    "flip_method": "y-axis: horizontally"
-   },
-   "class_type": "ImageFlip",
-   "_meta": {
-    "title": "Mirror the result back"
-   }
-  },
-  "43": {
-   "inputs": {
-    "switch": false,
-    "on_false": [
-     "11",
-     0
-    ],
-    "on_true": [
-     "42",
-     0
-    ]
-   },
-   "class_type": "ComfySwitchNode",
-   "_meta": {
-    "title": "Mirror result on/off"
-   }
-  },
   "12": {
    "inputs": {
     "filename_prefix": "concept-app/camera_angle",
     "images": [
-     "43",
+     "47",
      0
     ]
    },
@@ -608,6 +582,148 @@
    "class_type": "StringConcatenate",
    "_meta": {
     "title": "Camera prompt"
+   }
+  },
+  "40": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ],
+    "flip_method": "y-axis: horizontally"
+   },
+   "class_type": "ImageFlip",
+   "_meta": {
+    "title": "Mirror the input"
+   }
+  },
+  "41": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "6",
+     0
+    ],
+    "on_true": [
+     "40",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mirror input on/off"
+   }
+  },
+  "42": {
+   "inputs": {
+    "image": [
+     "11",
+     0
+    ],
+    "flip_method": "y-axis: horizontally"
+   },
+   "class_type": "ImageFlip",
+   "_meta": {
+    "title": "Mirror the result back"
+   }
+  },
+  "43": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "11",
+     0
+    ],
+    "on_true": [
+     "42",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mirror result on/off"
+   }
+  },
+  "44": {
+   "inputs": {
+    "model_name": "4x-UltraSharp.safetensors"
+   },
+   "class_type": "UpscaleModelLoader",
+   "_meta": {
+    "title": "Load Upscale Model (sharpen)"
+   }
+  },
+  "45": {
+   "inputs": {
+    "upscale_model": [
+     "44",
+     0
+    ],
+    "image": [
+     "43",
+     0
+    ]
+   },
+   "class_type": "ImageUpscaleWithModel",
+   "_meta": {
+    "title": "Sharpen: upscale 4x (model)"
+   }
+  },
+  "46": {
+   "inputs": {
+    "upscale_method": "lanczos",
+    "scale_by": 0.3,
+    "image": [
+     "45",
+     0
+    ]
+   },
+   "class_type": "ImageScaleBy",
+   "_meta": {
+    "title": "Sharpen: back to about 1.5 MP"
+   }
+  },
+  "47": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "43",
+     0
+    ],
+    "on_true": [
+     "46",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Sharpen on/off"
+   }
+  },
+  "48": {
+   "inputs": {
+    "value": ""
+   },
+   "class_type": "PrimitiveString",
+   "_meta": {
+    "title": "Keep note #prompt"
+   }
+  },
+  "49": {
+   "inputs": {
+    "string_a": [
+     "32",
+     0
+    ],
+    "string_b": [
+     "48",
+     0
+    ],
+    "delimiter": " "
+   },
+   "class_type": "StringConcatenate",
+   "_meta": {
+    "title": "Camera prompt + keep note"
    }
   }
  }

@@ -323,6 +323,8 @@ const loraManager = new LoraManager({
   generate: (job) => builderGenerate(job), queue, comfy,
   // batch 50: "Move to project" in a build's menu uses the same project sheet as Files
   pickProject: () => projectSheet.pick({ title: 'Move build to…', move: true }), projectName: (id) => projectLabel(id),
+  // batch 54: tap a build picture: the Files viewer (swipe through the set, pinch, close), bare: no Reuse / Favorite / Delete
+  openPictures: (getItems, index) => viewer.open(getItems, index, { bare: true }),
 });
 /** Open the LoRA Manager (switching over from Files or the node view takes over their Back entry). */
 async function openLoras(o = {}) {
@@ -1283,7 +1285,7 @@ async function openChat({ screen } = {}) {
       let result = null;
       // batch 51: Claude edits the picture on screen in a LoRA build: one Klein edit, back as a new picture
       if (buildEdit) {
-        try { const v = await loraManager.builder.claudeEdit(buildEdit.instruction); result = { beforeImage: v.src, live: v }; changed.push('picture edit queued (about 40 s), it comes back as a new picture'); } catch (e) { changed.push(`edit not queued: ${e.message}`); }
+        try { const v = await loraManager.builder.claudeEdit(buildEdit.instruction); result = { beforeImage: v.root || v.src, live: v, undo: () => loraManager.builder.undoEdit(v) }; changed.push('picture edit queued (about 40 s), it comes back as a new picture'); } catch (e) { changed.push(`edit not queued: ${e.message}`); }
       }
       if (sample && loraManager.setSamplePrompts(sample.prompts)) changed.push(`${sample.prompts.length} preview prompts written`);
       if (!rest.actions.length) return { changed, result };

@@ -69,7 +69,7 @@
  "7": {
   "inputs": {
    "prompt": [
-    "32",
+    "49",
     0
    ],
    "clip": [
@@ -177,7 +177,7 @@
   "inputs": {
    "filename_prefix": "concept-app/camera_angle",
    "images": [
-    "43",
+    "47",
     0
    ]
   },
@@ -351,6 +351,88 @@
   "class_type": "ComfySwitchNode",
   "_meta": {
    "title": "Mirror result on/off"
+  }
+ },
+ "44": {
+  "inputs": {
+   "model_name": "4x-UltraSharp.safetensors"
+  },
+  "class_type": "UpscaleModelLoader",
+  "_meta": {
+   "title": "Load Upscale Model (sharpen)"
+  }
+ },
+ "45": {
+  "inputs": {
+   "upscale_model": [
+    "44",
+    0
+   ],
+   "image": [
+    "43",
+    0
+   ]
+  },
+  "class_type": "ImageUpscaleWithModel",
+  "_meta": {
+   "title": "Sharpen: upscale 4x (model)"
+  }
+ },
+ "46": {
+  "inputs": {
+   "upscale_method": "lanczos",
+   "scale_by": 0.3,
+   "image": [
+    "45",
+    0
+   ]
+  },
+  "class_type": "ImageScaleBy",
+  "_meta": {
+   "title": "Sharpen: back to about 1.5 MP"
+  }
+ },
+ "47": {
+  "inputs": {
+   "switch": false,
+   "on_false": [
+    "43",
+    0
+   ],
+   "on_true": [
+    "46",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Sharpen on/off"
+  }
+ },
+ "48": {
+  "inputs": {
+   "value": ""
+  },
+  "class_type": "PrimitiveString",
+  "_meta": {
+   "title": "Keep note #prompt"
+  }
+ },
+ "49": {
+  "inputs": {
+   "string_a": [
+    "32",
+    0
+   ],
+   "string_b": [
+    "48",
+    0
+   ],
+   "delimiter": " "
+  },
+  "class_type": "StringConcatenate",
+  "_meta": {
+   "title": "Camera prompt + keep note"
   }
  }
 }

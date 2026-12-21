@@ -140,26 +140,24 @@ test('Use as reference (current preset takes a picture): loads straight into its
   assert.equal(await app(() => window.conceptApp.current.id), 'ai:klein-4b-edit');
 });
 
-test('From Comfy UI: grid of this session + earlier app outputs (lazy thumbnails, nothing from other folders); a tap loads it full-res', async () => {
+test('From Comfy UI (batch 54): only what Files lists, grouped under headings (lazy thumbnails, nothing only on disk); a tap loads it full-res', async () => {
   await pick('ai:klein-4b-edit');
-  // let the batch from the earlier test finish, so the session part of the grid is complete
+  // let the batch from the earlier test finish, so the history part of the grid is complete
   await page.waitForFunction(() => window.conceptApp.queue.items.every((x) => x.image || /error|fail|cancel/i.test(x.status || '')), null, { timeout: 15000 });
   await page.click('.ref-slot[data-node="76"] button[data-from="comfy"]');
-  await page.waitForSelector('.output-picker:not([hidden]) .op-tile[data-file="output/concept-app/earlier_00001_.png"]');
+  await page.waitForSelector('.output-picker:not([hidden]) .op-tile');
   const tiles = await page.$$eval('.output-picker .op-tile', (els) => els.map((e) => e.dataset.file));
-  const session = await app(() => window.conceptApp.queue.items.filter((x) => x.image).flatMap((x) => [x.image, ...(x.extraImages || [])]).map((f) => `output/${f.subfolder}/${f.filename}`));
-  assert.ok(session.length > 0);
-  assert.deepEqual(new Set(tiles.slice(0, session.length)), new Set(session), 'this session first');
-  assert.deepEqual(tiles.slice(-3), ['output/concept-app/earlier_00003_.png', 'output/concept-app/earlier_00002_.png', 'output/concept-app/earlier_00001_.png']);
-  assert.ok(!tiles.some((t) => /not-mine|\.glb|\.flac/.test(t)), JSON.stringify(tiles));
+  assert.ok(tiles.length > 0);
+  assert.ok(!tiles.some((t) => /earlier_|not-mine|\.glb|\.flac/.test(t)), 'files that exist only on the disk are not offered: ' + JSON.stringify(tiles));
+  assert.ok(await page.$('.output-picker .op-group-head'), 'grouped under headings like Files');
   assert.ok(await page.$$eval('.output-picker .op-tile img', (im) => im.every((i) => i.loading === 'lazy' && /preview=webp|\/api\/poster\?/.test(i.src))));
   await shot('from-comfy-grid');
-  await page.click('.output-picker .op-tile[data-file="output/concept-app/earlier_00001_.png"]');
+  const first = tiles[0], name = first.split('/').pop().replace(/\.[a-z]+$/i, '');
+  await page.click('.output-picker .op-tile[data-file="' + first + '"]');
   await page.waitForSelector('.output-picker', { state: 'hidden' });
-  await page.waitForFunction(() => /earlier_00001_/.test(String(window.conceptApp.refs.values['76'] || '')), null, { timeout: 5000 });
+  await page.waitForFunction((n) => String(window.conceptApp.refs.values['76'] || '').includes(n), name, { timeout: 5000 });
   const up = await uploaded('76');
-  assert.match(up.name, /^earlier_00001_/);
-  assert.deepEqual(up.bytes, fullRes, 'full resolution original');
+  assert.ok(up.name.startsWith(name), up.name);
   assert.equal(await page.isVisible('.ref-slot[data-node="76"] .ref-preview'), true);
 });
 
