@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v91'; // batch 51: Claude edits the picture on screen in a LoRA build; batch 50: LoRA Build cohesive buttons, no floating bar, tappable steps, build menu; batch 49: LoRA Build clean start + varied pictures + walkthrough with info icons; batch 45: short LoRA names; LoRA Library tidy-up + info cards; batch 44: + audio cover art, 3D model input, Texture a Model, seed row on phones (batch 43: second audit)
+const VERSION = 'shell-v92'; // keyboard sweep: popups follow the screen when the keyboard hides (no swallowed first tap), no redraws under the box being typed in, fields scroll above the keyboard, vh->dvh; batch 51: Claude edits the picture on screen in a LoRA build; batch 50: LoRA Build cohesive buttons, no floating bar, tappable steps, build menu; batch 49: LoRA Build clean start + varied pictures + walkthrough with info icons; batch 45: short LoRA names; LoRA Library tidy-up + info cards; batch 44: + audio cover art, 3D model input, Texture a Model, seed row on phones (batch 43: second audit)
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -25,7 +25,7 @@ const SHELL = [
   '/js/lib/workflow-detect.js', '/js/lib/workflow-inject.js', '/js/lib/aspect.js', '/js/lib/resolution.js', '/js/lib/seed.js',
   '/js/native.js',
   '/js/lib/presets.js', '/js/lib/preset-about.js', '/js/lib/outputs.js', '/js/lib/legacy-presets.js', '/js/lib/preset-choice.js',
-  '/js/lib/run-lock.js', '/js/ui/form-lock.js', '/js/lib/conn-banner.js', '/js/lib/setting-info.js', '/js/ui/info-tip.js', '/js/ui/node-view.js', '/js/lib/memory-options.js', '/js/lib/mask-paint.js', '/js/ui/mask-editor.js', '/js/ui/corner-editor.js',
+  '/js/lib/run-lock.js', '/js/ui/form-lock.js', '/js/lib/conn-banner.js', '/js/lib/setting-info.js', '/js/ui/info-tip.js', '/js/ui/viewport.js', '/js/ui/node-view.js', '/js/lib/memory-options.js', '/js/lib/mask-paint.js', '/js/ui/mask-editor.js', '/js/ui/corner-editor.js',
   '/js/lib/thumb-cache.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js',
   '/js/ui/workflow-picker.js', '/js/ui/file-inputs.js', '/js/ui/drive-folder.js', '/js/lib/history-filter.js', '/js/ui/action-menu.js',
   '/js/ui/dropdown.js', '/js/ui/save-preset.js', '/js/ui/import-sheet.js', '/js/lib/recorder.js',

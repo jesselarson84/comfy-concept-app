@@ -16,6 +16,7 @@
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
 import { openInfo } from './info-tip.js';
+import { onViewport } from './viewport.js';
 import { viewUrl } from '../comfy-client.js';
 import { confirmDialog } from './history-view.js';
 import { splitOutputs } from '../lib/outputs.js';
@@ -66,7 +67,22 @@ export class LoraBuilder {
   }
 
   get on() { return this.m.tab === 'build' && !this.m.root.hidden; }
-  paintLater() { if (this.on) this.m.paint(); }
+  /** Keyboard sweep: a redraw (timers, the queue, a finished picture) replaces the box being typed in, so the keyboard dropped
+   *  and typed text could go. While a text box is focused the redraw waits and happens once the person leaves the box. */
+  paintLater() {
+    if (!this.on) return;
+    const a = document.activeElement;
+    if (a && this.m.body.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(range|checkbox|radio|file)$/.test(a.type)) {
+      this.dirty = true;
+      if (!this.foBound) {
+        this.foBound = true;
+        // 350 ms after leaving the box (not at once): the tap that caused the blur must land on its button before the page is redrawn.
+        this.m.body.addEventListener('focusout', () => { clearTimeout(this.foT); this.foT = setTimeout(() => { const b = document.activeElement; if (this.dirty && this.on && !(b && this.m.body.contains(b) && /^(INPUT|TEXTAREA)$/.test(b.tagName))) { this.dirty = false; this.m.paint(); } }, 350); });
+      }
+      return;
+    }
+    this.dirty = false; this.m.paint();
+  }
   toast(msg, ms) { this.m.toast(msg, ms); }
 
   // ---- loading and saving ---------------------------------------------------------
@@ -277,7 +293,7 @@ export class LoraBuilder {
     if (!(await confirmDialog(msg, 'Start over'))) return;
     if (kind === 'plan') { p.vars = p.vars.filter((v) => v.cat === 'base'); p.round = 1; p.step = 'plan'; this.byKey.clear(); }
     else { for (const v of p.vars) { v.pick = null; v.reason = ''; } this.lastReject = null; this.focusId = null; p.step = 'pick'; }
-    await this.save(); this.paintLater(); this.m.body.scrollTop = 0;
+    await this.save(); this.paintLater(); this.m.root.scrollTop = 0;
   }
   cta(...btns) { return h('div.lb-cta', {}, ...btns.filter(Boolean)); }
   /** Batch 49: the ⓘ of a field (what it is, an example, what happens if it is wrong). */
@@ -297,8 +313,10 @@ export class LoraBuilder {
   guide(step) {
     const g = STEP_HELP[step]; if (!g) return null;
     let seen = {}; try { seen = JSON.parse(localStorage.getItem('lb-guide-seen') || '{}'); } catch { /* private mode */ }
-    const d = h('details.lb-guide', { dataset: { guide: step }, open: !seen[step] }, h('summary', {}, h('i.i.i-info', { 'aria-hidden': 'true' }), h('b', {}, g.goal), h('span.muted', {}, ' What happens here')), h('p', {}, g.what));
-    if (!seen[step]) { seen[step] = 1; try { localStorage.setItem('lb-guide-seen', JSON.stringify(seen)); } catch { /* private mode */ } }
+    // Keyboard sweep: open the first time, then folded; one the person opens by hand stays open through redraws (it used to fold shut and move the page).
+    const opened = this.guideOpen ||= new Set();
+    const d = h('details.lb-guide', { dataset: { guide: step }, open: !seen[step] || opened.has(step), ontoggle: (e) => { if (e.target.open) opened.add(step); else opened.delete(step); } }, h('summary', {}, h('i.i.i-info', { 'aria-hidden': 'true' }), h('b', {}, g.goal), h('span.muted', {}, ' What happens here')), h('p', {}, g.what));
+    if (!seen[step]) { opened.add(step); seen[step] = 1; try { localStorage.setItem('lb-guide-seen', JSON.stringify(seen)); } catch { /* private mode */ } }
     return d;
   }
   /** "Next: ..." at the bottom of a step. */
@@ -349,16 +367,22 @@ export class LoraBuilder {
   buildMenu(b, anchor, at) {
     document.querySelector('.lb-menu')?.remove(); document.querySelector('.lb-menu-scrim')?.remove();
     let lay = null;
-    const close = () => { scrim.remove(); el.remove(); const l = lay; lay = null; l?.release(); setTimeout(() => { this.pressed = false; }, 0); };
+    let offVp = null;
+    const close = () => { offVp?.(); offVp = null; scrim.remove(); el.remove(); const l = lay; lay = null; l?.release(); setTimeout(() => { this.pressed = false; }, 0); };
     const item = (cls, icon, label, fn) => h(`button${cls}`, { type: 'button', role: 'menuitem', onclick: () => { close(); fn(); } }, h(`i.i.${icon}`), label);
     const scrim = h('div.sheet-scrim.lb-menu-scrim', { style: { background: 'transparent' }, onclick: close });
     const el = h('div.lb-menu', { role: 'menu', 'aria-label': `${b.name}` },
       this.pickProject ? item('', 'i-folder-input', 'Move to project', () => this.moveBuild(b)) : null,
       item('.danger', 'i-trash-2', 'Delete', () => this.remove(b.id, b.name)));
     document.body.append(scrim, el);
-    const r = anchor.getBoundingClientRect(), w = el.offsetWidth || 220;
-    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, (at?.x ?? r.right) - w / 2))}px`;
-    el.style.top = `${Math.max(8, Math.min(innerHeight - el.offsetHeight - 8, (at?.y ?? r.bottom) + 8))}px`;
+    // Keyboard sweep: placed again when the window resizes (keyboard hiding, turning the tablet).
+    const place = () => {
+      if (!el.isConnected) return;
+      const r = anchor.isConnected ? anchor.getBoundingClientRect() : { right: at?.x ?? 0, bottom: at?.y ?? 0 }, w = el.offsetWidth || 220;
+      el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, (at?.x ?? r.right) - w / 2))}px`;
+      el.style.top = `${Math.max(8, Math.min(innerHeight - el.offsetHeight - 8, (at?.y ?? r.bottom) + 8))}px`;
+    };
+    place(); offVp = onViewport(place);
     lay = openLayer(() => close());
   }
   async moveBuild(b) {
@@ -417,7 +441,7 @@ export class LoraBuilder {
     return j ? { state: j.state, running: j.running, value: j.value, max: j.max } : null;
   }
 
-  async go(step) { this.p.step = step; this.error = ''; await this.save(); this.#poll(); this.paintLater(); this.m.body.scrollTop = 0; if (step === 'plan') this.#look(); if (step === 'base') this.ensureBase(); }
+  async go(step) { this.p.step = step; this.error = ''; await this.save(); this.#poll(); this.paintLater(); this.m.root.scrollTop = 0; if (step === 'plan') this.#look(); if (step === 'base') this.ensureBase(); }
 
   /** "What I see": Qwen looks at the first starting picture (best effort; the plan works without it). */
   async #look() {
@@ -473,9 +497,9 @@ export class LoraBuilder {
       h('div.lb-pgrid3', {}, ...tiles),
       h('p.lb-lead.muted', {}, "Tap + to add from the camera, this device's files (Google Drive too) or Comfy UI."),
       this.lbl('Name', 'name'),  name,
-      this.lbl('Trigger word', 'trigger', 'optional'), trig, trigAdv,
+      this.lbl('Trigger word', 'trigger', 'optional'), trig,
       p.kind === 'style' ? null : this.lbl('Class word', 'classWord', 'what it is, e.g. robot, woman, dog'),
-      p.kind === 'style' ? null : cw, useEl,
+      p.kind === 'style' ? null : cw, useEl, trigAdv, // keyboard sweep: the trigger advice sits BELOW the class word box, so it appearing while typing no longer moves the box you are about to tap
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
       this.busy ? h('p.lt-note', { role: 'status' }, this.busy) : null,
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-pictures-next' }, disabled: !total || !!this.busy, onclick: () => this.picturesNext() }, needsBase(p) && !p.vars.some((v) => v.cat === 'base') ? 'Next: make a clean start' : 'Next: look at my pictures')));
@@ -531,7 +555,7 @@ export class LoraBuilder {
       p.step = needsBase(p) && !p.vars.some((v) => v.cat === 'base') ? 'base' : 'plan';
       await this.save();
     } catch (e) { this.error = e.message; } finally { this.busy = ''; }
-    this.paintLater(); this.m.body.scrollTop = 0; this.#look();
+    this.paintLater(); this.m.root.scrollTop = 0; this.#look();
     if (p.step === 'base') this.ensureBase();
   }
 
@@ -634,7 +658,7 @@ export class LoraBuilder {
     if (!add.length) return;
     p.vars.push(...add);
     p.step = 'making';
-    await this.save(); this.paintLater(); this.m.body.scrollTop = 0;
+    await this.save(); this.paintLater(); this.m.root.scrollTop = 0;
     this.submitWaiting();
   }
 

@@ -9,6 +9,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
+import { onViewport } from './viewport.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -82,26 +83,36 @@ export class ActionMenu {
     });
     this.scrim = h('div.amenu-scrim', { onclick: () => this.close() });
     this.el = h('div.amenu', { role: 'menu' }, ...rows);
-    // Under the button, right edges lined up (kept on screen).
-    const r = anchor.getBoundingClientRect();
-    this.el.style.top = `${Math.round(r.bottom + 4)}px`;
-    this.el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
     document.body.append(this.scrim, this.el);
-    // Batch 13: no room under the button (a row low in a sheet) -> open above it.
-    // batch 40: a button near the left edge (the first edit card): keep the menu fully on screen
-    const mw = this.el.offsetWidth;
-    if (r.right - mw < 8) { this.el.style.right = 'auto'; this.el.style.left = `${Math.max(8, Math.min(Math.round(r.left), window.innerWidth - mw - 8))}px`; }
-    const mh = this.el.offsetHeight;
-    if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) this.el.style.top = `${Math.round(r.top - 4 - mh)}px`;
-    anchor.setAttribute('aria-expanded', 'true');
     this.anchor = anchor;
+    this.#place();
+    // Keyboard sweep: the keyboard hiding moves the page after the menu opened; follow the button.
+    this.offVp = onViewport(() => this.#place());
+    anchor.setAttribute('aria-expanded', 'true');
     document.addEventListener('keydown', this.onKey, true);
     this.layer = openLayer(() => this.close(true)); // batch 40: Back closes the menu first
     this.el.querySelector('.amenu-row')?.focus({ preventScroll: true });
   }
 
+  /** Under the button, right edges lined up (kept on screen); above it when there is no room below. */
+  #place() {
+    const anchor = this.anchor, el = this.el;
+    if (!el || !anchor?.isConnected) return;
+    const r = anchor.getBoundingClientRect();
+    el.style.top = `${Math.round(r.bottom + 4)}px`;
+    el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+    el.style.left = '';
+    // Batch 13: no room under the button (a row low in a sheet) -> open above it.
+    // batch 40: a button near the left edge (the first edit card): keep the menu fully on screen
+    const mw = el.offsetWidth;
+    if (r.right - mw < 8) { el.style.right = 'auto'; el.style.left = `${Math.max(8, Math.min(Math.round(r.left), window.innerWidth - mw - 8))}px`; }
+    const mh = el.offsetHeight;
+    if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) el.style.top = `${Math.round(r.top - 4 - mh)}px`;
+  }
+
   close() {
     if (!this.el) return;
+    this.offVp?.(); this.offVp = null;
     this.scrim.remove(); this.el.remove(); this.scrim = this.el = null;
     this.anchor?.setAttribute('aria-expanded', 'false');
     document.removeEventListener('keydown', this.onKey, true);

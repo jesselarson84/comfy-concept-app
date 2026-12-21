@@ -143,7 +143,10 @@ export class WorkflowPicker {
       onclick: () => { this.tab = t.key; this.editing = null; this.render(); this.pop.scrollTop = 0; },
     }, t.label, h('span.cnt', {}, String(this.items.filter((w) => tabOf(w) === t.key).length)))));
     const searching = !!this.query.trim();
-    const els = [h('div.mt', {}, h('i.i.i-workflow'), h('b', {}, 'AI Workflow')), h('label.picker-search-row', {}, h('i.i.i-search', { 'aria-hidden': 'true' }), this.search)];
+    // Keyboard sweep: the title and the search row are built once and never taken out of the page, so typing in the
+    // search box keeps its focus and keyboard (a removed-and-reinserted input made the keyboard flicker on Android).
+    this.headEls ||= [h('div.mt', {}, h('i.i.i-workflow'), h('b', {}, 'AI Workflow')), h('label.picker-search-row', {}, h('i.i.i-search', { 'aria-hidden': 'true' }), this.search)];
+    const els = [...this.headEls];
     // While searching: matches from both tabs, and no tabs.
     if (!searching) els.push(tabs);
     const layout = searching ? pickerLayout(this.items.filter((w) => matchPreset(w, this.query))) : pickerLayout(this.items, this.tab);
@@ -159,9 +162,10 @@ export class WorkflowPicker {
       for (const w of rows) els.push(this.#row(w));
     }
     if (!this.items.length) els.push(h('div.ent.dis', {}, h('span.nm', {}, 'No presets found')));
-    const focused = document.activeElement === this.search, caret = this.search.selectionStart;
-    this.pop.replaceChildren(...els);
-    if (focused) { this.search.focus(); try { this.search.setSelectionRange(caret, caret); } catch {} }
+    if (this.pop.firstChild === this.headEls[0] && this.headEls[1].parentNode === this.pop) {
+      while (this.headEls[1].nextSibling) this.headEls[1].nextSibling.remove();
+      this.headEls[1].after(...els.slice(2));
+    } else this.pop.replaceChildren(...els);
   }
 
   #row(w) {

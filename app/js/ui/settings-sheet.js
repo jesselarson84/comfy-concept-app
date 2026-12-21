@@ -82,9 +82,21 @@ export class SettingsSheet {
   /** Kid mode changed on this device: main hides / shows what Kid mode closes. */
   onKidChange() { this.onKid?.(!!this.kid?.device?.kid); }
 
-  async save(patch) {
+  async save(patch, inPlace = false) {
+    const wasReached = !!this.st?.limitReached;
     try { this.st = await api.setClaude(patch); this.onChange?.(this.st); } catch (e) { toast(e.message, 6000); }
+    // Keyboard sweep: a number box saves on blur, and the tap that caused the blur (Replace..., a model button, the
+    // API key box) must not have its button replaced under it. Number boxes update the few texts they change in place.
+    if (inPlace && !!this.st.limitReached === wasReached && this.body) { this.refreshNumbers(); return; }
     this.paint();
+  }
+
+  /** The texts a limit / pictures change touches, updated without rebuilding the page. */
+  refreshNumbers() {
+    const st = this.st, q = (id) => this.body.querySelector(id);
+    const spent = q('#st-spent'); if (spent) spent.textContent = `About ${money(st.spentUsd)} of ${money(st.limitUsd)} used this month`;
+    const bar = this.body.querySelector('.st-bar > i'); if (bar) bar.style.width = `${st.limitUsd > 0 ? Math.min(100, (st.spentUsd / st.limitUsd) * 100) : 100}%`;
+    const cost = q('#st-pics-cost'); if (cost) cost.textContent = `${picturesCost(st.maxPictures ?? 12, st.defaultModel)} Up to ${MAX_PICTURES}, all in one request. More picked than this: Claude gets the first ones in the order you tapped them.`;
   }
 
   paint() {
@@ -100,9 +112,9 @@ export class SettingsSheet {
     const pct = st.limitUsd > 0 ? Math.min(100, (st.spentUsd / st.limitUsd) * 100) : 100;
     const limit = h('input.st-num', { id: 'st-limit', inputmode: 'decimal', value: String(st.limitUsd), 'aria-label': 'Monthly limit in dollars',
       // Batch 43: an emptied box is not $0 (that paused Claude): it goes back to the saved limit.
-      onchange: () => { const raw = String(limit.value).replace(/[$,\s]/g, ''); const n = Number(raw); if (raw === '' || !Number.isFinite(n) || n < 0) { toast('Type an amount in dollars'); limit.value = String(st.limitUsd); return; } this.save({ limitUsd: n }); } });
+      onchange: () => { const raw = String(limit.value).replace(/[$,\s]/g, ''); const n = Number(raw); if (raw === '' || !Number.isFinite(n) || n < 0) { toast('Type an amount in dollars'); limit.value = String(st.limitUsd); return; } this.save({ limitUsd: n }, true); } });
     const pics = h('input.st-num', { id: 'st-pics', inputmode: 'numeric', value: String(st.maxPictures ?? 12), 'aria-label': 'Pictures per message',
-      onchange: () => { const n = Number(pics.value); if (!Number.isInteger(n) || n < 1 || n > MAX_PICTURES) { toast(`Type a whole number from 1 to ${MAX_PICTURES}`); pics.value = String(st.maxPictures ?? 12); return; } this.save({ maxPictures: n }); } });
+      onchange: () => { const n = Number(pics.value); if (!Number.isInteger(n) || n < 1 || n > MAX_PICTURES) { toast(`Type a whole number from 1 to ${MAX_PICTURES}`); pics.value = String(st.maxPictures ?? 12); return; } this.save({ maxPictures: n }, true); } });
     const seg = h('div.cl-seg.wide', { role: 'radiogroup', 'aria-label': 'Model' }, ...Object.entries(MODEL_NAMES).map(([k, label]) => h('button', { type: 'button', role: 'radio', dataset: { model: k }, class: st.defaultModel === k ? 'on' : '', 'aria-checked': String(st.defaultModel === k), onclick: () => this.save({ defaultModel: k }) }, label)));
     let keyRow;
     if (st.hasKey && !this.replacing) {

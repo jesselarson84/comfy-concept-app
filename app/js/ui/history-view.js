@@ -26,6 +26,7 @@ import { bridge, has, absoluteUrl } from '../native.js';
 import { loadProjects, projectsCache, scopeDeleted } from './projects.js';
 import { ActionMenu } from './action-menu.js';
 import { openLayer } from './layers.js';
+import { scrollIntoViewSoon } from './viewport.js';
 
 const LONG_PRESS_MS = 450;
 const SEARCH_DEBOUNCE_MS = 150; // batch 42
@@ -408,7 +409,15 @@ export class HistoryView {
   #loadSeq = 0;
   #renderTimer = 0;
   /** Batch 42: the search box redraws once typing pauses, not on every key. */
-  #renderSoon() { clearTimeout(this.#renderTimer); this.#renderTimer = setTimeout(() => this.render(), SEARCH_DEBOUNCE_MS); }
+  #renderSoon() {
+    // Keyboard sweep: if a finger is down when the timer fires (a tile tapped right after typing, the tap's blur starting the keyboard
+    // hiding), the list must not be rebuilt under it: the tile would be replaced between pointerdown and click and the tap lost.
+    if (!this.#trackDown) { this.#trackDown = true; const set = (v) => () => { this.#down = v; }; document.addEventListener('pointerdown', set(true), true); document.addEventListener('pointerup', set(false), true); document.addEventListener('pointercancel', set(false), true); }
+    const fire = () => { if (this.#down) { this.#renderTimer = setTimeout(fire, 120); return; } this.render(); };
+    clearTimeout(this.#renderTimer); this.#renderTimer = setTimeout(fire, SEARCH_DEBOUNCE_MS);
+  }
+  #down = false;
+  #trackDown = false;
 
   // ---- batch 9: search, filters, stats ----------------------------------------
   /** Everything in Files, newest first. */
@@ -602,9 +611,12 @@ export class HistoryView {
       // Batch 19: each folder is one card holding its projects (option B).
       return [h('div.hgroup-card', { dataset: { group: b.head } }, hd, ...naming, ...secs)];
     });
+    // Keyboard sweep: the folder-name box is focused once when naming starts (or when it was the box being typed in); every other redraw
+    // (search typing, a finished job) used to pull focus into it and bring the keyboard back.
+    const hadNameFocus = document.activeElement?.classList?.contains('hname-input');
     this.list.replaceChildren(...top, ...head, ...body);
     this.paintSelection();
-    this.list.querySelector('.hname-input')?.focus({ preventScroll: false });
+    if (this.naming && (!this.naming.focused || hadNameFocus)) { const ni = this.list.querySelector('.hname-input'); if (ni) { this.naming.focused = true; ni.focus({ preventScroll: true }); } }
   }
 
   // ---- batch 34: New folder ---------------------------------------------------
@@ -614,7 +626,8 @@ export class HistoryView {
     this.naming = { value: '', ...n };
     if (n.kind === 'folder') this.openProjects.add(n.key);
     this.render();
-    this.list.querySelector('.hname-row')?.scrollIntoView({ block: 'nearest' });
+    // the keyboard is not up yet: scroll the row into view once the window has resized for it
+    scrollIntoViewSoon(this.list.querySelector('.hname-row'), 'nearest');
   }
 
   /** The inline "Folder name" box. Enter saves (the folder is made on Drive), Escape cancels. */
@@ -989,8 +1002,12 @@ export function confirmDialog(text, action) {
     const box = h('div.confirm', { role: 'alertdialog', 'aria-label': text },
       h('p', {}, text),
       h('div.confirm-actions', {}, h('button.btn', { type: 'button', dataset: { act: 'cancel' }, onclick: () => end(false) }, 'Cancel'), h('button.btn.danger', { type: 'button', dataset: { act: 'confirm' }, onclick: () => end(true) }, action)));
+    // Keyboard sweep: a text box still focused would hide the keyboard under the dialog (the page then jumps
+    // and a quick tap misses). Drop the focus first and let the page settle before the buttons take taps.
+    const typing = document.activeElement?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=file]), textarea');
+    if (typing) { document.activeElement.blur(); box.classList.add('settling'); setTimeout(() => box.classList.remove('settling'), 280); }
     document.body.append(scrim, box);
-    box.querySelector('[data-act="cancel"]').focus();
+    box.querySelector('[data-act="cancel"]').focus({ preventScroll: true });
   });
 }
 

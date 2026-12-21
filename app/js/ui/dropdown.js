@@ -13,6 +13,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
+import { onViewport } from './viewport.js';
 
 let openDd = null;
 
@@ -41,7 +42,8 @@ function wireGlobal() {
   wired = true;
   // Capture + stop, so Escape closes only the list (not the sheet or menu under it).
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openDd) { e.stopImmediatePropagation(); e.preventDefault(); const b = openDd.btn; closeOpen(); b.focus(); } }, true);
-  window.addEventListener('resize', closeOpen);
+  // Keyboard sweep: the keyboard hiding resizes the page just after a tap opened a list; follow the button, do not close.
+  onViewport(() => { if (openDd?.place) openDd.place(); });
 }
 
 const norm = (opts) => opts.map((o) => (Array.isArray(o) ? [String(o[0]), String(o[1] ?? o[0])] : [String(o), String(o)]));
@@ -94,7 +96,7 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
     btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('open');
     if (openDd === root) openDd = null;
   };
-  root.btn = btn; root.pop = pop;
+  root.btn = btn; root.pop = pop; root.place = () => { if (!pop.hidden) place(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : root.close()));
   Object.defineProperty(root, 'value', { get: () => cur, set: (v) => { cur = String(v); paint(); } });
   Object.defineProperty(root, 'disabled', { get: () => btn.disabled, set: (v) => { btn.disabled = !!v; if (v) root.close(); } });
