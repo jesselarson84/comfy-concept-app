@@ -74,7 +74,40 @@ test('Make tiles show the same, small; a waiting one says nothing but is not emp
   });
   await page.waitForSelector('.lb-tile .lb-live');
   assert.equal(await page.$$eval('.lb-tile .lb-live', (x) => x.length), 2);
-  assert.equal(await page.$$eval('.lb-tile .lb-spin', (x) => x.length), 1, 'only the one being made spins');
+  assert.equal(await page.$$eval('.lb-tile .lb-spin', (x) => x.filter((e) => e.offsetParent).length), 1, 'only the one being made spins');
   await page.waitForFunction(() => /25%/.test(document.querySelector('.lb-tile .lb-pct')?.textContent));
   await page.screenshot({ path: path.join(SHOTS, 'b52-make-progress.png') });
+});
+
+test('a job still waiting in the queue says so: no spinner, no clock', async () => {
+  await page.evaluate(() => {
+    const b = window.conceptApp.loraManager.builder;
+    b.p.step = 'base';
+    b.p.vars = [{ id: 'vw', cat: 'base', status: 'making', label: 'Clean start', preset: 'x', prompt: 'x', round: 1, promptId: 'pw' }];
+    b.queue.items.push({ key: 'k3', status: 'queued', progress: 0, at: Date.now() });
+    b.byKey.clear(); b.byKey.set('k3', 'vw'); b.since?.clear();
+    b.paintLater();
+  });
+  await page.waitForSelector('[data-step="base"] .lb-live[data-state="waiting"]');
+  assert.match(await page.textContent('.lb-live .lb-live-txt'), /Waiting for the PC/);
+  assert.equal(await page.isVisible('.lb-live .lb-spin'), false);
+  assert.equal(await page.textContent('.lb-live .lb-live-time'), '');
+  // the PC starts on it: the same slot turns into "making" without a redraw
+  await page.evaluate(() => { window.conceptApp.loraManager.builder.queue.items.find((i) => i.key === 'k3').status = 'running'; });
+  await page.waitForSelector('.lb-live[data-state="making"] .lb-spin', { state: 'visible' });
+  assert.match(await page.textContent('.lb-live .lb-live-txt'), /Making the clean version/);
+});
+
+test('a finish message that never arrives: the 5 s check picks the picture up from ComfyUI history', async () => {
+  const done = await page.evaluate(async () => {
+    const b = window.conceptApp.loraManager.builder;
+    b.p.step = 'making';
+    b.p.vars = [{ id: 'vm', cat: 'poses', status: 'making', label: 'M', preset: 'x', prompt: 'x', round: 1, promptId: 'pm' }];
+    b.queue.items.push({ key: 'k4', status: 'running', progress: 0.06, at: Date.now() - 60000 });
+    b.byKey.clear(); b.byKey.set('k4', 'vm'); (b.sentAt ||= new Map()).set('vm', Date.now() - 60000);
+    b.comfy.history = async () => ({ status: { status_str: 'success' }, outputs: { 9: { images: [{ filename: 'lost.png', subfolder: '', type: 'output' }] } } });
+    await b.syncHistory();
+    return { status: b.p.vars[0].status, file: b.p.vars[0].image?.filename, followed: b.byKey.size };
+  });
+  assert.deepEqual(done, { status: 'done', file: 'lost.png', followed: 0 });
 });

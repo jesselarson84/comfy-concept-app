@@ -1811,3 +1811,5 @@ button.lb-seg:disabled { cursor: default; }
 .lb-tile .lb-pct { font-size: 14px; }
 .lb-tile .lb-live-txt { display: none; }
 @media (prefers-reduced-motion: reduce) { .lb-spin, .lb-livebar.indeterminate i { animation-duration: 3s; } }
+.lb-live[data-state=waiting] .lb-spin { display: none; }
+.lb-live[data-state=waiting] .lb-pct:empty { display: none; }

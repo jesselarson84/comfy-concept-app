@@ -142,32 +142,36 @@ export class LoraBuilder {
       this.paintLater(); this.submitWaiting();
     }, 10000);
   }
-  /** Batch 52: what the PC is doing for one picture: { frac (0..1 or null), since (ms) }. */
+  /** Batch 52: what the PC is doing for one picture: { state: 'making' | 'waiting', frac (0..1 or null), since (ms) }.
+   *  'making' only once the PC is really working on it (queue item running, or no queue item after a reload); a job still
+   *  waiting behind another one says so, with no spinner and no clock. */
   liveOf(v) {
     let key = null; for (const [k, id] of this.byKey) if (id === v.id) { key = k; break; }
     const it = key ? this.queue?.items.find((i) => i.key === key) : null;
+    const state = v.status !== 'making' ? 'waiting' : it && it.status !== 'running' ? 'waiting' : 'making';
     this.since ||= new Map();
-    if (!this.since.has(v.id)) this.since.set(v.id, Number(it?.at) || Date.now());
-    return { frac: it && it.status === 'running' && it.progress > 0 ? Math.min(1, it.progress) : null, since: this.since.get(v.id) };
+    if (state === 'making' && !this.since.has(v.id)) this.since.set(v.id, Number(it?.at) || Date.now());
+    return { state, frac: state === 'making' && it && it.progress > 0 ? Math.min(1, it.progress) : null, since: this.since.get(v.id) || Date.now() };
   }
   /** Batch 52: spinner, percent, elapsed time and a bar for a picture being made (clean start slot, Make tiles). */
   liveTile(v, label) {
-    const making = v.status === 'making';
-    const el = h('div.lb-live', { role: 'status', dataset: { vid: v.id, state: making ? 'making' : 'waiting' } },
-      making ? h('span.lb-spin', { 'aria-hidden': 'true' }) : null,
-      h('b.lb-pct'), h('span.lb-live-txt', {}, label || (making ? 'Making it' : 'Waiting')), h('span.lb-live-time'),
+    const el = h('div.lb-live', { role: 'status', dataset: { vid: v.id, label: label || '' } },
+      h('span.lb-spin', { 'aria-hidden': 'true' }),
+      h('b.lb-pct'), h('span.lb-live-txt'), h('span.lb-live-time'),
       h('div.lb-livebar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
     this.fillLive(el, v);
-    if (making && !this.liveTimer) this.liveTimer = setInterval(() => { if (!document.hidden) this.#tickLive(); }, 1000);
+    if (!this.liveTimer) this.liveTimer = setInterval(() => { if (!document.hidden) this.#tickLive(); }, 1000);
     return el;
   }
   fillLive(el, v) {
-    const { frac, since } = this.liveOf(v), pct = frac == null ? null : Math.round(frac * 100);
+    const { state, frac, since } = this.liveOf(v), pct = frac == null ? null : Math.round(frac * 100), making = state === 'making';
+    el.dataset.state = state;
+    el.querySelector('.lb-live-txt').textContent = making ? (el.dataset.label || 'Making it') : 'Waiting for the PC';
     el.querySelector('.lb-pct').textContent = pct == null ? '' : `${pct}%`;
     const secs = Math.max(0, Math.floor((Date.now() - since) / 1000));
-    el.querySelector('.lb-live-time').textContent = v.status === 'making' ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '';
-    const bar = el.querySelector('.lb-livebar'); bar.classList.toggle('indeterminate', pct == null && v.status === 'making');
-    bar.firstChild.style.width = pct == null ? (v.status === 'making' ? '' : '0%') : `${pct}%`;
+    el.querySelector('.lb-live-time').textContent = making ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '';
+    const bar = el.querySelector('.lb-livebar'); bar.classList.toggle('indeterminate', pct == null && making);
+    bar.firstChild.style.width = pct == null ? (making ? '' : '0%') : `${pct}%`;
     if (pct != null) bar.setAttribute('aria-valuenow', String(pct)); else bar.removeAttribute('aria-valuenow');
   }
   /** Batch 52: once a second, refresh the percent and the clock without redrawing the screen. */
@@ -203,13 +207,16 @@ export class LoraBuilder {
     let changed = false, q = null;
     const live = new Set(this.byKey.values()); // followed by the queue's own events
     for (const v of p.vars) {
-      if (v.status !== 'making' || !v.promptId || live.has(v.id)) continue;
+      if (v.status !== 'making' || !v.promptId) continue;
+      // a picture followed by the queue's events is only checked here when it has taken over 20 s: a missed finish message must not leave it 'making' for ever
+      const followed = live.has(v.id);
+      if (followed && Date.now() - (this.sentAt?.get(v.id) || Date.now()) < 20000) continue;
       const hst = await this.comfy.history(v.promptId).catch(() => null);
       const imgs = splitOutputs(hst?.outputs || {}).images || [];
       const img = imgs.find((i) => i.type !== 'temp') || imgs[0];
-      if (img) { v.status = 'done'; v.image = { filename: img.filename, subfolder: img.subfolder || '', type: img.type || 'output' }; changed = true; }
-      else if (hst?.status?.status_str === 'error') { v.status = 'failed'; v.error = 'ComfyUI failed on this one'; changed = true; }
-      else if (!hst) {
+      if (img) { v.status = 'done'; v.image = { filename: img.filename, subfolder: img.subfolder || '', type: img.type || 'output' }; changed = true; for (const [k, id] of this.byKey) if (id === v.id) this.byKey.delete(k); }
+      else if (hst?.status?.status_str === 'error') { v.status = 'failed'; v.error = 'ComfyUI failed on this one'; changed = true; for (const [k, id] of this.byKey) if (id === v.id) this.byKey.delete(k); }
+      else if (!hst && !followed) {
         q ||= await this.comfy.queueState?.().catch(() => null);
         if (q && !q.has(v.promptId)) { v.status = 'failed'; v.error = 'It was lost (ComfyUI restarted?)'; changed = true; }
       }
@@ -236,7 +243,7 @@ export class LoraBuilder {
           const kt = lora || v.cat === 'base' || (v.cat === 'outfits' && (p.keeps || []).includes('clothing')) ? '' : this.keepText(); const keepNote = kt ? ` Also keep: ${kt}.` : '';
           const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image: lora ? null : v.src || (v.cat === 'base' ? p.starts[0] : p.baseImg || p.starts[v.from] || p.starts[0]), lora });
           v.status = 'making'; v.promptId = it.promptId || null; v.historyId = it.historyId || null;
-          if (this.p === p) this.byKey.set(it.key, v.id);
+          if (this.p === p) { this.byKey.set(it.key, v.id); (this.sentAt ||= new Map()).set(v.id, Date.now()); }
         } catch (e) { v.status = 'failed'; v.error = e.message || 'Could not queue it'; this.toast(e.message, 6000); if (/not reachable/i.test(String(e.message))) break; }
         this.saveSoon(); this.paintLater();
       }
@@ -651,7 +658,7 @@ export class LoraBuilder {
       this.waitLine(),
       h('div.lb-basepair', {},
         h('div.lb-basecol', {}, h('div.lb-ptile', {}, p.starts[0] ? h('img', { src: viewUrl(p.starts[0], { thumb: true }), alt: 'Your picture' }) : null), h('small', {}, 'Your picture')),
-        h('div.lb-basecol', {}, h(`div.lb-ptile.s-${st}`, { dataset: { status: st } }, cur?.image ? h('img', { src: viewUrl(cur.image), alt: 'Clean start' }) : (st === 'failed' ? h('span.lb-wait', {}, '!') : cur && (st === 'making' || st === 'waiting') ? this.liveTile(cur, st === 'making' ? 'Making the clean version' : 'Waiting for the PC') : null)), h('small', {}, h('span', {}, 'Clean start '), this.info('base')))),
+        h('div.lb-basecol', {}, h(`div.lb-ptile.s-${st}`, { dataset: { status: st } }, cur?.image ? h('img', { src: viewUrl(cur.image), alt: 'Clean start' }) : (st === 'failed' ? h('span.lb-wait', {}, '!') : cur && (st === 'making' || st === 'waiting') ? this.liveTile(cur, 'Making the clean version') : null)), h('small', {}, h('span', {}, 'Clean start '), this.info('base')))),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-base-use' }, disabled: st !== 'done', onclick: () => this.baseUse(cur.image) }, 'Use this'),
         h('button.btn', { type: 'button', dataset: { act: 'lb-base-again' }, disabled: st === 'waiting' || st === 'making', onclick: () => this.baseAgain() }, h('i.i.i-sparkles'), 'Make another')),
