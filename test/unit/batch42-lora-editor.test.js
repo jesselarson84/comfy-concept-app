@@ -19,7 +19,7 @@ function make({ req, generate, jobs = [] } = {}) {
   const b = new LoraBuilder({ m, req: async (method, url, body) => { calls.push([method, url, body]); return req ? req(method, url, body) : {}; }, generate, queue: { items: [], addEventListener() {} }, comfy: {} });
   return { b, calls, toasts, m };
 }
-const proj = (o = {}) => ({ id: 'b1', name: 'Pimbo', type: 'character', kind: 'character', step: 'making', round: 1, starts: [{ filename: 's.png' }], vars: [], ...o });
+const proj = (o = {}) => ({ id: 'b1', name: 'Pimbo', type: 'character', kind: 'character', step: 'making', round: 1, starts: [{ filename: 's.png' }], baseSkipped: true, vars: [], ...o });
 const v = (o) => ({ id: 'v' + Math.random(), cat: 'angles', label: 'x', preset: 'ai:wf-camera-angles', prompt: '', settings: {}, from: 0, status: 'waiting', pick: null, round: 1, ...o });
 
 test('lora build: training() picks the newest job of the slug, a live one before a finished one', () => {

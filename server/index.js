@@ -22,7 +22,7 @@
 //                   /order {ids}, /schedule {at|null}, /start (now), /clear; /api/loras GET, /check, /delete,
 //                   /import (raw .safetensors), /keep {key, step}, /samples/<slug>/<file> (server/lora-library.js)
 //   Batch 41 - the guided LoRA builder: /api/lora-builds GET (list), POST; /api/lora-builds/:id GET, PUT, DELETE (server/lora-builds.js)
-//   /api/qwen       GET status; /api/qwen/{write,describe,variations,rank,review,revise,caption} POST (batch 36, server/qwen.js; was Gemma)
+//   /api/qwen       GET status; /api/qwen/{write,describe,variations,rank,review,revise,caption,check} POST (batch 36, server/qwen.js; was Gemma)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
 //   /api/memory/settings GET, POST {textEncoderCpu}  the memory switch (data/memory-settings.json)
@@ -85,7 +85,7 @@ import { isHeavy } from '../app/js/lib/memory-options.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 import { isLegacyPreset, migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
 import { defaultPreset } from '../app/js/lib/preset-choice.js';
-import { historyOutputs, comfyOutputDir, createOutputDirCache, scanAppFolder, mergeOutputs, deleteAppFile } from './outputs.js';
+import { historyOutputs, comfyOutputDir, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
 import { FolderStore } from './folders.js';
 import { saveToDrive, listDriveFolders, makeDriveFolder } from './drive.js';
 import { ProjectStore, KIND_DIRS, cleanFolder } from './projects.js';
@@ -704,14 +704,14 @@ export function createApp(cfg, opts = {}) {
     // ---- Batch 36: Qwen 4 (local, behind the scenes; was Gemma, batch 23) ----
     if (p === '/api/qwen' && req.method === 'GET') return json(res, 200, await qwen.status());
     {
-      const gm = /^\/api\/qwen\/(write|describe|variations|rank|review|revise|caption)$/.exec(p);
+      const gm = /^\/api\/qwen\/(write|describe|variations|rank|review|revise|caption|check)$/.exec(p);
       if (gm && req.method === 'POST') {
         let body = {};
         try { const t = (await readBody(req, 24 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } // review: video frames
         try {
           // Batch 43: kid devices: Qwen only looks at pictures the picture check lets through, and its text passes the text check.
           if (req.kid) {
-            const imgs = [body.image, ...(Array.isArray(body.items) ? body.items.flatMap((it) => [it?.image, it?.input]) : [])].filter((x) => x && typeof x === 'object');
+            const imgs = [body.image, body.other, ...(Array.isArray(body.items) ? body.items.flatMap((it) => [it?.image, it?.input]) : [])].filter((x) => x && typeof x === 'object');
             for (const img of imgs) {
               const v = await kidsafe.sourceAllowed(new URLSearchParams({ filename: String(img.filename || ''), subfolder: String(img.subfolder || ''), type: String(img.type || 'output') }), req.deviceId);
               if (!v.ok) return json(res, 403, { error: 'Kid mode hides that picture', kidMode: true });
@@ -802,8 +802,25 @@ export function createApp(cfg, opts = {}) {
       const kind = url.searchParams.get('kind') || undefined;
       const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 120));
-      const dir = await outputDirOf();
-      return json(res, 200, { ...mergeOutputs([historyOutputs(history), scanAppFolder(dir, cfg.outputSubfolder)], { kind, offset, limit }), scanned: !!dir });
+      // Batch 54: only what Files lists (history entries), each with its project and folder. A file that is on the disk but not in
+      // Files (removed, test or leftover outputs) is not offered. A kid device sees only its own results, each one picture-checked.
+      const tag = deviceTag(req.deviceId);
+      let list = historyOutputs(history);
+      if (req.kid) list = list.filter((f) => tag && f.device === tag);
+      const all = mergeOutputs([list], { kind, offset: 0, limit: 1e9 });
+      let items, total = all.total;
+      if (req.kid) {
+        // offset counts the pictures that passed the check (the client adds up what it was sent)
+        items = []; let passed = 0, more = false;
+        for (const f of all.items) {
+          if (items.length >= limit) { more = true; break; }
+          const q = new URLSearchParams({ filename: f.filename, subfolder: f.subfolder, type: 'output' });
+          if (!(await kidsafe.viewAllowed(q, req.deviceId)).ok) continue;
+          if (passed++ >= offset) items.push(f);
+        }
+        total = offset + items.length + (more ? 1 : 0);
+      } else items = all.items.slice(offset, offset + limit);
+      return json(res, 200, { total, items: items.map(({ device, ...f }) => f) });
     }
     // Batch 8: the "Save to…" folder chooser (any folder in My Drive).
     if (p === '/api/drive/folders' && req.method === 'GET') {

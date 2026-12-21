@@ -52,6 +52,7 @@ test('on the clean start step the Claude button sees the picture and "undershirt
   await page.waitForSelector('[data-step="base"]', { timeout: 15000 });
   await page.waitForFunction(() => !document.querySelector('[data-act="lb-base-use"]')?.disabled, null, { timeout: 20000 });
   await app(() => sessionStorage.removeItem('claudeChat.v1'));
+  const nBase = await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').length); // the grey check may have remade the solid-colour test picture
   await page.click('.claude-fab');
   await page.waitForSelector('.claude-sheet[data-screen="lora-build"]');
   assert.match(await page.textContent('.claude-sheet [data-act="chat-screen"]'), /LoRA Build, Pimbo/);
@@ -66,20 +67,22 @@ test('on the clean start step the Claude button sees the picture and "undershirt
   // the edit's result shows big in the chat with Before / After; the picture opens full screen and a tap closes it
   await page.waitForSelector('.claude-sheet .cl-ba .cl-bigpic');
   assert.equal(await page.$$eval('.claude-sheet .cl-ba .cl-seg button', (b) => b.map((x) => x.textContent)).then((x) => x.join()), 'Before,After');
-  await page.click('.claude-sheet .cl-bigpic');
+  await page.waitForSelector('.claude-sheet .cl-ba .cl-bigpic img', { timeout: 30000 });
+  await page.click('.claude-sheet .cl-ba .cl-bigpic');
   await page.waitForSelector('.cl-full img');
   await page.screenshot({ path: path.join(SHOTS, 'b56-claude-full.png') });
   await page.mouse.click(300, 300);
   await page.waitForSelector('.cl-full', { state: 'detached' });
   await page.screenshot({ path: path.join(SHOTS, 'b56-claude-panel.png') });
   await app(() => window.conceptApp.claude.chat.close());
-  await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').length === 2, null, { timeout: 10000 });
+  await page.waitForFunction((n) => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').length >= n + 1, nBase, { timeout: 10000 });
   const vars = await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').map((v) => ({ pick: v.pick, preset: v.preset, prompt: v.prompt, src: v.src, status: v.status })));
-  assert.equal(vars[0].pick, 'reject');
-  assert.equal(vars[1].preset, 'ai:flux3-klein-edit');
-  assert.match(vars[1].prompt, /Change ONLY what is listed here: he is wearing a white undershirt\./);
-  assert.ok(vars[1].src?.filename, 'edited from the picture on screen');
-  await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').at(-1).status === 'done', null, { timeout: 20000 });
+  assert.equal(vars[nBase - 1].pick, 'reject');
+  const last = vars[nBase];
+  assert.equal(last.preset, 'ai:flux3-klein-edit');
+  assert.match(last.prompt, /Change ONLY what is listed here: he is wearing a white undershirt\./);
+  assert.ok(last.src?.filename, 'edited from the picture on screen');
+  await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base')[0].status && window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').every((v) => v.status === 'done'), null, { timeout: 20000 });
   assert.equal(errors.length, 0, errors.join('\n'));
   await page.screenshot({ path: path.join(SHOTS, 'b51-claude-edit.png') });
 });
@@ -90,7 +93,7 @@ test('from the Plan step, tapping Pictures goes back to the clean start screen (
   await page.waitForSelector('[data-step="plan"]');
   await page.click('[data-act="lb-goto"][data-step="base"]');
   await page.waitForSelector('[data-step="base"]');
-  assert.match(await page.textContent('[data-step="base"]'), /Same person, no room/);
+  assert.match(await page.textContent('.lb-step[data-step="base"]'), /Same person, no room/);
   await page.click('[data-act="lb-base-use"]');
   await page.waitForSelector('[data-step="plan"]');
   // Keep clothing on turns New outfit off; off turns it back on

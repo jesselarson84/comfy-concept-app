@@ -30,8 +30,8 @@ test('Camera Angles: the three choices build the LoRA prompt "<sks> view height 
   const g = run(p, { azimuth: '<sks> back-left quarter view', elevation: 'high-angle shot', distance: 'wide shot' });
   const a = g['31'].inputs, b = g['32'].inputs;
   assert.equal([a.string_a, a.string_b].join(a.delimiter) + b.delimiter + b.string_b, '<sks> back-left quarter view high-angle shot wide shot');
-  assert.deepEqual(g['7'].inputs.prompt, ['32', 0]);
-  assert.ok(!Object.values(g).some((n) => /#prompt/.test(n._meta?.title || '')), 'no free prompt');
+  assert.deepEqual(g['7'].inputs.prompt, ['49', 0]);
+  assert.equal(Object.values(g).filter((n) => /#prompt/.test(n._meta?.title || '')).length, 1, 'only the optional keep note (batch 54), empty by default'); assert.equal(g['48'].inputs.value, '');
   assert.equal(g['30'].inputs.lora_name, 'qwen-image-edit-2511-multiple-angles-lora.safetensors');
   assert.deepEqual(g['3'].inputs.model, ['30', 0], 'the LoRA sits after the Lightning switch');
 });

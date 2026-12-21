@@ -96,10 +96,10 @@ export class LoraManager {
    * @param o.onLorasChanged() the picker under the prompt reloads its list
    * @param o.claudeOn()       Use Claude is on (the hint on the Train tab)
    */
-  constructor({ host, button, toast, onChange, onLorasChanged, claudeOn, fromComfy, generate, queue, comfy, pickProject, projectName } = {}) {
+  constructor({ host, button, toast, onChange, onLorasChanged, claudeOn, fromComfy, generate, queue, comfy, pickProject, projectName, openPictures } = {}) {
     Object.assign(this, { host, button, toast: toast || (() => {}), onChange, onLorasChanged, claudeOn: claudeOn || (() => false), fromComfy });
     // batch 41: the guided builder (Build tab); makes its pictures through main.js's generate()
-    this.builder = new LoraBuilder({ m: this, req, shrink, upload, generate: generate || (async () => { throw new Error('Making pictures is not available here'); }), queue, comfy, fromComfy, pickProject, projectName });
+    this.builder = new LoraBuilder({ m: this, req, shrink, upload, generate: generate || (async () => { throw new Error('Making pictures is not available here'); }), queue, comfy, fromComfy, pickProject, projectName, openPictures });
     this.tab = 'library';
     this.toolkit = null;           // AI Toolkit on the PC (null = not asked yet)
     this.lib = null;               // last /api/loras

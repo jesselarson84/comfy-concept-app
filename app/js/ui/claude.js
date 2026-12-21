@@ -144,23 +144,39 @@ export function renderMarkdown(text) {
 }
 
 /** A bottom sheet with a scrim; Escape and a tap on the scrim close it. */
-/** The Claude panel's full-screen picture: pinch to zoom, drag when zoomed, tap to go back to the chat. */
+/** The Claude panel's full-screen picture: pinch to zoom, drag when zoomed, tap anywhere to go back to the chat.
+ *  Batch 54: a tap is a finger that moved under ~24 px for under ~500 ms and was never two fingers (the old 8 px was smaller than a
+ *  tablet fingertip, so a tap that wobbled a little did nothing). A pinch or a drag while zoomed never closes. */
 export function openFullPicture(src, label = '') {
   const img = h('img', { src, alt: label, draggable: 'false' });
-  const ov = h('div.cl-full', { role: 'dialog', 'aria-label': label || 'Picture' }, h('span.cl-full-tag', {}, label), img, h('span.cl-full-hint', {}, 'Pinch to zoom · tap to go back'));
-  let sc = 1, tx = 0, ty = 0, d0 = 0, sc0 = 1, moved = false, layer = null;
+  const ov = h('div.cl-full', { role: 'dialog', 'aria-label': label || 'Picture', dataset: { act: 'full-picture' } }, h('span.cl-full-tag', {}, label), img, h('span.cl-full-hint', {}, 'Pinch to zoom · tap anywhere to go back'));
+  let sc = 1, tx = 0, ty = 0, d0 = 0, sc0 = 1, layer = null;
+  let maxPtrs = 0, wobble = 0, dragged = false, t0 = 0;
   const pts = new Map();
   const apply = () => { img.style.transform = `translate(${tx}px, ${ty}px) scale(${sc})`; };
   const close = () => { const l = layer; layer = null; ov.remove(); l?.release(); };
-  ov.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; sc0 = sc; } });
+  const reset = () => { pts.clear(); maxPtrs = 0; wobble = 0; dragged = false; };
+  ov.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary) reset(); // a pointer that never came up must not block the next tap
+    if (!pts.size) t0 = Date.now();
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+    maxPtrs = Math.max(maxPtrs, pts.size);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; sc0 = sc; }
+  });
   ov.addEventListener('pointermove', (e) => {
     const q = pts.get(e.pointerId); if (!q) return;
-    if (pts.size === 2) { q.x = e.clientX; q.y = e.clientY; const [a, b] = [...pts.values()]; sc = Math.max(1, Math.min(6, sc0 * Math.hypot(a.x - b.x, a.y - b.y) / d0)); if (sc === 1) { tx = 0; ty = 0; } moved = true; apply(); }
-    else if (sc > 1) { tx += e.clientX - q.x; ty += e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; moved = true; apply(); }
-    else if (Math.hypot(e.clientX - q.x, e.clientY - q.y) > 8) moved = true;
+    wobble = Math.max(wobble, Math.hypot(e.clientX - q.x0, e.clientY - q.y0));
+    if (pts.size === 2) { q.x = e.clientX; q.y = e.clientY; const [a, b] = [...pts.values()]; sc = Math.max(1, Math.min(6, sc0 * Math.hypot(a.x - b.x, a.y - b.y) / d0)); if (sc === 1) { tx = 0; ty = 0; } dragged = true; apply(); }
+    else if (sc > 1) { tx += e.clientX - q.x; ty += e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; if (wobble >= 24) dragged = true; apply(); }
   });
-  const up = (e) => { pts.delete(e.pointerId); if (!pts.size && !moved) close(); };
-  ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); });
+  ov.addEventListener('pointerup', (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size) return;
+    const tap = maxPtrs === 1 && !dragged && wobble < 24 && Date.now() - t0 < 500;
+    reset();
+    if (tap) close();
+  });
+  ov.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); if (!pts.size) reset(); });
   ov.addEventListener('dblclick', () => { sc = 1; tx = 0; ty = 0; apply(); });
   document.body.append(ov);
   layer = openLayer(() => { layer = null; ov.remove(); });
@@ -261,7 +277,7 @@ export class ClaudeSheet extends Sheet {
  */
 export const CHAT_KEY = 'claudeChat.v1';
 export function loadChat() { try { const c = JSON.parse(sessionStorage.getItem(CHAT_KEY) || '[]'); return Array.isArray(c) ? c : []; } catch { return []; } }
-function saveChat(c) { try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(c.slice(-40).map((m) => (m.result ? { ...m, result: { beforeImage: m.result.beforeImage, afterImage: m.result.live?.image || m.result.afterImage || null } } : m)))); } catch { /* full: the chat just isn't kept */ } }
+function saveChat(c) { try { sessionStorage.setItem(CHAT_KEY, JSON.stringify(c.slice(-40).map((m) => (m.result ? { ...m, result: { beforeImage: m.result.beforeImage, afterImage: m.result.live?.image || m.result.afterImage || null, screenId: m.result.screenId, dismissed: !!m.result.dismissed } } : m)))); } catch { /* full: the chat just isn't kept */ } }
 
 export class ChatSheet extends Sheet {
   constructor({ defaultModel = () => 'opus' } = {}) { super(); this.defaultModel = defaultModel; this.model = null; }
@@ -278,6 +294,8 @@ export class ChatSheet extends Sheet {
     const label = h('span.cl-screen', { dataset: { act: 'chat-screen' }, title: 'What Claude is looking at' });
     const attach = h('div.cl-attach-strip', { dataset: { act: 'chat-attach' } });
     let sel = 0;
+    // batch 54: the newest picture edit of this screen (kept in the chat); it takes the big slot at the top
+    const slotMsg = () => { for (let i = chat.length - 1; i >= 0; i--) { const r = chat[i].result; if (r && !r.dismissed && r.screenId === this.screen.id) return chat[i]; } return null; };
     const full = (p, label) => openFullPicture(viewUrl(p.image || p.thumb), label);
     const paintScreen = () => {
       const sc = this.screen;
@@ -285,12 +303,14 @@ export class ChatSheet extends Sheet {
       const pics = sc.pictures || [];
       const sent = pics.slice(0, maxPictures);
       if (sel >= pics.length) sel = 0;
-      attach.hidden = !pics.length && !sc.files?.length;
+      const sm = slotMsg();
+      attach.hidden = !pics.length && !sc.files?.length && !sm;
       const cur = pics[sel];
       attach.replaceChildren(...[
-        cur ? h('div.cl-bigpic', { dataset: { act: 'chat-bigpic' }, onclick: () => full(cur, `Picture ${sel + 1}`) },
+        sm ? resultSlot(sm.result) : null,
+        !sm && cur ? h('div.cl-bigpic', { dataset: { act: 'chat-bigpic' }, onclick: () => full(cur, `Picture ${sel + 1}`) },
           h('img', { src: viewUrl(cur.image || cur.thumb), alt: `Picture ${sel + 1}` }), h('span.cl-bigtag', {}, pics.length > 1 ? `Picture ${sel + 1} of ${pics.length}` : 'Picture'), h('span.cl-bigfull', {}, h('i.i.i-maximize-2'), 'Full screen')) : null,
-        pics.length > 1 ? h('div.cl-thumbs', {}, ...sent.slice(0, 24).map((p, i) => h(`button.cl-pick${i === sel ? '.on' : ''}`, { type: 'button', 'aria-label': `Show picture ${i + 1}`, onclick: () => { sel = i; paintScreen(); } }, p.thumb ? h('img', { src: p.thumb, alt: `Picture ${i + 1}` }) : null, h('b', {}, String(i + 1))))) : null,
+        !sm && pics.length > 1 ? h('div.cl-thumbs', {}, ...sent.slice(0, 24).map((p, i) => h(`button.cl-pick${i === sel ? '.on' : ''}`, { type: 'button', 'aria-label': `Show picture ${i + 1}`, onclick: () => { sel = i; paintScreen(); } }, p.thumb ? h('img', { src: p.thumb, alt: `Picture ${i + 1}` }) : null, h('b', {}, String(i + 1))))) : null,
         h('small.cl-attach-note.muted', {}, [
           pics.length ? `${sent.length} ${sent.length === 1 ? 'picture' : 'pictures'} sent with each message` : null,
           pics.length > maxPictures ? `${pics.length - maxPictures} more not sent (limit ${maxPictures} in Settings)` : null,
@@ -298,7 +318,7 @@ export class ChatSheet extends Sheet {
         ].filter(Boolean).join(' · '))].filter(Boolean));
     };
     // the edit's result, big in the chat: Before / After (tap a picture for full screen)
-    const beforeAfter = (r) => {
+    const beforeAfter = (r, onReady = null) => {
       const wrap = h('div.cl-ba', {}), pic = h('div.cl-bigpic'), seg = h('div.cl-seg', { role: 'radiogroup' });
       let which = 'after', timer = null;
       const live = () => r.live || null;
@@ -320,8 +340,26 @@ export class ChatSheet extends Sheet {
       pic.addEventListener('pointerup', (e) => { if (x0 != null && Math.abs(e.clientX - x0) > 40) { which = which === 'after' ? 'before' : 'after'; paintBA(); pic.dataset.swiped = '1'; setTimeout(() => delete pic.dataset.swiped, 50); } x0 = null; });
       pic.addEventListener('click', (e) => { if (pic.dataset.swiped) e.stopImmediatePropagation(); }, true);
       wrap.append(seg, pic); paintBA();
-      if (!afterImg() && live() && live().status !== 'failed') timer = setInterval(() => { if (!wrap.isConnected) { clearInterval(timer); return; } if (afterImg() || live()?.status === 'failed') { clearInterval(timer); paintBA(); } }, 1500);
+      if (!afterImg() && live() && live().status !== 'failed') timer = setInterval(() => { if (!wrap.isConnected) { clearInterval(timer); return; } if (afterImg() || live()?.status === 'failed') { clearInterval(timer); paintBA(); onReady?.(); } }, 1500);
       return wrap;
+    };
+    // the edit's result in the big slot: Before (the original) / After (the newest), swipe to compare, tap = full screen
+    const resultSlot = (r) => {
+      const wrap = beforeAfter(r, () => paintScreen());
+      const undoable = r.undo && r.live && r.live.status === 'done' && (r.live.instructions?.length || 0) >= 1;
+      const bar = h('div.cl-slotbar', {}, h('button.link', { type: 'button', dataset: { act: 'chat-slot-back' }, onclick: () => { r.dismissed = true; saveChat(chat); paintScreen(); } }, 'Show the picture on screen'),
+        undoable ? h('button.link', { type: 'button', dataset: { act: 'chat-undo' }, onclick: async () => { if (this.pending) return; try { const n = await r.undo(); r.live = n || null; r.afterImage = null; if (!n) r.dismissed = true; } catch (e) { toast(e.message, 5000); } saveChat(chat); paintScreen(); paint(); } }, 'Undo the last change') : null);
+      return h('div.cl-slot', { dataset: { act: 'chat-result-slot' } }, wrap, bar);
+    };
+    const miniResult = (r) => {
+      const box = h('div.cl-minires', { dataset: { act: 'chat-minires' } });
+      const fill = () => {
+        const img = r.live?.image || r.afterImage;
+        box.replaceChildren(img ? h('img', { src: viewUrl(img, { thumb: true }), alt: 'The new picture' }) : claudeLogo(16), h('span', {}, img ? 'Made a new picture. It is in the big spot at the top.' : r.live?.status === 'failed' ? 'The edit failed. Try again.' : 'Making the new picture… about 40 seconds'));
+      };
+      fill();
+      if (!(r.live?.image || r.afterImage) && r.live && r.live.status !== 'failed') { const t = setInterval(() => { if (!box.isConnected) { clearInterval(t); return; } if (r.live?.image || r.live?.status === 'failed') { clearInterval(t); fill(); } }, 1500); }
+      return box;
     };
     const bubble = (m) => (m.role === 'user' ? h('div.cl-you', {}, m.text)
       : m.role === 'error' ? h('div.cl-error', { role: 'alert' }, h('div', {}, `Not sent: ${m.retry}`), h('div', {}, m.text),
@@ -331,7 +369,7 @@ export class ChatSheet extends Sheet {
       : h('div.cl-said', {}, h('div.cl-text.cl-md', {}, renderMarkdown(m.text)),
         m.changed?.length ? h('div.cl-changed', {}, h('i.i.i-check'), `Changed: ${m.changed.join(', ')}`,
           m.showForm ? h('button.link.cl-goform', { type: 'button', dataset: { act: 'show-form' }, onclick: () => { this.close(); m.showForm(); } }, 'Show the form') : null) : null,
-        m.result ? beforeAfter(m.result) : null,
+        m.result ? miniResult(m.result) : null,
         m.cost ? h('span.cl-cost', {}, m.cost) : null));
     const waitEl = () => h('div.cl-wait', {}, claudeLogo(14), h('span', {}, this.screen.pictures?.length ? 'Claude is looking…' : 'Claude is thinking…'));
     // atReply: scroll to the start of the newest reply (a long answer is read from its top)
@@ -358,9 +396,10 @@ export class ChatSheet extends Sheet {
         const applied = r.actions?.length ? await onApplied(r) : {};
         const { changed = [], screen: next, showForm } = applied;
         if (next) { this.screen = { ...next, pictures: this.screen.pictures, files: this.screen.files }; live()?.paintScreen(); }
-        chat.push({ role: 'assistant', text: r.reply, changed, showForm, result: applied.result || null, cost: `${r.modelName || MODEL_NAMES[r.model] || ''} · ${fmtCost(r.costUsd)}` });
+        chat.push({ role: 'assistant', text: r.reply, changed, showForm, result: applied.result ? { ...applied.result, screenId: (next || this.screen).id } : null, cost: `${r.modelName || MODEL_NAMES[r.model] || ''} · ${fmtCost(r.costUsd)}` });
         saveChat(chat);
         this.pending = null;
+        live()?.paintScreen();
         live()?.paint([], true);
       } catch (e) {
         // no orphan question: the failed message leaves the chat and comes back as an error with Try again

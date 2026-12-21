@@ -23,11 +23,13 @@ import { splitOutputs } from '../lib/outputs.js';
 import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
-  newProject, triggerOf, classOf, planBase, planCharacter, planTurnaround, CHANGES, defaultChanges, planClaudeEdit, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
+  newProject, triggerOf, classOf, planBase, planCharacter, planTurnaround, CHANGES, defaultChanges, planClaudeEdit, needsBase, CLOSEUP_COUNT, CLEAN_START_STRONGER, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
 } from '../lib/lora-build.js';
 import { STEP_HELP, FIELD_HELP } from '../lib/lora-build-help.js';
+import { pixelsOf, cornerGrey, sharpness, isSoft } from '../lib/pic-check.js';
 
-const REASONS = ['Face changed', 'Wrong look', 'Odd anatomy', 'Too like another'];
+const REASONS = ['Face changed', 'Eyes look wrong', 'Wrong look', 'Odd anatomy', 'Too like another'];
+const newId = () => 'v' + Math.random().toString(36).slice(2, 9);
 const STEP6 = ['Type', 'Pictures', 'Plan', 'Make', 'Pick', 'Train'];
 const IDX6 = { pictures: 1, base: 1, plan: 2, making: 3, pick: 4, gaps: 4, handoff: 5, training: 5, round2: 5, done: 5 };
 const PRESET_NAME = { 'ai:wf-camera-angles': 'Camera Angles', 'ai:flux3-klein-edit': 'FLUX 3 Klein edit', 'ai:flux3-klein-t2i': 'FLUX 3 Klein with your LoRA' };
@@ -50,9 +52,12 @@ export class LoraBuilder {
    * @param o.generate   async ({ preset, prompt, settings, image, lora }) -> a queue item { key, promptId, historyId }
    * @param o.queue, o.comfy     the job queue (change events) and the ComfyUI client (history)
    * @param o.fromComfy  (max, onPickMany) the app's own Files picker
+   * @param o.openPictures  (getItems, index) batch 54: the Files viewer (swipe through, pinch, close) for the build's pictures
    */
-  constructor({ m, req, shrink, upload, generate, queue, comfy, fromComfy, pickProject, projectName }) {
-    Object.assign(this, { m, req, shrink, upload, generate, queue, comfy, fromComfy, pickProject, projectName });
+  constructor({ m, req, shrink, upload, generate, queue, comfy, fromComfy, pickProject, projectName, openPictures }) {
+    Object.assign(this, { m, req, shrink, upload, generate, queue, comfy, fromComfy, pickProject, projectName, openPictures });
+    this.pre = new Map();      // batch 54: next pictures of the Pick step, loaded ahead (no blank frame after Keep / Reject)
+    this.checking = new Set(); // batch 54: pictures being checked now
     this.list = null;        // /api/lora-builds
     this.p = null;           // the open project
     this.view = 'list';      // 'list' | 'new' | 'project'
@@ -240,8 +245,12 @@ export class LoraBuilder {
         if (this.p !== p) { await this.save(p); return; } // Batch 42: the user left: keep what was already sent
         try {
           const lora = v.lora ? { file: v.lora, strength: 1 } : null;
-          const kt = lora || v.cat === 'base' || (v.cat === 'outfits' && (p.keeps || []).includes('clothing')) ? '' : this.keepText(); const keepNote = kt ? ` Also keep: ${kt}.` : '';
-          const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image: lora ? null : v.src || (v.cat === 'base' ? p.starts[0] : p.baseImg || p.starts[v.from] || p.starts[0]), lora });
+          // batch 54: a turnaround picture is a Camera Angles job with its own identity line, so no 'Also keep' note is added to it
+          const kt = lora || v.cat === 'base' || v.cat === 'angles' || v.cat === 'claude' || (v.cat === 'outfits' && (p.keeps || []).includes('clothing')) ? '' : this.keepText(); const keepNote = kt ? ` Also keep: ${kt}.` : '';
+          const image = lora ? null : this.inputFor(v); // batch 54: throws 'Use this clean start first' when a character build has none
+          if (image && !v.src) { v.src = image; }
+          v.srcLabel = lora ? '' : this.srcLabelOf(v, image);
+          const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image, lora });
           v.status = 'making'; v.promptId = it.promptId || null; v.historyId = it.historyId || null;
           if (this.p === p) { this.byKey.set(it.key, v.id); (this.sentAt ||= new Map()).set(v.id, Date.now()); }
         } catch (e) { v.status = 'failed'; v.error = e.message || 'Could not queue it'; this.toast(e.message, 6000); if (/not reachable/i.test(String(e.message))) break; }
@@ -462,7 +471,9 @@ export class LoraBuilder {
       h('h2.lb-h', {}, 'What are you making a LoRA of?'),
       h('p.lb-lead.muted', {}, 'The answer changes what pictures the app helps you make.'),
       this.lbl('Kind of LoRA', 'kind'),
-      h('div.lb-opts', { role: 'radiogroup', 'aria-label': 'What type of LoRA am I making?' }, ...BUILD_TYPES.map((x) => h(`button.lb-opt${x.id === this.newType ? '.on' : ''}`, { type: 'button', role: 'radio', 'aria-checked': String(x.id === this.newType), dataset: { type: x.id }, onclick: () => { this.newType = x.id; this.paintLater(); } }, h('b', {}, x.label), h('span', {}, x.blurb)))),
+      // batch 54: one dropdown (default Character), each option with its one-line hint; the chosen kind's hint sits under it
+      h('select.lt-input.lb-kind', { 'aria-label': 'Kind of LoRA', dataset: { key: 'newtype' }, onchange: (e) => { this.newType = e.target.value; this.paintLater(); } }, ...BUILD_TYPES.map((x) => h('option', { value: x.id, selected: x.id === this.newType }, `${x.label}: ${x.blurb}`))),
+      h('p.lt-note.lb-kindhint', { dataset: { act: 'lb-kindhint' } }, typeOf(this.newType).hint),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-type-next' }, onclick: () => this.create() }, 'Next: add pictures')), this.nextLine('type'))];
   }
@@ -474,6 +485,7 @@ export class LoraBuilder {
       pictures: () => this.stepPictures(), base: () => this.stepBase(), plan: () => this.stepPlan(), making: () => this.stepMaking(), pick: () => this.stepPick(), gaps: () => this.stepGaps(),
       handoff: () => this.stepHandoff(), training: () => this.stepTraining(), round2: () => this.stepRound2(), done: () => this.stepDone(),
     }[p.step] || (() => this.stepPictures()))();
+    queueMicrotask(() => this.maybeCheckSet());
     return [this.top(p.name || 'New build', p.updatedAt ? `Saved ${ago(p.updatedAt)}` : 'Not saved yet', () => this.closeProject()), ...this.steps(i6), this.guide(p.step), body, this.overButton(), this.nextLine(p.step)];
   }
 
@@ -629,11 +641,137 @@ export class LoraBuilder {
     if (p.step === 'base') this.ensureBase();
   }
 
+  // ---- batch 54: where a picture came from, the viewer, and the picture checks -----------------------
+  /** The picture a made picture is built from: the clean start for a character (never silently the original photo). */
+  inputFor(v) {
+    const p = this.p;
+    if (v.src) return v.src;
+    if (v.cat === 'base') return p.starts[0];
+    if (needsBase(p) && (v.cat === 'angles' || v.cat === 'closeups')) {
+      const nb = [...p.vars].reverse().find((x) => x.cat === 'base' && x.image && x.pick !== 'reject');
+      const b = p.baseImg || nb?.image;
+      if (b) return b;
+      if (p.baseSkipped) return p.starts[0];
+      throw new Error('Use this clean start first');
+    }
+    return p.baseImg || p.starts[v.from] || p.starts[0];
+  }
+  srcLabelOf(v, img) {
+    const p = this.p, same = (a, b) => a && b && a.filename === b.filename && (a.subfolder || '') === (b.subfolder || '');
+    if (same(p.baseImg, img) || p.vars.some((x) => x.cat === 'base' && same(x.image, img))) return 'clean start';
+    if (p.starts.some((x) => same(x, img))) return 'your picture';
+    return v.cat === 'claude' ? 'original' : 'earlier picture';
+  }
+  /** One short line about the person (hair, glasses, clothes) for the turnaround's "same person" line (best effort). */
+  async fetchIdentity(img) {
+    const p = this.p; if (!p || !img) return;
+    try { const r = await this.req('POST', '/api/qwen/check', { image: img, what: 'who' }); if (r?.who) { p.identity = r.who; this.saveSoon(); } } catch { /* Qwen busy or off: the line just says "the same person" */ }
+  }
+  /** Items for the Files viewer from build pictures (no Reuse / Favorite / Delete: the viewer opens bare). */
+  picItems(list) {
+    return list.map((v) => ({ image: v.image, id: v.id, meta: { prompt: [v.label, v.srcLabel ? `from the ${v.srcLabel}` : '', v.flag || '', v.soft ? 'soft' : ''].filter(Boolean).join(' · ') } }));
+  }
+  /** Tap a picture: the viewer opens on it and swipes through getList() (read again each time, so new ones join). */
+  openVars(getList, v) {
+    if (!this.openPictures || !v?.image) return;
+    const i = Math.max(0, getList().findIndex((x) => x.id === v.id));
+    this.openPictures(() => this.picItems(getList()), i);
+  }
+  openImages(images, i = 0, labels = []) {
+    if (!this.openPictures) return;
+    const items = images.filter(Boolean).map((image, k) => ({ image, id: 'img' + k, meta: { prompt: labels[k] || '' } }));
+    this.openPictures(() => items, Math.max(0, i));
+  }
+  roundDone() { const r = this.p?.round || 1; return (this.p?.vars || []).filter((v) => v.status === 'done' && v.image && v.round === r); }
+  /** The face of the clean start, big, so the eyes can be checked before "Use this". */
+  zoomFace(image) {
+    let lay = null;
+    const close = () => { ov.remove(); const l = lay; lay = null; l?.release(); };
+    const ov = h('div.lb-zoom', { role: 'dialog', 'aria-label': 'Face close-up', dataset: { act: 'lb-zoom' }, onclick: close }, h('img', { src: viewUrl(image), alt: 'The face, zoomed in', draggable: false }), h('span.lb-zoom-hint', {}, 'Tap to go back'));
+    document.body.append(ov);
+    lay = openLayer(() => { lay = null; ov.remove(); });
+  }
+  /** The next pictures of the Pick step are loaded ahead as ready <img> elements: Keep / Reject shows the next one at once. */
+  preloadNext(queue) {
+    const keep = new Set();
+    for (const v of queue.slice(1, 4)) {
+      const url = viewUrl(v.image); keep.add(url);
+      if (!this.pre.has(url)) { const im = new Image(); im.decoding = 'async'; im.src = url; im.decode?.().catch(() => {}); this.pre.set(url, im); }
+    }
+    for (const k of [...this.pre.keys()]) if (!keep.has(k) && this.pre.size > 6) this.pre.delete(k);
+  }
+  bigPicture(v) {
+    const url = viewUrl(v.image), ready = this.pre.get(url);
+    if (ready && ready.complete && ready.naturalWidth) { this.pre.delete(url); ready.className = 'lb-big'; ready.alt = v.label; ready.draggable = false; return ready; }
+    return h('img.lb-big', { src: url, alt: v.label, draggable: false });
+  }
+
+  /** The clean start check: background grey? eyes level and the same size? the same person? A bad one is made again (up to 2 more tries). */
+  async runBaseCheck(v) {
+    const p = this.p; if (!p || this.checking.has(v.id) || v.checked) return;
+    this.checking.add(v.id); this.paintLater();
+    try {
+      try { const g = cornerGrey(await pixelsOf(viewUrl(v.image), 256)); v.bg = { ok: g.ok, reason: g.reason, lum: Math.round(g.lum) }; } catch { v.bg = null; }
+      let c = null;
+      if (!this.noQwen) { try { c = await this.req('POST', '/api/qwen/check', { image: v.image, other: p.starts[0], what: 'face' }); } catch (e) { if (!(e.status === 409 || /busy/i.test(String(e.message)))) this.noQwen = true; } }
+      v.eyes = c ? { ok: c.eyes_ok, same: c.same_person, problem: c.problem } : null;
+      v.checked = true;
+      const badBg = v.bg && !v.bg.ok, badEyes = c && (!c.eyes_ok || !c.same_person);
+      if ((badBg || badEyes) && (v.attempt || 0) < 2 && !p.vars.some((x) => x.cat === 'base' && x.status !== 'done' && x.status !== 'failed')) {
+        const why = badEyes ? (c.eyes_ok ? 'it did not look like the same person' : 'the eyes looked off') : 'the background was not neutral grey';
+        v.pick = 'reject';
+        const nv = { ...v, id: newId(), status: 'waiting', pick: null, reason: '', image: undefined, promptId: null, historyId: null, error: '', checked: false, bg: null, eyes: null, attempt: (v.attempt || 0) + 1, note: `I made it again because ${why}.`, prompt: v.prompt.includes(CLEAN_START_STRONGER) ? v.prompt : v.prompt + CLEAN_START_STRONGER };
+        delete nv.image;
+        p.vars.push(nv);
+        await this.save(p); this.checking.delete(v.id); this.paintLater(); this.submitWaiting();
+        return;
+      }
+    } finally { this.checking.delete(v.id); }
+    this.saveSoon(); this.paintLater();
+  }
+  /** Make step: once the PC is free, each made picture is checked (eyes, the same person for the turnaround, how crisp it is). */
+  maybeCheckSet() {
+    const p = this.p;
+    if (!p || this.setChecking || this.noQwen === 'all') return;
+    if (!['making', 'pick', 'gaps'].includes(p.step) || this.blocked) return;
+    if (p.vars.some((v) => v.status === 'making' || v.status === 'waiting')) return; // the card is busy: later
+    const todo = p.vars.filter((v) => v.status === 'done' && v.image && !v.checked && v.cat !== 'base' && v.round !== 2 && v.round !== 0 && !v.lora);
+    if (!todo.length) return;
+    this.setChecking = true; this.setCheckN = todo.length;
+    this.runSetChecks(p, todo).catch(() => {}).finally(() => { this.setChecking = false; this.setCheckN = 0; this.paintLater(); });
+  }
+  async runSetChecks(p, todo) {
+    const nb = [...p.vars].reverse().find((x) => x.cat === 'base' && x.image && x.pick !== 'reject');
+    const ref = p.baseImg || nb?.image || p.starts[0];
+    let refSharp = 0; try { refSharp = sharpness(await pixelsOf(viewUrl(ref), 512)); } catch { /* no crispness reference */ }
+    for (let i = 0; i < todo.length; i++) {
+      if (this.p !== p) return;
+      const v = todo[i]; this.checking.add(v.id); this.setCheckN = todo.length - i;
+      try { const px = await pixelsOf(viewUrl(v.image), 512); v.sharp = Math.round(sharpness(px)); v.soft = isSoft(v.sharp, refSharp); } catch { /* unreadable: no crispness mark */ }
+      let c = null;
+      if (!this.noQwen) {
+        try { c = await this.req('POST', '/api/qwen/check', { image: v.image, other: v.cat === 'angles' || v.cat === 'closeups' ? ref : null, what: 'face', hold: i < todo.length - 1 }); }
+        catch (e) { if (e.status === 409 || /busy/i.test(String(e.message))) { this.checking.delete(v.id); clearTimeout(this.chkT); this.chkT = setTimeout(() => this.maybeCheckSet(), 30000); return; } this.noQwen = true; }
+      }
+      v.checked = true; this.checking.delete(v.id);
+      if (c && (!c.eyes_ok || !c.same_person)) {
+        v.flag = !c.eyes_ok ? 'Eyes off' : 'Not the same person';
+        if (!v.retry) { // made again once, from the same input with a new seed; the flagged one is rejected
+          v.pick = 'reject'; v.reason = !c.eyes_ok ? 'Eyes look wrong' : 'Face changed';
+          const nv = { ...v, id: newId(), status: 'waiting', pick: null, reason: '', flag: '', checked: false, promptId: null, historyId: null, error: '', retry: 1, sharp: undefined, soft: undefined };
+          delete nv.image; p.vars.push(nv);
+        }
+      }
+      this.saveSoon(); this.paintLater();
+    }
+    await this.save(p); this.submitWaiting();
+  }
+
   // ---- step: clean start (characters) -------------------------------------------------------
   /** Batch 49: one Klein edit of the first starting picture: the same person alone on a plain background. */
   async ensureBase() {
     const p = this.p; if (!p || !needsBase(p) || p.vars.some((v) => v.cat === 'base')) return;
-    p.vars.push(planBase());
+    p.vars.push(planBase()); p.baseEdits = [];
     await this.save(); this.paintLater(); this.submitWaiting();
   }
   /** Batch 51: the picture on screen for the Claude button (the clean start candidate, or the one being picked). */
@@ -649,44 +787,97 @@ export class LoraBuilder {
     }
     return null;
   }
-  /** Batch 51: Claude's edit_build_picture. The step decides what is edited; the result is a NEW picture (the original stays). */
+  /** Batch 51: Claude's edit_build_picture. The step decides what is edited; the result is a NEW picture (the original stays).
+   *  Batch 54: always made from the ORIGINAL once, with every request of this picture together (a Klein pass over a Klein result
+   *  made the skin blotchier each time). Clean start: the original is the starting picture and p.baseEdits holds the requests;
+   *  other steps: a picture that is itself an edit carries its own root and instructions. */
   async claudeEdit(instruction) {
     const p = this.p, sp = this.screenPicture();
     if (!p || !sp) throw new Error('there is no picture on screen to change');
     const base = p.step === 'base';
     if (base && p.vars.some((v) => v.cat === 'base' && (v.status === 'making' || v.status === 'waiting'))) throw new Error('the clean start is still being made');
-    const v = planClaudeEdit({ target: base ? 'base' : 'current', instruction, src: sp.image, round: p.round || 1 });
+    let root, list, replaced = null;
+    if (base) { root = p.starts[0]; p.baseEdits = [...(p.baseEdits || []), instruction]; list = p.baseEdits; }
+    else {
+      const same = (a, b) => a && b && a.filename === b.filename && (a.subfolder || '') === (b.subfolder || '');
+      const cur = p.vars.find((x) => same(x.image, sp.image));
+      if (cur?.cat === 'claude' && cur.root) { root = cur.root; list = [...(cur.instructions || []), instruction]; replaced = cur; }
+      else { root = sp.image; list = [instruction]; }
+    }
+    const v = planClaudeEdit({ target: base ? 'base' : 'current', instructions: list, root, round: p.round || 1 });
     if (base) { const last = [...p.vars].reverse().find((x) => x.cat === 'base'); if (last) last.pick = 'reject'; }
+    if (replaced && !replaced.pick) { replaced.pick = 'reject'; replaced.reason = ''; }
     p.vars.push(v);
     await this.save(); this.paintLater(); this.submitWaiting();
     return v;
   }
+  /** Batch 54: "Undo last request": drop the newest instruction of an edit and make the picture again from the original.
+   *  -> the new picture, or null when nothing is left to apply (the original is back). */
+  async undoEdit(v) {
+    const p = this.p; if (!p || !v || !v.root) return null;
+    if (v.status === 'making' || v.status === 'waiting') throw new Error('wait until it is made');
+    const rest = (v.instructions || []).slice(0, -1), base = v.cat === 'base';
+    v.pick = 'reject';
+    if (base) p.baseEdits = rest;
+    if (!rest.length) { if (base) { const prev = [...p.vars].reverse().find((x) => x.cat === 'base' && x !== v && x.image && !x.instructions?.length); if (prev) prev.pick = null; } await this.save(); this.paintLater(); return null; }
+    const n = planClaudeEdit({ target: base ? 'base' : 'current', instructions: rest, root: v.root, round: v.round || p.round || 1 });
+    p.vars.push(n);
+    await this.save(); this.paintLater(); this.submitWaiting();
+    return n;
+  }
   async baseAgain() {
     const p = this.p, last = [...p.vars].reverse().find((v) => v.cat === 'base');
     if (last) { last.pick = 'reject'; if (last.status === 'failed') last.error = ''; }
+    p.baseEdits = []; // batch 54: a fresh clean start has no Claude requests yet
     p.vars.push(planBase());
     await this.save(); this.paintLater(); this.submitWaiting();
   }
+  /** Batch 54: the clean start was the cause: a new one is made, and the pictures made from the old one are cleared (the starting pictures stay). */
+  async redoBase() {
+    const p = this.p;
+    if (p.vars.some((v) => v.status === 'making')) return this.toast('The PC is still making pictures. Wait until it is done.', 6000);
+    if (!(await confirmDialog('Make a new clean start? The pictures made from the old one are thrown away and made again from the new one. Your starting pictures stay.', 'Make a new one'))) return;
+    p.vars = [];
+    p.baseImg = null; p.baseSkipped = false; p.baseEdits = []; p.identity = ''; p.round = 1; p.counts = { ...(p.counts || {}), angles: 0 };
+    p.vars.push(planBase()); p.step = 'base'; this.byKey.clear();
+    await this.save(); this.paintLater(); this.m.root.scrollTop = 0; this.submitWaiting();
+  }
   async baseUse(img) {
     const p = this.p, last = [...p.vars].reverse().find((v) => v.cat === 'base');
-    if (img && last) { last.pick = 'keep'; p.baseImg = img; }
-    else { if (last && !last.pick) last.pick = 'reject'; p.baseImg = null; }
+    if (img && last) { last.pick = 'keep'; p.baseImg = img; p.baseSkipped = false; p.identity = ''; this.identityP = this.fetchIdentity(img); }
+    else { if (last && !last.pick) last.pick = 'reject'; p.baseImg = null; p.baseSkipped = true; p.identity = ''; this.identityP = this.fetchIdentity(p.starts[0]); }
     await this.go('plan');
   }
   stepBase() {
     const p = this.p, cur = [...p.vars].reverse().find((v) => v.cat === 'base');
     const st = cur?.status || 'waiting';
-    const text = st === 'done' ? 'Here is the clean version. Does it look like the same person?' : st === 'failed' ? `It could not be made${cur.error ? `: ${cur.error}` : ''}.` : 'Making the clean version on the PC (about 40 seconds)…';
+    // batch 54: the face and the background are checked before "Use this" (a bad one is made again by itself)
+    if (st === 'done' && cur && !cur.checked) queueMicrotask(() => this.runBaseCheck(cur));
+    const checking = !!cur && this.checking.has(cur.id) || (st === 'done' && cur && !cur.checked);
+    const text = st === 'done' ? (checking ? 'Checking the eyes and the background…' : 'Here is the clean version. Does it look like the same person?') : st === 'failed' ? `It could not be made${cur.error ? `: ${cur.error}` : ''}.` : cur?.attempt ? 'Making it again (about 40 seconds)…' : 'Making the clean version on the PC (about 40 seconds)…';
+    const verdict = st !== 'done' || checking ? null : (() => {
+      const bits = [];
+      if (cur.bg && !cur.bg.ok) bits.push(`The background is not a neutral grey (${cur.bg.reason}).`);
+      if (cur.eyes && !cur.eyes.ok) bits.push('The eyes look off.');
+      if (cur.eyes && !cur.eyes.same) bits.push('It may not look like the same person.');
+      if (bits.length) return h('p.lt-warn.lb-chk', { role: 'status', dataset: { act: 'lb-chk', ok: '0' } }, bits.join(' '), ' Tap Make another, or look closer with Zoom in on the face.');
+      return h('p.lt-note.lb-chk', { role: 'status', dataset: { act: 'lb-chk', ok: cur.eyes || cur.bg ? '1' : '' } }, cur.eyes || cur.bg ? 'Eyes and background checked: they look right.' : 'Not checked (the checker is busy). Look at the eyes yourself.');
+    })();
+    const own = p.starts[0], img = cur?.image;
+    const tap = (k) => () => this.openImages([own, img].filter(Boolean), k, ['Your picture', 'Clean start']);
     return h('div.lb-step', { dataset: { step: 'base' } },
       h('h2.lb-h', {}, 'Same person, no room'),
       h('p.lb-lead.muted', {}, text),
+      cur?.note ? h('p.lt-note.lb-chk', { role: 'status' }, cur.note) : null,
       this.waitLine(),
       h('div.lb-basepair', {},
-        h('div.lb-basecol', {}, h('div.lb-ptile', {}, p.starts[0] ? h('img', { src: viewUrl(p.starts[0], { thumb: true }), alt: 'Your picture' }) : null), h('small', {}, 'Your picture')),
-        h('div.lb-basecol', {}, h(`div.lb-ptile.s-${st}`, { dataset: { status: st } }, cur?.image ? h('img', { src: viewUrl(cur.image), alt: 'Clean start' }) : (st === 'failed' ? h('span.lb-wait', {}, '!') : cur && (st === 'making' || st === 'waiting') ? this.liveTile(cur, 'Making the clean version') : null)), h('small', {}, h('span', {}, 'Clean start '), this.info('base')))),
+        h('div.lb-basecol', {}, h('div.lb-ptile.lb-tap', { onclick: tap(0) }, own ? h('img', { src: viewUrl(own, { thumb: true }), alt: 'Your picture' }) : null), h('small', {}, 'Your picture')),
+        h('div.lb-basecol', {}, h(`div.lb-ptile.s-${st}${img ? '.lb-tap' : ''}`, { dataset: { status: st }, onclick: img ? tap(1) : undefined }, img ? h('img', { src: viewUrl(img), alt: 'Clean start' }) : (st === 'failed' ? h('span.lb-wait', {}, '!') : cur && (st === 'making' || st === 'waiting') ? this.liveTile(cur, 'Making the clean version') : null)), h('small', {}, h('span', {}, 'Clean start '), this.info('base')))),
+      verdict,
+      img ? h('button.link.lb-zoombtn', { type: 'button', dataset: { act: 'lb-zoom-face' }, onclick: () => this.zoomFace(img) }, h('i.i.i-maximize-2'), 'Zoom in on the face') : null,
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-base-use' }, disabled: st !== 'done', onclick: () => this.baseUse(cur.image) }, 'Use this'),
-        h('button.btn', { type: 'button', dataset: { act: 'lb-base-again' }, disabled: st === 'waiting' || st === 'making', onclick: () => this.baseAgain() }, h('i.i.i-sparkles'), 'Make another')),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-base-use' }, disabled: st !== 'done' || checking, onclick: () => this.baseUse(cur.image) }, 'Use this'),
+        h('button.btn', { type: 'button', dataset: { act: 'lb-base-again' }, disabled: st === 'waiting' || st === 'making' || checking, onclick: () => this.baseAgain() }, h('i.i.i-sparkles'), 'Make another')),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-base-skip' }, onclick: () => this.baseUse(null) }, 'Use my original instead'),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-base-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
@@ -708,7 +899,7 @@ export class LoraBuilder {
     keep.value = p.keepNote || '';
     const see = h('div.lb-card.lb-see', {}, h('b', {}, ch ? 'What I see' : 'The look I see', ' ', this.info('keepChips')),
       h('p', {}, p.look || (ch ? `Your ${noun}. I keep it the same and change only what you plan.` : `Your ${noun} look. I keep it the same and make new things in it.`)), h('div.lb-chips', {}, ...chips));
-    const strip = ch ? null : h('div.lb-startstrip', {}, ...p.starts.map((s, i) => h('div.lb-ptile', {}, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }), i === 0 ? h('span.lb-badge', {}, 'Main') : null)));
+    const strip = ch ? null : h('div.lb-startstrip', {}, ...p.starts.map((s, i) => h('div.lb-ptile.lb-tap', { onclick: () => this.openImages(p.starts, i, p.starts.map((_, k) => `Starting picture ${k + 1}`)) }, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }), i === 0 ? h('span.lb-badge', {}, 'Main') : null)));
     if (ch) return this.stepPlanCharacter(see, keep);
     return h('div.lb-step', { dataset: { step: 'plan' } },
       h('h2.lb-h', {}, `Here is my plan for your ${noun}`),
@@ -724,13 +915,14 @@ export class LoraBuilder {
   /** Jesse's one-screen character plan: the clean start big, one count, what can change, and his own ideas. */
   stepPlanCharacter(see, keep) {
     const p = this.p, on = this.changesOn(), total = Math.max(0, Math.min(40, Number(p.total ?? 14)));
-    const big = h('div.lb-cleanbig', {}, h('img', { src: viewUrl(p.baseImg || p.starts[0]), alt: 'Clean start' }), h('span.lb-badge', {}, p.baseImg ? 'Clean start' : 'Main'));
+    const big = h('div.lb-cleanbig.lb-tap', { onclick: () => this.openImages([p.baseImg || p.starts[0]], 0, [p.baseImg ? 'Clean start' : 'Your picture']) }, h('img', { src: viewUrl(p.baseImg || p.starts[0]), alt: 'Clean start' }), h('span.lb-badge', {}, p.baseImg ? 'Clean start' : 'Main'));
     const chips = CHANGES.map((c) => h(`button.lb-chip${on.includes(c.id) ? '.on' : ''}`, { type: 'button', dataset: { change: c.id }, 'aria-pressed': String(on.includes(c.id)), onclick: () => {
       p.changes = on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id];
       if (c.id === 'outfit') { const k = (p.keeps ?? this.defaultKeeps()).filter((x) => x !== 'clothing'); p.keeps = p.changes.includes('outfit') ? k : [...k, 'clothing']; }
       this.saveSoon(); this.paintLater(); } }, c.label));
     const ideas = h('textarea.lt-input.lb-keep', { rows: 2, placeholder: 'e.g. rainy street at night, a red scarf, a snowy cabin', 'aria-label': 'Your ideas', dataset: { key: 'ideas' }, oninput: (e) => { p.ideas = e.target.value; this.saveSoon(); } });
     ideas.value = p.ideas || '';
+    const extra = (p.vars.some((v) => v.cat === 'angles') ? 0 : 7) + (on.includes('expression') && !p.vars.some((v) => v.cat === 'closeups') ? CLOSEUP_COUNT : 0);
     const setTotal = (d) => { p.total = Math.max(0, Math.min(40, total + d)); this.saveSoon(); this.paintLater(); };
     return h('div.lb-step', { dataset: { step: 'plan' } },
       h('h2.lb-h', {}, `Here is my plan for your ${this.noun()}`),
@@ -738,13 +930,13 @@ export class LoraBuilder {
       h('div.lb-cols', {}, h('div.lb-col', {}, see, big, h('p.lt-note', {}, 'Every new picture is made from this one.'), this.lbl('Anything else it must keep', 'keepNote', 'optional'), keep),
         h('div.lb-col', {},
           h('div.lb-card.lb-turn', { dataset: { turn: '1' } }, h('b', {}, 'Turnaround: 7 views, always made ', this.info('turn')), h('p.lt-note', {}, p.vars.some((v) => v.cat === 'angles') ? 'Already made. They stay as they are.' : 'Front-right, right side, back-right, back, back-left, left side and front-left, from your clean start on the plain background. These are on top of the number below.')),
-          h('div.lb-plan-row.lb-total-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'How many other pictures ', this.info('count')), h('small', {}, `About ${makeMinutes(total)} min on the PC`)),
+          h('div.lb-plan-row.lb-total-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'How many other pictures ', this.info('count')), h('small', {}, `About ${makeMinutes(total + extra)} min on the PC`)),
             h('span.lb-stepper', {}, h('button', { type: 'button', 'aria-label': 'Fewer pictures', dataset: { act: 'lb-less' }, onclick: () => setTotal(-2) }, h('i.i.i-minus')), h('b.lb-count', { 'aria-label': 'Picture count' }, String(total)), h('button', { type: 'button', 'aria-label': 'More pictures', dataset: { act: 'lb-more' }, onclick: () => setTotal(2) }, h('i.i.i-plus')))),
           h('div.lb-card', {}, h('b', {}, 'What can change in each picture ', this.info('change')), h('p.lt-note', {}, 'Each picture mixes the ones you tick, so one picture can have a new angle and new light together.'), h('div.lb-chips', {}, ...chips)),
           h('div.lb-card', {}, this.lbl('Your ideas', 'ideas', 'optional'), h('p.lt-note', {}, 'Places, clothes, moods or things you want to see. I work them in.'), ideas))),
-      h('p.lt-note.lb-total', {}, `${total} new pictures${p.vars.some((v) => v.cat === 'angles') ? '' : ' plus the 7 turnaround views'}, about ${makeMinutes(total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7))} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
+      h('p.lt-note.lb-total', {}, `${total} new pictures${p.vars.some((v) => v.cat === 'angles') ? '' : ' plus the 7 turnaround views'}${on.includes('expression') && !p.vars.some((v) => v.cat === 'closeups') ? ` plus ${CLOSEUP_COUNT} face close-ups` : ''}, about ${makeMinutes(total + extra)} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !(total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7)), onclick: () => this.makeFromPlan() }, `Make the first ${total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7)}`)),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !(total + extra), onclick: () => this.makeFromPlan() }, `Make the first ${total + extra}`)),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
   bump(cat, d) { const p = this.p; p.counts[cat] = Math.max(0, Math.min(24, (Number(p.counts[cat]) || 0) + d)); this.saveSoon(); this.paintLater(); }
@@ -752,7 +944,15 @@ export class LoraBuilder {
   async makeFromPlan() {
     const p = this.p;
     let add;
-    if (p.kind === 'character') { const r = planCharacter({ total: p.total ?? 14, changes: this.changesOn(), ideas: p.ideas, starts: p.starts.length, have: p.vars }); const turn = planTurnaround({ starts: p.starts.length, have: p.vars }); add = [...turn, ...r.vars]; p.counts = { ...(p.counts || {}), ...r.counts, angles: 7 }; }
+    if (p.kind === 'character') {
+      // batch 54: the turnaround and the close-ups are made from the clean start, never silently from the original photo
+      if (needsBase(p) && !p.baseImg && !p.baseSkipped) {
+        const nb = [...p.vars].reverse().find((x) => x.cat === 'base' && x.image && x.pick !== 'reject');
+        if (nb) p.baseImg = nb.image; else { this.error = 'Use this clean start first.'; return this.go('base'); }
+      }
+      if (!p.identity && this.identityP) await Promise.race([this.identityP, new Promise((r) => setTimeout(r, 45000))]);
+      const r = planCharacter({ total: p.total ?? 14, changes: this.changesOn(), ideas: p.ideas, starts: p.starts.length, have: p.vars }); const turn = planTurnaround({ starts: p.starts.length, have: p.vars, identity: p.identity || '' }); add = [...turn, ...r.vars]; p.counts = { ...(p.counts || {}), ...r.counts, angles: 7 };
+    }
     else add = planVariations(p.type, p.counts, { starts: p.starts.length, have: p.vars });
     if (!add.length) return;
     p.vars.push(...add);
@@ -768,9 +968,11 @@ export class LoraBuilder {
     const nowV = cur.find((v) => v.status === 'making' || v.status === 'waiting');
     const catLabel = nowV ? categoriesFor(p.type).find((k) => k.id === nowV.cat)?.label || '' : '';
     const made = c.done + c.failed;
-    const tile = (v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id, status: v.status }, title: v.label },
+    // batch 54: tap a finished tile: the viewer opens on it and swipes through the finished pictures of this round
+    const tile = (v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}${v.image ? '.lb-tap' : ''}`, { dataset: { id: v.id, status: v.status }, title: v.label, ...(v.image ? { role: 'button', tabindex: '0', 'aria-label': `Open ${v.label}`, onclick: () => this.openVars(() => this.roundDone(), v) } : {}) },
       v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : (v.status === 'making' || v.status === 'waiting') ? this.liveTile(v) : null),
-      v.image ? h('small', {}, v.label) : null);
+      v.image ? h('small', {}, v.label, v.srcLabel && v.cat === 'angles' ? h('em.lb-from', {}, ` · from: ${v.srcLabel}`) : null) : null,
+      v.flag ? h('span.lb-flag', {}, v.flag) : v.soft ? h('span.lb-flag.soft', {}, 'Soft') : null);
     const failed = c.failed, firstErr = cur.find((v) => v.status === 'failed')?.error;
     return h('div.lb-step', { dataset: { step: 'making' } },
       h('h2.lb-h', {}, 'Making pictures'),
@@ -779,6 +981,7 @@ export class LoraBuilder {
         h('div.lb-bar.you.big', {}, h('i', { style: { width: `${c.total ? Math.round(made / c.total * 100) : 0}%` } })),
         h('div.lb-row2', {}, h('span.muted', {}, c.making ? `About ${makeMinutes(c.making)} min left on the PC` : 'Done'), h('span.muted', {}, nowV ? presetName(nowV.preset) : ''))),
       this.waitLine(),
+      this.setChecking ? h('p.lt-note.lb-chk', { role: 'status', dataset: { act: 'lb-checking' } }, `Checking the faces (${this.setCheckN} left)…`) : null,
       h('div.lt-label', {}, h('span', {}, 'Ready so far'), h('span', {}, `${c.done} of ${c.total}`)),
       h('div.lb-tiles', {}, ...cur.map(tile)),
       failed ? h('p.lt-warn', { role: 'status' }, `${failed} picture${failed === 1 ? '' : 's'} could not be made${firstErr ? `: ${firstErr}` : ''}.`) : null,
@@ -787,10 +990,12 @@ export class LoraBuilder {
   }
 
   // ---- step: pick --------------------------------------------------------------------------
+  /** Batch 54: the pictures still to pick, soft ones last. */
+  pickQueue() { const round = this.p.round || 1; return this.p.vars.filter((v) => v.status === 'done' && !v.pick && v.round === round).sort((a, b) => (a.soft ? 1 : 0) - (b.soft ? 1 : 0)); }
   currentVar() {
     const p = this.p, round = p.round || 1;
     const f = this.focusId && p.vars.find((v) => v.id === this.focusId && v.status === 'done' && !v.pick && v.round === round);
-    return f || p.vars.find((v) => v.status === 'done' && !v.pick && v.round === round) || null;
+    return f || this.pickQueue()[0] || null;
   }
 
   stepPick() {
@@ -801,15 +1006,16 @@ export class LoraBuilder {
       h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label }), v.pick === 'keep' ? h('span.lb-mark', {}, h('i.i.i-check')) : v.pick === 'reject' ? h('span.lb-mark', {}, h('i.i.i-x')) : null)));
     let main;
     if (cur) {
-      const img = h('img.lb-big', { src: viewUrl(cur.image), alt: cur.label, draggable: false });
-      let x0 = null;
-      const stage = h('div.lb-stage', { dataset: { id: cur.id }, onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (dx > 90) this.decide(cur, 'keep'); else if (dx < -90) this.decide(cur, 'reject'); }, onpointercancel: () => { x0 = null; } },
-        img, h('span.lb-badges', {}, h('span', {}, cur.label), h('span', {}, presetName(cur.preset))));
+      const img = this.bigPicture(cur); this.preloadNext(this.pickQueue().slice(this.pickQueue().findIndex((x) => x.id === cur.id)));
+      let x0 = null, y0 = null, t0 = 0;
+      // batch 54: a swipe is still Keep / Reject; a plain tap opens the picture full screen (the viewer swipes through the whole round)
+      const stage = h('div.lb-stage', { dataset: { id: cur.id }, style: { backgroundImage: `url("${viewUrl(cur.image, { thumb: true })}")` }, onpointerdown: (e) => { x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); }, onpointerup: (e) => { if (x0 === null) return; const dx = e.clientX - x0, dy = e.clientY - y0, quick = Date.now() - t0 < 600; x0 = null; if (dx > 90) this.decide(cur, 'keep'); else if (dx < -90) this.decide(cur, 'reject'); else if (Math.hypot(dx, dy) < 24 && quick) this.openVars(() => this.roundDone(), cur); }, onpointercancel: () => { x0 = null; } },
+        img, h('span.lb-badges', {}, h('span', {}, cur.label), h('span', {}, presetName(cur.preset)), cur.srcLabel && cur.cat === 'angles' ? h('span', {}, `from: ${cur.srcLabel}`) : null, cur.soft ? h('span.soft', {}, 'Soft') : null), h('span.lb-expand', { 'aria-hidden': 'true' }, h('i.i.i-maximize-2')));
       main = [stage,
         h('div.lb-decide', {},
           h('button.btn.lb-rej', { type: 'button', dataset: { act: 'lb-reject' }, onclick: () => this.decide(cur, 'reject') }, h('i.i.i-x'), 'Reject'),
           h('button.btn.lb-keepbtn', { type: 'button', dataset: { act: 'lb-keep' }, onclick: () => this.decide(cur, 'keep') }, h('i.i.i-check'), 'Keep')),
-        h('p.lb-hint.muted', {}, 'Swipe left to reject, right to keep')];
+        h('p.lb-hint.muted', {}, 'Swipe left to reject, right to keep. Tap the picture to see it big.')];
     } else if (c.making) main = [h('p.lb-lead.lb-waiting', {}, 'Waiting for the next picture from the PC…'), h('button.btn', { type: 'button', dataset: { act: 'lb-back-making' }, onclick: () => this.go('making') }, 'See the progress')];
     else main = [h('p.lb-lead', {}, c.keep + c.reject ? 'That was the last one.' : 'Nothing to pick yet.')];
     const rj = this.lastReject && this.lastReject.v.pick === 'reject' ? this.lastReject.v : null;
@@ -846,6 +1052,7 @@ export class LoraBuilder {
         ch ? h('div.lb-cov-row', { dataset: { cat: 'back' } }, h('span', {}, 'Back view'), h(`div.lb-bar.big.${backN ? 'teal' : 'amber'}`, {}, h('i', { style: { width: backN ? '100%' : '0%' } })), h('b', {}, String(backN))) : null),
       ch && !backN ? h('p.lt-warn', { role: 'status' }, 'No back view kept yet. Without it the LoRA cannot draw the back of the character.') : null,
       top ? h('p.lt-note', {}, `Most rejects: "${top[0]}" (${top[1]}).`) : null,
+      rejected.filter((v) => v.reason === 'Eyes look wrong').length >= 3 && needsBase(p) ? h('div.lb-card.lb-eyeshint', { dataset: { act: 'lb-eyes-hint' } }, h('b', {}, 'The clean start may be the cause.'), h('p.lt-note', {}, 'Three or more pictures were rejected for the eyes. Every picture is made from the clean start, so a bad eye there spreads to all of them.'), h('button.btn', { type: 'button', dataset: { act: 'lb-redo-base' }, onclick: () => this.redoBase() }, 'Make a new clean start')) : null,
       c.failed ? h('p.lt-warn', { role: 'status' }, `${c.failed} picture${c.failed === 1 ? '' : 's'} failed to make.`) : null,
       h('div.lb-pgrid.small', {}, ...shown.map((s) => h('div.lb-pt.pick-keep', {}, h('img', { src: viewUrl(s.image, { thumb: true }), alt: s.label }), h('span.lb-mark', {}, h('i.i.i-check'))))),
       set.length > shown.length ? h('p.lb-hint.muted.left', {}, `Only ${shown.length} of ${set.length} shown.`) : null,

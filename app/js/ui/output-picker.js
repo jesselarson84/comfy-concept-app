@@ -1,12 +1,13 @@
-// output-picker.js - "From Comfy UI": a grid of generated pictures to load into
-// a reference slot. This session's results first, then earlier ones from the
-// PC (server /api/outputs: output/concept-app/ + history), newest first, in
+// output-picker.js - "From Comfy UI": the pictures of Files to load into
+// a reference slot, grouped by project like Files (newest project first; a heading folds its pictures).
+// Batch 54: only what Files lists (server /api/outputs is built from the history, not from the disk), newest first, in
 // pages as you scroll. Tiles are ComfyUI's small webp previews (lazy loaded);
 // the picked picture itself is loaded at full resolution by reference.js.
 import { h, toast } from './dom.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
 import { getOutputs } from '../api.js';
 import { Overlay, overlayTop } from './overlay.js';
+import { loadProjects, projectLabel } from './projects.js';
 
 const PAGE = 60;
 const keyOf = (f) => `${f.type || 'output'}/${f.subfolder || ''}/${f.filename}`;
@@ -15,7 +16,8 @@ export class OutputPicker {
   constructor() {
     this.ov = new Overlay('output-picker', 'From Comfy UI');
     this.ov.onClose = () => { this.io?.disconnect(); this.token = null; };
-    this.grid = h('div.op-grid');
+    this.grid = h('div.op-groups'); // batch 54: one section per project (and folder), each a grid of tiles
+    this.groups = new Map();
     this.more = h('div.op-more');
     // batch 32: pick several (LoRA training pictures): tap to select, then Add
     this.addBtn = h('button.btn.primary.op-add', { type: 'button', dataset: { act: 'op-add' }, onclick: () => this.#addPicked() }, 'Add');
@@ -35,15 +37,30 @@ export class OutputPicker {
     this.#count();
     this.seen = new Set();
     this.offset = 0; this.done = false; this.loading = false;
-    this.grid.replaceChildren();
+    this.grid.replaceChildren(); this.groups = new Map();
     this.more.textContent = '';
     this.token = {};
     this.ov.show();
-    this.#add(session());
+    loadProjects().catch(() => {}).then(() => { for (const g of this.groups.values()) g.title.textContent = projectLabel(g.project, g.folder); }); // the headings say the project's real name
     this.io?.disconnect();
     this.io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) this.#page(); }, { root: this.ov.root.querySelector('.op-scroll'), rootMargin: '400px' });
     this.io.observe(this.more);
     this.#page();
+  }
+
+  /** The section (heading + grid) of a project / folder; made when its first picture arrives, so the newest project is first. */
+  #group(project, folder) {
+    const key = `${project}|${folder}`;
+    let g = this.groups.get(key);
+    if (g) return g;
+    const grid = h('div.op-grid');
+    const title = h('span.op-group-title', {}, projectLabel(project, folder)), count = h('span.op-group-count.muted');
+    const head = h('button.op-group-head', { type: 'button', 'aria-expanded': 'true', dataset: { project: project || '', folder: folder || '' }, onclick: () => { const open = grid.hidden; grid.hidden = !open; head.setAttribute('aria-expanded', String(open)); head.classList.toggle('folded', !open); } }, h('i.i.i-chevron-down', { 'aria-hidden': 'true' }), title, count);
+    const el = h('section.op-group', {}, head, grid);
+    this.grid.append(el);
+    g = { grid, title, count, project, folder, n: 0 };
+    this.groups.set(key, g);
+    return g;
   }
 
   #add(list) {
@@ -62,9 +79,10 @@ export class OutputPicker {
         this.#count();
       } },
         h('img', { src: this.kind === '3d' ? posterUrl(img, { v: f.v }) : viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' }), this.kind === '3d' ? h('span.thumb-label', {}, f.filename.replace(/\.[^.]+$/, '').slice(-14)) : null);
-      this.grid.append(tile);
+      const g = this.#group(f.project || '', f.folder || '');
+      g.grid.append(tile); g.n++; g.count.textContent = String(g.n);
     }
-    this.more.textContent = this.grid.children.length || this.loading ? '' : 'Nothing generated yet.';
+    this.more.textContent = this.groups.size || this.loading ? '' : 'Nothing in Files yet.';
   }
 
   #count() {

@@ -51,8 +51,9 @@ test('the Build tab sits with Library, Train and Queue, and starts empty with an
 
 test('type -> starting picture (the + sheet) -> name, rare trigger, class word -> plan', async () => {
   await page.click('[data-act="lb-new"]');
-  await page.waitForSelector('.lb-opts');
-  const types = await page.$$eval('.lb-opt b', (o) => o.map((x) => x.textContent));
+  await page.waitForSelector('select.lb-kind');
+  const types = await page.$$eval("select.lb-kind option", (o) => o.map((x) => x.textContent.split(':')[0].trim()));
+  assert.equal(await page.$eval('select.lb-kind', (x) => x.value), 'character', 'Character is the default'); assert.ok((await page.textContent('.lb-kindhint')).length > 10);
   assert.deepEqual(types, ['Character', 'Style / rendering look', 'Theme / design language', 'Environment / location', 'Architecture', 'Mood / lighting', 'Hard-surface asset collection', 'Concept (pose, action, effect)']);
   await page.click('[data-act="lb-type-next"]');
   await page.waitForSelector('[data-step="pictures"]');
@@ -79,17 +80,17 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
   assert.match(await page.textContent('[data-step="base"]'), /Same person, no room/);
   await page.waitForFunction(() => !document.querySelector('[data-act="lb-base-use"]')?.disabled, null, { timeout: 20000 });
   const base = await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').map((v) => ({ round: v.round, preset: v.preset, prompt: v.prompt })));
-  assert.equal(base.length, 1); assert.equal(base[0].round, 0); assert.match(base[0].prompt, /plain even light-grey studio background, no furniture, no props/);
+  assert.ok(base.length >= 1 && base.length <= 3, 'the grey check may remake the solid-colour test picture (up to 2 more)'); assert.equal(base[0].round, 0); assert.match(base[0].prompt, /neutral mid-grey studio background[^]*no furniture, no props/);
   await page.click('[data-act="lb-base-use"]');
   await page.waitForSelector('[data-step="plan"]');
   assert.ok(await app(() => window.conceptApp.loraManager.builder.p.baseImg?.filename), 'the clean start is the base of the rest');
-  assert.deepEqual(await page.$$eval('.lb-chip[data-change]', (b) => b.map((x) => x.textContent.trim())), ['New angle', 'New pose', 'New place', 'New outfit', 'New light']);
+  assert.deepEqual(await page.$$eval('.lb-chip[data-change]', (b) => b.map((x) => x.textContent.trim())), ['New angle', 'New pose', 'New place', 'New outfit', 'New light', 'Expression']);
   assert.ok(await page.$('.lb-cleanbig img'), 'the clean start is shown big on the plan screen');
   assert.match(await page.textContent('.lb-see'), /What I see/);
   assert.equal(await page.$$eval('.lb-see .lb-chip', (c) => c.length), 2);
   assert.match(await page.textContent('.lb-turn'), /Turnaround: 7 views, always made[^]*back-left/);
   assert.match(await page.textContent('.lb-total'), /14 new pictures plus the 7 turnaround views/);
-  assert.match(await page.textContent('[data-act="lb-make"]'), /Make the first 21/);
+  assert.match(await page.textContent('[data-act="lb-make"]'), /Make the first 25/);
   const starts = await app(() => window.conceptApp.loraManager.builder.p.starts);
   assert.equal(starts.length, 1); assert.match(starts[0].subfolder, /^concept-build\/lb/);
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-plan.png') });
@@ -101,6 +102,7 @@ test('make pictures with the presets: the PC makes them, they arrive, and pickin
   // the turnaround (7 Camera Angles views) is made with the first Make; the mock has no Camera Angles model, so a made one stands in for it
   await app(() => { const b = window.conceptApp.loraManager.builder; b.p.vars.push({ id: 'vturn', cat: 'angles', label: 'Back view', preset: 'ai:wf-camera-angles', prompt: '', settings: {}, from: 0, status: 'done', image: { filename: 'turn.png', subfolder: '', type: 'output' }, pick: 'reject', round: 1 }); });
   await page.click('.lb-chip[data-change="angle"]');
+  await page.click('.lb-chip[data-change="expression"]'); // no face close-ups in this small plan
   for (let i = 0; i < 6; i++) await page.click('[data-act="lb-less"]');
   assert.match(await page.textContent('.lb-total'), /2 new pictures/);
   await page.click('[data-act="lb-make"]');
@@ -118,7 +120,7 @@ test('make pictures with the presets: the PC makes them, they arrive, and pickin
   await page.waitForSelector('.lb-why');
   await page.click('.lb-why [data-reason="Wrong look"]');
   assert.deepEqual((await B()).vars.filter((v) => v.cat !== 'base' && v.cat !== 'angles').map((v) => v.pick), ['keep', 'reject']);
-  assert.equal(await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat !== 'angles')[2].reason), 'Wrong look');
+  assert.equal(await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat !== 'angles' && v.cat !== 'base')[1].reason), 'Wrong look');
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-pick.png') });
   await page.click('[data-act="lb-to-gaps"]');
   await page.waitForSelector('[data-step="gaps"] .lb-cov');
@@ -162,7 +164,7 @@ test('the build is a saved project: the list shows its bar; leaving and coming b
   await page.click('.lb-row [data-act="lb-open"]');
   await page.waitForSelector('[data-step="training"]');
   const p = await app(() => window.conceptApp.loraManager.builder.p);
-  assert.equal(p.vars.length, 4); assert.equal(p.name, 'Pimbo'); assert.equal(p.trainedSlug, 'pimbo');
+  assert.equal(p.vars.filter((v) => v.cat !== 'base').length, 3); assert.equal(p.name, 'Pimbo'); assert.equal(p.trainedSlug, 'pimbo');
 });
 
 test('no pictures are made while a LoRA trains', async () => {

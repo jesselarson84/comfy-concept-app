@@ -205,6 +205,32 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
   }
 
   /**
+   * Batch 54: the LoRA Build's picture checks. image = the picture to check (picture 1), other = a picture to compare it with (picture 2, optional).
+   * what 'face': { eyes_ok, same_person, problem }: are both eyes the same size, level, round and sharp, and (with other) is it the same person.
+   * what 'who': { who }: one short line about the person (hair, glasses, clothes, age) for the turnaround's "same person" line.
+   * A face seen from behind or far away (eyes not visible) is eyes_ok. hold: more checks follow.
+   */
+  async function check({ image, other = null, what = 'face', hold = false }) {
+    const imgs = [await picture(image)];
+    if (other && what !== 'who') imgs.push(await picture(other));
+    if (what === 'who') {
+      const system = 'Describe the person in the picture in ONE short line for an artist who must draw the same person again: age group, hair (colour, length, style), glasses or other worn items, and the clothes with their colours. Plain words, no names. Answer with JSON {"who": "..."} only.';
+      const o = await ask({ system, user: 'Who is in the picture?', images: imgs, format: { type: 'object', properties: { who: { type: 'string' } }, required: ['who'] }, temperature: 0.2, think: false, hold: !!hold });
+      return { who: clip(o.who, 300) };
+    }
+    const system = [
+      'You check pictures of a person made by an AI image model. Picture 1 is the picture to check.',
+      other ? 'Picture 2 is the original photo of the person.' : '',
+      'eyes_ok: true when both eyes in picture 1 are the same size, level with each other, round and sharp, and look the same way. If the eyes cannot be seen (a view from behind, the face turned away or tiny), answer true.',
+      other ? 'same_person: true when picture 1 shows the same person as picture 2 (same age, hair colour and style, glasses or no glasses, clothes). The pose, angle and background may differ.' : 'same_person: always true.',
+      'problem: a few words naming what is wrong, or "" when nothing is.',
+      'Answer with JSON {"eyes_ok": true|false, "same_person": true|false, "problem": ""} only.',
+    ].filter(Boolean).join('\n');
+    const o = await ask({ system, user: 'Check picture 1.', images: imgs, format: { type: 'object', properties: { eyes_ok: { type: 'boolean' }, same_person: { type: 'boolean' }, problem: { type: 'string' } }, required: ['eyes_ok', 'same_person', 'problem'] }, temperature: 0, think: false, hold: !!hold });
+    return { eyes_ok: o.eyes_ok !== false, same_person: o.same_person !== false, problem: clip(o.problem, 80) };
+  }
+
+  /**
    * A LoRA training caption for one picture. Batch 36: one style for the whole set.
    * Character / object: "photo of <trigger>, " then only what changes (pose, angle, light,
    * background) as short comma-separated phrases, never the subject's own features.
@@ -381,5 +407,5 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     return { prompt: p };
   }
 
-  return { status, write, describe, variations, rank, review, revise, caption, moderate, cover, unload, model };
+  return { status, write, describe, variations, rank, review, revise, caption, check, moderate, cover, unload, model };
 }

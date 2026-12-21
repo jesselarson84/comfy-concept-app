@@ -58,7 +58,7 @@ export function historyOutputs(history) {
     for (const e of s.entries) {
       for (const f of [...(e.images || []), ...(e.files || [])]) {
         if (!f || (f.type || 'output') !== 'output' || !safeFileName(f.filename) || !safeSubfolder(f.subfolder ?? '')) continue;
-        list.push({ filename: f.filename, subfolder: f.subfolder || '', type: 'output', kind: fileKind(f) === 'file' ? 'image' : fileKind(f), mtime: e.updatedAt || e.createdAt || 0, v: String(e.promptId || e.id || '') });
+        list.push({ filename: f.filename, subfolder: f.subfolder || '', type: 'output', kind: fileKind(f) === 'file' ? 'image' : fileKind(f), mtime: e.updatedAt || e.createdAt || 0, v: String(e.promptId || e.id || ''), project: e.project || '', folder: e.folder || '', device: e.device || '' });
       }
     }
   }
