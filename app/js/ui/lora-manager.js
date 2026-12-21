@@ -316,7 +316,7 @@ export class LoraManager {
   row(e) {
     const on = this.selected.has(e.key);
     const name = displayName(e), type = loraType(e);
-    const thumb = e.samples?.length ? h('img.lm-thumb', { src: e.samples[e.samples.length - 1].url, alt: '', loading: 'lazy' }) : h('span.lm-thumb.letter', { 'aria-hidden': 'true' }, name.slice(0, 1).toUpperCase());
+    const thumb = e.samples?.length ? h('img.lm-thumb', { src: e.samples[e.samples.length - 1].url, alt: '', loading: 'lazy' }) : null; // batch 45: no first-letter box, only a real preview picture
     const bits = [e.familyName, e.trigger ? `“${e.trigger}”` : (e.mine ? 'trigger unknown' : null), e.size ? fmtSize(e.size) : null, e.date ? day(e.date) : null].filter(Boolean);
     const fav = !!e.prefs?.fav;
     const star = this.selecting ? null : h(`span.lm-star${fav ? '.on' : ''}`, { role: 'button', tabindex: '0', 'aria-label': fav ? 'Remove from favorites' : 'Add to favorites', dataset: { act: 'lm-fav' },
