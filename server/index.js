@@ -73,7 +73,7 @@ import { createQwen } from './qwen.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
 import { createLoraBuilds } from './lora-builds.js';
-import { createLoraLibrary, LoraMeta } from './lora-library.js';
+import { createLoraLibrary, LoraMeta, LoraPrefs } from './lora-library.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
 import { readBody, parseMultipart } from './multipart.js';
@@ -207,10 +207,11 @@ export function createApp(cfg, opts = {}) {
   // Batch 31: a queue that lives through a restart (data/training/queue.json), and the
   // LoRA Manager's Library (server/lora-library.js; what the app knows: data/loras.json).
   const loraMeta = new LoraMeta(cfg.dataDir);
+  const loraPrefs = new LoraPrefs(cfg.dataDir);
   const trainer = opts.trainer || createTrainer({ cfg, getComfyUrl: () => cfg.comfyUrl, ollama, meta: loraMeta, log, ...(env ? { env } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.trainerOptions || {}) });
   const loraBuilds = createLoraBuilds({ dataDir: cfg.dataDir, trainer, log });
   trainingReason = () => { const s = trainer.status(); return s.running ? `a LoRA ("${s.name}") is training` : null; };
-  const loraLibrary = createLoraLibrary({ cfg, getComfyUrl: () => cfg.comfyUrl, meta: loraMeta, trainer, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), unlink: opts.unlink, wait: opts.wait });
+  const loraLibrary = createLoraLibrary({ cfg, getComfyUrl: () => cfg.comfyUrl, meta: loraMeta, prefs: loraPrefs, trainer, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), unlink: opts.unlink, wait: opts.wait });
   const presets = new PresetStore(path.join(cfg.workflowsDir, 'ai'));
   const graphPresets = new GraphPresetStore(cfg.dataDir); // saved from the node view (Save as preset)
   const sseClients = new Set();
@@ -769,10 +770,10 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/loras/import' && req.method === 'POST') {
       try { return json(res, 201, await loraLibrary.importFile(req, { family: url.searchParams.get('family'), name: url.searchParams.get('name'), replace: url.searchParams.get('replace') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
-    if ((p === '/api/loras/delete' || p === '/api/loras/keep') && req.method === 'POST') {
+    if ((p === '/api/loras/delete' || p === '/api/loras/keep' || p === '/api/loras/prefs') && req.method === 'POST') {
       let body = {};
       try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
-      try { return json(res, 200, p === '/api/loras/delete' ? await loraLibrary.remove(body.keys) : await loraLibrary.keep(String(body.key || ''), body.step)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      try { return json(res, 200, p === '/api/loras/delete' ? await loraLibrary.remove(body.keys) : p === '/api/loras/prefs' ? await loraLibrary.setPrefs(body.key, body) : await loraLibrary.keep(String(body.key || ''), body.step)); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
     }
     {
       const sm = /^\/api\/loras\/samples\/([a-z0-9-]+)\/([^/]+)$/.exec(p);

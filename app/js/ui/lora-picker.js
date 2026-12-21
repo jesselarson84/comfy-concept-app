@@ -7,6 +7,7 @@
 // between two Z-Image presets keeps them.
 import { h, toast } from './dom.js';
 import { openLayer } from './layers.js';
+import { loraInfoButton } from './lora-info-card.js';
 import { lorasFor, otherCount, loraName, FAMILIES, fmtStrength } from '../lib/loras.js';
 
 const STORE = 'loraPicks.v1';
@@ -53,6 +54,7 @@ export class LoraSheet extends Sheet {
           h('span.lr-thumb', { 'aria-hidden': 'true' }, l.name.slice(0, 1).toUpperCase()),
           h('span.lr-text', {}, h('span.lr-name', {}, l.name), h('span.lr-meta', {}, l.mine ? `Trained by you · ${FAMILIES[family]}` : FAMILIES[family])),
           h('span.lr-check', { 'aria-hidden': 'true' }, on ? h('i.i.i-check') : null)),
+        loraInfoButton({ file: l.file, family: l.family, mine: l.mine }, l.name),
         on ? h('label.lr-slider', {}, h('span', {}, 'Strength'), slider, out) : null);
     }) : [h('p.muted.lr-empty', {}, files?.offline ? 'ComfyUI is not reachable (is it running?), so the LoRAs cannot be listed.' : `No LoRAs for ${FAMILIES[family]} yet. Put .safetensors files in ComfyUI's models/loras folder, or train one.`)]));
     paint();
