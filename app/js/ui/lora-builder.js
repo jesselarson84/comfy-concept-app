@@ -394,7 +394,8 @@ export class LoraBuilder {
       : b.step === 'training' && pc ? [h('span.lb-pill.pc', {}, 'Training now'), h('span.lb-pill', {}, 'Round 2 ready after')]
       : [h('span.lb-pill', {}, `Step ${i6 + 1} of 6: ${STEP6[i6]}`)];
     const open = h('button.lb-open', { type: 'button', dataset: { act: 'lb-open' }, onclick: () => { if (this.pressed) { this.pressed = false; return; } this.openProject(b.id); } },
-      h('span.lb-thumb', {}, b.thumb ? h('img', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }) : h('span.letter', { 'aria-hidden': 'true' }, (b.name || '?').slice(0, 1).toUpperCase()), this.bar(b.progress)),
+      // batch 53: the build's real picture if it has one, otherwise no box at all (no first-letter box)
+      b.thumb ? h('span.lb-thumb', {}, h('img', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }), this.bar(b.progress)) : null,
       h('span.lm-text', {}, h('span.lm-name', {}, b.name), h('span.lm-meta', {}, `${b.typeLabel} · ${meta} · changed ${ago(b.updatedAt)}`), h('span.lb-pills', {}, ...pills)),
       h('i.i.i-chevron-right.lb-go'));
     const dots = null;
@@ -546,7 +547,7 @@ export class LoraBuilder {
       p.kind === 'style' ? null : this.lbl('Class word', 'classWord', 'what it is, e.g. robot, woman, dog'),
       p.kind === 'style' ? null : cw, useEl, trigAdv, // keyboard sweep: the trigger advice sits BELOW the class word box, so it appearing while typing no longer moves the box you are about to tap
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      this.busy ? h('p.lt-note', { role: 'status' }, this.busy) : null,
+      this.busy ? h('p.lt-note', { role: 'status', dataset: { act: 'lb-busy' } }, this.busy) : null,
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-pictures-next' }, disabled: !total || !!this.busy, onclick: () => this.picturesNext() }, needsBase(p) && !p.vars.some((v) => v.cat === 'base') ? 'Next: make a clean start' : 'Next: look at my pictures')));
   }
 
@@ -573,6 +574,7 @@ export class LoraBuilder {
     if (list.length > take.length) this.toast(take.length < room ? 'Only pictures can be added' : 'Six starting pictures is the most', 5000);
     this.files.push(...take);
     this.paintLater();
+    this.uploadFiles(); // batch 53: saved as soon as it is added, so the card, the thumbnail and a later reopen all see it
   }
   async addFromComfy(imgs) {
     const out = [];
@@ -582,20 +584,42 @@ export class LoraBuilder {
     this.addFiles(out);
   }
 
+  /** Batch 53: upload the added pictures into p.starts and save, one after another (also run by "Next" for any left over). */
+  uploadFiles() {
+    const p = this.p; if (!p) return Promise.resolve();
+    this.upChain = (this.upChain || Promise.resolve()).then(async () => {
+      if (this.p !== p) return;
+      const folder = `concept-build/${p.id}`;
+      let n = 0;
+      for (const f of [...this.files]) {
+        if (this.p !== p) return;
+        this.busy = 'Uploading the pictures…'; this.paintLater();
+        const blob = await this.shrink(f, 1024);
+        if (!blob) { this.files = this.files.filter((x) => x !== f); this.error = `${f.name} could not be opened. It may be damaged or a format the browser cannot read (HEIC?).`; continue; }
+        const up = await this.upload(blob, `start${Date.now().toString(36)}${p.starts.length}.png`, folder);
+        p.starts.push({ filename: up.name, subfolder: up.subfolder || folder, type: 'input' });
+        this.files = this.files.filter((x) => x !== f); // uploaded: a retry must not upload it again
+        n++;
+      }
+      if (n && this.p === p) await this.save();
+    }).catch((e) => { this.error = e.message; }).finally(() => {
+      if (this.p === p && !this.files.length) this.busy = '';
+      this.paintLater();
+      // a redraw waits while a box is being typed in (keyboard sweep): free the Next button and drop the busy line directly
+      if (this.p === p && !this.busy) { const b = this.m.body?.querySelector('[data-act="lb-pictures-next"]'); if (b && p.starts.length) b.disabled = false; this.m.body?.querySelector('[data-act="lb-busy"]')?.remove(); }
+    });
+    return this.upChain;
+  }
+
   async picturesNext() {
     const p = this.p;
     if (!(p.name || '').trim()) { this.error = 'Give it a name.'; return this.paintLater(); }
     if (!p.starts.length && !this.files.length) { this.error = 'Add at least one starting picture.'; return this.paintLater(); }
     this.busy = 'Uploading the pictures…'; this.error = ''; this.paintLater();
     try {
-      const folder = `concept-build/${p.id}`;
-      for (const f of [...this.files]) {
-        const blob = await this.shrink(f, 1024);
-        if (!blob) throw new Error(`${f.name} could not be opened. It may be damaged or a format the browser cannot read (HEIC?).`);
-        const up = await this.upload(blob, `start${Date.now().toString(36)}${p.starts.length}.png`, folder);
-        p.starts.push({ filename: up.name, subfolder: up.subfolder || folder, type: 'input' });
-        this.files = this.files.filter((x) => x !== f); // Batch 42: uploaded: a retry must not upload it again
-      }
+      await this.uploadFiles();
+      if (this.error) throw new Error(this.error);
+      if (!p.starts.length) throw new Error('Add at least one starting picture.');
       if (!Object.keys(p.counts || {}).length || p.step === 'pictures') p.counts = { ...defaultCounts(p.type, p.starts.length), ...(p.counts || {}) };
       p.step = needsBase(p) && !p.vars.some((v) => v.cat === 'base') ? 'base' : 'plan';
       await this.save();

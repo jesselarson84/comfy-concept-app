@@ -51,7 +51,6 @@ export class LoraSheet extends Sheet {
         oninput: (e) => { chosen.set(l.file, Number(e.target.value)); out.textContent = fmtStrength(e.target.value); } });
       return h(`div.lr-item${on ? '.on' : ''}`, { dataset: { file: l.file } },
         h('button.lr-top', { type: 'button', 'aria-pressed': String(on), onclick: () => { if (on) chosen.delete(l.file); else chosen.set(l.file, 0.8); paint(); } },
-          h('span.lr-thumb', { 'aria-hidden': 'true' }, l.name.slice(0, 1).toUpperCase()),
           h('span.lr-text', {}, h('span.lr-name', {}, l.name), h('span.lr-meta', {}, l.mine ? `Trained by you · ${FAMILIES[family]}` : FAMILIES[family])),
           h('span.lr-check', { 'aria-hidden': 'true' }, on ? h('i.i.i-check') : null)),
         loraInfoButton({ file: l.file, family: l.family, mine: l.mine }, l.name),

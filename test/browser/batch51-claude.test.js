@@ -68,7 +68,7 @@ test('on the clean start step the Claude button sees the picture and "undershirt
   const vars = await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').map((v) => ({ pick: v.pick, preset: v.preset, prompt: v.prompt, src: v.src, status: v.status })));
   assert.equal(vars[0].pick, 'reject');
   assert.equal(vars[1].preset, 'ai:flux3-klein-edit');
-  assert.match(vars[1].prompt, /Change ONLY this: he is wearing a white undershirt\./);
+  assert.match(vars[1].prompt, /Change ONLY what is listed here: he is wearing a white undershirt\./);
   assert.ok(vars[1].src?.filename, 'edited from the picture on screen');
   await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').at(-1).status === 'done', null, { timeout: 20000 });
   assert.equal(errors.length, 0, errors.join('\n'));
