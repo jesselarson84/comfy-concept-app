@@ -1632,12 +1632,12 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-stepno b { color: var(--text); }
 @media (max-width: 700px) { .lb-seg span { display: none; } .lb-steps6 { margin-bottom: 0; } .lb-stepno { display: block; } }
 .lb-step { display: grid; gap: 8px; align-content: start; padding-bottom: 8px; }
-/* the big button that stays at the bottom */
-.lb-cta { position: sticky; bottom: 8px; z-index: 3; display: grid; gap: 8px; margin-top: 10px; padding-top: 14px; background: linear-gradient(to bottom, transparent, var(--bg, #141414) 34%); }
-.lb-cta .btn { min-height: 54px; border-radius: 16px; font-size: 17px; background: #26272c; color: var(--text); border: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.lb-cta .btn.primary { background: #0e8af0; color: #fff; font-weight: 500; }
-.lb-cta .btn.primary.alt { background: #0e8af0; }
-.lb-cta .btn:disabled { opacity: .45; }
+/* batch 50: ONE button kit for the whole LoRA build section. Main action = a flow footer at the end of the step (never floats over pictures). */
+.lb-cta { display: grid; gap: 10px; margin-top: 18px; }
+.lb-cta .btn, .lb-decide .btn, .lb-btn { min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 600; background: #2a2b30; color: var(--text); border: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.lb-cta .btn.primary, .lb-cta .btn.primary.alt { background: #0e8af0; color: #fff; }
+.lb-cta .btn.danger, .lb-btn.danger { background: #3a1d22; color: #ff9aa0; }
+.lb-cta .btn:disabled, .lb-decide .btn:disabled, .lb-btn:disabled { opacity: 1; background: #26272c; color: #6d6e75; cursor: default; }
 .lb-del { justify-self: center; color: var(--muted); }
 /* kind of LoRA */
 .lb-opts { display: grid; gap: 8px; }
@@ -1663,7 +1663,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-card > b { font-size: 15px; }
 .lb-see p { margin: 0; font-size: 16px; line-height: 1.5; }
 .lb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.lb-chip { border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 15px; background: #34353a; color: #cfd0d6; cursor: pointer; }
+.lb-chip { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; background: #34353a; color: #cfd0d6; cursor: pointer; }
 .lb-chip.on { background: #0e8af0; color: #fff; }
 .lb-startstrip { display: flex; flex-wrap: wrap; gap: 10px; }
 .lb-startstrip .lb-ptile { width: 76px; height: 76px; }
@@ -1688,7 +1688,8 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-tile .lb-badge { left: 6px; bottom: 6px; }
 .lb-tile.s-failed { border-color: var(--danger); }
 .lb-tile.pick-keep { border-color: #14c2a3; }
-.lb-tile.pick-reject { border-color: var(--danger); opacity: .55; }
+.lb-tile.pick-reject { border-color: var(--danger); }
+.lb-tile.pick-reject img { opacity: .5; }
 .lb-wait { font-size: 22px; color: var(--muted); }
 /* pick */
 .lb-pickcols { display: grid; gap: 12px; }
@@ -1699,13 +1700,12 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-badges { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; }
 .lb-badges span { background: #000a; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 15px; }
 .lb-decide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.lb-decide .btn { min-height: 56px; border-radius: 16px; font-size: 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.lb-rej { background: #3a1d22; border: 1px solid #7a2f38; color: #ff9aa0; }
-.lb-keepbtn { background: #14c2a3; border: 0; color: #06201b; }
+.lb-decide .btn.lb-rej { background: #3a1d22; color: #ff9aa0; }
+.lb-decide .btn.lb-keepbtn { background: #14c2a3; color: #06201b; }
 .lb-pickside { display: grid; gap: 10px; align-content: start; }
 .lb-why { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lb-rchip { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; background: #4a1f26; color: #ffb0b6; cursor: pointer; }
-.lb-rchip:disabled { opacity: .75; cursor: default; }
+.lb-rchip:disabled { background: #26272c; color: #6d6e75; cursor: default; }
 .lb-rchip.on { outline: 2px solid #ff9aa0; }
 .lb-pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .lb-pgrid.small { grid-template-columns: repeat(4, 1fr); }
@@ -1763,3 +1763,16 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-basecol { text-align: center; } .lb-basecol .lb-ptile { width: 100%; aspect-ratio: 1; height: auto; }
 .lb-basecol .lb-ptile img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .lb-basecol small { display: block; margin-top: 4px; color: var(--muted); }
+
+/* batch 50: build rows with a three-dots menu; step bar segments that can be tapped */
+.lb-row { position: relative; display: flex; align-items: stretch; }
+.lb-row .lb-open { flex: 1; min-width: 0; }
+.lb-dots { flex: none; width: 48px; border: 0; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; border-radius: 0 16px 16px 0; }
+button.lb-seg { background: none; border: 0; padding: 4px 0; text-align: left; font: inherit; cursor: pointer; color: inherit; min-height: 44px; align-content: start; }
+button.lb-seg:disabled { cursor: default; }
+.lm-tabs[hidden] { display: none; }
+.lb-menu { position: fixed; z-index: 60; min-width: 220px; background: #2a2b30; border-radius: 14px; padding: 6px; box-shadow: 0 8px 30px #000a; display: grid; }
+.lb-menu button { min-height: 48px; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; text-align: left; padding: 0 14px; border-radius: 10px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.lb-menu button.danger { color: #ff9aa0; }
+.lb-menu button:not(:disabled):active { background: #3a3b41; }
+.lb-group { margin: 10px 2px 2px; color: var(--muted); font-size: 14px; font-weight: 600; }

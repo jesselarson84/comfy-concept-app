@@ -50,8 +50,8 @@ export class LoraBuilder {
    * @param o.queue, o.comfy     the job queue (change events) and the ComfyUI client (history)
    * @param o.fromComfy  (max, onPickMany) the app's own Files picker
    */
-  constructor({ m, req, shrink, upload, generate, queue, comfy, fromComfy }) {
-    Object.assign(this, { m, req, shrink, upload, generate, queue, comfy, fromComfy });
+  constructor({ m, req, shrink, upload, generate, queue, comfy, fromComfy, pickProject, projectName }) {
+    Object.assign(this, { m, req, shrink, upload, generate, queue, comfy, fromComfy, pickProject, projectName });
     this.list = null;        // /api/lora-builds
     this.p = null;           // the open project
     this.view = 'list';      // 'list' | 'new' | 'project'
@@ -249,8 +249,35 @@ export class LoraBuilder {
   }
   /** Six segments (Type, Pictures, Plan, Make, Pick, Train); on a phone the labels fold into "Step N of 6". */
   steps(i) {
-    return [h('div.lb-steps6', { 'aria-label': 'Steps' }, ...STEP6.map((s, k) => h(`div.lb-seg${k <= i ? '.on' : ''}${k === i ? '.now' : ''}`, {}, h('i'), h('span', {}, s)))),
+    // Batch 50: a finished step can be tapped to go back to it (Type shares the Pictures screen)
+    const go = ['pictures', 'pictures', 'plan', 'making', 'pick', null];
+    const seg = (s, k) => {
+      const cls = `lb-seg${k <= i ? '.on' : ''}${k === i ? '.now' : ''}`, kids = [h('i'), h('span', {}, s)];
+      if (!this.p || k >= i || !go[k]) return h(`div.${cls}`, {}, ...kids);
+      return h(`button.${cls}`, { type: 'button', 'aria-label': `Back to ${s}`, dataset: { act: 'lb-goto', step: go[k] }, onclick: () => this.goBack(go[k]) }, ...kids);
+    };
+    return [h('div.lb-steps6', { 'aria-label': 'Steps' }, ...STEP6.map(seg)),
       h('p.lb-stepno', {}, 'Step ', h('b', {}, String(i + 1)), ` of 6 · ${STEP6[i]}`)];
+  }
+  /** Batch 50: look at an earlier step again (nothing is thrown away; "Start this step over" does that). */
+  goBack(step) { if (this.p.step !== step) this.go(step); }
+  /** Batch 50: the step's own "start over" button (asks first, says what goes). */
+  overButton() {
+    const p = this.p, made = p.vars.filter((v) => v.image && v.cat !== 'base').length;
+    const spec = { plan: ['plan', 'Start over: plan the pictures again'], base: ['plan', null], making: ['plan', 'Start over: plan the pictures again'], pick: ['pick', 'Start over: pick again'], gaps: ['pick', 'Start over: pick again'] }[p.step];
+    if (!spec || !spec[1]) return null;
+    if (spec[0] === 'plan' && !p.vars.some((v) => v.cat !== 'base')) return null;
+    return h('button.btn.lb-btn.danger', { type: 'button', dataset: { act: 'lb-over' }, onclick: () => this.startOver(spec[0], made) }, h('i.i.i-rotate-ccw'), spec[1]);
+  }
+  async startOver(kind, made) {
+    const p = this.p;
+    if (p.vars.some((v) => v.status === 'making')) return this.toast('The PC is still making pictures. Wait until it is done, then start over.', 6000);
+    const msg = kind === 'plan' ? `Throw away the ${made} picture${made === 1 ? '' : 's'} made so far and plan them again? Your starting pictures${p.baseImg ? ' and the clean start' : ''} stay.`
+      : 'Clear every Keep and Reject and pick again from the first picture?';
+    if (!(await confirmDialog(msg, 'Start over'))) return;
+    if (kind === 'plan') { p.vars = p.vars.filter((v) => v.cat === 'base'); p.round = 1; p.step = 'plan'; this.byKey.clear(); }
+    else { for (const v of p.vars) { v.pick = null; v.reason = ''; } this.lastReject = null; this.focusId = null; p.step = 'pick'; }
+    await this.save(); this.paintLater(); this.m.body.scrollTop = 0;
   }
   cta(...btns) { return h('div.lb-cta', {}, ...btns.filter(Boolean)); }
   /** Batch 49: the ⓘ of a field (what it is, an example, what happens if it is wrong). */
@@ -292,7 +319,7 @@ export class LoraBuilder {
       : 'The PC does one thing at a time. You can still pick and plan in any build while it works.';
     return [head,
       h('p.lb-lead.muted', {}, 'Each build is saved. Leave any time and pick it up later. Only one trains at a time. The thin bar on each picture shows how far along it is: blue while it is waiting for you, amber while the PC is working.'),
-      h('div.lm-list.lb-list', {}, ...this.list.map((b) => this.row(b))),
+      ...this.groupedRows(),
       h('p.lb-lead.muted', {}, note)];
   }
 
@@ -302,11 +329,61 @@ export class LoraBuilder {
     const pills = b.step === 'making' && pc ? [h('span.lb-pill.pc', {}, 'Making pictures on the PC')]
       : b.step === 'training' && pc ? [h('span.lb-pill.pc', {}, 'Training now'), h('span.lb-pill', {}, 'Round 2 ready after')]
       : [h('span.lb-pill', {}, `Step ${i6 + 1} of 6: ${STEP6[i6]}`)];
-    return h('div.lb-row', { dataset: { id: b.id } },
-      h('button.lb-open', { type: 'button', dataset: { act: 'lb-open' }, onclick: () => this.openProject(b.id) },
-        h('span.lb-thumb', {}, b.thumb ? h('img', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }) : h('span.letter', { 'aria-hidden': 'true' }, (b.name || '?').slice(0, 1).toUpperCase()), this.bar(b.progress)),
-        h('span.lm-text', {}, h('span.lm-name', {}, b.name), h('span.lm-meta', {}, `${b.typeLabel} · ${meta} · changed ${ago(b.updatedAt)}`), h('span.lb-pills', {}, ...pills)),
-        h('i.i.i-chevron-right.lb-go')));
+    const open = h('button.lb-open', { type: 'button', dataset: { act: 'lb-open' }, onclick: () => { if (this.pressed) { this.pressed = false; return; } this.openProject(b.id); } },
+      h('span.lb-thumb', {}, b.thumb ? h('img', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }) : h('span.letter', { 'aria-hidden': 'true' }, (b.name || '?').slice(0, 1).toUpperCase()), this.bar(b.progress)),
+      h('span.lm-text', {}, h('span.lm-name', {}, b.name), h('span.lm-meta', {}, `${b.typeLabel} · ${meta} · changed ${ago(b.updatedAt)}`), h('span.lb-pills', {}, ...pills)),
+      h('i.i.i-chevron-right.lb-go'));
+    const dots = h('button.lb-dots', { type: 'button', 'aria-label': `More for ${b.name}`, 'aria-haspopup': 'menu', dataset: { act: 'lb-dots' }, onclick: (e) => this.buildMenu(b, e.currentTarget) }, h('i.i.i-more-vertical'));
+    // long-press on the card opens the same menu
+    let t = null, x0 = 0, y0 = 0;
+    const clear = () => { clearTimeout(t); t = null; };
+    open.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; clear(); t = setTimeout(() => { t = null; this.pressed = true; navigator.vibrate?.(15); this.buildMenu(b, dots); }, 500); });
+    open.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) clear(); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) open.addEventListener(ev, clear);
+    open.addEventListener('contextmenu', (e) => { e.preventDefault(); clear(); this.pressed = true; this.buildMenu(b, dots); });
+    return h('div.lb-row', { dataset: { id: b.id } }, open, dots);
+  }
+
+  /** Batch 50: the three-dots / long-press menu of a build: Move to project, Delete. */
+  buildMenu(b, anchor) {
+    document.querySelector('.lb-menu')?.remove(); document.querySelector('.lb-menu-scrim')?.remove();
+    let lay = null;
+    const close = () => { scrim.remove(); el.remove(); const l = lay; lay = null; l?.release(); setTimeout(() => { this.pressed = false; }, 0); };
+    const item = (cls, icon, label, fn) => h(`button${cls}`, { type: 'button', role: 'menuitem', onclick: () => { close(); fn(); } }, h(`i.i.${icon}`), label);
+    const scrim = h('div.sheet-scrim.lb-menu-scrim', { style: { background: 'transparent' }, onclick: close });
+    const el = h('div.lb-menu', { role: 'menu', 'aria-label': `${b.name}` },
+      this.pickProject ? item('', 'i-folder-input', 'Move to project', () => this.moveBuild(b)) : null,
+      item('.danger', 'i-trash-2', 'Delete', () => this.remove(b.id, b.name)));
+    document.body.append(scrim, el);
+    const r = anchor.getBoundingClientRect(), w = el.offsetWidth || 220;
+    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`;
+    el.style.top = `${Math.min(innerHeight - el.offsetHeight - 8, r.bottom + 4)}px`;
+    lay = openLayer(() => close());
+  }
+  async moveBuild(b) {
+    const to = await this.pickProject(b.project || '');
+    if (to === undefined) return;
+    try {
+      const p = await this.req('GET', `/api/lora-builds/${b.id}`);
+      p.fproject = to.project || '';
+      await this.req('PUT', `/api/lora-builds/${b.id}`, { project: p });
+      if (this.p?.id === b.id) this.p.fproject = p.fproject;
+      this.toast(`Moved "${b.name}" to ${this.projectName ? this.projectName(to.project) : 'the project'}`);
+    } catch (e) { this.toast(e.message, 6000); }
+    await this.load(); this.paintLater();
+  }
+
+  /** Batch 50: builds grouped under the Files project they were moved to (Unsorted ones first, no heading). */
+  groupedRows() {
+    const groups = new Map();
+    for (const b of this.list) { const k = b.project || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+    if (groups.size === 1 && groups.has('')) return [h('div.lm-list.lb-list', {}, ...this.list.map((b) => this.row(b)))];
+    const out = [];
+    for (const [k, rows] of [...groups].sort((a, c) => (a[0] === '' ? -1 : c[0] === '' ? 1 : String(this.projectName?.(a[0])).localeCompare(String(this.projectName?.(c[0])))))) {
+      if (k) out.push(h('div.lb-group', {}, this.projectName ? this.projectName(k) : 'Project'));
+      out.push(h('div.lm-list.lb-list', {}, ...rows.map((b) => this.row(b))));
+    }
+    return out;
   }
 
   paintNew() {
@@ -326,7 +403,7 @@ export class LoraBuilder {
       pictures: () => this.stepPictures(), base: () => this.stepBase(), plan: () => this.stepPlan(), making: () => this.stepMaking(), pick: () => this.stepPick(), gaps: () => this.stepGaps(),
       handoff: () => this.stepHandoff(), training: () => this.stepTraining(), round2: () => this.stepRound2(), done: () => this.stepDone(),
     }[p.step] || (() => this.stepPictures()))();
-    return [this.top(p.name || 'New build', p.updatedAt ? `Saved ${ago(p.updatedAt)}` : 'Not saved yet', () => this.closeProject()), ...this.steps(i6), this.guide(p.step), body, this.nextLine(p.step)];
+    return [this.top(p.name || 'New build', p.updatedAt ? `Saved ${ago(p.updatedAt)}` : 'Not saved yet', () => this.closeProject()), ...this.steps(i6), this.guide(p.step), body, this.overButton(), this.nextLine(p.step)];
   }
 
   training() {
@@ -400,8 +477,7 @@ export class LoraBuilder {
       p.kind === 'style' ? null : cw, useEl,
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
       this.busy ? h('p.lt-note', { role: 'status' }, this.busy) : null,
-      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-pictures-next' }, disabled: !total || !!this.busy, onclick: () => this.picturesNext() }, needsBase(p) && !p.vars.some((v) => v.cat === 'base') ? 'Next: make a clean start' : 'Next: look at my pictures')),
-      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-delete' }, onclick: () => this.remove(p.id, p.name || 'this build') }, 'Delete this build'));
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-pictures-next' }, disabled: !total || !!this.busy, onclick: () => this.picturesNext() }, needsBase(p) && !p.vars.some((v) => v.cat === 'base') ? 'Next: make a clean start' : 'Next: look at my pictures')));
   }
 
   /** The + button: Camera, Files on this device (includes Google Drive), Comfy UI. */
@@ -751,7 +827,6 @@ export class LoraBuilder {
       h('p.lt-note', {}, h('b', {}, useLine(triggerOf(p, slug), classOf(p), p.kind))),
       h('p.lb-lead.muted', {}, 'Use the step checkpoints in the Library (Keep this one) to pick the best step.'),
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-library' }, onclick: () => this.m.setTab('library') }, 'Open the Library'),
-        h('button.btn', { type: 'button', dataset: { act: 'lb-all-builds' }, onclick: () => this.closeProject() }, 'All builds')),
-      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-delete' }, onclick: () => this.remove(p.id, p.name || 'this build') }, 'Delete this build'));
+        h('button.btn', { type: 'button', dataset: { act: 'lb-all-builds' }, onclick: () => this.closeProject() }, 'All builds')));
   }
 }

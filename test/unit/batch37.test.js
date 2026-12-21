@@ -43,7 +43,7 @@ test('Picker inputs that are not cameras carry no capture attribute', () => {
 });
 
 test('versionCode 8 and shell-v72', () => {
-  assert.match(read('android/app/build.gradle'), /versionCode = 10/);
+  assert.match(read('android/app/build.gradle'), /versionCode = 11/);
   assert.match(read('app/sw.js'), /shell-v([7-9][0-9]|[1-9][0-9]{2,})\b/);
 });
 

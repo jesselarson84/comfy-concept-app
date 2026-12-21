@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v87'; // batch 49: LoRA Build clean start + varied pictures + walkthrough with info icons; batch 45: short LoRA names; LoRA Library tidy-up + info cards; batch 44: + audio cover art, 3D model input, Texture a Model, seed row on phones (batch 43: second audit)
+const VERSION = 'shell-v88'; // batch 50: LoRA Build cohesive buttons, no floating bar, tappable steps, build menu; batch 49: LoRA Build clean start + varied pictures + walkthrough with info icons; batch 45: short LoRA names; LoRA Library tidy-up + info cards; batch 44: + audio cover art, 3D model input, Texture a Model, seed row on phones (batch 43: second audit)
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache

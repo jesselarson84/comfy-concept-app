@@ -98,7 +98,7 @@ test('Android: new-window links over the app, video full screen, Back after a sh
   const used = new Set();
   assert.deepEqual(['a.png', 'a.png', 'A.png', 'b.png'].map((n) => uniqueName(n, used)), ['a.png', 'a (2).png', 'A (3).png', 'b.png']);
   const g = read('android/app/build.gradle');
-  assert.match(g, /versionCode = 10\n\s+versionName = '10'/);
+  assert.match(g, /versionCode = 11\n\s+versionName = '11'/);
 });
 
 test('make-ai-workflows.mjs writes exactly the preset files in workflows/ai', () => {
