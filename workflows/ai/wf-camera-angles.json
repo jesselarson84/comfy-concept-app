@@ -102,7 +102,7 @@
      "on"
     ],
     "default": "off",
-    "label": "Mirror input",
+    "label": "Mirror result",
     "control": "seg",
     "labels": {
      "off": "Off",
@@ -125,7 +125,7 @@
       {
        "node": "41",
        "input": "switch",
-       "value": true
+       "value": false
       },
       {
        "node": "43",
@@ -134,7 +134,7 @@
       }
      ]
     },
-    "info": "Flips the picture left to right before the new view is drawn and flips the result back. The model draws the right-hand views of a person much better than the left-hand ones, so for a left view pick the matching right view and turn this on: Left side = Right side + Mirror, Back left = Back right + Mirror, Front left = Front right + Mirror. Turntable does this for you."
+    "info": "Flips the finished picture left to right. The model draws right-hand views much better than left-hand ones (a plain left view just came out like the right view), so for a left view pick the matching right view and turn this on: Left side = Right side + Mirror, Back left = Back right + Mirror, Front left = Front right + Mirror. Details that are on one side only (a logo, a pocket) end up on the other side. Turntable does this for you."
    },
    "lightning": {
     "node": "20",

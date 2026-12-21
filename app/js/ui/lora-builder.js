@@ -744,7 +744,7 @@ export class LoraBuilder {
           h('div.lb-card', {}, this.lbl('Your ideas', 'ideas', 'optional'), h('p.lt-note', {}, 'Places, clothes, moods or things you want to see. I work them in.'), ideas))),
       h('p.lt-note.lb-total', {}, `${total} new pictures${p.vars.some((v) => v.cat === 'angles') ? '' : ' plus the 7 turnaround views'}, about ${makeMinutes(total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7))} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
-      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !total, onclick: () => this.makeFromPlan() }, `Make the first ${total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7)}`)),
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !(total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7)), onclick: () => this.makeFromPlan() }, `Make the first ${total + (p.vars.some((v) => v.cat === 'angles') ? 0 : 7)}`)),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
   bump(cat, d) { const p = this.p; p.counts[cat] = Math.max(0, Math.min(24, (Number(p.counts[cat]) || 0) + d)); this.saveSoon(); this.paintLater(); }

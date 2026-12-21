@@ -52,7 +52,7 @@ const AZ = { 'front-right': '<sks> front-right quarter view', right: '<sks> righ
 const EL = { low: 'low-angle shot', eye: 'eye-level shot', raised: 'elevated shot', high: 'high-angle shot' };
 const DI = { close: 'close-up', medium: 'medium shot', wide: 'wide shot' };
 // The model draws right-hand views much better than left-hand ones (left side came out the same as right side), so a left
-// view is the matching right view of the mirrored picture, flipped back: the preset's Mirror input switch does both flips.
+// view is the matching right view with the result flipped (the preset's Mirror result switch).
 const angle = (label, az, el, di) => (/left/.test(az)
   ? { label, settings: { azimuth: AZ[az.replace('left', 'right')], elevation: EL[el], distance: DI[di], mirror: 'on' } }
   : { label, settings: { azimuth: AZ[az], elevation: EL[el], distance: DI[di] } });
