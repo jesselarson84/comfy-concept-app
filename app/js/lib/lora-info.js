@@ -5,7 +5,8 @@
 // says "No info yet" and where to write your own note. Add an entry here whenever a LoRA goes into
 // config/models.json or SETUP.md (see README, batch 45). No DOM here (tests import it).
 // -----------------------------------------------------------------------------
-import { FAMILIES, useLine } from './loras.js';
+import { FAMILIES, useLine, infoKey } from './loras.js';
+export { infoKey };
 
 export const INFO = {
   'zimage_flow_dpo_lighting': {
@@ -73,9 +74,6 @@ export const INFO = {
     source: ['Camera Control Dolly In by Lightricks', 'https://huggingface.co/Lightricks/LTX-2-19b-LoRA-Camera-Control-Dolly-In'],
   },
 };
-
-/** The catalog key of a LoRA file ("loras/x/My_File_high_noise.safetensors" -> "my_file"). */
-export const infoKey = (file) => String(file || '').replace(/\\/g, '/').split('/').pop().replace(/\.(safetensors|pt|ckpt|bin)$/i, '').replace(/_(high|low)_noise$/i, '').toLowerCase();
 
 const day = (t) => (t ? new Date(t).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : null);
 

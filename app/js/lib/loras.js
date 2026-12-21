@@ -415,10 +415,27 @@ export function groupLoras(list) {
 export const fmtSize = (bytes) => { const n = Number(bytes) || 0; return n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`; };
 
 // ---- Library tidy-up (batch 45): groups, search, favorites, display names, folded older versions ----
-/** Display name: the one the user typed, else the file name without the noise words (lora, bf16...). */
+/** The catalog key of a LoRA file ("loras/x/My_File_high_noise.safetensors" -> "my_file"). */
+export const infoKey = (file) => String(file || '').replace(/\\/g, '/').split('/').pop().replace(/\.(safetensors|pt|ckpt|bin)$/i, '').replace(/_(high|low)_noise$/i, '').toLowerCase();
+
+/** Short plain names for the LoRAs the app knows (what each one does), by infoKey. Batch 45. */
+export const LORA_NAMES = {
+  'zimage_flow_dpo_lighting': 'Lighting Fix',
+  'zimage_lenovo_ultrareal': 'Phone Snapshot Look',
+  'qwen-image-edit-2511-pbr-v2': 'Remove Lighting',
+  'qwen-image-edit-2511-multiple-angles-lora': 'Camera Angles',
+  'anything2real_2601_a_final_patched': 'Render to Photo',
+  'ultratex_flux2_klein_9b_albedo_lora_bf16': 'Albedo (UltraTex)',
+  'ultratex_flux2_klein_9b_metallic_roughness_lora_bf16': 'Metal/Rough (UltraTex)',
+  'ltx-2-19b-lora-camera-control-dolly-in': 'Dolly In',
+};
+
+/** Display name: the one the user typed, else the short name above, else the file name without the noise words (lora, bf16...). */
 export function displayName(e) {
   const own = String(e?.prefs?.label || '').trim();
   if (own) return own;
+  const k = infoKey(e?.files?.[0] || e?.file || '');
+  if (Object.hasOwn(LORA_NAMES, k)) return LORA_NAMES[k];
   const clean = String(e?.name || '').replace(/(^|\s)(lora|bf16|fp16|fp8|safetensors)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
   return clean || String(e?.name || '');
 }

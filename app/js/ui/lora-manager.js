@@ -336,7 +336,7 @@ export class LoraManager {
         e.prefs?.note ? h('span.lm-tag.warn', {}, e.prefs.note) : null)),
     this.selecting ? null : loraInfoButton(e, name),
     star,
-    this.selecting ? null : h('i.i.i-chevron-right.lm-go', { 'aria-hidden': 'true' }));
+    null);
   }
 
   /** Batch 45: star / display name / note, kept by the app server (the LoRA file is never touched). */

@@ -1370,7 +1370,7 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .lm-sec { margin-top: 14px; display: grid; gap: 8px; }
 .lm-sec-h { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--text); font-size: 14px; cursor: pointer; text-align: left; }
 .lm-sec-h small { color: var(--muted); font-size: 13px; }
-.lm-row .lora-info { margin: 0 0 0 auto; width: 36px; height: 36px; }
+.lm-row .lora-info { margin: 0 0 0 auto; width: 34px; height: 34px; }
 .lm-row .lora-info + .lm-star { margin-left: 0; }
 .lm-row .lora-info .i { width: 18px; height: 18px; }
 .lr-item { position: relative; }
@@ -1379,7 +1379,7 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .lm-about .about p { margin: 0; }
 .lm-about .about-head { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 2px; }
 .lm-about a { color: #7cc0ff; }
-.lm-star { margin-left: auto; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: #5f5f68; cursor: pointer; }
+.lm-star { margin-left: auto; flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #5f5f68; cursor: pointer; }
 .lm-star.on { color: #f2c27a; }
 .lm-fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border-radius: 14px; border: 1.5px dashed #3a3b40; background: none; color: #b5b5bc; text-align: left; font-size: 13.5px; cursor: pointer; }
 .lm-fold b { color: #f2c27a; }
@@ -1389,7 +1389,7 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .lm-thumb { width: 52px; height: 52px; border-radius: 10px; flex: none; object-fit: cover; }
 .lm-thumb.letter { display: grid; place-items: center; font-weight: 700; font-size: 18px; color: #1b1006; background: linear-gradient(135deg, #6b5a3a, #e6a33a); }
 .lm-text { display: grid; gap: 3px; min-width: 0; flex: 1; }
-.lm-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lm-name { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; } /* batch 45: never cut off, wraps if it must */
 .lm-meta { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .lm-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .lm-tags:empty { display: none; }

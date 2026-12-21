@@ -96,7 +96,7 @@ test('the library list carries prefs and the helper count; setPrefs needs a real
 
 // ---- LoRA info cards ----
 import { INFO, infoKey, loraInfo } from '../../app/js/lib/lora-info.js';
-import { FAMILIES } from '../../app/js/lib/loras.js';
+import { FAMILIES, LORA_NAMES } from '../../app/js/lib/loras.js';
 
 test('info catalog: every entry is complete, keyed like infoKey, licence + a real https source', () => {
   assert.equal(infoKey('loras/Sub/My_File_high_noise.safetensors'), 'my_file');
@@ -128,4 +128,11 @@ test('info catalog covers every LoRA the repo installs by name (SETUP.md optiona
     assert.ok(INFO[f], f); assert.ok(setup.toLowerCase().includes(f), `${f} is in SETUP.md`);
   }
   assert.ok(FAMILIES.zimage);
+});
+
+test('short plain names: every catalog LoRA has one; a typed name wins; unknown files keep their cleaned name', () => {
+  for (const k of Object.keys(INFO)) assert.ok(LORA_NAMES[k] && LORA_NAMES[k].length <= 24, k);
+  assert.equal(displayName({ files: ['ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors'], name: 'x' }), 'Albedo (UltraTex)');
+  assert.equal(displayName({ files: ['zimage_flow_dpo_lighting.safetensors'], name: 'x', prefs: { label: 'Mine' } }), 'Mine');
+  assert.equal(displayName({ files: ['some_new_thing.safetensors'], name: 'some new thing' }), 'some new thing');
 });
