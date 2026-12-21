@@ -161,7 +161,7 @@ export function planBase() {
   return { id: `v${rid()}`, cat: 'base', label: 'Clean start', preset: KLEIN_EDIT, prompt: CLEAN_START_PROMPT, settings: { change: 1 }, from: 0, lap: 0, status: 'waiting', pick: null, round: 0 };
 }
 /** Batch 51: one Claude-requested picture edit (the Claude button on a build step). src = the picture it edits. */
-export const CLAUDE_EDIT_KEEP = 'Keep this picture exactly as it is: the same person, face, hair, body, pose, framing, background and light. Change ONLY this:';
+export const CLAUDE_EDIT_KEEP = 'Keep this picture exactly as it is: the same person, face, hair, body, pose, framing, background and light. Change ONLY what is listed here:';
 export function planClaudeEdit({ target, instruction, src, round = 1 }) {
   const ins = String(instruction || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   const short = ins.length > 28 ? `${ins.slice(0, 27)}…` : ins;
