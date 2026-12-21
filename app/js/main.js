@@ -319,6 +319,8 @@ const loraManager = new LoraManager({
   fromComfy: (max, onPickMany) => outputPicker.open({ session: sessionImages, multi: true, max, onPickMany }),
   // batch 41: the guided builder makes its pictures with the presets and the queue (see builderGenerate)
   generate: (job) => builderGenerate(job), queue, comfy,
+  // batch 50: "Move to project" in a build's menu uses the same project sheet as Files
+  pickProject: () => projectSheet.pick({ title: 'Move build to…', move: true }), projectName: (id) => projectLabel(id),
 });
 /** Open the LoRA Manager (switching over from Files or the node view takes over their Back entry). */
 async function openLoras(o = {}) {

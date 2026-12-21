@@ -252,7 +252,7 @@ export const classOf = (p) => (p.kind === 'style' ? '' : cleanClassWord(p.classW
 /** What the list shows for a project (also what the server returns). */
 export function summary(p, opts = {}) {
   const c = counts(p);
-  return { id: p.id, name: p.name || 'Untitled build', type: p.type, typeLabel: typeOf(p.type).label, step: p.step, starts: (p.starts || []).length, round: p.round || 1, stepLabel: STEP_LABEL[p.step] || '', progress: progressOf(p, opts), kept: c.keep + (p.starts || []).length, total: c.total, thumb: p.starts?.[0] || null, updatedAt: p.updatedAt || 0 };
+  return { id: p.id, name: p.name || 'Untitled build', type: p.type, typeLabel: typeOf(p.type).label, step: p.step, starts: (p.starts || []).length, round: p.round || 1, stepLabel: STEP_LABEL[p.step] || '', progress: progressOf(p, opts), kept: c.keep + (p.starts || []).length, total: c.total, thumb: p.starts?.[0] || null, project: p.fproject || '', updatedAt: p.updatedAt || 0 };
 }
 
 /**

@@ -96,10 +96,10 @@ export class LoraManager {
    * @param o.onLorasChanged() the picker under the prompt reloads its list
    * @param o.claudeOn()       Use Claude is on (the hint on the Train tab)
    */
-  constructor({ host, button, toast, onChange, onLorasChanged, claudeOn, fromComfy, generate, queue, comfy } = {}) {
+  constructor({ host, button, toast, onChange, onLorasChanged, claudeOn, fromComfy, generate, queue, comfy, pickProject, projectName } = {}) {
     Object.assign(this, { host, button, toast: toast || (() => {}), onChange, onLorasChanged, claudeOn: claudeOn || (() => false), fromComfy });
     // batch 41: the guided builder (Build tab); makes its pictures through main.js's generate()
-    this.builder = new LoraBuilder({ m: this, req, shrink, upload, generate: generate || (async () => { throw new Error('Making pictures is not available here'); }), queue, comfy, fromComfy });
+    this.builder = new LoraBuilder({ m: this, req, shrink, upload, generate: generate || (async () => { throw new Error('Making pictures is not available here'); }), queue, comfy, fromComfy, pickProject, projectName });
     this.tab = 'library';
     this.toolkit = null;           // AI Toolkit on the PC (null = not asked yet)
     this.lib = null;               // last /api/loras
@@ -245,6 +245,8 @@ export class LoraManager {
     const n = (this.queue?.jobs || []).filter((j) => j.state === 'waiting' || j.running).length;
     const tab = (k, label) => h(`button.lm-tab${this.tab === k ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(this.tab === k), dataset: { tab: k }, onclick: () => this.setTab(k) }, label);
     this.tabsEl.replaceChildren(tab('library', 'Library'), tab('build', 'Build'), tab('train', 'Train'), tab('queue', n ? `Queue (${n})` : 'Queue'));
+    // batch 50: inside a build the Library/Build/Train/Queue strip is hidden (the back arrow returns to the builds)
+    this.tabsEl.hidden = this.tab === 'build' && this.builder.view !== 'list';
     if (this.tab === 'library') this.body.replaceChildren(...(this.detail ? this.paintDetail() : this.paintLibrary()).filter(Boolean));
     // Batch 43: DOM replaceChildren writes a null as the word "null" (h() drops them, the DOM does not)
     else if (this.tab === 'queue') this.body.replaceChildren(...this.paintQueue().filter(Boolean));

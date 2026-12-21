@@ -42,6 +42,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
 import android.webkit.WebViewClient;
 import android.webkit.RenderProcessGoneDetail;
 import android.widget.Button;
@@ -140,7 +142,11 @@ public class MainActivity extends Activity {
         server = ServerConfig.get(this);
         setupWebView();
 
-        boolean restored = savedInstanceState != null && web.restoreState(savedInstanceState) != null;
+        // Batch 50: a saved state with an empty history (or one that is not the server's page) used to count as restored,
+        // so nothing was loaded and the app showed a blank screen when opened from the launcher icon. Only a real page counts.
+        WebBackForwardList saved = savedInstanceState != null ? web.restoreState(savedInstanceState) : null;
+        WebHistoryItem savedItem = saved != null && saved.getSize() > 0 ? saved.getCurrentItem() : null;
+        boolean restored = savedItem != null && savedItem.getUrl() != null && ServerConfig.isServerUrl(savedItem.getUrl(), server);
         // After a restore (e.g. the process was killed in the background), the
         // original intent was already handled: never re-send a share.
         Intent intent = savedInstanceState != null ? null : getIntent();
@@ -167,6 +173,18 @@ public class MainActivity extends Activity {
             return;
         }
         handleIntent(intent, false);
+        // Batch 50: the launcher icon sends a fresh launch to the running app; make sure a page is showing
+        if (Intent.ACTION_MAIN.equals(intent != null ? intent.getAction() : null)) ensurePageShowing();
+    }
+
+    /** Batch 50: no page (blank WebView) -> load home; otherwise force a repaint and let the page reconnect. */
+    private void ensurePageShowing() {
+        if (web == null || !ServerConfig.isConfirmed(this)) return;
+        String u = web.getUrl();
+        if (u == null || u.isEmpty() || "about:blank".equals(u)) { loadHome(); return; }
+        web.onResume();
+        web.invalidate();
+        web.evaluateJavascript(RESUME_JS, null);
     }
 
     // Back in the foreground: ask the web app to reconnect its websocket at once
@@ -180,6 +198,9 @@ public class MainActivity extends Activity {
         if (web != null) {
             web.onResume();
             web.evaluateJavascript(RESUME_JS, null);
+            String u = web.getUrl();
+            if (ServerConfig.isConfirmed(this) && (u == null || u.isEmpty() || "about:blank".equals(u))) loadHome(); // batch 50: never stay blank
+            else web.invalidate();
         }
     }
 
