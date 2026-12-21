@@ -93,6 +93,49 @@
     "control": "slider",
     "info": "How strongly the angle LoRA steers the camera. 0.8-0.9 is what it is made for; lower keeps more of the original framing."
    },
+   "mirror": {
+    "node": "41",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     "off",
+     "on"
+    ],
+    "default": "off",
+    "label": "Mirror input",
+    "control": "seg",
+    "labels": {
+     "off": "Off",
+     "on": "On"
+    },
+    "set": {
+     "off": [
+      {
+       "node": "41",
+       "input": "switch",
+       "value": false
+      },
+      {
+       "node": "43",
+       "input": "switch",
+       "value": false
+      }
+     ],
+     "on": [
+      {
+       "node": "41",
+       "input": "switch",
+       "value": true
+      },
+      {
+       "node": "43",
+       "input": "switch",
+       "value": true
+      }
+     ]
+    },
+    "info": "Flips the picture left to right before the new view is drawn and flips the result back. The model draws the right-hand views of a person much better than the left-hand ones, so for a left view pick the matching right view and turn this on: Left side = Right side + Mirror, Back left = Back right + Mirror, Front left = Front right + Mirror. Turntable does this for you."
+   },
    "lightning": {
     "node": "20",
     "input": "switch",
@@ -387,11 +430,71 @@
     "title": "VAE Decode"
    }
   },
+  "40": {
+   "inputs": {
+    "image": [
+     "6",
+     0
+    ],
+    "flip_method": "y-axis: horizontally"
+   },
+   "class_type": "ImageFlip",
+   "_meta": {
+    "title": "Mirror the input"
+   }
+  },
+  "41": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "6",
+     0
+    ],
+    "on_true": [
+     "40",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mirror input on/off"
+   }
+  },
+  "42": {
+   "inputs": {
+    "image": [
+     "11",
+     0
+    ],
+    "flip_method": "y-axis: horizontally"
+   },
+   "class_type": "ImageFlip",
+   "_meta": {
+    "title": "Mirror the result back"
+   }
+  },
+  "43": {
+   "inputs": {
+    "switch": false,
+    "on_false": [
+     "11",
+     0
+    ],
+    "on_true": [
+     "42",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Mirror result on/off"
+   }
+  },
   "12": {
    "inputs": {
     "filename_prefix": "concept-app/camera_angle",
     "images": [
-     "11",
+     "43",
      0
     ]
    },
@@ -416,7 +519,7 @@
   "14": {
    "inputs": {
     "image": [
-     "6",
+     "41",
      0
     ]
    },

@@ -255,7 +255,7 @@ import { planTurnaround, TURNAROUND, trainSet } from '../../app/js/lib/lora-buil
 test('turnaround: 7 fixed Camera Angles views from the clean start, made once, kept for training', () => {
   assert.equal(TURNAROUND.length, 7);
   const t = planTurnaround({ starts: 1 });
-  assert.deepEqual(t.map((v) => v.settings.azimuth.replace('<sks> ', '')), ['front-right quarter view', 'right side view', 'back-right quarter view', 'back view', 'back-left quarter view', 'left side view', 'front-left quarter view']);
+  assert.deepEqual(t.map((v) => v.label), ['Front right, eye level', 'Right side', 'Back right', 'Back view', 'Back left', 'Left side', 'Front left']);
   assert.ok(t.every((v) => v.cat === 'angles' && v.preset === CAMERA_ANGLES && v.from === 0 && v.round === 1));
   assert.deepEqual(planTurnaround({ starts: 1, have: t }), [], 'made once');
   const p = { starts: [{ filename: 's.png' }], vars: [...t.map((v, i) => ({ ...v, pick: 'keep', image: { filename: `t${i}.png` } })), ...Array.from({ length: 30 }, (_, i) => ({ id: `k${i}`, cat: 'poses', label: 'x', pick: 'keep', round: 1, image: { filename: `k${i}.png` } }))] };
@@ -291,7 +291,10 @@ test('Camera Angles has a Turntable choice that main.js turns into one job per o
   assert.equal(a.options.at(-1), 'turntable'); assert.match(a.labels.turntable, /Turntable: all 7 other views/);
   const others = a.options.filter((o) => o !== 'turntable' && !/\bfront view$/.test(o));
   assert.equal(others.length, 7);
-  assert.deepEqual(others.map((o) => o.replace('<sks> ', '')), TURNAROUND.map((t) => t.settings.azimuth.replace('<sks> ', '')), 'the same 7 views as the LoRA Build turnaround, in the same order');
+  const eff = (o) => (/left/.test(o) ? [o.replace('left', 'right'), 'on'] : [o, 'off']);
+  assert.deepEqual(others.map(eff), TURNAROUND.map((t) => [t.settings.azimuth, t.settings.mirror || 'off']), 'the same 7 views (left ones mirrored) as the LoRA Build turnaround, in the same order');
+  assert.deepEqual(TURNAROUND.map((t) => !!t.settings.mirror), [false, false, false, false, true, true, true], 'back left, left side and front left use the mirror trick');
+  assert.deepEqual(a.options && JSON.parse(read('workflows/ai/wf-camera-angles.json')).preset.params.mirror.options, ['off', 'on']);
   const main = read('app/js/main.js');
   assert.match(main, /params\.azimuth === 'turntable'/); assert.match(main, /applyPresetParams\(ai, workflow, jp, filled\)/);
 });
