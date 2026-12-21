@@ -17,9 +17,10 @@ test('the step button is not sticky and a disabled button is flat, not faded', (
   assert.doesNotMatch(css, /\.lb-cta \.btn:disabled \{ opacity: \.45/);
 });
 
-test('builds: three dots + long press menu (Move to project, Delete), no Delete links in the steps', () => {
+test('builds: long-press menu (Move to project, Delete), no Delete links in the steps', () => {
   const s = read('app/js/ui/lora-builder.js');
-  assert.match(s, /button\.lb-dots/);
+  assert.doesNotMatch(s, /lb-dots/, 'no three-dots button');
+  assert.match(s, /long-press on the card/);
   assert.match(s, /'Move to project'/);
   assert.doesNotMatch(s, /Delete this build/);
   assert.match(s, /setTimeout\(\(\) => \{ t = null; this\.pressed = true;/);

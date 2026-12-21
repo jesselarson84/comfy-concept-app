@@ -317,10 +317,11 @@ export class LoraBuilder {
     const training = this.list.find((b) => b.step === 'training' && b.progress.who === 'pc'), making = this.list.find((b) => b.step === 'making');
     const note = training && making && training !== making ? `The PC does one thing at a time: ${training.name} is training, so ${making.name} waits for it. You can still pick and plan in any build meanwhile.`
       : 'The PC does one thing at a time. You can still pick and plan in any build while it works.';
+    const hold = h('p.lb-lead.muted', {}, 'Press and hold a build to move it to a project or delete it.');
     return [head,
       h('p.lb-lead.muted', {}, 'Each build is saved. Leave any time and pick it up later. Only one trains at a time. The thin bar on each picture shows how far along it is: blue while it is waiting for you, amber while the PC is working.'),
       ...this.groupedRows(),
-      h('p.lb-lead.muted', {}, note)];
+      h('p.lb-lead.muted', {}, note), hold];
   }
 
   row(b) {
@@ -333,19 +334,19 @@ export class LoraBuilder {
       h('span.lb-thumb', {}, b.thumb ? h('img', { src: viewUrl(b.thumb, { thumb: true }), alt: '', loading: 'lazy' }) : h('span.letter', { 'aria-hidden': 'true' }, (b.name || '?').slice(0, 1).toUpperCase()), this.bar(b.progress)),
       h('span.lm-text', {}, h('span.lm-name', {}, b.name), h('span.lm-meta', {}, `${b.typeLabel} · ${meta} · changed ${ago(b.updatedAt)}`), h('span.lb-pills', {}, ...pills)),
       h('i.i.i-chevron-right.lb-go'));
-    const dots = h('button.lb-dots', { type: 'button', 'aria-label': `More for ${b.name}`, 'aria-haspopup': 'menu', dataset: { act: 'lb-dots' }, onclick: (e) => this.buildMenu(b, e.currentTarget) }, h('i.i.i-more-vertical'));
+    const dots = null;
     // long-press on the card opens the same menu
     let t = null, x0 = 0, y0 = 0;
     const clear = () => { clearTimeout(t); t = null; };
-    open.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; clear(); t = setTimeout(() => { t = null; this.pressed = true; navigator.vibrate?.(15); this.buildMenu(b, dots); }, 500); });
+    open.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; clear(); t = setTimeout(() => { t = null; this.pressed = true; navigator.vibrate?.(15); this.buildMenu(b, open, { x: x0, y: y0 }); }, 500); });
     open.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) clear(); });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) open.addEventListener(ev, clear);
-    open.addEventListener('contextmenu', (e) => { e.preventDefault(); clear(); this.pressed = true; this.buildMenu(b, dots); });
-    return h('div.lb-row', { dataset: { id: b.id } }, open, dots);
+    open.addEventListener('contextmenu', (e) => { e.preventDefault(); clear(); this.pressed = true; this.buildMenu(b, open, { x: e.clientX, y: e.clientY }); });
+    return h('div.lb-row', { dataset: { id: b.id } }, open);
   }
 
-  /** Batch 50: the three-dots / long-press menu of a build: Move to project, Delete. */
-  buildMenu(b, anchor) {
+  /** Batch 50: the long-press menu of a build (no dots button): Move to project, Delete (red). */
+  buildMenu(b, anchor, at) {
     document.querySelector('.lb-menu')?.remove(); document.querySelector('.lb-menu-scrim')?.remove();
     let lay = null;
     const close = () => { scrim.remove(); el.remove(); const l = lay; lay = null; l?.release(); setTimeout(() => { this.pressed = false; }, 0); };
@@ -356,8 +357,8 @@ export class LoraBuilder {
       item('.danger', 'i-trash-2', 'Delete', () => this.remove(b.id, b.name)));
     document.body.append(scrim, el);
     const r = anchor.getBoundingClientRect(), w = el.offsetWidth || 220;
-    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.right - w))}px`;
-    el.style.top = `${Math.min(innerHeight - el.offsetHeight - 8, r.bottom + 4)}px`;
+    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, (at?.x ?? r.right) - w / 2))}px`;
+    el.style.top = `${Math.max(8, Math.min(innerHeight - el.offsetHeight - 8, (at?.y ?? r.bottom) + 8))}px`;
     lay = openLayer(() => close());
   }
   async moveBuild(b) {
