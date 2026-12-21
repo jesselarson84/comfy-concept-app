@@ -76,6 +76,7 @@ test('Make tiles show the same, small; a waiting one says nothing but is not emp
   assert.equal(await page.$$eval('.lb-tile .lb-live', (x) => x.length), 2);
   assert.equal(await page.$$eval('.lb-tile .lb-spin', (x) => x.filter((e) => e.offsetParent).length), 1, 'only the one being made spins');
   await page.waitForFunction(() => /25%/.test(document.querySelector('.lb-tile .lb-pct')?.textContent));
+  assert.equal(await page.$eval('.lb-tile .lb-live[data-state=waiting] .lb-live-txt', (e) => e.offsetHeight > 0 && getComputedStyle(e).display !== 'none'), true, 'a waiting tile shows its text');
   await page.screenshot({ path: path.join(SHOTS, 'b52-make-progress.png') });
 });
 
