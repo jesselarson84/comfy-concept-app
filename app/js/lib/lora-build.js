@@ -39,7 +39,13 @@ export const BUILD_TYPES = [
 ];
 export const typeOf = (id) => BUILD_TYPES.find((t) => t.id === id) || BUILD_TYPES[0];
 
-const KEEP = 'Keep the character exactly the same: the same face, body shape, colours, markings and clothing.';
+// Batch 49: a character LoRA must learn the face and body, NOT the room, props or clothes of the one starting
+// picture. So the edit prompts keep only the identity and always ask for a new background (and usually a new
+// outfit and light as well); "keep clothing" is an opt-in chip on the plan screen.
+const KEEP = 'Same person: keep exactly the same face, hair and body shape.';
+const NEW_SCENE = 'Completely new background: nothing from the original picture\'s room, furniture or props.';
+/** The clean start (character builds): the same person alone on a plain background, so the room of the starting picture never reaches the set. */
+export const CLEAN_START_PROMPT = `${KEEP} Remove everything else from the picture: plain even light-grey studio background, no furniture, no props, nothing in the hands, standing relaxed and facing the camera, full body, soft even light. Keep the clothes as they are.`;
 const KEEP_LOOK = 'Use exactly the same visual style, materials, colours and rendering as the picture.';
 
 const AZ = { 'front-right': '<sks> front-right quarter view', right: '<sks> right side view', 'back-right': '<sks> back-right quarter view', back: '<sks> back view', 'back-left': '<sks> back-left quarter view', left: '<sks> left side view', 'front-left': '<sks> front-left quarter view', front: '<sks> front view' };
@@ -53,18 +59,31 @@ const ANGLES = [
   angle('Front left', 'front-left', 'eye', 'medium'), angle('Front, low angle', 'front', 'low', 'medium'), angle('Front, from above', 'front', 'high', 'medium'),
   angle('Front, close-up', 'front', 'eye', 'close'), angle('Front, wide', 'front', 'eye', 'wide'), angle('Front right, from above', 'front-right', 'raised', 'medium'),
 ];
-const POSES = [
+const POSE_LIST = [
   'sitting on a wooden chair, full body', 'walking toward the camera, mid-stride', 'crouching down and looking at something on the ground', 'running, leaning forward',
   'waving with one hand, smiling', 'standing with arms crossed, confident', 'jumping in the air', 'reaching up to a high shelf', 'leaning on a wall, relaxed',
-  'looking surprised, hands raised', 'sleeping curled up', 'holding a small lantern',
-].map((p) => ({ label: p.split(',')[0], prompt: `${KEEP} Show it ${p}. Same character, new pose.`, settings: { change: 1 } }));
-const LIGHT = [
+  'looking surprised, hands raised', 'sitting on the ground, laughing', 'holding a small lantern',
+];
+const PLACE_LIST = [
+  'a forest clearing', 'a busy city street', 'a sandy beach at sunset', 'a snowy mountain path', 'a cluttered workshop', 'a quiet library', 'a rainy rooftop at night', 'a sunny meadow with flowers',
+];
+const OUTFIT_LIST = [
+  'a plain white t-shirt and jeans', 'a smart dark suit', 'a thick winter coat and scarf', 'sportswear and running shoes', 'work overalls', 'a long raincoat with the hood up',
+  'a summer shirt and shorts', 'pyjamas', 'a leather jacket', 'a warm knitted jumper',
+];
+const LIGHT_LIST = [
   'warm golden-hour sunlight from the side', 'soft overcast daylight', 'blue night light with a glowing moon', 'strong red and blue neon light',
   'cosy warm indoor lamp light', 'harsh midday sun with hard shadows', 'misty morning light', 'dramatic backlight with a rim of light',
-].map((p) => ({ label: p.split(' ').slice(0, 3).join(' '), prompt: `${KEEP} Same pose and framing, now lit by ${p}.`, settings: { change: 0.9 } }));
-const PLACES = [
-  'a forest clearing', 'a busy city street', 'a sandy beach at sunset', 'a snowy mountain path', 'a cluttered workshop', 'a quiet library', 'a rainy rooftop at night', 'a sunny meadow with flowers',
-].map((p) => ({ label: p.replace(/^an? /, ''), prompt: `${KEEP} Put it in ${p}. Same character, new place.`, settings: { change: 1 } }));
+];
+const short = (s, n) => s.split(/[,]/)[0].split(' ').slice(0, n).join(' ').replace(/^an? /, '');
+const at = (list, i) => list[((i % list.length) + list.length) % list.length];
+/** One idea that changes several things at once (pose, place, outfit, light), never only one. */
+const mix = (label, bits) => ({ label, prompt: `${KEEP} ${bits} ${NEW_SCENE}`, settings: { change: 1 } });
+const POSE_LABEL = ['Sitting', 'Walking', 'Crouching', 'Running', 'Waving', 'Arms crossed', 'Jumping', 'Reaching up', 'Leaning', 'Surprised', 'Laughing', 'With lantern'];
+export const POSES = POSE_LIST.map((p, i) => mix(POSE_LABEL[i], `Show them ${p}, wearing ${at(OUTFIT_LIST, i * 3)}, in ${at(PLACE_LIST, i * 5 + 1)}.`));
+export const OUTFITS = OUTFIT_LIST.map((o, i) => mix(short(o.replace(/^(a|an) /, ''), 3), `Dress them in ${o}. They are ${at(POSE_LIST, i * 5 + 2)}, in ${at(PLACE_LIST, i * 3 + 4)}.`));
+export const LIGHT = LIGHT_LIST.map((l, i) => mix(short(l, 3), `They are ${at(POSE_LIST, i * 7)}, in ${at(PLACE_LIST, i * 3 + 2)}, wearing ${at(OUTFIT_LIST, i * 2 + 1)}. Lit by ${l}.`));
+const PLACES = PLACE_LIST.map((p) => ({ label: p.replace(/^an? /, ''), prompt: `${KEEP} Put them in ${p}. ${NEW_SCENE}`, settings: { change: 1 } }));
 
 const subjectsFor = (list, tail) => list.map((s) => ({ label: s, prompt: `Make a new picture of ${s}. ${tail}`, settings: { change: 1 } }));
 const THEME_ITEMS = ['a bow', 'a spear', 'a shield', 'a helmet', 'a drinking horn', 'a dagger', 'a staff', 'a necklace', 'a drum', 'a boat', 'a chair', 'a lantern', 'a door', 'a banner', 'a canoe paddle', 'a belt buckle'];
@@ -83,10 +102,10 @@ const MOODS = ['a quiet street', 'a forest path', 'a kitchen', 'a harbour', 'a d
 export function categoriesFor(type) {
   switch (type) {
     case 'character': return [
-      { id: 'angles', label: 'Angles', icon: 'i-rotate-cw', how: 'Camera Angles: front, side, 3/4, back, from above', preset: CAMERA_ANGLES, target: 6, list: ANGLES },
-      { id: 'poses', label: 'Poses and looks', icon: 'i-sparkles', how: 'FLUX 3 Klein: sitting, walking, crouching, arms crossed', preset: KLEIN_EDIT, target: 5, list: POSES },
-      { id: 'light', label: 'Light and weather', icon: 'i-sliders-horizontal', how: 'Golden hour, overcast, night, neon', preset: KLEIN_EDIT, target: 3, list: LIGHT },
-      { id: 'places', label: 'Places', icon: 'i-image', how: 'Forest, city street, beach, workshop', preset: KLEIN_EDIT, target: 3, list: PLACES },
+      { id: 'angles', label: 'Angles', icon: 'i-rotate-cw', how: 'Camera Angles: front, side, 3/4, back, from above', preset: CAMERA_ANGLES, target: 4, list: ANGLES },
+      { id: 'poses', label: 'Poses in new places', icon: 'i-sparkles', how: 'FLUX 3 Klein: new pose, new place, new outfit each time', preset: KLEIN_EDIT, target: 6, list: POSES },
+      { id: 'outfits', label: 'Outfits', icon: 'i-image', how: 'FLUX 3 Klein: coat, suit, sportswear, pyjamas', preset: KLEIN_EDIT, target: 4, list: OUTFITS },
+      { id: 'light', label: 'Light in new places', icon: 'i-sliders-horizontal', how: 'FLUX 3 Klein: golden hour, night, neon, mist', preset: KLEIN_EDIT, target: 4, list: LIGHT },
     ];
     case 'theme': return [{ id: 'objects', label: 'New objects in the same look', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 12, list: subjectsFor(THEME_ITEMS, `It must clearly belong to the same design family as the object in the picture: ${KEEP_LOOK}`) }];
     case 'style': return [{ id: 'subjects', label: 'New subjects in the same style', icon: 'i-box', how: 'FLUX 3 Klein edit', preset: KLEIN_EDIT, target: 14, list: subjectsFor(STYLE_SUBJECTS, KEEP_LOOK) }];
@@ -137,6 +156,13 @@ export function planVariations(type, counts, { starts = 1, have = [], round = 1 
   return out;
 }
 
+/** The clean start picture (character builds): one Klein edit of the first starting picture; round 0 keeps it out of the plan's counts. */
+export function planBase() {
+  return { id: `v${rid()}`, cat: 'base', label: 'Clean start', preset: KLEIN_EDIT, prompt: CLEAN_START_PROMPT, settings: { change: 1 }, from: 0, lap: 0, status: 'waiting', pick: null, round: 0 };
+}
+/** Does this build make a clean start first? (Characters only: the other types want the look of the picture kept.) */
+export const needsBase = (p) => p.type === 'character';
+
 /** Minutes to make n pictures (about 40 s each). */
 export const makeMinutes = (n) => Math.max(1, Math.round((n * SECONDS_PER_PICTURE) / 60));
 
@@ -179,7 +205,7 @@ export function hasBackView(p) {
 
 /** Variations that still wait for a pick / are making / failed. */
 export function counts(p) {
-  const vars = p.vars || [];
+  const vars = (p.vars || []).filter((v) => v.round !== 0); // round 0 = the clean start, not part of the plan
   const c = { total: vars.length, done: 0, making: 0, failed: 0, keep: 0, reject: 0, toPick: 0 };
   for (const v of vars) {
     if (v.status === 'done') { c.done++; if (v.pick === 'keep') c.keep++; else if (v.pick === 'reject') c.reject++; else c.toPick++; }
@@ -190,8 +216,8 @@ export function counts(p) {
 }
 
 /** The steps, in order. */
-export const STEPS = ['type', 'pictures', 'plan', 'making', 'pick', 'gaps', 'handoff', 'training', 'round2', 'done'];
-export const STEP_LABEL = { type: 'Choose the type', pictures: 'Add pictures', plan: 'Plan', making: 'Making pictures', pick: 'Keep or reject', gaps: 'What is missing', handoff: 'Ready to train', training: 'Training', round2: 'Round 2', done: 'Done' };
+export const STEPS = ['type', 'pictures', 'base', 'plan', 'making', 'pick', 'gaps', 'handoff', 'training', 'round2', 'done'];
+export const STEP_LABEL = { type: 'Choose the type', pictures: 'Add pictures', base: 'Clean start', plan: 'Plan', making: 'Making pictures', pick: 'Keep or reject', gaps: 'What is missing', handoff: 'Ready to train', training: 'Training', round2: 'Round 2', done: 'Done' };
 
 /**
  * How far along the whole process a project is, for the thin bar on its thumbnail.
@@ -200,7 +226,7 @@ export const STEP_LABEL = { type: 'Choose the type', pictures: 'Add pictures', p
 export function progressOf(p, { training = null } = {}) {
   const c = counts(p);
   const step = p.step || 'type';
-  const at = { type: 0.03, pictures: 0.1, plan: 0.2, making: 0.3, pick: 0.5, gaps: 0.72, handoff: 0.82, training: 0.88, round2: 0.92, done: 1 }[step] ?? 0;
+  const at = { type: 0.03, pictures: 0.1, base: 0.15, plan: 0.2, making: 0.3, pick: 0.5, gaps: 0.72, handoff: 0.82, training: 0.88, round2: 0.92, done: 1 }[step] ?? 0;
   let f = at, who = 'you', label = STEP_LABEL[step] || '';
   if (step === 'making') { f = 0.3 + 0.2 * (c.total ? (c.total - c.making) / c.total : 0); who = 'pc'; label = `Making pictures (${c.total - c.making} of ${c.total})`; }
   else if (step === 'pick') { const decided = c.keep + c.reject; f = 0.5 + 0.22 * (c.done ? decided / c.done : 0); label = c.toPick ? `${c.toPick} to pick` : 'Keep or reject'; if (c.making) who = 'pc'; }
@@ -249,8 +275,8 @@ export function planRound2(p, n, { slug = '', file = '' } = {}) {
       prompt = `${String(idea.label).replace(/^(a|an)\s+/i, 'a ')}, in ${trig} style`;
     } else {
       const pose = POSES[(used + i * 3) % POSES.length], place = PLACES[(used + i * 5 + 1) % PLACES.length];
-      label = `${pose.label}, ${place.label}`; cat = i % 2 ? 'places' : 'poses';
-      prompt = `photo of ${subject}, ${pose.label}, in ${place.label}`;
+      label = `${pose.label}, ${place.label}`; cat = i % 2 ? 'light' : 'poses';
+      prompt = `photo of ${subject}, ${at(POSE_LIST, used + i * 3)}, in ${place.label}, wearing ${at(OUTFIT_LIST, used + i * 7)}`;
     }
     out.push({ id: `v${rid()}`, cat, label, preset: KLEIN_T2I, prompt, settings: {}, lora: file, from: 0, lap: 0, status: 'waiting', pick: null, round: 2 });
   }
