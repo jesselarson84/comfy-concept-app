@@ -1590,7 +1590,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-intro { display: grid; gap: 8px; padding: 24px 6px; text-align: center; }
 .lb-listhead { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .lb-listhead .spacer, .lb-top .spacer { flex: 1; }
-.lb-new { display: inline-flex; align-items: center; gap: 6px; background: #0e8af0 !important; color: #fff !important; border: 0; border-radius: 12px; min-height: 44px; padding: 0 18px; font-weight: 600; }
+.lb-new { display: inline-flex; align-items: center; gap: 6px; background: var(--c-primary, #0b8ce9) !important; color: #fff !important; border: 0; border-radius: 12px; min-height: 44px; padding: 0 18px; font-weight: 600; }
 .lb-lead { margin: 6px 0; font-size: 15px; line-height: 1.5; }
 .lb-lead.muted, .lb-hint.muted { color: var(--muted); }
 .lb-hint { margin: 2px 0; font-size: 13.5px; text-align: center; }
@@ -1614,7 +1614,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-bar i { display: block; height: 100%; border-radius: 3px; background: #5b8def; transition: width .3s; }
 .lb-bar.pc i { background: #c9a14a; }
 .lb-bar.big { height: 8px; border-radius: 4px; }
-.lb-bar.teal i { background: #14c2a3; }
+.lb-bar.teal i { background: var(--c-primary, #0b8ce9); }
 .lb-bar.amber i { background: #e0a23a; }
 /* top bar and the six steps */
 .lb-top { display: flex; align-items: center; gap: 10px; min-height: 52px; }
@@ -1625,7 +1625,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-steps6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0 2px; }
 .lb-seg { display: grid; gap: 6px; }
 .lb-seg i { display: block; height: 5px; border-radius: 3px; background: #2f3035; }
-.lb-seg.on i { background: #0e8af0; }
+.lb-seg.on i { background: var(--c-primary, #0b8ce9); }
 .lb-seg span { font-size: 13px; color: var(--muted); }
 .lb-seg.now span { color: var(--text); font-weight: 600; }
 .lb-stepno { display: none; margin: 8px 0 0; color: var(--muted); font-size: 14.5px; }
@@ -1635,8 +1635,8 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 /* batch 50: ONE button kit for the whole LoRA build section. Main action = a flow footer at the end of the step (never floats over pictures). */
 .lb-cta { display: grid; gap: 10px; margin-top: 18px; }
 .lb-cta .btn, .lb-decide .btn, .lb-btn { min-height: 52px; border-radius: 14px; font-size: 16px; font-weight: 600; background: #2a2b30; color: var(--text); border: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.lb-cta .btn.primary, .lb-cta .btn.primary.alt { background: #0e8af0; color: #fff; }
-.lb-cta .btn.danger, .lb-btn.danger { background: #3a1d22; color: #ff9aa0; }
+.lb-cta .btn.primary, .lb-cta .btn.primary.alt { background: var(--c-primary, #0b8ce9); color: #fff; }
+.lb-cta .btn.danger, .lb-btn.danger { background: var(--c-card, #262729); color: var(--text); }
 .lb-cta .btn:disabled, .lb-decide .btn:disabled, .lb-btn:disabled { opacity: 1; background: #26272c; color: #6d6e75; cursor: default; }
 .lb-del { justify-self: center; color: var(--muted); }
 /* kind of LoRA */
@@ -1664,7 +1664,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-see p { margin: 0; font-size: 16px; line-height: 1.5; }
 .lb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .lb-chip { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; background: #34353a; color: #cfd0d6; cursor: pointer; }
-.lb-chip.on { background: #0e8af0; color: #fff; }
+.lb-chip.on { background: var(--c-primary, #0b8ce9); color: #fff; }
 .lb-startstrip { display: flex; flex-wrap: wrap; gap: 10px; }
 .lb-startstrip .lb-ptile { width: 76px; height: 76px; }
 .lb-plan { display: grid; gap: 10px; }
@@ -1687,8 +1687,8 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 @media (max-width: 700px) { .lb-tiles { grid-template-columns: repeat(3, 1fr); } }
 .lb-tile .lb-badge { left: 6px; bottom: 6px; }
 .lb-tile.s-failed { border-color: var(--danger); }
-.lb-tile.pick-keep { border-color: #14c2a3; }
-.lb-tile.pick-reject { border-color: var(--danger); }
+.lb-tile.pick-keep { border-color: var(--c-primary, #0b8ce9); }
+.lb-tile.pick-reject { border-color: var(--c-border, #494a50); }
 .lb-tile.pick-reject img { opacity: .5; }
 .lb-wait { font-size: 22px; color: var(--muted); }
 /* pick */
@@ -1700,23 +1700,23 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-badges { position: absolute; left: 12px; top: 12px; display: flex; gap: 8px; }
 .lb-badges span { background: #000a; color: #fff; border-radius: 999px; padding: 6px 14px; font-size: 15px; }
 .lb-decide { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.lb-decide .btn.lb-rej { background: #3a1d22; color: #ff9aa0; }
-.lb-decide .btn.lb-keepbtn { background: #14c2a3; color: #06201b; }
+.lb-decide .btn.lb-rej { background: var(--c-card, #262729); color: var(--text); }
+.lb-decide .btn.lb-keepbtn { background: var(--c-primary, #0b8ce9); color: #fff; }
 .lb-pickside { display: grid; gap: 10px; align-content: start; }
 .lb-why { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.lb-rchip { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; background: #4a1f26; color: #ffb0b6; cursor: pointer; }
+.lb-rchip { border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; background: var(--c-card, #262729); color: var(--text); cursor: pointer; }
 .lb-rchip:disabled { background: #26272c; color: #6d6e75; cursor: default; }
-.lb-rchip.on { outline: 2px solid #ff9aa0; }
+.lb-rchip.on { outline: 2px solid var(--c-fg, #fff); }
 .lb-pgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .lb-pgrid.small { grid-template-columns: repeat(4, 1fr); }
 .lb-pt { position: relative; aspect-ratio: 1; padding: 0; border-radius: 12px; overflow: hidden; border: 2px solid transparent; background: #232427; cursor: pointer; }
 .lb-pt img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.lb-pt.pick-keep { border-color: #14c2a3; }
+.lb-pt.pick-keep { border-color: var(--c-primary, #0b8ce9); }
 .lb-pt.pick-reject img { opacity: .35; }
 .lb-pt.cur { outline: 2px solid #fff; outline-offset: -2px; }
-.lb-mark { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: #14c2a3; color: #06201b; display: grid; place-items: center; }
+.lb-mark { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--c-primary, #0b8ce9); color: #fff; display: grid; place-items: center; }
 .lb-mark .i { width: 14px; height: 14px; }
-.lb-pt.pick-reject .lb-mark { top: 50%; right: 50%; transform: translate(50%, -50%); background: none; color: #ff8b92; width: 30px; height: 30px; }
+.lb-pt.pick-reject .lb-mark { top: 50%; right: 50%; transform: translate(50%, -50%); background: none; color: var(--c-muted, #8a8a8a); width: 30px; height: 30px; }
 /* gaps */
 .lb-cov { gap: 12px; }
 .lb-cov-row { display: grid; grid-template-columns: 1.1fr 2fr 44px; align-items: center; gap: 12px; font-size: 16px; }
@@ -1728,8 +1728,8 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
 .lb-tl b { display: block; font-size: 17px; }
 .lb-tl small { display: block; color: var(--muted); font-size: 15px; line-height: 1.4; }
 .lb-tlno { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #34353a; display: grid; place-items: center; font-weight: 600; }
-.lb-tl.done .lb-tlno { background: #14c2a3; color: #06201b; }
-.lb-tl.now .lb-tlno { background: #0e8af0; color: #fff; }
+.lb-tl.done .lb-tlno { background: var(--c-primary, #0b8ce9); color: #fff; }
+.lb-tl.now .lb-tlno { background: var(--c-primary, #0b8ce9); color: #fff; }
 
 /* Batch 44 (COMFY-343): on a phone Batch and Seed get their own rows so a 16-digit seed (up to 2^50) is never cut off. */
 @media (max-width: 480px) {
@@ -1773,6 +1773,6 @@ button.lb-seg:disabled { cursor: default; }
 .lm-tabs[hidden] { display: none; }
 .lb-menu { position: fixed; z-index: 60; min-width: 220px; background: #2a2b30; border-radius: 14px; padding: 6px; box-shadow: 0 8px 30px #000a; display: grid; }
 .lb-menu button { min-height: 48px; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; text-align: left; padding: 0 14px; border-radius: 10px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.lb-menu button.danger { color: #ff9aa0; }
+.lb-menu button.danger { color: var(--text); }
 .lb-menu button:not(:disabled):active { background: #3a3b41; }
 .lb-group { margin: 10px 2px 2px; color: var(--muted); font-size: 14px; font-weight: 600; }

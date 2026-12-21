@@ -48,3 +48,9 @@ test('Android: an empty saved page is not "restored", and a blank page reloads o
   assert.match(j, /Intent\.ACTION_MAIN\.equals/);
   assert.match(j, /"about:blank"\.equals\(u\)\)\) loadHome\(\)/);
 });
+
+test('the LoRA Build styles use the app colors: no teal, no red fills, no private blue', () => {
+  const css = read('app/styles.css');
+  const lb = css.slice(css.indexOf('.lb-new {'));
+  for (const c of ['#14c2a3', '#0e8af0', '#3a1d22', '#4a1f26', '#ff9aa0', '#ffb0b6', '#ff8b92']) assert.ok(!lb.includes(c), `${c} left in the LoRA Build styles`);
+});
