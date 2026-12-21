@@ -30,7 +30,7 @@ export function loraFamily(file) {
   if (m && FAMILIES[m[1]]) return m[1];
   if (/z[-_ ]?image|zimage/.test(f)) return 'zimage';
   if (/ltx/.test(f)) return 'ltx'; // batch 35: LTX-2 / 2.5 LoRAs (Lightricks camera LoRAs work on LTX-2.5)
-  if (/qwen[-_ ]?image[-_ ]?edit|qwen[-_ ]?edit/.test(f)) return 'qwen-edit';
+  if (/qwen[-_ ]?image[-_ ]?edit|qwen[-_ ]?edit|anything2real/.test(f)) return 'qwen-edit'; // batch 45: Anything2Real is a Qwen Image Edit LoRA (Render to Photo)
   if (/qwen/.test(f)) return 'qwen';
   if (/wan[-_ ]?2|wan22|\bwan\b/.test(f)) return 'wan22';
   if (/hunyuan[-_ ]?video|hyvideo|hunyuan/.test(f)) return 'hunyuan15';
@@ -457,14 +457,13 @@ export function foldOlder(list) {
   return out;
 }
 
-/** Search + chip. chip: 'all' | 'fav' | 'mine' | 'look' (model unknown) | a family key. Search: name, trigger, model, type, note. */
+/** Search + chip. chip: 'all' | 'fav' | 'mine' | 'other' (model unknown) | a family key. Search: name, trigger, model, type, note. */
 export function filterLibrary(list, { q = '', chip = 'all' } = {}) {
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
   return (Array.isArray(list) ? list : []).filter((e) => {
     if (chip === 'fav' && !e.prefs?.fav) return false;
     if (chip === 'mine' && !e.mine) return false;
-    if (chip === 'look' && e.family !== 'other') return false;
-    if (chip !== 'all' && chip !== 'fav' && chip !== 'mine' && chip !== 'look' && e.family !== chip) return false;
+        if (chip !== 'all' && chip !== 'fav' && chip !== 'mine' && e.family !== chip) return false;
     if (!words.length) return true;
     const hay = [displayName(e), e.name, e.trigger, e.familyName || FAMILIES[e.family], loraType(e), e.prefs?.note].filter(Boolean).join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
@@ -473,7 +472,7 @@ export function filterLibrary(list, { q = '', chip = 'all' } = {}) {
 
 /**
  * The Library's sections, in order: Favorites (only when nothing narrows the list), one per model
- * (the order of FAMILIES), then "Needs a look" (model unknown). Each: { id, title, items }.
+ * (the order of FAMILIES), then "Other" (model unknown). Each: { id, title, items }.
  */
 export function sections(list, { showFavs = true } = {}) {
   const out = [];
@@ -488,6 +487,6 @@ export function sections(list, { showFavs = true } = {}) {
     if (items.length) out.push({ id: fam, title, items });
   }
   const look = rest.filter((e) => e.family === 'other' || !FAMILIES[e.family]);
-  if (look.length) out.push({ id: 'look', title: 'Needs a look', items: look });
+  if (look.length) out.push({ id: 'other', title: 'Other', items: look });
   return out;
 }

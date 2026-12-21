@@ -34,24 +34,28 @@ test('older versions with the same trigger fold under the newest; queued and for
 });
 
 test('search and chips: name, trigger, model, type, note; favorites, yours, needs a look, one model', () => {
-  const l = [E('pbr v2', 'qwen-edit', { prefs: { fav: true } }), E('robot', 'flux3', { mine: true, trigger: 'pimbo7x', familyName: 'FLUX 3 Klein' }), E('anything2real', 'other', { prefs: { note: 'client no' } })];
+  const l = [E('pbr v2', 'qwen-edit', { prefs: { fav: true } }), E('robot', 'flux3', { mine: true, trigger: 'pimbo7x', familyName: 'FLUX 3 Klein' }), E('mystery', 'other', { prefs: { note: 'client no' } })];
   const names = (o) => filterLibrary(l, o).map((x) => x.name);
-  assert.deepEqual(names({}), ['pbr v2', 'robot', 'anything2real']);
+  assert.deepEqual(names({}), ['pbr v2', 'robot', 'mystery']);
   assert.deepEqual(names({ chip: 'fav' }), ['pbr v2']);
   assert.deepEqual(names({ chip: 'mine' }), ['robot']);
-  assert.deepEqual(names({ chip: 'look' }), ['anything2real']);
+  assert.deepEqual(names({ chip: 'other' }), ['mystery']);
   assert.deepEqual(names({ chip: 'flux3' }), ['robot']);
   assert.deepEqual(names({ q: 'pimbo7x' }), ['robot']);
   assert.deepEqual(names({ q: 'klein robot' }), ['robot'], 'every word must match');
   assert.deepEqual(names({ q: 'material' }), ['pbr v2'], 'type words match');
-  assert.deepEqual(names({ q: 'client' }), ['anything2real'], 'the note');
+  assert.deepEqual(names({ q: 'client' }), ['mystery'], 'the note');
   assert.deepEqual(names({ q: 'zzz' }), []);
 });
 
-test('sections: Favorites first (only when not narrowed), models in order, Needs a look last', () => {
+test('sections: Favorites first (only when not narrowed), models in order, Other last', () => {
   const l = [E('a', 'qwen-edit', { prefs: { fav: true } }), E('b', 'zimage'), E('c', 'other'), E('d', 'qwen-edit')];
-  assert.deepEqual(sections(l).map((s) => [s.id, s.items.length]), [['fav', 1], ['zimage', 1], ['qwen-edit', 1], ['look', 1]]);
-  assert.deepEqual(sections(l, { showFavs: false }).map((s) => [s.id, s.items.length]), [['zimage', 1], ['qwen-edit', 2], ['look', 1]]);
+  assert.deepEqual(sections(l).map((s) => [s.id, s.items.length]), [['fav', 1], ['zimage', 1], ['qwen-edit', 1], ['other', 1]]);
+  assert.deepEqual(sections(l, { showFavs: false }).map((s) => [s.id, s.items.length]), [['zimage', 1], ['qwen-edit', 2], ['other', 1]]);
+});
+
+test('Anything2Real is a Qwen Image Edit LoRA, so it sits under Qwen Edit, not Other', () => {
+  assert.equal(groupLoras(['anything2real_2601_A_final_patched.safetensors'])[0].family, 'qwen-edit');
 });
 
 test('distill LoRAs are speed-up helpers: not listed, not offered in a preset', () => {

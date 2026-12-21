@@ -108,7 +108,7 @@ export class LoraManager {
     this.logOpen = new Set();      // item 175: job ids whose log is open (survives a redraw)
     this.detail = null;            // a Library key
     this.q = '';                   // batch 45: Library search
-    this.chip = 'all';             // batch 45: Library chip: all | fav | mine | look | a model
+    this.chip = 'all';             // batch 45: Library chip: all | fav | mine | other | a model
     this.collapsed = new Set();    // batch 45: Library sections folded shut
     this.olderOpen = new Set();    // batch 45: Library keys whose older versions are showing
     this.draft = this.newDraft();
@@ -274,11 +274,11 @@ export class LoraManager {
     // chips: only the ones that have something in them
     const fams = [...new Set(list.map((e) => e.family))].filter((f) => f !== 'other' && FAMILIES[f]);
     const chips = [['all', `All ${list.length}`]];
-    const favN = list.filter((e) => e.prefs?.fav).length, mineN = list.filter((e) => e.mine).length, lookN = list.filter((e) => e.family === 'other').length;
+    const favN = list.filter((e) => e.prefs?.fav).length, mineN = list.filter((e) => e.mine).length, otherN = list.filter((e) => e.family === 'other').length;
     if (favN) chips.push(['fav', `★ Favorites ${favN}`]);
     if (mineN) chips.push(['mine', `Yours ${mineN}`]);
     for (const f of Object.keys(FAMILIES)) if (fams.includes(f)) chips.push([f, FAMILIES[f]]);
-    if (lookN) chips.push(['look', `Needs a look ${lookN}`]);
+    if (otherN) chips.push(['other', `Other ${otherN}`]);
     if (!chips.some(([k]) => k === this.chip)) this.chip = 'all';
     const chipRow = h('div.lm-chips', { role: 'group', 'aria-label': 'Filter' }, ...chips.map(([k, label]) =>
       h(`button.lm-chip${this.chip === k ? '.on' : ''}`, { type: 'button', dataset: { chip: k }, 'aria-pressed': String(this.chip === k), onclick: () => { this.chip = k; this.paint(); } }, label)));
@@ -292,7 +292,6 @@ export class LoraManager {
       out.push(h('div.lm-sec', { dataset: { sec: sec.id } },
         h('button.lm-sec-h', { type: 'button', 'aria-expanded': String(!shut), onclick: () => { if (shut) this.collapsed.delete(sec.id); else this.collapsed.add(sec.id); this.paint(); } },
           h(`i.i.i-chevron-${shut ? 'right' : 'down'}`, { 'aria-hidden': 'true' }), h('b', {}, sec.id === 'fav' ? '★ Favorites' : sec.title), h('small', {}, String(n))),
-        sec.id === 'look' && !shut ? h('p.muted.lm-note', {}, 'The app cannot tell which model these are for, so they are not offered on any preset. Delete the ones you do not use.') : null,
         shut ? null : h('div.lm-list', {}, ...sec.items.flatMap((e) => this.rowWithOlder(e)))));
     }
     const helpers = this.lib.helpers || 0;
@@ -335,7 +334,6 @@ export class LoraManager {
       h('span.lm-meta', {}, bits.join(' · ')),
       h('span.lm-tags', {}, type ? h('span.lm-tag', {}, type) : null, e.pair ? h('span.lm-tag', {}, 'Wan pair') : null, e.checkpoints?.length ? h('span.lm-tag', {}, `${e.checkpoints.length} checkpoint${e.checkpoints.length === 1 ? '' : 's'}`) : null,
         e.training ? h('span.lm-tag.hot', {}, 'In the queue') : null, e.meta?.source === 'imported' ? h('span.lm-tag', {}, 'Added') : e.mine ? h('span.lm-tag', {}, 'Yours') : null,
-        e.family === 'other' ? h('span.lm-tag.warn', {}, 'Model unknown') : null,
         e.prefs?.note ? h('span.lm-tag.warn', {}, e.prefs.note) : null)),
     star,
     this.selecting ? null : h('i.i.i-chevron-right.lm-go', { 'aria-hidden': 'true' }));

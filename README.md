@@ -164,8 +164,8 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 
 ## Batch 45 (LoRA Library tidy-up)
 
-- **The Library is no longer one flat list.** Sections by model (Z-Image, FLUX 3 Klein, FLUX.2, Qwen Edit, LTX...; fold shut with the header), a **Favorites** section on top, and **Needs a look** at the end for LoRAs whose model the app cannot tell (they are not offered on any preset; delete the ones you do not use). Two columns on a tablet.
-- **Search** (name, trigger word, model, type, note) and **chips**: All, Favorites, Yours, one per model, Needs a look. Sections and the Favorites block show only when nothing narrows the list.
+- **The Library is no longer one flat list.** Sections by model (Z-Image, FLUX 3 Klein, FLUX.2, Qwen Edit, LTX...; fold shut with the header), a **Favorites** section on top, and **Other** at the end for LoRAs whose model the app cannot tell (they are not offered on any preset; delete the ones you do not use). Two columns on a tablet.
+- **Search** (name, trigger word, model, type, note) and **chips**: All, Favorites, Yours, one per model, Other. Sections and the Favorites block show only when nothing narrows the list.
 - **Star** on every row (also on the LoRA's page). **Name shown** and a **Note** per LoRA (the Note shows as a tag, e.g. "Personal use only, not for client work"; nothing is hidden or blocked, also for kids). All of it is kept in `data/lora-prefs.json` (key = the Library key) and never changes the LoRA file or its name. `POST /api/loras/prefs {key, fav?, label?, note?}`.
 - **Older versions fold:** LoRAs trained in the app with the same model and trigger word show as the newest plus "N older versions", with *Keep the newest, delete the N older* (asks first, uses the normal delete: the training goes too). Anything in the training queue is never folded.
 - **Type tag** (Style, Character, Material, Camera, Lighting) from what the app knows, else from the name. File names are shown without "lora"/"bf16".
