@@ -113,11 +113,12 @@ export class LoraBuilder {
   attach() { if (this.view === 'project' || this.view === 'new') this.#layer(); }
 
   #poll() {
-    clearInterval(this.timer); this.timer = null;
+    clearInterval(this.timer); this.timer = null; clearInterval(this.liveTimer); this.liveTimer = null;
     if (!this.p || !this.p.vars?.some((v) => v.status === 'making')) return;
-    this.timer = setInterval(async () => { if (!this.p || document.hidden) return; await this.syncHistory(); this.paintLater(); if (!this.p?.vars.some((v) => v.status === 'making')) { clearInterval(this.timer); this.timer = null; } }, 5000);
+    this.liveTimer = setInterval(() => { if (!document.hidden) this.#tickLive(); }, 1000);
+    this.timer = setInterval(async () => { if (!this.p || document.hidden) return; await this.syncHistory(); this.paintLater(); if (!this.p?.vars.some((v) => v.status === 'making')) { clearInterval(this.timer); this.timer = null; clearInterval(this.liveTimer); this.liveTimer = null; } }, 5000);
   }
-  stop() { clearInterval(this.timer); this.timer = null; clearInterval(this.trainTimer); this.trainTimer = null; this.blocked = ''; }
+  stop() { clearInterval(this.timer); this.timer = null; clearInterval(this.liveTimer); this.liveTimer = null; clearInterval(this.trainTimer); this.trainTimer = null; this.blocked = ''; }
 
   /** Batch 42: drop the open build without saving it (deleted on the PC): no timers, no layer, back to the list. */
   #leave() {
@@ -141,6 +142,42 @@ export class LoraBuilder {
       this.paintLater(); this.submitWaiting();
     }, 10000);
   }
+  /** Batch 52: what the PC is doing for one picture: { frac (0..1 or null), since (ms) }. */
+  liveOf(v) {
+    let key = null; for (const [k, id] of this.byKey) if (id === v.id) { key = k; break; }
+    const it = key ? this.queue?.items.find((i) => i.key === key) : null;
+    this.since ||= new Map();
+    if (!this.since.has(v.id)) this.since.set(v.id, Number(it?.at) || Date.now());
+    return { frac: it && it.status === 'running' && it.progress > 0 ? Math.min(1, it.progress) : null, since: this.since.get(v.id) };
+  }
+  /** Batch 52: spinner, percent, elapsed time and a bar for a picture being made (clean start slot, Make tiles). */
+  liveTile(v, label) {
+    const making = v.status === 'making';
+    const el = h('div.lb-live', { role: 'status', dataset: { vid: v.id, state: making ? 'making' : 'waiting' } },
+      making ? h('span.lb-spin', { 'aria-hidden': 'true' }) : null,
+      h('b.lb-pct'), h('span.lb-live-txt', {}, label || (making ? 'Making it' : 'Waiting')), h('span.lb-live-time'),
+      h('div.lb-livebar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i')));
+    this.fillLive(el, v);
+    if (making && !this.liveTimer) this.liveTimer = setInterval(() => { if (!document.hidden) this.#tickLive(); }, 1000);
+    return el;
+  }
+  fillLive(el, v) {
+    const { frac, since } = this.liveOf(v), pct = frac == null ? null : Math.round(frac * 100);
+    el.querySelector('.lb-pct').textContent = pct == null ? '' : `${pct}%`;
+    const secs = Math.max(0, Math.floor((Date.now() - since) / 1000));
+    el.querySelector('.lb-live-time').textContent = v.status === 'making' ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : '';
+    const bar = el.querySelector('.lb-livebar'); bar.classList.toggle('indeterminate', pct == null && v.status === 'making');
+    bar.firstChild.style.width = pct == null ? (v.status === 'making' ? '' : '0%') : `${pct}%`;
+    if (pct != null) bar.setAttribute('aria-valuenow', String(pct)); else bar.removeAttribute('aria-valuenow');
+  }
+  /** Batch 52: once a second, refresh the percent and the clock without redrawing the screen. */
+  #tickLive() {
+    const p = this.p; if (!p || !this.m.body) return;
+    const els = this.m.body.querySelectorAll('.lb-live[data-vid]');
+    if (!els.length && !this.p.vars.some((v) => v.status === 'making')) { clearInterval(this.liveTimer); this.liveTimer = null; return; }
+    for (const el of els) { const v = p.vars.find((x) => x.id === el.dataset.vid); if (v) this.fillLive(el, v); }
+  }
+
   /** Batch 42: the line shown while pictures wait for a training run. */
   waitLine() { return this.blocked ? h('p.lt-note.lb-trainwait', { role: 'status' }, `Waiting for training to finish ("${this.blocked}"). The pictures start by themselves after it.`) : null; }
 
@@ -263,14 +300,15 @@ export class LoraBuilder {
     return h('div.lb-top', {}, h('button.lb-back', { type: 'button', 'aria-label': 'Back to the builds', dataset: { act: 'lb-back' }, onclick: back }, h('i.i.i-chevron-left')),
       h('b.lb-title', {}, title), h('span.spacer'), h('span.lb-saved', {}, saved), h('button.lb-switch', { type: 'button', dataset: { act: 'lb-switch' }, onclick: back }, 'Switch'));
   }
-  /** Six segments (Type, Pictures, Plan, Make, Pick, Train); on a phone the labels fold into "Step N of 6". */
+  /** Six numbered steps (Type, Pictures, Plan, Make, Pick, Train): done = check, now = blue ring; on a phone the labels fold into "Step N of 6". */
   steps(i) {
     // Batch 50: a finished step can be tapped to go back to it (Type shares the Pictures screen)
     const go = ['pictures', 'pictures', 'plan', 'making', 'pick', null];
     const seg = (s, k) => {
-      const cls = `lb-seg${k <= i ? '.on' : ''}${k === i ? '.now' : ''}`, kids = [h('i'), h('span', {}, s)];
-      if (!this.p || k >= i || !go[k]) return h(`div.${cls}`, {}, ...kids);
-      return h(`button.${cls}`, { type: 'button', 'aria-label': `Back to ${s}`, dataset: { act: 'lb-goto', step: go[k] }, onclick: () => this.goBack(go[k]) }, ...kids);
+      const cls = `lb-seg${k <= i ? '.on' : ''}${k === i ? '.now' : ''}${k < i ? '.done' : ''}`;
+      const kids = [h('b.lb-dot', {}, k < i ? h('i.i.i-check', { 'aria-hidden': 'true' }) : String(k + 1)), h('span', {}, s)];
+      if (!this.p || k >= i || !go[k]) return h(`div.${cls}`, k === i ? { 'aria-current': 'step' } : {}, ...kids);
+      return h(`button.${cls}`, { type: 'button', 'aria-label': `Back to step ${k + 1}, ${s}`, dataset: { act: 'lb-goto', step: go[k] }, onclick: () => this.goBack(go[k]) }, ...kids);
     };
     return [h('div.lb-steps6', { 'aria-label': 'Steps' }, ...STEP6.map(seg)),
       h('p.lb-stepno', {}, 'Step ', h('b', {}, String(i + 1)), ` of 6 · ${STEP6[i]}`)];
@@ -613,7 +651,7 @@ export class LoraBuilder {
       this.waitLine(),
       h('div.lb-basepair', {},
         h('div.lb-basecol', {}, h('div.lb-ptile', {}, p.starts[0] ? h('img', { src: viewUrl(p.starts[0], { thumb: true }), alt: 'Your picture' }) : null), h('small', {}, 'Your picture')),
-        h('div.lb-basecol', {}, h(`div.lb-ptile.s-${st}`, { dataset: { status: st } }, cur?.image ? h('img', { src: viewUrl(cur.image), alt: 'Clean start' }) : (st === 'failed' ? h('span.lb-wait', {}, '!') : null)), h('small', {}, h('span', {}, 'Clean start '), this.info('base')))),
+        h('div.lb-basecol', {}, h(`div.lb-ptile.s-${st}`, { dataset: { status: st } }, cur?.image ? h('img', { src: viewUrl(cur.image), alt: 'Clean start' }) : (st === 'failed' ? h('span.lb-wait', {}, '!') : cur && (st === 'making' || st === 'waiting') ? this.liveTile(cur, st === 'making' ? 'Making the clean version' : 'Waiting for the PC') : null)), h('small', {}, h('span', {}, 'Clean start '), this.info('base')))),
       this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-base-use' }, disabled: st !== 'done', onclick: () => this.baseUse(cur.image) }, 'Use this'),
         h('button.btn', { type: 'button', dataset: { act: 'lb-base-again' }, disabled: st === 'waiting' || st === 'making', onclick: () => this.baseAgain() }, h('i.i.i-sparkles'), 'Make another')),
@@ -670,7 +708,7 @@ export class LoraBuilder {
     const catLabel = nowV ? categoriesFor(p.type).find((k) => k.id === nowV.cat)?.label || '' : '';
     const made = c.done + c.failed;
     const tile = (v) => h(`div.lb-tile.s-${v.status}${v.pick ? `.pick-${v.pick}` : ''}`, { dataset: { id: v.id, status: v.status }, title: v.label },
-      v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : null),
+      v.image ? h('img', { src: viewUrl(v.image, { thumb: true }), alt: v.label, loading: 'lazy' }) : (v.status === 'failed' ? h('span.lb-wait', {}, '!') : (v.status === 'making' || v.status === 'waiting') ? this.liveTile(v) : null),
       v.image ? h('small', {}, v.label) : null);
     const failed = c.failed, firstErr = cur.find((v) => v.status === 'failed')?.error;
     return h('div.lb-step', { dataset: { step: 'making' } },
