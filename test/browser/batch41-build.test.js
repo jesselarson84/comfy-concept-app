@@ -83,10 +83,11 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
   await page.click('[data-act="lb-base-use"]');
   await page.waitForSelector('[data-step="plan"]');
   assert.ok(await app(() => window.conceptApp.loraManager.builder.p.baseImg?.filename), 'the clean start is the base of the rest');
-  assert.deepEqual(await page.$$eval('.lb-plan-row .lb-plan-name b', (b) => b.map((x) => x.textContent.trim())), ['Angles', 'Poses in new places', 'Outfits', 'Light in new places']);
+  assert.deepEqual(await page.$$eval('.lb-chip[data-change]', (b) => b.map((x) => x.textContent.trim())), ['New angle', 'New pose', 'New place', 'New outfit', 'New light']);
+  assert.ok(await page.$('.lb-cleanbig img'), 'the clean start is shown big on the plan screen');
   assert.match(await page.textContent('.lb-see'), /What I see/);
-  assert.equal(await page.$$eval('.lb-chip', (c) => c.length), 2);
-  assert.match(await page.textContent('.lb-total'), /18 new pictures, about 12 min/);
+  assert.equal(await page.$$eval('.lb-see .lb-chip', (c) => c.length), 2);
+  assert.match(await page.textContent('.lb-total'), /14 new pictures, about 9 min/);
   const starts = await app(() => window.conceptApp.loraManager.builder.p.starts);
   assert.equal(starts.length, 1); assert.match(starts[0].subfolder, /^concept-build\/lb/);
   await page.screenshot({ path: path.join(SHOTS, 'b41-build-plan.png') });
@@ -94,8 +95,9 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
 
 test('make pictures with the presets: the PC makes them, they arrive, and picking works', async () => {
   // a small plan: only 2 poses (the mock has no Camera Angles model, so angles are tested separately)
-  const less = async (cat, keep) => { const sel = `[data-cat="${cat}"] [data-act="lb-less"]`; for (let i = 0; i < 20 && !(await page.isDisabled(sel)); i++) { const n = await page.textContent(`[data-cat="${cat}"] .lb-count`).catch(() => null); if (n !== null && Number(n) <= keep) break; await page.click(sel); } };
-  await less('angles', 0); await less('poses', 2); await less('outfits', 0); await less('light', 0);
+  // 2 pictures, no angle shots (the mock has no Camera Angles model, so angles are tested separately)
+  await page.click('.lb-chip[data-change="angle"]');
+  for (let i = 0; i < 6; i++) await page.click('[data-act="lb-less"]');
   assert.match(await page.textContent('.lb-total'), /2 new pictures/);
   await page.click('[data-act="lb-make"]');
   await page.waitForSelector('[data-step="making"]');

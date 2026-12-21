@@ -23,7 +23,7 @@ import { splitOutputs } from '../lib/outputs.js';
 import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
-  newProject, triggerOf, classOf, planBase, planClaudeEdit, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
+  newProject, triggerOf, classOf, planBase, planCharacter, CHANGES, defaultChanges, planClaudeEdit, needsBase, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
 } from '../lib/lora-build.js';
 import { STEP_HELP, FIELD_HELP } from '../lib/lora-build-help.js';
 
@@ -310,7 +310,7 @@ export class LoraBuilder {
   /** Six numbered steps (Type, Pictures, Plan, Make, Pick, Train): done = check, now = blue ring; on a phone the labels fold into "Step N of 6". */
   steps(i) {
     // Batch 50: a finished step can be tapped to go back to it (Type shares the Pictures screen)
-    const go = ['pictures', 'pictures', 'plan', 'making', 'pick', null];
+    const go = ['pictures', this.p && needsBase(this.p) && this.p.vars.some((v) => v.cat === 'base') ? 'base' : 'pictures', 'plan', 'making', 'pick', null];
     const seg = (s, k) => {
       const cls = `lb-seg${k <= i ? '.on' : ''}${k === i ? '.now' : ''}${k < i ? '.done' : ''}`;
       const kids = [h('b.lb-dot', {}, k < i ? h('i.i.i-check', { 'aria-hidden': 'true' }) : String(k + 1)), h('span', {}, s)];
@@ -503,6 +503,7 @@ export class LoraBuilder {
       ? [{ id: 'markings', label: 'Keep markings', phrase: 'the markings (scars, tattoos, freckles)' }, { id: 'clothing', label: 'Keep clothing', phrase: 'the clothing' }]
       : [{ id: 'colours', label: 'Keep colours', phrase: 'the colours' }, { id: 'materials', label: 'Keep materials', phrase: 'the materials and textures' }, { id: 'rendering', label: 'Keep the rendering', phrase: 'the rendering style' }];
   }
+  changesOn() { const p = this.p; return p.changes ?? defaultChanges((p.keeps ?? this.defaultKeeps()).includes('clothing')); }
   defaultKeeps() { return this.p.kind === 'character' ? ['markings'] : ['colours']; }
   keepText() {
     const p = this.p, on = p.keeps ?? this.defaultKeeps();
@@ -702,12 +703,13 @@ export class LoraBuilder {
         h('b.lb-count', { 'aria-label': `${c.label} count` }, String(p.counts?.[c.id] ?? 0)),
         h('button', { type: 'button', 'aria-label': `More ${c.label}`, dataset: { act: 'lb-more' }, onclick: () => this.bump(c.id, 1) }, h('i.i.i-plus')))));
     const on = p.keeps ?? this.defaultKeeps();
-    const chips = this.keepChips().map((c) => h(`button.lb-chip${on.includes(c.id) ? '.on' : ''}`, { type: 'button', dataset: { keep: c.id }, 'aria-pressed': String(on.includes(c.id)), onclick: () => { p.keeps = on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id]; if (c.id === 'clothing' && p.keeps.includes('clothing') && p.counts) p.counts.outfits = 0; this.saveSoon(); this.paintLater(); } }, c.label));
+    const chips = this.keepChips().map((c) => h(`button.lb-chip${on.includes(c.id) ? '.on' : ''}`, { type: 'button', dataset: { keep: c.id }, 'aria-pressed': String(on.includes(c.id)), onclick: () => { p.keeps = on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id]; if (c.id === 'clothing' && p.kind === 'character') { const cur = this.changesOn().filter((x) => x !== 'outfit'); p.changes = p.keeps.includes('clothing') ? cur : [...cur, 'outfit']; } else if (c.id === 'clothing' && p.keeps.includes('clothing') && p.counts) p.counts.outfits = 0; this.saveSoon(); this.paintLater(); } }, c.label));
     const keep = h('textarea.lt-input.lb-keep', { rows: 2, placeholder: ch ? 'e.g. the single yellow eye and the cracked glaze on the left arm' : 'e.g. the hand-drawn white lines on blue paper', 'aria-label': 'Also keep', dataset: { key: 'keepNote' }, oninput: (e) => { p.keepNote = e.target.value; this.saveSoon(); } });
     keep.value = p.keepNote || '';
     const see = h('div.lb-card.lb-see', {}, h('b', {}, ch ? 'What I see' : 'The look I see', ' ', this.info('keepChips')),
       h('p', {}, p.look || (ch ? `Your ${noun}. I keep it the same and change only what you plan.` : `Your ${noun} look. I keep it the same and make new things in it.`)), h('div.lb-chips', {}, ...chips));
-    const strip = h('div.lb-startstrip', {}, ...p.starts.map((s, i) => h('div.lb-ptile', {}, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }), i === 0 ? h('span.lb-badge', {}, 'Main') : null)));
+    const strip = ch ? null : h('div.lb-startstrip', {}, ...p.starts.map((s, i) => h('div.lb-ptile', {}, h('img', { src: viewUrl(s, { thumb: true }), alt: `Starting picture ${i + 1}` }), i === 0 ? h('span.lb-badge', {}, 'Main') : null)));
+    if (ch) return this.stepPlanCharacter(see, keep);
     return h('div.lb-step', { dataset: { step: 'plan' } },
       h('h2.lb-h', {}, `Here is my plan for your ${noun}`),
       h('p.lb-lead.muted', {}, ch ? `I looked at your ${p.starts.length} picture${p.starts.length === 1 ? '' : 's'}. Every new picture changes the pose, place, outfit or light, and keeps the face and body${p.baseImg ? ', all made from your clean start' : ''}. Change any number, or leave it.` : `A ${typeOf(p.type).label.toLowerCase()} LoRA needs many different things in one look, so I'll make new things in it, not more of the same.`),
@@ -719,11 +721,38 @@ export class LoraBuilder {
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !n, onclick: () => this.makeFromPlan() }, `Make the first ${n}`)),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
+  /** Jesse's one-screen character plan: the clean start big, one count, what can change, and his own ideas. */
+  stepPlanCharacter(see, keep) {
+    const p = this.p, on = this.changesOn(), total = Math.max(0, Math.min(40, Number(p.total ?? 14)));
+    const big = h('div.lb-cleanbig', {}, h('img', { src: viewUrl(p.baseImg || p.starts[0]), alt: 'Clean start' }), h('span.lb-badge', {}, p.baseImg ? 'Clean start' : 'Main'));
+    const chips = CHANGES.map((c) => h(`button.lb-chip${on.includes(c.id) ? '.on' : ''}`, { type: 'button', dataset: { change: c.id }, 'aria-pressed': String(on.includes(c.id)), onclick: () => {
+      p.changes = on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id];
+      if (c.id === 'outfit') { const k = (p.keeps ?? this.defaultKeeps()).filter((x) => x !== 'clothing'); p.keeps = p.changes.includes('outfit') ? k : [...k, 'clothing']; }
+      this.saveSoon(); this.paintLater(); } }, c.label));
+    const ideas = h('textarea.lt-input.lb-keep', { rows: 2, placeholder: 'e.g. rainy street at night, a red scarf, a snowy cabin', 'aria-label': 'Your ideas', dataset: { key: 'ideas' }, oninput: (e) => { p.ideas = e.target.value; this.saveSoon(); } });
+    ideas.value = p.ideas || '';
+    const setTotal = (d) => { p.total = Math.max(2, Math.min(40, total + d)); this.saveSoon(); this.paintLater(); };
+    return h('div.lb-step', { dataset: { step: 'plan' } },
+      h('h2.lb-h', {}, `Here is my plan for your ${this.noun()}`),
+      h('p.lb-lead.muted', {}, 'Pick how many pictures and what can change. I mix it up so no two look alike. Nothing is made until you tap Make.'),
+      h('div.lb-cols', {}, h('div.lb-col', {}, see, big, h('p.lt-note', {}, 'Every new picture is made from this one.'), this.lbl('Anything else it must keep', 'keepNote', 'optional'), keep),
+        h('div.lb-col', {},
+          h('div.lb-plan-row.lb-total-row', {}, h('span.lb-plan-name', {}, h('b', {}, 'How many new pictures ', this.info('count')), h('small', {}, `About ${makeMinutes(total)} min on the PC`)),
+            h('span.lb-stepper', {}, h('button', { type: 'button', 'aria-label': 'Fewer pictures', dataset: { act: 'lb-less' }, onclick: () => setTotal(-2) }, h('i.i.i-minus')), h('b.lb-count', { 'aria-label': 'Picture count' }, String(total)), h('button', { type: 'button', 'aria-label': 'More pictures', dataset: { act: 'lb-more' }, onclick: () => setTotal(2) }, h('i.i.i-plus')))),
+          h('div.lb-card', {}, h('b', {}, 'What can change in each picture ', this.info('change')), h('p.lt-note', {}, 'Each picture mixes the ones you tick, so one picture can have a new angle and new light together.'), h('div.lb-chips', {}, ...chips)),
+          h('div.lb-card', {}, this.lbl('Your ideas', 'ideas', 'optional'), h('p.lt-note', {}, 'Places, clothes, moods or things you want to see. I work them in.'), ideas))),
+      h('p.lt-note.lb-total', {}, `${total} new pictures, about ${makeMinutes(total)} min on the PC. You can start picking as soon as the first ones arrive. About ${TRAIN_MIN}-${TRAIN_MAX} kept pictures train well.`),
+      this.error ? h('p.lt-err', { role: 'alert' }, this.error) : null,
+      this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !total, onclick: () => this.makeFromPlan() }, `Make the first ${total}`)),
+      h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
+  }
   bump(cat, d) { const p = this.p; p.counts[cat] = Math.max(0, Math.min(24, (Number(p.counts[cat]) || 0) + d)); this.saveSoon(); this.paintLater(); }
 
   async makeFromPlan() {
     const p = this.p;
-    const add = planVariations(p.type, p.counts, { starts: p.starts.length, have: p.vars });
+    let add;
+    if (p.kind === 'character') { const r = planCharacter({ total: p.total ?? 14, changes: this.changesOn(), ideas: p.ideas, starts: p.starts.length, have: p.vars }); add = r.vars; p.counts = { ...(p.counts || {}), ...r.counts }; }
+    else add = planVariations(p.type, p.counts, { starts: p.starts.length, have: p.vars });
     if (!add.length) return;
     p.vars.push(...add);
     p.step = 'making';

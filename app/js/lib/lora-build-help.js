@@ -98,7 +98,7 @@ export const FIELD_HELP = {
     title: 'Keep chips',
     what: 'Things the new pictures must not change. Face, hair and body are always kept.',
     example: 'Keep markings: scars, tattoos, freckles. Keep clothing: only if the outfit is part of the character, for example a uniform.',
-    ifWrong: 'Keeping clothing means every picture wears the same clothes, so the LoRA bakes them in. Leave it off unless the outfit really is the character. Switching it on sets Outfits to 0.',
+    ifWrong: 'Keeping clothing means every picture wears the same clothes, so the LoRA bakes them in. Leave it off unless the outfit really is the character. Switching it on turns New outfit off.',
   },
   keepNote: {
     title: 'Anything else it must keep',
@@ -106,9 +106,21 @@ export const FIELD_HELP = {
     example: 'a scar over the left eyebrow',
     ifWrong: 'Do not describe the room or the clothes here. Details that you want kept in every picture are baked into the LoRA. Empty is fine.',
   },
+  ideas: {
+    title: 'Your ideas',
+    what: 'Places, clothes, moods or things you want to see. Each new picture gets one of them worked in, so the set shows what you asked for.',
+    example: 'rainy street at night, a red scarf, a snowy cabin',
+    ifWrong: 'Left empty, the app picks the places and clothes itself. A very odd idea can make the face drift, so check it in Pick.',
+  },
+  change: {
+    title: 'What can change',
+    what: 'Each new picture mixes the things you tick: a new camera angle, pose, place, outfit and light. The face, hair and body stay the same person.',
+    example: 'All five ticked gives the most variety. Untick New outfit (or tick Keep clothing) if the outfit is part of the character.',
+    ifWrong: 'Too few ticked and the pictures look alike, which teaches the LoRA the wrong things.',
+  },
   count: {
-    title: 'How many of each',
-    what: 'How many new pictures to make in this group. Angles: the same person from different sides. Poses in new places: new pose, new place and new outfit each time. Outfits: different clothes. Light in new places: different light and place.',
+    title: 'How many new pictures',
+    what: 'How many new pictures to make. For a character each one mixes the changes you tick (angle, pose, place, outfit, light). For other kinds, per group. Angles: the same person from different sides. Poses in new places: new pose, new place and new outfit each time. Outfits: different clothes. Light in new places: different light and place.',
     example: 'Defaults add up to about 18. About 15 to 30 kept pictures train well.',
     ifWrong: 'Too few and the LoRA copies your one picture. Too many costs PC time (about 40 seconds each). More of one kind and none of the others leaves a gap.',
   },
