@@ -30,7 +30,7 @@ export function cleanProject(p, id) {
   const vars = (Array.isArray(p.vars) ? p.vars : []).slice(0, 400).map((v) => ({
     id: text(v.id, 24) || 'v' + Math.random().toString(36).slice(2, 9), cat: text(v.cat, 24), label: text(v.label, 80), preset: text(v.preset, 80), prompt: text(v.prompt, 1200),
     settings: settingsOf(v.settings), lora: /^[\w./\\ -]{0,160}$/.test(v.lora || '') ? v.lora || '' : '',
-    from: Math.max(0, Math.min(50, Math.round(Number(v.from) || 0))), lap: Math.max(0, Math.round(Number(v.lap) || 0)), round: v.round === 2 ? 2 : 1,
+    from: Math.max(0, Math.min(50, Math.round(Number(v.from) || 0))), lap: Math.max(0, Math.round(Number(v.lap) || 0)), round: v.round === 2 ? 2 : v.round === 0 ? 0 : 1,
     status: ['waiting', 'making', 'done', 'failed'].includes(v.status) ? v.status : 'waiting', pick: v.pick === 'keep' || v.pick === 'reject' ? v.pick : null, reason: text(v.reason, 40),
     promptId: text(v.promptId, 80) || null, historyId: text(v.historyId, 80) || null, image: image(v.image), error: text(v.error, 200),
   }));
@@ -40,7 +40,7 @@ export function cleanProject(p, id) {
     id, name: text(p.name, 60), type: type.id, kind: type.kind, step: STEPS.includes(p.step) ? p.step : 'pictures',
     starts: (Array.isArray(p.starts) ? p.starts : []).slice(0, 12).map(image).filter(Boolean),
     trigger: text(p.trigger, 24).replace(/[^\p{L}\p{N}_-]/gu, ''), classWord: text(p.classWord, 24).toLowerCase().replace(/[^a-z\s-]/g, '').trim(),
-    keepNote: text(p.keepNote, 200), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '', trainAfter: Math.max(0, Number(p.trainAfter) || 0),
+    keepNote: text(p.keepNote, 200), baseImg: image(p.baseImg), look: text(p.look, 400), keeps: Array.isArray(p.keeps) ? p.keeps.slice(0, 8).map((k) => text(k, 20)).filter((k) => /^\w+$/.test(k)) : undefined, counts, vars, round: p.round === 2 ? 2 : 1, trainedSlug: /^[\w-]{0,60}$/.test(p.trainedSlug || '') ? p.trainedSlug || '' : '', trainAfter: Math.max(0, Number(p.trainAfter) || 0),
     createdAt: Number(p.createdAt) || Date.now(), updatedAt: Date.now(),
   };
 }

@@ -142,11 +142,11 @@ test('226: the Claude chat prompt declines anything unrelated, for every user', 
 });
 
 // ---- 225: the guided LoRA builder ---------------------------------------------------------------------
-test('225: eight types, each with a plan; characters get angles (Camera Angles), poses, light, places (Klein edit)', () => {
+test('225: eight types, each with a plan; characters get angles (Camera Angles), poses, outfits, light (Klein edit)', () => {
   assert.deepEqual(BUILD_TYPES.map((t) => t.id), ['character', 'style', 'theme', 'environment', 'architecture', 'mood', 'asset', 'concept']);
   assert.deepEqual(BUILD_TYPES.map((t) => t.kind), ['character', 'style', 'style', 'style', 'style', 'style', 'style', 'style'], 'the two training presets are reused');
   const cats = categoriesFor('character');
-  assert.deepEqual(cats.map((c) => [c.id, c.preset]), [['angles', CAMERA_ANGLES], ['poses', KLEIN_EDIT], ['light', KLEIN_EDIT], ['places', KLEIN_EDIT]]);
+  assert.deepEqual(cats.map((c) => [c.id, c.preset]), [['angles', CAMERA_ANGLES], ['poses', KLEIN_EDIT], ['outfits', KLEIN_EDIT], ['light', KLEIN_EDIT]]);
   for (const t of BUILD_TYPES) for (const c of categoriesFor(t.id)) { assert.ok(c.list.length >= 8 && c.target >= 3, `${t.id}/${c.id}`); for (const i of c.list) assert.ok(i.label); }
   for (const f of ['wf-camera-angles', 'flux3-klein-edit', 'flux3-klein-t2i']) assert.ok(fs.existsSync(path.join(ROOT, 'workflows/ai', f + '.json')), f);
   assert.equal(CAMERA_ANGLES, 'ai:wf-camera-angles'); assert.equal(KLEIN_T2I, 'ai:flux3-klein-t2i');
@@ -160,23 +160,23 @@ test('225: eight types, each with a plan; characters get angles (Camera Angles),
 test('225: the plan, round 2, kept set, coverage and progress', () => {
   const p = newProject({ type: 'character', name: 'Pimbo', starts: [{ filename: 'a.png', subfolder: 'concept-build/x', type: 'input' }] });
   assert.equal(p.kind, 'character'); assert.equal(p.step, 'pictures');
-  assert.deepEqual(p.counts, { angles: 6, poses: 5, light: 3, places: 3 });
+  assert.deepEqual(p.counts, { angles: 4, poses: 6, outfits: 4, light: 4 });
   assert.equal(defaultCounts('theme', 1).objects, 12);
   const vars = planVariations('character', p.counts, { starts: 1 });
-  assert.equal(vars.length, 17);
-  assert.equal(vars.filter((v) => v.cat === 'angles').length, 6);
+  assert.equal(vars.length, 18);
+  assert.equal(vars.filter((v) => v.cat === 'angles').length, 4);
   assert.ok(vars.filter((v) => v.cat === 'angles').every((v) => v.preset === CAMERA_ANGLES && v.settings.azimuth));
-  assert.ok(vars.filter((v) => v.cat === 'poses').every((v) => v.preset === KLEIN_EDIT && /Keep the character exactly the same/.test(v.prompt)));
-  assert.equal(new Set(vars.map((v) => v.id)).size, 17);
+  assert.ok(vars.filter((v) => v.cat === 'poses').every((v) => v.preset === KLEIN_EDIT && /keep exactly the same face, hair and body shape/.test(v.prompt) && !/clothing/.test(v.prompt)));
+  assert.equal(new Set(vars.map((v) => v.id)).size, 18);
   // a second round of the same plan uses the next ideas / a new lap, never the same prompt twice in a row
   const more = planVariations('character', { poses: 8 }, { starts: 1, have: vars });
   assert.equal(more.length, 8); assert.notEqual(more[0].prompt, vars.find((v) => v.cat === 'poses').prompt);
-  assert.equal(makeMinutes(17), 11);
+  assert.equal(makeMinutes(18), 12);
   p.vars = vars.map((v, i) => ({ ...v, status: i < 12 ? 'done' : 'making', image: i < 12 ? { filename: `p${i}.png`, subfolder: '', type: 'output' } : null, pick: i < 6 ? 'keep' : i < 8 ? 'reject' : null }));
-  assert.deepEqual(counts(p), { total: 17, done: 12, making: 5, failed: 0, keep: 6, reject: 2, toPick: 4 });
+  assert.deepEqual(counts(p), { total: 18, done: 12, making: 6, failed: 0, keep: 6, reject: 2, toPick: 4 });
   assert.equal(keptSet(p).length, 7, 'the starting picture + 6 kept');
-  assert.deepEqual(coverage(p).map((c) => [c.id, c.kept]), [['angles', 6], ['poses', 0], ['light', 0], ['places', 0]]);
-  assert.equal(hasBackView(p), true, 'the back angle is among the first 6 kept');
+  assert.deepEqual(coverage(p).map((c) => [c.id, c.kept]), [['angles', 4], ['poses', 2], ['outfits', 0], ['light', 0]]);
+  assert.equal(hasBackView(p), true, 'the back angle is among the kept angles');
   p.step = 'making';
   const pr = progressOf(p);
   assert.equal(pr.who, 'pc'); assert.ok(pr.fraction > 0.3 && pr.fraction < 0.5);
