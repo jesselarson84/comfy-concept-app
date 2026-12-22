@@ -5,7 +5,7 @@
 //
 //   const dd = dropdown({ options: [['1k', '1K'], ...], value: '1k', label: 'Resolution', onChange })
 //   dd.value            current value (string); setting it repaints, no change event
-//   dd.setOptions(opts) replace the list ([value, label] pairs or plain values)
+//   dd.setOptions(opts) replace the list ([value, label] pairs or plain values; a third item is a small line under the label, in the list only)
 //   'change' event      fires (bubbles) on a pick, like a <select>
 // The list is fixed-positioned in <body> so sheets and scrolling menus don't clip it.
 // An invisible scrim sits under it: the tap that closes it does nothing else
@@ -46,7 +46,7 @@ function wireGlobal() {
   onViewport(() => { if (openDd?.place) openDd.place(); });
 }
 
-const norm = (opts) => opts.map((o) => (Array.isArray(o) ? [String(o[0]), String(o[1] ?? o[0])] : [String(o), String(o)]));
+const norm = (opts) => opts.map((o) => (Array.isArray(o) ? [String(o[0]), String(o[1] ?? o[0]), o[2] || ''] : [String(o), String(o)]));
 
 export function dropdown({ options = [], value, label = '', className = '', onChange } = {}) {
   wireGlobal();
@@ -65,7 +65,7 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
     for (const b of list.children) b.setAttribute('aria-selected', String(b.dataset.value === cur));
   };
   const build = () => {
-    list.replaceChildren(...opts.map(([v, l]) => h('button.dd-opt', { type: 'button', role: 'option', dataset: { value: v }, onclick: () => pick(v) }, l)));
+    list.replaceChildren(...opts.map(([v, l, sub]) => h('button.dd-opt', { type: 'button', role: 'option', dataset: { value: v }, onclick: () => pick(v) }, l, sub ? h('small', {}, sub) : null)));
     paint();
   };
   const pick = (v) => {
