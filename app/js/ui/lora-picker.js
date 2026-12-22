@@ -5,7 +5,7 @@
 //              strength slider each; "+ Train new" opens the training screen.
 // The picks are kept per model family on this device (localStorage), so switching
 // between two Z-Image presets keeps them.
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead } from './dom.js';
 import { openLayer } from './layers.js';
 import { loraInfoButton } from './lora-info-card.js';
 import { lorasFor, otherCount, pickerName, FAMILIES, fmtStrength } from '../lib/loras.js';
@@ -35,9 +35,9 @@ class Sheet {
     this.close();
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.el = el;
-    this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
+    this.el.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(this.scrim, this.el);
-    this.layer = openLayer(() => this.close());
+    this.layer = openLayer(() => this.close(), { panel: this.el });
   }
   get isOpen() { return !!this.el?.isConnected; }
   close() { this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; const l = this.layer; this.layer = null; l?.release(); this.onClose?.(); }
@@ -65,8 +65,7 @@ export class LoraSheet extends Sheet {
     paint();
     const others = otherCount(files, family);
     this.show(h('div.sheet.lr-sheet', { role: 'dialog', 'aria-label': 'LoRAs' },
-      h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.lr-head', {}, h('span.lr-title', {}, 'LoRAs'), onTrain ? h('button.link.lr-train', { type: 'button', dataset: { act: 'lora-train' }, onclick: () => { this.close(); onTrain(); } }, h('i.i.i-plus'), 'Train new') : null),
+      sheetHead('LoRAs', () => this.close(), onTrain ? h('button.link.lr-train', { type: 'button', dataset: { act: 'lora-train' }, onclick: () => { this.close(); onTrain(); } }, h('i.i.i-plus'), 'Train new') : null),
       h('p.muted.lr-sub', {}, `For ${FAMILIES[family]} · pick any number`),
       items,
       others ? h('p.muted.lr-sub', {}, `Only LoRAs made for this model are listed (${others} for other models hidden).`) : null,
@@ -122,7 +121,10 @@ export class LoraRow {
   paint() {
     const chips = this.picks.map((p) => h('span.lr-chip', { dataset: { file: p.file } }, h('span.lr-chip-name', {}, pickerName(p.file, libPrefs)), h('b', {}, fmtStrength(p.strength)),
       h('button.lr-x', { type: 'button', 'aria-label': `Remove ${pickerName(p.file, libPrefs)}`, onclick: () => { this.picks = this.picks.filter((x) => x.file !== p.file); } }, h('i.i.i-x'))));
-    this.root.replaceChildren(h('button.lr-btn', { type: 'button', dataset: { act: 'lora' }, onclick: () => this.open() }, h('i.i.i-plus'), 'LoRA'), ...chips);
+    // the button stays the same one: the focus comes back to it when the sheet closes
+    if (!this.btn) this.root.replaceChildren(this.btn = h('button.lr-btn', { type: 'button', dataset: { act: 'lora' }, onclick: () => this.open() }, h('i.i.i-plus'), 'LoRA'));
+    while (this.btn.nextSibling) this.btn.nextSibling.remove();
+    this.root.append(...chips);
   }
 
   async open() {

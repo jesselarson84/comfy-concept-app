@@ -13,7 +13,7 @@
 // The logic (plans, progress, coverage) is in lib/lora-build.js; the saved projects in server/lora-builds.js.
 // The pictures are made by main.js (generate): the same presets and queue as the Run button.
 // -----------------------------------------------------------------------------
-import { h } from './dom.js';
+import { h, sheetHead } from './dom.js';
 import { dropdown } from './dropdown.js';
 import { openLayer } from './layers.js';
 import { openInfo } from './info-tip.js';
@@ -292,7 +292,7 @@ export class LoraBuilder {
       if (p.vars.some((v) => v.status === 'waiting') && SENDS.includes(p.step)) this.submitWaiting();
     }).catch((e) => this.toast(e.message, 6000));
   }
-  #layer() { if (!this.layer) this.layer = openLayer(() => { this.layer = null; this.closeProject(true); }); }
+  #layer() { if (!this.layer) this.layer = openLayer(() => { this.layer = null; this.closeProject(true); }, { escape: false }); }
   closeProject(fromBack) {
     if (this.layer && !fromBack) { const l = this.layer; this.layer = null; l.release(); }
     this.stop(); this.save(); this.p = null; this.view = 'list'; this.files = [];
@@ -396,7 +396,7 @@ export class LoraBuilder {
   paintList() {
     const n = this.list?.length || 0;
     const head = h('div.lb-listhead', {}, h('span.lm-count', {}, this.list ? `${n} ${n === 1 ? 'build' : 'builds'}` : ''), h('span.spacer'),
-      h('button.btn.primary.lb-new', { type: 'button', dataset: { act: 'lb-new' }, onclick: () => this.startNew() }, h('i.i.i-plus'), 'New build'));
+      h('button.btn.head-btn.lb-new', { type: 'button', dataset: { act: 'lb-new' }, onclick: () => this.startNew() }, h('i.i.i-plus'), 'New build'));
     if (this.listError) return [head, h('p.muted.lm-empty', {}, this.listError)];
     if (!this.list) return [head, h('p.muted.lm-empty', {}, 'Loading…')];
     if (!n) return [head, h('div.lb-intro', {},
@@ -455,7 +455,7 @@ export class LoraBuilder {
       el.style.top = `${Math.max(8, Math.min(innerHeight - el.offsetHeight - 8, (at?.y ?? r.bottom) + 8))}px`;
     };
     place(); offVp = onViewport(place);
-    lay = openLayer(() => close());
+    lay = openLayer(() => close(), { panel: el });
   }
   async moveBuild(b) {
     const to = await this.pickProject(b.project || '');
@@ -605,13 +605,13 @@ export class LoraBuilder {
     const input = (attrs) => h('input', { type: 'file', accept: 'image/*', hidden: true, ...attrs, onchange: (e) => { this.addFiles([...e.target.files]); e.target.value = ''; close(); } });
     const cam = input({ capture: 'environment', dataset: { src: 'camera' } }), files = input({ multiple: true, dataset: { src: 'files' } });
     const row = (icon, title, sub, act, fn) => h('button.sheet-row', { type: 'button', dataset: { act }, onclick: fn }, h(`i.i.${icon}`), h('span', {}, title, sub ? h('small.muted', {}, sub) : null), h('i.i.i-chevron-right'));
-    const el = h('div.sheet.lb-plus', { role: 'dialog', 'aria-label': 'Add pictures' }, h('div.sheet-title', {}, 'Add starting pictures from'),
+    const el = h('div.sheet.lb-plus', { role: 'dialog', 'aria-label': 'Add pictures' }, sheetHead('Add starting pictures from', () => close()),
       row('i-smartphone', 'Camera', '', 'lb-src-camera', () => cam.click()),
       row('i-folder-open', 'Files on this device', 'Includes Google Drive', 'lb-src-files', () => files.click()),
       this.fromComfy ? row('i-images', 'Comfy UI', "Pictures already in the app's Files", 'lb-src-comfy', () => { close(); this.fromComfy(6 - this.p.starts.length - this.files.length, async (imgs) => { await this.addFromComfy(imgs); }); }) : null,
       cam, files);
     document.body.append(scrim, el);
-    lay = openLayer(() => close());
+    lay = openLayer(() => close(), { panel: el });
   }
 
   addFiles(list) {
@@ -741,7 +741,7 @@ export class LoraBuilder {
     const close = () => { ov.remove(); const l = lay; lay = null; l?.release(); };
     const ov = h('div.lb-zoom', { role: 'dialog', 'aria-label': 'Face close-up', dataset: { act: 'lb-zoom' }, onclick: close }, h('img', { src: viewUrl(image), alt: 'The face, zoomed in', draggable: false }), h('span.lb-zoom-hint', {}, 'Tap to go back'));
     document.body.append(ov);
-    lay = openLayer(() => { lay = null; ov.remove(); });
+    lay = openLayer(() => { lay = null; ov.remove(); }, { panel: ov });
   }
   /** The next pictures of the Pick step are loaded ahead as ready <img> elements: Keep / Reject shows the next one at once. */
   preloadNext(queue) {
@@ -1107,8 +1107,8 @@ export class LoraBuilder {
     return h('div.lb-step', { dataset: { step: 'gaps' } },
       h('h2.lb-h', {}, `${c.keep} kept of ${c.total}. What is missing?`),
       h('p.lb-lead.muted', {}, `${set.length} picture${set.length === 1 ? '' : 's'} kept so far (the starting ones count). ${set.length < TRAIN_MIN ? `Training wants at least ${TRAIN_MIN}.` : missing.length ? 'The set is good, but a few things are thin.' : 'That is enough to train.'}`),
-      h('div.lb-card.lb-cov', {}, h('b', {}, 'What your set covers'), ...cov.map((x) => h('div.lb-cov-row', { dataset: { cat: x.id } }, h('span', {}, x.label), h(`div.lb-bar.big.${x.missing ? 'amber' : 'teal'}`, {}, h('i', { style: { width: `${Math.min(100, Math.round(x.kept / x.target * 100))}%` } })), h('b', {}, `${x.kept}/${x.target}`))),
-        ch ? h('div.lb-cov-row', { dataset: { cat: 'back' } }, h('span', {}, 'Back view'), h(`div.lb-bar.big.${backN ? 'teal' : 'amber'}`, {}, h('i', { style: { width: backN ? '100%' : '0%' } })), h('b', {}, String(backN))) : null),
+      h('div.lb-card.lb-cov', {}, h('b', {}, 'What your set covers'), ...cov.map((x) => h('div.lb-cov-row', { dataset: { cat: x.id } }, h('span', {}, x.label), h(`div.lb-bar.big.${x.missing ? 'amber' : 'good'}`, {}, h('i', { style: { width: `${Math.min(100, Math.round(x.kept / x.target * 100))}%` } })), h('b', {}, `${x.kept}/${x.target}`))),
+        ch ? h('div.lb-cov-row', { dataset: { cat: 'back' } }, h('span', {}, 'Back view'), h(`div.lb-bar.big.${backN ? 'good' : 'amber'}`, {}, h('i', { style: { width: backN ? '100%' : '0%' } })), h('b', {}, String(backN))) : null),
       ch && !backN ? h('p.lt-warn', { role: 'status' }, 'No back view kept yet. Without it the LoRA cannot draw the back of the character.') : null,
       top ? h('p.lt-note', {}, `Most rejects: "${top[0]}" (${top[1]}).`) : null,
       rejected.filter((v) => v.reason === 'Eyes look wrong').length >= 3 && needsBase(p) ? h('div.lb-card.lb-eyeshint', { dataset: { act: 'lb-eyes-hint' } }, h('b', {}, 'The clean start may be the cause.'), h('p.lt-note', {}, 'Three or more pictures were rejected for the eyes. Every picture is made from the clean start, so a bad eye there spreads to all of them.'), h('button.btn', { type: 'button', dataset: { act: 'lb-redo-base' }, onclick: () => this.redoBase() }, 'Make a new clean start')) : null,

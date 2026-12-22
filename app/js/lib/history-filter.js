@@ -153,7 +153,7 @@ export const timeLabel = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour
 // Batch 19 (mockup v2): one color per type; the Top models bars take the color of
 // the type the model makes. Text never takes these colors. (Batch 19 also dropped
 // the per-model colors and the tag-kind dots.)
-export const TYPE_COLORS = { image: '#12C2AA', '3d': '#8F939C', video: '#9B7CF0', audio: '#E6A33A' };
+export const TYPE_COLORS = { image: '#0b8ce9', '3d': '#8F939C', video: '#9B7CF0', audio: '#E6A33A' };
 /** The key's order: Images, 3D, Video, Audio. */
 export const TYPE_KEY = ['image', '3d', 'video', 'audio'];
 

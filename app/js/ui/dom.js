@@ -17,10 +17,20 @@ export function h(tag, props = {}, ...children) {
 }
 export const $ = (sel, root = document) => root.querySelector(sel);
 
+/** The top of every bottom sheet: handle, title, X. title: a text, or a list of parts (icon, text). */
+export const sheetHead = (title, onClose, ...extras) => h('div.sheet-head', {}, h('div.sheet-title', {}, ...[title].flat()), ...extras,
+  h('button.btn.icon.sheet-x', { type: 'button', 'aria-label': 'Close', dataset: { act: 'close' }, onclick: () => onClose() }, h('i.i.i-x', { 'aria-hidden': 'true' })));
+
+/** A checkbox drawn as the app's sliding switch. */
+export const slideSwitch = (input) => h('span.hswitch', {}, input, h('span'));
+
+/** "Reduce motion" is on in the phone's settings (for moves made in code; styles.css covers its own). */
+export const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 let toastTimer;
 export function toast(msg, ms = 3500) {
   let t = $('#toast');
-  if (!t) { t = h('div#toast'); t.id = 'toast'; document.body.append(t); }
+  if (!t) { t = h('div#toast'); t.id = 'toast'; document.body.append(t); } // a page from before it was in index.html
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);

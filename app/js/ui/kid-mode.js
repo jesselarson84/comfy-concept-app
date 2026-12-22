@@ -7,7 +7,7 @@
 // The PIN is only held in this card while parent controls are open; the PC checks it
 // on every parent action.
 // -----------------------------------------------------------------------------
-import { h, toast } from './dom.js';
+import { h, toast, slideSwitch } from './dom.js';
 import * as api from '../api.js';
 
 const when = (t) => { const d = new Date(t); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
@@ -83,7 +83,7 @@ export function kidCard(sheet) {
       ui.askOff = true; redraw(); sheet.body?.querySelector('#kid-offpin')?.focus();
     } });
   const rows = [head, intro,
-    h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Kid mode on this device'), h('small', {}, isKid ? 'On: turning it off needs the parent PIN.' : `This is "${st.device?.name || 'this device'}". Turn it on here, or for any device in Parent controls.`)), sw)];
+    h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Kid mode on this device'), h('small', {}, isKid ? 'On: turning it off needs the parent PIN.' : `This is "${st.device?.name || 'this device'}". Turn it on here, or for any device in Parent controls.`)), slideSwitch(sw))];
   if (ui.askOff) {
     rows.push(h('div.st-row', {}, h('label.st-lbl', { for: 'kid-offpin' }, 'Parent PIN to turn Kid mode off'),
       pinRow({ id: 'kid-offpin', label: 'Parent PIN', button: 'Turn off', cancel: () => { ui.askOff = false; redraw(); },
@@ -110,7 +110,7 @@ export function kidCard(sheet) {
   const devRows = pv.devices.map((d) => {
     const mine = d.id === pv.thisId;
     const cb = h('input', { type: 'checkbox', role: 'switch', checked: d.kid, 'aria-label': `Kid mode on ${d.name}`, onchange: () => act({ device: { id: d.id, kid: cb.checked } }, `${d.name}: Kid mode ${cb.checked ? 'on' : 'off'}`) });
-    const label = h('label.st-switch.kid-dev', { dataset: { dev: d.id } }, h('span.st-sw-t', {}, h('b', {}, d.name, mine ? ' (this device)' : ''), h('small', {}, d.lastSeen ? `Last used ${when(d.lastSeen)}` : '')), cb);
+    const label = h('label.st-switch.kid-dev', { dataset: { dev: d.id } }, h('span.st-sw-t', {}, h('b', {}, d.name, mine ? ' (this device)' : ''), h('small', {}, d.lastSeen ? `Last used ${when(d.lastSeen)}` : '')), slideSwitch(cb));
     const nameBox = h('input.st-key', { type: 'text', maxlength: 40, value: drafts['n' + d.id] ?? d.name, 'aria-label': `Name for ${d.name}`, placeholder: 'Device name', dataset: { rename: d.id } });
     nameBox.addEventListener('input', () => { drafts['n' + d.id] = nameBox.value; });
     const save = () => { const v = nameBox.value.trim(); delete drafts['n' + d.id]; if (v && v !== d.name) act({ device: { id: d.id, name: v } }, 'Renamed'); };
@@ -126,7 +126,7 @@ export function kidCard(sheet) {
     h('div.kid-parent-head', {}, h('b', {}, 'Parent controls'), h('button.btn', { type: 'button', dataset: { act: 'kid-close' }, onclick: () => { ui.parent = null; ui.pin = null; for (const k of Object.keys(drafts)) delete drafts[k]; redraw(); } }, 'Close')),
     h('small.muted', { id: 'kid-check' }, checkLine(st.check)),
     h('span.st-lbl', {}, 'Devices'), ...(devRows.length ? devRows : [h('small.muted', {}, 'No devices yet.')]),
-    h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'New devices start in Kid mode'), h('small', {}, 'A phone, tablet or browser that has never opened the app (or had its data cleared) starts in Kid mode. Turn this on once your own devices are listed above.')), newSw),
+    h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'New devices start in Kid mode'), h('small', {}, 'A phone, tablet or browser that has never opened the app (or had its data cleared) starts in Kid mode. Turn this on once your own devices are listed above.')), slideSwitch(newSw)),
     h('small.muted.kid-new-hint', {}, 'Off by default. While it is off, a private tab, another browser or cleared app data is a new device with no Kid mode, so a child could open the app that way. Turn it on after your own devices are listed above; then turn Kid mode off for your own new devices here when needed.'),
     h('div.kid-log-head', {}, h('span.st-lbl', {}, `Blocked (${pv.log.length})`), pv.log.length ? h('button.btn', { type: 'button', dataset: { act: 'kid-clear' }, onclick: () => act({ clearLog: true }, 'Log cleared') }, 'Clear') : null),
     h('div.kid-log', { id: 'kid-log' }, ...logRows),

@@ -205,7 +205,7 @@ test('ⓘ card: every shipped preset has steps, when to use it and a time on the
   }
   const p = load('wf-concept-looks');
   const card = presetAbout({ id: 'ai:wf-concept-looks', label: 'Concept Looks', description: p.manifest.description, ai: p.manifest, controls: { images: [{ title: 'Render or photo' }], prompt: [{ node: 'c2' }] } });
-  assert.deepEqual(card.sections.map((s) => s.head), ['What it does', 'Steps', 'When to use it', 'You give it', 'Licence', 'Time on the RTX 5080']);
+  assert.deepEqual(card.sections.map((s) => s.head), ['What it does', 'Steps', 'When to use it', 'You give it', 'License', 'Time on the RTX 5080']);
   assert.deepEqual(card.sections[3].list, ['Render or photo', 'A prompt']);
   const picker = read('app/js/ui/workflow-picker.js');
   assert.match(picker, /presetInfoButton\(rowName\(w\), \(\) => aboutCard\(w\)\)/);

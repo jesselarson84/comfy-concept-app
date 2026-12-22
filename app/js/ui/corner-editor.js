@@ -150,7 +150,7 @@ export class CornerSlot {
     if (this.preview) pv.src = this.preview;
     const empty = h('span.ref-empty.ce-empty', { hidden: !!this.preview }, this.value ? 'Corners marked' : 'Optional: for photos taken at an angle');
     this.container.append(h('div.ref-slot.corner-slot', { dataset: { corners: spec.node } },
-      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Corners'), infoButton('Corners', info || infoFor('corners'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.render(this.spec, this.source, info); this.onChange?.(); } }, 'clear') : null),
+      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Corners'), infoButton('Corners', info || infoFor('corners'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.render(this.spec, this.source, info); this.onChange?.(); } }, 'Clear') : null),
       h('div.ref-body', {}, pv, empty),
       h('div.ref-buttons.one', {}, h('button.btn', { type: 'button', dataset: { act: 'corners' }, disabled: !this.source, onclick: () => this.mark(info) }, 'Mark corners'))));
   }

@@ -4,7 +4,7 @@
 //  Generate: for i in 1..N: injectParams(preset, controls, values+seed_i)
 //            --> JobQueue.submit --> ComfyClient POST /comfy/prompt
 //  websocket events --> JobQueue updates items --> thumbs + viewer re-render
-import { $, h, toast } from './ui/dom.js';
+import { $, h, toast, calm } from './ui/dom.js';
 import { layout } from './lib/edit-model.js';
 import * as api from './api.js';
 import { ComfyClient } from './comfy-client.js';
@@ -823,7 +823,7 @@ async function updateEdited() {
 /** Batch 40: scroll the empty slot into view and flash it, so a phone user sees which one is missing. */
 function flagMissingSlot(sel) {
   const el = document.querySelector(sel); if (!el) return;
-  el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  el.scrollIntoView?.({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
   el.classList.remove('slot-missing'); void el.offsetWidth; el.classList.add('slot-missing');
   setTimeout(() => el.classList.remove('slot-missing'), 2500);
 }
@@ -1489,7 +1489,7 @@ async function variantsTonight(idea, prompts, each) {
 }
 
 // Auto-check (batch 36): after every run Qwen checks each new picture against its prompt.
-// The best one gets a teal "best", a picture with a problem an amber "⚠ eyes"; the
+// The best one gets a blue "best", a picture with a problem an amber "⚠ eyes"; the
 // viewer shows the problem with Keep / Re-roll. (It replaced Gemma's Pick best button.)
 async function autoCheck() {
   if (!qwenOn() || isLocked()) return;

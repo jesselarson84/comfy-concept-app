@@ -1,5 +1,5 @@
 // Check of the presets: settings that reached only a part of the graph, controls that did nothing,
-// limits that let a run fail, names and licences in models.json and the ⓘ cards.
+// limits that let a run fail, names and licenses in models.json and the ⓘ cards.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

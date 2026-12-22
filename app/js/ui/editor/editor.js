@@ -10,6 +10,7 @@ import { posterUrl } from '../../comfy-client.js';
 import { fileKind } from '../../lib/outputs.js';
 import { loadProjects, projectsCache, projectLabel } from '../projects.js';
 import { Sheet } from '../history-view.js';
+import { dropdown } from '../dropdown.js';
 import * as M from '../../lib/edit-model.js';
 import { api } from './editor-api.js';
 import { MediaStore, keyOf } from './media-store.js';
@@ -375,7 +376,7 @@ export class Editor {
 
   #key(e) {
     if (!this.doc || document.body.classList.contains('viewer-open')) return;
-    if (this.sheet) { if (e.key === 'Escape') { e.preventDefault(); this.closeSheet(); } return; } // Escape shuts the open sheet (desktop)
+    if (this.sheet) return;
     if (e.target.closest?.('input, textarea, select')) return;
     const k = e.key.toLowerCase();
     if (k === ' ') { e.preventDefault(); this.stage.toggle(); }
@@ -525,9 +526,10 @@ export class Editor {
     const known = (projectsCache()?.projects || []).filter((p) => !p.missing);
     if (this.pickWhere === undefined) this.pickWhere = this.doc.project || 'all';
     const grid = h('div.ed-grid', {}, h('p.muted', {}, 'Loading…'));
-    const where = h('select.ed-where', { 'aria-label': 'Folder', onchange: (e) => { this.pickWhere = e.target.value; this.#buildPicker(box); } },
-      h('option', { value: 'all' }, 'All files'), ...known.map((p) => h('option', { value: p.id }, [...p.group, p.name].join(' › '))), h('option', { value: 'none' }, 'Unsorted'));
-    where.value = this.pickWhere;
+    const folders = [['all', 'All files'], ...known.map((p) => [p.id, [...p.group, p.name].join(' › ')]), ['none', 'Unsorted']];
+    if (!folders.some(([v]) => v === this.pickWhere)) this.pickWhere = 'all'; // the edit's project is gone from Drive
+    // it closes on a pick: the files under it change with it
+    const where = dropdown({ label: 'Folder', className: 'field-dd ed-where', options: folders, value: this.pickWhere, onChange: (v) => { where.close(); this.pickWhere = v; this.#buildPicker(box); } });
     const tabs = h('div.ed-tabs', { role: 'tablist' }, ...PICK_KINDS.map(([k, label, i]) => h(`button.btn${this.pickKind === k ? '.on' : ''}`, { type: 'button', role: 'tab', dataset: { kind: k }, onclick: () => { this.pickKind = k; this.#buildPicker(box); } }, icon(i), label)));
     box.replaceChildren(tabs, where, grid);
     const all = await this.#entries();

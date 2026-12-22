@@ -73,7 +73,11 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.fill('input[aria-label="Edit name"]', 'Trailer');
   await page.click('[data-act="create-edit"]');
   await page.waitForSelector('.ed-media .ed-item');
-  await page.selectOption('.ed-where', 'all');
+  for (const where of ['Unsorted', 'All files']) { // the list closes on a pick
+    await page.click('.ed-where .dd-btn');
+    await page.locator('.dd-pop:not([hidden]) .dd-opt', { hasText: where }).click();
+    await page.waitForFunction((w) => !document.querySelector('.dd-pop:not([hidden])') && document.querySelector('.ed-where .dd-text')?.textContent === w, where);
+  }
   await page.waitForFunction(() => document.querySelectorAll('.ed-media .ed-item').length === 2);
   // several at once: tap them, then Import
   await page.click('.ed-media [aria-label="Select street"]');

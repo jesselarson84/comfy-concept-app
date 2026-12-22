@@ -20,7 +20,7 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
     setStatusClasses(el, it);
     el.title = it.error || (it.rank?.note ? `${it.rank.score}/10 · ${it.rank.note}` : '') || (it.review?.note || ''); // batch 33: no prompt tooltip (it popped up on long-press)
     // batch 36: Qwen's auto-check marks the best picture and flags the ones with a problem (Keep hides
-    // the flag); a video take Qwen reviewed shows its score (best teal, problem amber)
+    // the flag); a video take Qwen reviewed shows its score (best blue, problem amber)
     const flag = !!(it.rank?.flag && !it.rank.kept) || !!(it.review?.problem && !it.review.best);
     el.classList.toggle('rank-best', !!(it.rank?.best || it.review?.best)); el.classList.toggle('rank-flag', flag);
     el.classList.toggle('rank-score', !!it.review);

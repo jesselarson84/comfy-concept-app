@@ -80,7 +80,7 @@ export class ProjectSheet {
     this.close();
     return new Promise((resolve) => {
       this.resolve = resolve; this.move = move; this.title = title; this.anchor = anchor;
-      this.head = h('div.sheet-title.pj-title');
+      this.head = h(`div.sheet-title.pj-title${anchor ? '' : '.sheet-head'}`);
       this.body = h('div.df-list.pj-list');
       if (anchor) {
         // Same look as the app's other dropdowns (ui/dropdown.js): fixed under its button,
@@ -98,9 +98,7 @@ export class ProjectSheet {
         this.el = h('div.sheet.pj-sheet', { role: 'dialog', 'aria-label': title }, this.head, this.body);
       }
       document.body.append(this.scrim, this.el);
-      this.keydown = (e) => { if (e.key === 'Escape') this.finish(undefined); };
-      document.addEventListener('keydown', this.keydown);
-      this.layer = openLayer(() => this.close());
+      this.layer = openLayer(() => this.close(), { panel: this.el });
       this.showList();
     });
   }
@@ -130,7 +128,7 @@ export class ProjectSheet {
     this.head.replaceChildren(...[
       back ? h('button.btn.icon.pj-back', { type: 'button', 'aria-label': 'Back', dataset: { act: 'back' }, onclick: back }, h('i.i.i-chevron-left')) : null,
       h('span', {}, text), h('span.spacer'),
-      this.anchor ? null : h('button.btn.icon', { type: 'button', 'aria-label': 'Close', dataset: { act: 'close' }, onclick: () => this.finish(undefined) }, h('i.i.i-x')),
+      this.anchor ? null : h('button.btn.icon.sheet-x', { type: 'button', 'aria-label': 'Close', dataset: { act: 'close' }, onclick: () => this.finish(undefined) }, h('i.i.i-x')),
     ].filter(Boolean));
     this.body.scrollTop = 0;
     requestAnimationFrame(() => this.place());
@@ -263,7 +261,6 @@ export class ProjectSheet {
 
   close() {
     this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
-    if (this.keydown) document.removeEventListener('keydown', this.keydown);
     const l = this.layer; this.layer = null; l?.release();
     if (this.onResize) { window.removeEventListener('resize', this.onResize); window.visualViewport?.removeEventListener('resize', this.onResize); this.onResize = null; }
     if (this.anchor) { this.anchor.setAttribute('aria-expanded', 'false'); this.anchor.classList.remove('open'); this.anchor = null; }

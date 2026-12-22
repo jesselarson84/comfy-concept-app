@@ -3,6 +3,7 @@
 // image viewer and History do. Each open overlay owns one history entry
 // ({ overlay: key }); Back pops it and the overlay closes itself.
 import { h } from './dom.js';
+import { openView } from './layers.js';
 
 export class Overlay {
   constructor(key, label) {
@@ -10,7 +11,6 @@ export class Overlay {
     this.root = h(`div.overlay.${key}`, { role: 'dialog', 'aria-modal': 'true', 'aria-label': label, hidden: true });
     document.body.append(this.root);
     window.addEventListener('popstate', () => { if (!this.root.hidden && history.state?.overlay !== this.key) this.close(true); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.root.hidden) this.close(); });
   }
 
   get isOpen() { return !this.root.hidden; }
@@ -24,6 +24,7 @@ export class Overlay {
       if (replace) history.replaceState({ ...base, overlay: this.key }, ''); else history.pushState({ ...base, overlay: this.key }, '');
     }
     this.root.hidden = false;
+    this.view ||= openView(() => this.close(), this.root);
     document.body.classList.add('viewer-open');
   }
 
@@ -31,6 +32,7 @@ export class Overlay {
   close(fromPop, { quiet = false } = {}) {
     if (this.root.hidden) return;
     this.root.hidden = true;
+    this.view.release(); this.view = null;
     if (!quiet && !document.querySelector('.overlay:not([hidden]), .viewer:not([hidden])')) document.body.classList.remove('viewer-open');
     if (!fromPop && !quiet && history.state?.overlay === this.key) history.back();
     this.onClose?.();

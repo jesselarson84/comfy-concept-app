@@ -1054,7 +1054,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
 //   4. Fill Unseen Texture (our add-on node) fills the spots no camera saw head-on (the streaks).
 //   5. Normal map + occlusion baked from the high-detail model, one GLB saved.
 // Tested 2026-12-20 on the RTX 5080: about 80 s per model with a reference picture; 2.5 to 4 min when
-// Qwen paints it. Licence: FLUX.2 Klein base 9B and the UltraTex LoRAs are FLUX Non-Commercial.
+// Qwen paints it. License: FLUX.2 Klein base 9B and the UltraTex LoRAs are FLUX Non-Commercial.
 {
   const q = read('qwen-edit-2511.json').workflow;
   const wf = {};
@@ -1124,7 +1124,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     kind: 'workflow', group: '3D Assets', label: 'Texture a Model', menuPath: '3D Assets/Texture a Model', menuOrder: 2,
     source: 'Batch 44 (COMFY-18, Proposal v2): ComfyUI UltraTex (FLUX.2 Klein base 9B + UltraTex colour and metal/roughness LoRAs), baked onto the UVs, our Fill Unseen Texture node for spots no camera saw, normal + occlusion baked from the high-detail mesh, one GLB. Qwen Image Edit 2511 paints the reference when none is given.',
     output: '3d',
-    description: 'Paints a 3D model: base colour, roughness, metallic, ambient occlusion and a normal map, saved inside one GLB. Give a reference picture, or describe the object and Qwen paints one first. A model without usable UVs is simplified to 40,000 faces and unwrapped (your original stays as the high-detail copy). FLUX.2 Klein base 9B and the UltraTex LoRAs are free for personal use (non-commercial licence).',
+    description: 'Paints a 3D model: base colour, roughness, metallic, ambient occlusion and a normal map, saved inside one GLB. Give a reference picture, or describe the object and Qwen paints one first. A model without usable UVs is simplified to 40,000 faces and unwrapped (your original stays as the high-detail copy). FLUX.2 Klein base 9B and the UltraTex LoRAs are free for personal use (non-commercial license).',
     promptDefault: 'natural, realistic materials in believable colours',
     promptFormat: { template: 'Picture 1 is an untextured grey 3D model on a white background. Paint it as a finished, fully textured object: {text}. Keep its exact silhouette, size and position. Soft even studio lighting, no cast shadows. Keep the background pure white.' },
     pruneSwitches: true,

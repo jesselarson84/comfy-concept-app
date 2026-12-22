@@ -26,9 +26,10 @@
 // Files: open(..., { edge }) - past the first / last picture the swipe carries on to
 // the folder's videos, audio and 3D (edge.can(dir), edge.go(dir) opens that player).
 // -----------------------------------------------------------------------------
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead, calm } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
 import { kidHides } from '../api.js';
+import { openView, isTopView } from './layers.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { confirmDialog } from './history-view.js';
 import { projectLabel, projectById } from './projects.js';
@@ -136,10 +137,9 @@ export class Viewer {
     this.#layoutSlides();
     this.#gestures();
     document.addEventListener('keydown', (e) => {
-      if (this.root.hidden) return;
+      if (!isTopView(this.root) && !(this.details && isTopView(this.details))) return;
       if (e.key === 'ArrowRight') this.go(1);
       else if (e.key === 'ArrowLeft') this.go(-1);
-      else if (e.key === 'Escape') this.close();
     });
     // Android back button / gesture closes the viewer instead of leaving the app
     // (the details sheet first, when it is open: it has its own history entry).
@@ -169,6 +169,7 @@ export class Viewer {
     this.index = Math.max(0, index);
     const wasHidden = this.root.hidden;
     this.root.hidden = false;
+    this.view ||= openView(() => this.close(), this.root);
     this.ignorePop = false;
     this.root.classList.remove('chrome-hidden');
     this.#resetDismiss(false);
@@ -191,6 +192,7 @@ export class Viewer {
     this.detailsPushed = false;
     this.closeDetails();
     this.root.hidden = true;
+    this.view.release(); this.view = null;
     if (!quiet) document.body.classList.remove('viewer-open');
     if (steps && history.state?.viewer) history.go(-steps);
     this.onClose?.();
@@ -358,13 +360,11 @@ export class Viewer {
     this.detailsBody = h('div.vd-body');
     this.detailsScrim = h('div.sheet-scrim.vd-scrim', { onclick: () => this.closeDetails() });
     this.details = h('div.sheet.viewer-details', { role: 'dialog', 'aria-label': 'Details' },
-      h('button.vd-grab', { type: 'button', 'aria-label': 'Close details', onclick: () => this.closeDetails() }),
-      h('div.sheet-title', {}, 'Details'), this.detailsBody);
+      sheetHead('Details', () => this.closeDetails()), this.detailsBody);
     document.body.append(this.detailsScrim, this.details);
     history.pushState({ ...(history.state || {}), viewer: true, details: true }, '');
     this.detailsPushed = true;
-    this.onDetailsKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeDetails(); } };
-    document.addEventListener('keydown', this.onDetailsKey, true);
+    this.detailsView = openView(() => this.closeDetails(), this.details);
     // Swipe the sheet down to close it.
     let y0 = null;
     this.details.addEventListener('pointerdown', (e) => { y0 = this.details.scrollTop <= 0 ? e.clientY : null; });
@@ -376,7 +376,7 @@ export class Viewer {
     if (!this.details) return;
     this.details.remove(); this.detailsScrim.remove();
     this.details = this.detailsScrim = null;
-    document.removeEventListener('keydown', this.onDetailsKey, true);
+    this.detailsView.release(); this.detailsView = null;
     // Closed by a tap / Escape / swipe: drop its history entry (that Back is ours, ignore it).
     if (this.detailsPushed) { this.detailsPushed = false; this.ignorePop = true; history.back(); }
   }
@@ -433,7 +433,7 @@ export class Viewer {
     for (const b of this.strip.querySelectorAll('.on')) this.#markStrip(b, false);
     const cur = this.#stripItem(i);
     if (cur) this.#markStrip(cur, true);
-    this.strip.scrollTo({ left: i * this.#stripStep() - (this.strip.clientWidth - STRIP_ITEM) / 2 + this.#stripPad(), behavior: this.stripPainted ? 'smooth' : 'auto' });
+    this.strip.scrollTo({ left: i * this.#stripStep() - (this.strip.clientWidth - STRIP_ITEM) / 2 + this.#stripPad(), behavior: this.stripPainted && !calm() ? 'smooth' : 'auto' });
     this.stripPainted = true;
   }
 

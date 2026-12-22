@@ -78,7 +78,6 @@ export class PromptPanel {
     e.aspectBtn.addEventListener('click', () => (e.aspectPop.hidden ? this.openAspect() : this.closeAspect()));
     // Batch 15: a tap outside lands on a see-through scrim, so it only closes the grid.
     this.aspectScrim = tapOutScrim(() => this.closeAspect(), 'dd-scrim.ar-scrim');
-    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !e.aspectPop.hidden) this.closeAspect(); });
     e.res.addEventListener('change', () => { this.state.res = normRes(e.res.value); this.#paintAspect(); this.save(); });
     e.batch.addEventListener('change', () => this.#stepBatch(Number(e.batch.value)));
     // Batch 43: step from the shown (clamped) batch, so the first minus after a switch to a smaller preset counts.
@@ -151,7 +150,7 @@ export class PromptPanel {
     document.body.append(this.aspectScrim);
     // Batch 43: Android Back closes the grid (and only the grid).
     this.aspectLayer?.release();
-    this.aspectLayer = openLayer(() => { this.aspectLayer = null; this.closeAspect(); });
+    this.aspectLayer = openLayer(() => { this.aspectLayer = null; this.closeAspect(); }, { panel: e.aspectPop, first: grid.querySelector('[aria-checked="true"]:not(:disabled)') });
     this.#placeAspect();
     // Keyboard sweep: the keyboard hiding moves the form after the grid opened; follow the button.
     this.aspectUnwatch?.(); this.aspectUnwatch = onViewport(() => this.#placeAspect());

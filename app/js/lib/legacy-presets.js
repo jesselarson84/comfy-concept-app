@@ -38,7 +38,7 @@ export const LEGACY_PRESETS = Object.freeze({
   'ai:wf-concept-flux': { to: 'ai:wf-concept-looks', label: 'Concept Looks (FLUX.1 Dev)', toLabel: 'Concept Looks', retired: true },
   'ai:wf-concept-qwen': { to: 'ai:wf-concept-looks', label: 'Concept Looks (Qwen-Image)', toLabel: 'Concept Looks', retired: true },
   'ai:wf-voice-line-sfx': { to: 'ai:tts-voxcpm2', label: 'Voice Line with Sound', toLabel: 'VoxCPM2 Text to Speech', retired: true },
-  // batch 33: FLUX 3 Klein replaces FLUX.2 Dev and FLUX.1 Kontext (non-commercial model licences);
+  // batch 33: FLUX 3 Klein replaces FLUX.2 Dev and FLUX.1 Kontext (non-commercial model licenses);
   // VoxCPM2 replaces VibeVoice (research use only) and Chatterbox TTS (no longer updated)
   'ai:flux2-dev-t2i': { to: 'ai:flux3-klein-t2i', label: 'FLUX.2 Dev Text to Image', toLabel: 'FLUX 3 Klein Text to Image', retired: true },
   'ai:flux1-kontext': { to: 'ai:flux3-klein-edit', label: 'FLUX.1 Kontext', toLabel: 'FLUX 3 Klein Image Edit', retired: true },

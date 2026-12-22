@@ -9,7 +9,7 @@
 //     take, a note each, Re-roll the worst and Keep best only.
 //   - clipSheet(): a grid of frames across a whole video (one JPEG) for Qwen to watch.
 // Write prompt / Talk prompt use the prompt maker (ui/claude.js ClaudeSheet).
-import { h } from './dom.js';
+import { h, sheetHead } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
 import { TalkInput } from './claude.js';
 import { openLayer } from './layers.js';
@@ -22,9 +22,9 @@ class Sheet {
     this.close();
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.el = el;
-    this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
+    this.el.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(this.scrim, this.el);
-    this.layer = openLayer(() => this.close());
+    this.layer = openLayer(() => this.close(), { panel: this.el });
   }
   get isOpen() { return !!this.el?.isConnected; }
   close() { this.talk?.session?.cancel?.(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; const l = this.layer; this.layer = null; l?.release(); }
@@ -86,7 +86,7 @@ export class VariationsSheet extends Sheet {
     if (!later) run.classList.add('primary');
     paintList();
     this.show(h('div.sheet.gm-sheet', { role: 'dialog', 'aria-label': 'Prompt variations' },
-      h('div.sheet-title', {}, qwenIcon(), title),
+      sheetHead([qwenIcon(), title], () => this.close()),
       hint,
       h('div.gm-steps', {}, stepper('Variants', count, 2, 48, (v) => setCount(v), 'variants'), stepper('Pictures each', pics, 1, 8, (v) => { pics = v; paint(); }, 'each')),
       list,
@@ -116,8 +116,7 @@ export class ChangeSheet extends Sheet {
       talk.busy = false;
     } });
     this.show(sheet = h('div.sheet.claude-sheet.gm-change', { role: 'dialog', 'aria-label': 'Change it' },
-      h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, qwenIcon(), 'Change it'), h('span.cl-badge', {}, 'Qwen · free')),
+      sheetHead([qwenIcon(), 'Change it'], () => this.close(), h('span.cl-badge', {}, 'Qwen · free')),
       h('div.cl-attach', {}, h('img', { src: viewUrl(item.image, { thumb: true }), alt: '' }),
         h('span.cl-attach-t', {}, h('b', {}, 'This picture and its prompt'), h('small.muted', {}, String(item.meta?.prompt || '').slice(0, 90)))),
       out, talk.root,
@@ -147,7 +146,7 @@ export class BestTakeSheet extends Sheet {
         bar('Motion', t.review.motion), bar('Prompt', t.review.prompt), bar('Quality', t.review.quality),
         t.review.note ? h('p.bt-note', {}, t.review.problem && t !== best ? '⚠ ' : '', t.review.note) : null));
     this.show(h('div.sheet.gm-sheet.bt-sheet', { role: 'dialog', 'aria-label': 'Best take' },
-      h('div.sheet-title', {}, qwenIcon(), 'Best take'),
+      sheetHead([qwenIcon(), 'Best take'], () => this.close()),
       h('p.muted.gm-hint', {}, `Qwen watched all ${scored.length} takes and scored them against your prompt.`),
       h('div.bt-list', {}, ...scored.map(card)),
       h('div.sp-actions.gm-actions', {},

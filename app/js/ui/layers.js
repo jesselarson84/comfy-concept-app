@@ -1,7 +1,9 @@
 // layers.js - one shared "layer stack" for Android Back (batch 40, items 186/187/188/176).
 // Every popup, sheet, menu and confirm that is not a section of its own calls
 //   const layer = openLayer(() => hide());   // hide(): hide yourself, never touch history
-//   ...later, when YOU close it (button, scrim, Escape, a pick):  layer.release();
+//   ...later, when YOU close it (button, scrim, a pick):  layer.release();
+// Escape is handled here, once, for all of them: it closes the topmost one, like Back. Views with
+// a history entry of their own (viewer, players, overlays) join in with openView().
 // openLayer pushes ONE history entry; Back closes only the topmost layer (its
 // callback runs) and the page underneath stays. The entry copies the current
 // state, so Files / Edit / viewer / LoRA underneath keep their flags.
@@ -9,7 +11,10 @@
 // that other code does meanwhile wait until that Back has landed (no race).
 // On load, a state left by a reload (a section or layer that is no longer open) is dropped (item 188).
 
+import { holdFocus } from './focus.js';
+
 const stack = [];
+const views = []; // openView(): full-screen views that keep their own history entry
 let seq = 0;
 let waiting = null; // timer while one of our own history.back() calls is in flight
 const queue = [];
@@ -59,12 +64,28 @@ HAS && window.addEventListener('popstate', (e) => {
     const l = stack.pop();
     l.done = true;
     try { l.onBack?.(); } catch (e) { console.error(e); }
+    l.focus.release();
   }
 }, true);
 
-/** Open a layer. onBack() runs when Back closes it (hide the UI, leave history alone). */
-export function openLayer(onBack) {
-  const layer = { id: ++seq, onBack, done: false };
+// Escape: only the topmost thing closes. Window + capture: before any key handler of the page under it.
+HAS && window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+  if (e.target?.closest?.('[data-own-escape]')) return; // a name box that cancels on Escape itself
+  const view = views.at(-1), top = stack.at(-1);
+  const close = view && view.under >= stack.length ? view.onEscape : top?.escape ? closeTopLayer : null;
+  if (!close) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  close();
+}, true);
+
+/**
+ * Open a layer. onBack() runs when Back or Escape closes it (hide the UI, leave history alone).
+ * @param o.panel   its element: gets the keyboard focus while it is open (ui/focus.js; o.first, o.trap)
+ * @param o.escape  false: a step or page of a section, not a pop-up: Escape leaves it alone
+ */
+export function openLayer(onBack, { panel = null, first, trap, escape = true } = {}) {
+  const layer = { id: ++seq, onBack, done: false, escape, focus: holdFocus(panel, { first, trap }) };
   stack.push(layer);
   later(() => origPush({ ...(history.state || {}), layer: layer.id }, ''));
   layer.release = () => releaseLayer(layer);
@@ -79,10 +100,23 @@ function releaseLayer(layer) {
   // layers above it go too (their UI is stacked on this one)
   const above = stack.splice(i + 1);
   stack.splice(i, 1);
-  for (const l of above.reverse()) { l.done = true; try { l.onBack?.(); } catch (e) { console.error(e); } }
+  for (const l of above.reverse()) { l.done = true; try { l.onBack?.(); } catch (e) { console.error(e); } l.focus.release(); }
+  layer.focus.release();
   const n = above.length + 1;
   for (let k = 0; k < n; k++) later(() => { if (history.state?.layer != null) backOnce(); });
 }
+
+/**
+ * A full-screen view with its own history entry (it is not in the stack). Escape runs onEscape() while nothing is open above it.
+ * -> { release() }.
+ */
+export function openView(onEscape, panel) {
+  const view = { onEscape, panel, under: stack.length, focus: holdFocus(panel) };
+  views.push(view);
+  return { release() { const i = views.indexOf(view); if (i >= 0) { views.splice(i, 1); view.focus.release(); } } };
+}
+/** Is this view open with nothing above it? (Its arrow keys ask: a sheet or menu over it has its own.) */
+export const isTopView = (panel) => views.at(-1)?.panel === panel && views.at(-1).under >= stack.length;
 
 /** Run fn once no history change of ours is pending (right away when idle). */
 export const whenIdle = (fn) => later(fn);

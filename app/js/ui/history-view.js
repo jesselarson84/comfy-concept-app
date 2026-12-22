@@ -14,7 +14,7 @@
 // Batch 19: always grouped by project (projects collapsible, closed at first); a filter
 // button in the search box with removable chips for active filters; Favorites is a
 // filter (no ★ Favorites button); the stats' today / this month toggle.
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead } from './dom.js';
 import { warmThree } from '../lib/glb.js';
 import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope, kidHides, kidDevice } from '../api.js';
 import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords, sameSearch } from '../lib/history-filter.js';
@@ -80,7 +80,7 @@ export class HistoryView {
     // Batch 19: no ★ Favorites button: Favorites is an option in the Filters box.
     // Batch 34: New folder (a new top-level folder in ACTIVE, ready for outputs). Each
     // project / folder / group row has New folder too: right-click on PC, long-press on touch.
-    this.newFolderBtn = h('button.btn.hnew-folder', { type: 'button', title: 'New folder', 'aria-label': 'New folder', dataset: { act: 'new-folder' }, onclick: () => this.startNaming({ kind: 'top' }) },
+    this.newFolderBtn = h('button.btn.head-btn.hnew-folder', { type: 'button', title: 'New folder', 'aria-label': 'New folder', dataset: { act: 'new-folder' }, onclick: () => this.startNaming({ kind: 'top' }) },
       h('i.i.i-folder-plus', { 'aria-hidden': 'true' }), h('span', {}, 'New folder'));
     this.normalBar = h('div.history-top', {}, this.title, h('span.spacer'), this.newFolderBtn);
     this.naming = null; // batch 34: { kind: 'top' | 'group' | 'folder', group, pid, path, key, label, value }
@@ -645,7 +645,7 @@ export class HistoryView {
   /** The inline "Folder name" box. Enter saves (the folder is made on Drive), Escape cancels. */
   #nameRow() {
     const n = this.naming;
-    const input = h('input.hname-input', { type: 'text', value: n.value || '', placeholder: n.kind === 'folder' ? `New folder in ${n.label}` : n.kind === 'group' ? `New folder in ${n.label}` : 'New folder name', 'aria-label': 'New folder name', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'words', maxlength: 120 });
+    const input = h('input.hname-input', { type: 'text', value: n.value || '', placeholder: n.kind === 'folder' ? `New folder in ${n.label}` : n.kind === 'group' ? `New folder in ${n.label}` : 'New folder name', 'aria-label': 'New folder name', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'words', maxlength: 120, dataset: { ownEscape: '' } });
     let busy = false;
     const cancel = () => { if (busy || this.naming !== n) return; this.naming = null; this.render(); };
     const save = async () => {
@@ -1035,11 +1035,11 @@ function sourceImage(e) {
 export class Sheet {
   open(title, rows) {
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
-    this.el = h('div.sheet', { role: 'dialog', 'aria-label': title }, h('div.sheet-title', {}, title), ...rows);
+    this.el = h('div.sheet', { role: 'dialog', 'aria-label': title }, sheetHead(title, () => this.close()), ...rows);
     document.body.append(this.scrim, this.el);
     this.el.querySelector('input')?.addEventListener('keydown', (e) => e.stopPropagation());
     this.layer?.release();
-    this.layer = openLayer(() => this.close()); // batch 40: Back closes the sheet
+    this.layer = openLayer(() => this.close(), { panel: this.el }); // batch 40: Back closes the sheet
   }
   close() {
     const was = !!this.el?.parentElement; // still on the page
@@ -1051,7 +1051,6 @@ export class Sheet {
 /** Confirm dialog; resolves true for the action, false for Cancel. */
 export function confirmDialog(text, action) {
   return new Promise((resolve) => {
-    const layer = openLayer(() => end(false, true));
     const end = (v, fromBack) => {
       scrim.remove(); box.remove(); if (!fromBack) layer.release(); resolve(v);
       // Batch 40: a quick second tap on Confirm must not land on the picture underneath.
@@ -1070,7 +1069,7 @@ export function confirmDialog(text, action) {
     const typing = document.activeElement?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=file]), textarea');
     if (typing) { document.activeElement.blur(); box.classList.add('settling'); setTimeout(() => box.classList.remove('settling'), 280); }
     document.body.append(scrim, box);
-    box.querySelector('[data-act="cancel"]').focus({ preventScroll: true });
+    const layer = openLayer(() => end(false, true), { panel: box, first: box.querySelector('[data-act="cancel"]') });
   });
 }
 
