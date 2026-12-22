@@ -101,7 +101,7 @@ test('Favorite from the menu: a star by the count, saved on the PC; tapping agai
   await page.waitForSelector('.viewer-fav:not([hidden])');
   await page.waitForFunction(async (id) => (await (await fetch('/api/history?favorites=1')).json()).sessions.flatMap((x) => x.entries).some((e) => e.id === id), ids.a);
   await page.click('.viewer [data-act="more"]');
-  assert.match(await page.textContent('.amenu [data-act="favorite"]'), /Remove from favorites/);
+  assert.match(await page.textContent('.amenu [data-act="favorite"]'), /Remove from Favorites/);
   await page.click('.amenu [data-act="favorite"]');
   await page.waitForSelector('.viewer-fav', { state: 'hidden' });
 });

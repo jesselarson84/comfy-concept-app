@@ -44,9 +44,10 @@ export function highlight(text, q) {
 }
 
 /** image | video | 3d | audio | file for a History entry. */
-export function entryType(e) {
-  if (e.images?.length) return 'image';
-  const f = e.files?.[0];
+export const entryType = (e) => (e.images?.length ? 'image' : typeOf(e.files?.[0]));
+/** Every type in an entry: a textured 3D model with its map pictures is both 3D and image. */
+export const entryTypes = (e) => [...new Set([...(e.images?.length ? ['image'] : []), ...(e.files || []).map(typeOf)])];
+function typeOf(f) {
   if (!f) return 'file';
   if (f.kind) return f.kind;
   const n = String(f.filename || '').toLowerCase();
@@ -77,9 +78,9 @@ export function dateRange(f, now = new Date()) {
 
 /** Search words of an entry (lower case). labelOf(workflowId) -> the model's name. */
 export function haystack(e, labelOf = () => '') {
-  const type = entryType(e);
+  const types = entryTypes(e);
   // batch 23: the tagger's one-line caption is searched too ("red car", "night")
-  return [e.prompt, e.negative, labelOf(e.workflow), e.workflow, TYPES.find((t) => t.key === type)?.label, type, ...entryTags(e), e.tags?.caption].filter(Boolean).join(' ').toLowerCase();
+  return [e.prompt, e.negative, labelOf(e.workflow), e.workflow, ...types.map((x) => TYPES.find((t) => t.key === x)?.label), ...types, ...entryTags(e), e.tags?.caption].filter(Boolean).join(' ').toLowerCase();
 }
 
 /**
@@ -88,7 +89,7 @@ export function haystack(e, labelOf = () => '') {
  */
 export function matches(e, f = {}, { labelOf, now } = {}) {
   if (f.fav && !e.favorite) return false;
-  if (f.types?.size && !f.types.has(entryType(e))) return false;
+  if (f.types?.size && !entryTypes(e).some((t) => f.types.has(t))) return false;
   if (f.models?.size && !f.models.has(e.workflow)) return false;
   const r = dateRange(f.date, now);
   if (r && !(e.createdAt >= r[0] && e.createdAt < r[1])) return false;
@@ -121,7 +122,8 @@ export function statsOf(entries, { now = new Date(), labelOf = (id) => id } = {}
     // Batch 12: each tag's kind (genre, mood, ...) and when each model was first used (its color).
     for (const g of TAG_GROUPS) for (const t of e.tags?.[g] || []) if (!groupOf.has(t)) groupOf.set(t, g);
     if (e.workflow) firstSeen.set(e.workflow, Math.min(firstSeen.get(e.workflow) ?? Infinity, e.createdAt || 0));
-    const t = entryType(e); byType[t] = (byType[t] || 0) + 1;
+    const t = entryType(e);
+    for (const x of entryTypes(e)) byType[x] = (byType[x] || 0) + 1;
     if (e.createdAt >= today) todayN++;
     if (e.createdAt >= month) monthN++;
     if (e.workflow) {
@@ -135,11 +137,11 @@ export function statsOf(entries, { now = new Date(), labelOf = (id) => id } = {}
   // A model keeps its color slot: the order models were first used in, not their rank.
   const slot = new Map([...firstSeen.entries()].sort((a, b) => a[1] - b[1] || String(a[0]).localeCompare(String(b[0]))).map(([id], i) => [id, i]));
   // Batch 19: the type a model makes (its most common output), for its bar color.
-  const typeOf = (id) => Object.entries(madeBy.get(id) || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || 'image';
+  const makes = (id) => Object.entries(madeBy.get(id) || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || 'image';
   return {
     total: entries.length, byType, today: todayN, month: monthN,
-    models: top(models, 5).map(([id, n]) => ({ id, label: labelOf(id) || id, n, slot: slot.get(id) ?? 0, type: typeOf(id) })),
-    allModels: top(models, 99).map(([id, n]) => ({ id, label: labelOf(id) || id, n, slot: slot.get(id) ?? 0, type: typeOf(id) })),
+    models: top(models, 5).map(([id, n]) => ({ id, label: labelOf(id) || id, n, slot: slot.get(id) ?? 0, type: makes(id) })),
+    allModels: top(models, 99).map(([id, n]) => ({ id, label: labelOf(id) || id, n, slot: slot.get(id) ?? 0, type: makes(id) })),
     tags: top(tags, 200).map(([tag, n]) => ({ tag, n, group: groupOf.get(tag) || null })),
   };
 }

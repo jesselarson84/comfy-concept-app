@@ -40,16 +40,18 @@ export function moreButton(onclick) {
   return h('button.icon-btn.more-btn', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'menu', dataset: { act: 'more' }, onclick }, h('i.i.i-more-vertical'));
 }
 
-/** ⋮ for the 3D / video / audio / file viewers: Save… (Drive or this phone), Share and
+/** ⋮ for the 3D / video / audio / file viewers: Favorite, Save… (Drive or this phone), Share and
  *  Delete (results saved in Files only, like the picture viewer's).
- *  getFile() -> the open result; hooks: { onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
+ *  getFile() -> the open result; hooks: { onFavorite(meta), onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
  *  getMeta() -> what it was opened with (meta.historyId: its Files entry); close() after a delete. */
 export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, close = () => {} } = {}) {
   const menu = new ActionMenu();
   const btn = moreButton(() => {
     const f = getFile(); if (!f) return;
     const meta = getMeta() || {};
-    menu.open(btn, [{ title: 'Keep & send', items: [
+    menu.open(btn, [{ items: [
+      { act: 'favorite', icon: meta.favorite ? 'i-star-fill' : 'i-star', label: meta.favorite ? 'Remove from Favorites' : 'Favorite', on: !!meta.favorite, hidden: !(meta.historyId && hooks.onFavorite), fn: () => hooks.onFavorite(meta) },
+    ] }, { title: 'Keep & send', items: [
       { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', hidden: !hooks.onSave, fn: () => hooks.onSave(f) },
       { act: 'share', icon: 'i-share-2', label: 'Share', hidden: !hooks.onShare, fn: () => hooks.onShare(f) },
       { act: 'editor', icon: 'i-film-edit', label: 'Send to editor', hidden: !(hooks.onEdit && /\.(mp4|webm|mov|mkv|wav|mp3|flac|ogg|m4a)$/i.test(f.filename || '')), fn: () => hooks.onEdit(f, meta) },

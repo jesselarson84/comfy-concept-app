@@ -21,7 +21,7 @@ import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, 
 import { clipSheet } from './qwen.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
-import { fileLabel, fileKind } from '../lib/outputs.js';
+import { fileLabel, fileKind, mainFile, partCount, resultParts, resultName } from '../lib/outputs.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { loadProjects, projectsCache, scopeDeleted } from './projects.js';
 import { ActionMenu } from './action-menu.js';
@@ -30,6 +30,8 @@ import { scrollIntoViewSoon } from './viewport.js';
 
 const LONG_PRESS_MS = 450;
 const SEARCH_DEBOUNCE_MS = 150; // batch 42
+const TILES = 200; // tiles made at a time in an open group
+const SHARE_MAX = 50; // the Android app takes this many files in one share
 /** No filters on: no search text, no Favorites, empty sets. */
 const emptyFilter = () => ({ q: '', fav: false, types: new Set(), models: new Set(), date: null, tags: new Set() });
 
@@ -68,6 +70,8 @@ export class HistoryView {
     this.previewing = new Set(); // entries whose still is being made / sent
     this.host = host || document.body; this.button = button; this.onChange = onChange;
     this.selected = new Set();   // history entry ids
+    this.built = new Map();      // group key -> how many of its tiles are made (a redraw makes as many again)
+    this.loaded = false;         // the list has come once
     this.selecting = false;
     this.entries = new Map();    // id -> entry (current list)
     this.list = h('div.history-list');
@@ -167,8 +171,7 @@ export class HistoryView {
     if (this.filter.fav && !fav) { this.endSelect(); this.render(); return; }
     for (const t of this.list.querySelectorAll('.thumb[data-id]')) {
       const e = this.entries.get(t.dataset.id);
-      const label = t.querySelector('.thumb-label');
-      if (e && label && e.images?.length) label.textContent = e.favorite ? '★' : '';
+      if (e) paintFav(t, e);
     }
     this.paintSelection();
   }
@@ -211,14 +214,16 @@ export class HistoryView {
     this.selFavBtn.textContent = allFav ? '★' : '☆';
     this.selFavBtn.classList.toggle('on', allFav);
     this.selFavBtn.setAttribute('aria-label', allFav ? 'Remove from Favorites' : 'Add to Favorites');
-    for (const t of this.list.querySelectorAll('.thumb[data-id]')) {
-      const on = this.selected.has(t.dataset.id);
-      t.classList.toggle('selected', on); t.setAttribute('aria-pressed', String(on));
-    }
+    for (const t of this.list.querySelectorAll('.thumb[data-id]')) this.#paintSelected(t);
     for (const g of this.list.querySelectorAll('.history-session')) {
       const ids = JSON.parse(g.dataset.ids || '[]');
       g.querySelector('.sel-all')?.classList.toggle('on', ids.length > 0 && ids.every((id) => this.selected.has(id)));
     }
+  }
+
+  #paintSelected(t) {
+    const on = this.selected.has(t.dataset.id);
+    t.classList.toggle('selected', on); t.setAttribute('aria-pressed', String(on));
   }
 
   /**
@@ -333,12 +338,13 @@ export class HistoryView {
   }
 
   selectedFiles() {
-    return [...this.selected].map((id) => this.entries.get(id)).filter(Boolean).flatMap((e) => (e.images?.length ? e.images : e.files || []));
+    return [...this.selected].map((id) => this.entries.get(id)).filter(Boolean).flatMap((e) => [...(e.images || []), ...(e.files || [])]);
   }
 
   async share() {
     const files = this.selectedFiles();
     if (!files.length) return;
+    if (has('shareImages') && files.length > SHARE_MAX) { toast(`Only ${SHARE_MAX} files can be shared at once. Select fewer.`, 5000); return; }
     // Batch 43: a Kid mode device never shares what the PC hides from it (the native share may not carry its cookie).
     if (await kidHides(files.map((f) => viewUrl(f)))) { toast("Some of these are hidden by Kid mode, so they can't be shared"); return; }
     if (has('shareImages')) {
@@ -364,7 +370,9 @@ export class HistoryView {
     const ids = [...this.selected];
     if (!ids.length) return;
     const n = ids.length;
-    const ok = await confirmDialog(`Delete ${n} ${n === 1 ? 'item' : 'items'} from the PC? ${n === 1 ? 'Its' : 'Their'} Drive ${n === 1 ? 'copy goes' : 'copies go'} to the Drive trash.`, 'Delete');
+    // a result can hold several files (all takes, stems, a model with its maps): they all go, so say how many
+    const total = ids.reduce((a, id) => a + partCount(this.entries.get(id)), 0);
+    const ok = await confirmDialog(`Delete ${n} ${n === 1 ? 'item' : 'items'}${total > n ? ` (${total} files)` : ''} from the PC? ${n === 1 ? 'Its' : 'Their'} Drive ${n === 1 ? 'copy goes' : 'copies go'} to the Drive trash.`, 'Delete');
     if (!ok) return;
     const filesOf = new Map(ids.map((id) => [id, this.entries.get(id)?.files || []]));
     try {
@@ -393,10 +401,12 @@ export class HistoryView {
     // Batch 11: the projects (names, grouping folders) come along for the project groups.
     try { [sessions] = await Promise.all([getHistory(false), loadProjects().catch(() => null)]); } catch (e) {
       if (my !== this.#loadSeq) return;
-      this.list.replaceChildren(h('p.muted', {}, e.message)); return;
+      const why = e instanceof TypeError ? 'The PC did not answer.' : e.message; // TypeError: the network ("Failed to fetch")
+      if (this.loaded) { toast(`${why} This list may be out of date.`, 6000); return; } // what is on screen stays
+      this.list.replaceChildren(h('p.muted', {}, why), h('button.btn', { type: 'button', dataset: { act: 'try-again' }, onclick: () => this.load() }, 'Try again')); return;
     }
     if (my !== this.#loadSeq) return;
-    this.sessions = sessions;
+    this.sessions = sessions; this.loaded = true;
     this.entries = new Map(sessions.flatMap((s) => s.entries.map((e) => [e.id, e])));
     for (const id of [...this.selected]) if (!this.entries.has(id)) this.selected.delete(id);
     this.refreshTagger();
@@ -440,7 +450,7 @@ export class HistoryView {
     const e = this.entries.get(id); if (!e) return;
     e.favorite = !!fav;
     if (this.filter.fav && !fav) { this.render(); return; }
-    for (const t of this.list.querySelectorAll(`.thumb[data-id="${CSS.escape(String(id))}"] .thumb-label`)) if (e.images?.length) t.textContent = fav ? '★' : '';
+    for (const t of this.list.querySelectorAll(`.thumb[data-id="${CSS.escape(String(id))}"]`)) paintFav(t, e);
   }
 
   /**
@@ -479,7 +489,7 @@ export class HistoryView {
     // the bar only shows the types that were used.
     const typeBar = (cls, st) => h(`span.htbar${cls}`, { 'aria-hidden': 'true' }, ...TYPE_KEY.filter((k) => st.byType[k]).map((k) => h('i', { style: `flex:${st.byType[k]};background:${TYPE_COLORS[k]}` })));
     if (!this.statsOpen) {
-      this.stats.replaceChildren(h('span', {}, h('b', {}, String(s.total)), 'outputs'), h('span', {}, h('b', {}, String(s.today)), 'today'), h('span', {}, h('b', {}, String(s.month)), 'this month'), typeBar('.mini', s), ch);
+      this.stats.replaceChildren(h('span', {}, h('b', {}, String(s.total)), s.total === 1 ? 'output' : 'outputs'), h('span', {}, h('b', {}, String(s.today)), 'today'), h('span', {}, h('b', {}, String(s.month)), 'this month'), typeBar('.mini', s), ch);
       return;
     }
     // Batch 19: today / this month is a two-way toggle for By type, Top models and Tags.
@@ -498,7 +508,7 @@ export class HistoryView {
     const tagsHead = h('button.hsec.hsec-btn', { type: 'button', 'aria-expanded': String(this.tagsOpen), dataset: { act: 'tags-toggle' }, onclick: () => { this.tagsOpen = !this.tagsOpen; this.paintStats(); } },
       `Tags · ${tags.length}`, h(`i.i.${this.tagsOpen ? 'i-chevron-down' : 'i-chevron-right'}`, { 'aria-hidden': 'true' }));
     this.stats.replaceChildren(...[
-      h('div.hnums', {}, h('div', {}, h('b', {}, String(s.total)), h('span', {}, 'outputs')),
+      h('div.hnums', {}, h('div', {}, h('b', {}, String(s.total)), h('span', {}, s.total === 1 ? 'output' : 'outputs')),
         h('div.hperiods', { role: 'radiogroup', 'aria-label': 'Stats period' }, period('today', s.today, 'today'), period('month', s.month, 'this month'))),
       h('div.hsec', {}, 'By type'), typeBar('', sp),
       // The key always shows all four types at full strength, with no numbers.
@@ -584,6 +594,8 @@ export class HistoryView {
     const filtering = isFiltering(this.filter);
     // Batch 43: groups closed in one search do not stay closed in the next (refining the same words keeps them).
     if (!filtering || !sameSearch(this.filterClosedFor, this.filter)) this.filterClosed.clear();
+    if (filtering ? !sameSearch(this.filterClosedFor, this.filter) : this.filterClosedFor) this.built.clear(); // another list: from its first tiles
+    this.moreTiles?.disconnect(); this.moreTiles = null;
     this.filterClosedFor = filtering ? snapshotFilter(this.filter) : null;
     const top = this.naming?.kind === 'top' ? [this.#nameRow()] : [];
     if (!all.length && !projectsCache()?.projects?.length) { this.list.replaceChildren(...top, h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
@@ -734,6 +746,33 @@ export class HistoryView {
     return h('div.hcap', { dataset: { cap: e.id } }, h('p', {}, ...highlight(e.tags.caption, this.filter.q).map((p) => (p.hit ? h('mark', {}, p.t) : p.t))), h('small.muted', {}, meta));
   }
 
+  /**
+   * An open group's tiles, the first ones only: thousands at once take a phone seconds. The rest
+   * follows in blocks as the end comes near. make(entry) -> its tile, and its caption when searching.
+   */
+  #tiles(key, entries, make) {
+    const grid = h('div.thumbs.grid'), end = h('div.thumbs-more', { 'aria-hidden': 'true' });
+    let n = 0;
+    const add = (to) => {
+      const els = entries.slice(n, to).flatMap(make);
+      n = Math.min(to, entries.length);
+      this.built.set(key, n);
+      grid.append(...els);
+      return els;
+    };
+    add(Math.max(TILES, this.built.get(key) || 0));
+    if (n >= entries.length) return [grid];
+    // the list is not on the page yet while it is being drawn, but its scroller (root) is
+    const io = (this.moreTiles ||= new IntersectionObserver((seen) => { for (const x of seen) if (x.isIntersecting) x.target.more(); }, { root: this.root, rootMargin: '1500px 0px' }));
+    end.more = () => {
+      for (const t of add(n + TILES)) if (t.dataset.id) this.#paintSelected(t);
+      io.unobserve(end);
+      if (n < entries.length) io.observe(end); else end.remove(); // observed anew: it may still be near
+    };
+    io.observe(end);
+    return [grid, end];
+  }
+
   #section(label, entries, { sub = '', cls = '', key = '', depth = 0, children = [], count, allIds, folder = false, empty = false, drop = null } = {}) {
     {
       const open = this.#isOpen(key);
@@ -744,61 +783,72 @@ export class HistoryView {
         meta: { prompt: e.prompt, negative: e.negative, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, width: e.width, height: e.height, steps: e.steps, strength: e.strength, reference: e.reference, action: e.action, parent: e.parent, promptId: e.promptId, claudeGraph: e.claudeGraph },
         project: e.project ?? null, folder: e.folder || '', drive: driveInfo(e, projectsCache()), tagsBy: e.tags || null,
       }));
-      // Non-image results (3D .glb, audio, video) open the 3D viewer / audio player / file sheet.
-      const files = s.entries.filter((e) => !e.images.length && e.files?.length);
-      // Everything in the order of the tiles: pictures, then videos / audio / 3D / other files.
+      // Non-image results (3D .glb, audio, video) open the 3D viewer / audio player / file sheet. A 3D model
+      // counts as one even when pictures (its texture maps) came with it.
+      const files = s.entries.filter((e) => mainFile(e));
+      const pictures = s.entries.filter((e) => e.images.length && !mainFile(e));
       const fileMeta = (e) => ({ prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id });
-      // Batch 40: an entry with several pictures opens with EVERY one of them (swipe / strip), not just the first.
-      const first = new Map(); // entry id -> index of its first picture in the viewer list
-      const viewItems = items.flatMap((it) => {
-        return it.count > 1 ? s.entries.find((e) => e.id === it.historyId).images.map((img, n) => ({ ...it, key: `${it.historyId}:${n}`, image: img, imgNo: n + 1 })) : [it];
-      });
-      { let at = 0; for (const it of items) { first.set(it.historyId, at); at += it.count > 1 ? it.count : 1; } }
-      const all = [...viewItems, ...files.map((e) => ({ file: e.files[0], meta: fileMeta(e) }))];
-      const ids = allIds || [...items.map((i) => i.historyId), ...files.map((e) => e.id)];
+      const byId = new Map(items.map((it) => [it.historyId, it]));
+      // Everything in the order of the tiles: pictures, then videos / audio / 3D / other files. Batch 40: a result
+      // with several files opens with EVERY one of them (swipe / strip), not just the first. Made on the first tap.
+      const first = new Map(); // entry id -> index of its first part in the list
+      let list = null;
+      const open1 = (id) => {
+        list ||= [...pictures, ...files].flatMap((e) => {
+          const it = byId.get(e.id), meta = live(fileMeta(e), e), many = e.images.length > 1;
+          return resultParts(e).map((p) => (p.file ? { file: p.file, meta } : live({ ...it, key: many ? `${e.id}:${e.images.indexOf(p.image)}` : it.key, image: p.image, imgNo: e.images.indexOf(p.image) + 1, others: e.files?.length || 0 }, e)))
+            .map((x) => { x.of = e.id; return x; });
+        });
+        if (!first.size) list.forEach((x, n) => { if (!first.has(x.of)) first.set(x.of, n); });
+        const n = first.get(id);
+        if (this.browse) this.browse(list, n);
+        else if (list[n].image) { const pics = list.filter((x) => x.image); this.openViewer(() => pics, pics.indexOf(list[n])); } else this.openFile?.(list[n].file, list[n].meta);
+      };
+      const ids = allIds || [...pictures, ...files].map((e) => e.id);
       const check = () => h('span.sel-check', { 'aria-hidden': 'true' }, h('i.i.i-check'));
-      const tiles = !open ? [] : [
-        ...items.map((it, i) => {
-          // The PC's premade poster (v = the job, so the phone keeps it), over a blur of it sent with the list.
-          const b = h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId }, style: lqStyle(it.lqip) }, // batch 33: no title tooltip (fought long-press / drag)
-            h('img', { src: posterUrl(it.image, { v: it.image.v ?? it.meta.promptId ?? it.historyId }), loading: 'lazy', decoding: 'async', alt: '' }), h('span.thumb-label', {}, it.favorite ? '★' : ''), it.count > 1 ? h('span.thumb-count', { 'aria-label': `${it.count} pictures` }, String(it.count)) : null, check());
-          const vi = first.get(it.historyId) ?? i;
-          this.#press(b, it.historyId, () => (this.browse ? this.browse(all, vi) : this.openViewer(() => viewItems, vi)));
-          return b;
-        }),
-        ...files.map((e, fi) => {
-          const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
-          const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: e.files[0].filename || '' }, style: lqStyle(e.lqip) }, img, h('span.thumb-label', {}, fileLabel(e.files[0])), check());
-          const kind = fileKind(e.files[0]);
-          if (kind === '3d') warmThree(); // three.js ready before a 3D result is opened
-          const old = () => (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video') ? this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e)) : (img.hidden = true));
-          // Videos, audio and 3D: the PC's premade frame / waveform / model still; the old way only when it has none
-          // (a 3D still rendered here then goes to the PC, so no device renders it again).
-          if ((kind === 'video' || kind === 'audio' || (kind === '3d' && /\.(glb|gltf)$/i.test(e.files[0].filename || ''))) && (e.files[0].type || 'output') === 'output') {
-            b.classList.add(kind === 'video' ? 'is-video' : kind === 'audio' ? 'is-audio' : 'is-3d');
-            const url = posterUrl(e.files[0], { v: e.files[0].v ?? e.promptId ?? e.id });
-            if (NO_POSTER.has(url)) old(); // the PC had none a moment ago (file gone from it): not asked again on every redraw
-            else {
-              img.addEventListener('error', () => { NO_POSTER.add(url); img.removeAttribute('src'); old(); }, { once: true });
-              img.src = url;
-            }
+      const badge = (e) => (partCount(e) > 1 ? h('span.thumb-count', {}, String(partCount(e))) : null);
+      const pictureTile = (e) => {
+        const it = byId.get(e.id);
+        // The PC's premade poster (v = the job, so the phone keeps it), over a blur of it sent with the list.
+        return h('button.thumb.s-done', { type: 'button', dataset: { id: it.historyId }, style: lqStyle(it.lqip) }, // batch 33: no title tooltip (fought long-press / drag)
+          h('img', { src: posterUrl(it.image, { v: it.image.v ?? it.meta.promptId ?? it.historyId }), loading: 'lazy', decoding: 'async', alt: '' }), h('span.thumb-label'), badge(e), check());
+      };
+      const fileTile = (e) => {
+        const f = mainFile(e), img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
+        const b = h('button.thumb.s-done.is-file', { type: 'button', dataset: { id: e.id, file: f.filename || '' }, style: e.images.length ? undefined : lqStyle(e.lqip) }, img, h('span.thumb-label', {}, fileLabel(f)), badge(e), check());
+        const kind = fileKind(f), glb = /\.(glb|gltf)$/i.test(f.filename || ''), still = this.modelThumbs && (glb || kind === 'video');
+        if (kind === '3d') warmThree(); // three.js ready before a 3D result is opened
+        const old = () => (still ? this.modelThumbs.attach(b, img, f, e.parent?.image || sourceImage(e)) : (img.hidden = true));
+        // Videos, audio and 3D: the PC's premade frame / waveform / model still; the old way only when it has none
+        // (a 3D still rendered here then goes to the PC, so no device renders it again).
+        if ((kind === 'video' || kind === 'audio' || (kind === '3d' && glb)) && (f.type || 'output') === 'output') {
+          b.classList.add(kind === 'video' ? 'is-video' : kind === 'audio' ? 'is-audio' : 'is-3d');
+          const url = posterUrl(f, { v: f.v ?? e.promptId ?? e.id });
+          if (NO_POSTER.has(url)) old(); // the PC had none a moment ago (file gone from it): not asked again on every redraw
+          else {
+            img.addEventListener('error', () => { NO_POSTER.add(url); img.removeAttribute('src'); old(); }, { once: true });
+            img.src = url;
           }
-          // Batch 36: videos get a real frame too (model-thumbs.js), never a black tile.
-          else if (this.modelThumbs && (/\.(glb|gltf)$/i.test(e.files[0].filename || '') || entryType(e) === 'video')) this.modelThumbs.attach(b, img, e.files[0], e.parent?.image || sourceImage(e));
-          else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
-          else img.hidden = true;
-          this.#press(b, e.id, () => (this.browse ? this.browse(all, viewItems.length + fi) : this.openFile?.(e.files[0], fileMeta(e))));
-          return b;
-        }),
-      ];
-      // Batch 36: while searching, a match's caption shows under it, the matched words marked.
-      if (open && String(this.filter?.q || '').trim()) {
-        const byId = new Map(s.entries.map((e) => [e.id, e]));
-        for (let i = tiles.length - 1; i >= 0; i--) { const e = byId.get(tiles[i].dataset.id); if (e && this.#capHits(e)) tiles.splice(i + 1, 0, this.#capCard(e)); }
-      }
+        }
+        // Batch 36: videos get a real frame too (model-thumbs.js), never a black tile.
+        else if (still) old();
+        else if (e.parent?.image) img.src = viewUrl(e.parent.image, { thumb: true });
+        else img.hidden = true;
+        return b;
+      };
+      const searching = !!String(this.filter?.q || '').trim();
+      const tile = (e) => {
+        const b = mainFile(e) ? fileTile(e) : pictureTile(e);
+        paintFav(b, e);
+        this.#press(b, e.id, () => open1(e.id));
+        // Batch 36: while searching, a match's caption shows under it, the matched words marked.
+        return searching && this.#capHits(e) ? [b, this.#capCard(e)] : [b];
+      };
+      const tiles = open && ids.length && (pictures.length || files.length) ? this.#tiles(key, [...pictures, ...files], tile) : [];
       // Batch 42: no edit-project tiles here (they only show on the Edit page).
       const flip = () => {
         const set = isFiltering(this.filter) ? this.filterClosed : null;
+        this.built.delete(key); // opened again: from its first tiles
         if (set) { if (set.has(key)) set.delete(key); else set.add(key); }
         else if (this.openProjects.has(key)) this.openProjects.delete(key); else this.openProjects.add(key);
         this.render();
@@ -813,7 +863,7 @@ export class HistoryView {
           h('span.day', {}, s.label, sub ? h('small.proj-sub', {}, sub) : null), h('small.day-n', {}, String(n)),
           ids.length ? h('button.sel-all', { type: 'button', 'aria-label': `Select all from ${s.label}`, onclick: (e) => { e.stopPropagation(); this.toggleGroup(ids); } }, h('i.i.i-check')) : null),
         naming,
-        open && tiles.length ? h('div.thumbs.grid', {}, tiles) : null,
+        ...tiles,
         open && empty && !naming ? h('p.muted.hf-empty', {}, 'Empty. Move pictures here, or pick this folder for new outputs.') : null,
         ...(open ? children : []));
       if (drop?.project) this.#rowMenu(sec.querySelector('h3'), () => this.startNaming({ kind: 'folder', pid: drop.project, path: drop.folder || '', key, label, depth: depth + 1 }), () => this.deleteScope(drop.folder ? { project: drop.project, folder: drop.folder } : { project: drop.project }));
@@ -959,6 +1009,18 @@ export function settleFavorites(ids, results) {
 const NO_POSTER = new Set();
 /** A tile's blur placeholder (a 24 px data URI from the History list), under its poster. */
 const lqStyle = (lq) => (lq && /^data:image\/jpeg;base64,[\w+/=]+$/.test(lq) ? `background-image:url(${lq});background-size:cover;background-position:center` : undefined);
+
+/** A viewer item's star is its History entry's: one flag, wherever it is changed. */
+const live = (item, e) => Object.defineProperty(item, 'favorite', { configurable: true, enumerable: true, get: () => !!e.favorite, set: (v) => { e.favorite = v; } });
+
+/** The star on a tile (a video / sound / 3D tile has its kind in the usual place), and the tile's name. */
+function paintFav(t, e) {
+  if (mainFile(e)) {
+    const star = t.querySelector('.thumb-fav');
+    if (!e.favorite) star?.remove(); else if (!star) t.append(h('span.thumb-fav', { 'aria-hidden': 'true' }, '★'));
+  } else t.querySelector('.thumb-label').textContent = e.favorite ? '★' : '';
+  t.setAttribute('aria-label', resultName(e));
+}
 
 /** The picture a 3D job started from (the reference in LoadImage), if known. */
 function sourceImage(e) {

@@ -594,6 +594,7 @@ body.history-on #panel, body.history-on #results, body.history-on .actionbar, bo
 .viewer-strip-item { flex: none; width: 52px; height: 52px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: #222; cursor: pointer; opacity: .55; transition: opacity .15s, border-color .15s; }
 .viewer-strip-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .viewer-strip-item.on { opacity: 1; border-color: #fff; }
+.viewer-strip-gap { flex: none; }
 
 /* ---- Save as preset (node view) ---- */
 #btn-save-graph { display: none; }
@@ -1572,6 +1573,8 @@ body.kid-pending #btn-canvas { display: none !important; }
 .audio-player .ap-body { padding-left: 52px; padding-right: 52px; }
 
 /* batch 40 (agent C): count badge on a Files tile whose entry holds several pictures */
+.thumb-fav { position: absolute; left: 5px; bottom: 2px; color: var(--c-fg); font-size: 16px; line-height: 1.3; text-shadow: 0 1px 3px #000c; pointer-events: none; }
+.thumbs-more { height: 1px; }
 .thumb-count { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgba(20,20,22,.78); color: #fff; font: 600 11px/18px system-ui, sans-serif; text-align: center; pointer-events: none; box-sizing: border-box; }
 
 /* ---- batch 40: Claude chat markdown + toast out of the chat's way ---- */

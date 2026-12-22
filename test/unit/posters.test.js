@@ -138,7 +138,7 @@ test('wiring: History saves kick the posters; /api/poster with the Kid mode chec
   assert.match(idx, /p === '\/api\/poster'[\s\S]{0,300}kidsafe\.viewAllowed/);
   assert.match(idx, /if \(!req\.kid\)[^\n]*posters\.lqip/);
   assert.match(read('app/js/comfy-client.js'), /if \(thumb && \(img\.type \|\| 'output'\) === 'output'\) return posterUrl\(img\)/);
-  assert.match(read('app/js/ui/history-view.js'), /posterUrl\(e\.files\[0\]/);
+  assert.match(read('app/js/ui/history-view.js'), /posterUrl\(f, \{ v: f\.v \?\? e\.promptId/);
   assert.match(read('app/js/ui/thumbs.js'), /posterUrl\(f,/);
   assert.match(read('app/js/ui/video-player.js'), /const url = posterUrl\(file, \{ size: 'lg'[^\n]*\n[\s\S]*this\.video\.poster = url;/);
   assert.match(read('app/js/ui/video-player.js'), /removed from the PC/, 'a video gone everywhere says so, over no grey play icon');

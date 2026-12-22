@@ -14,7 +14,7 @@ import { viewUrl, inputViewUrl } from './comfy-client.js';
 import { batchSeeds, randomSeed } from './lib/seed.js';
 import { PromptPanel } from './ui/prompt-panel.js';
 import { ReferenceSlots } from './ui/reference.js';
-import { renderThumbs } from './ui/thumbs.js';
+import { renderThumbs, asEntry } from './ui/thumbs.js';
 import { ModelThumbs } from './ui/model-thumbs.js';
 import { Viewer } from './ui/viewer.js';
 import { HistoryView, confirmDialog, firstFrame } from './ui/history-view.js';
@@ -27,7 +27,7 @@ import { choosePreset, isUsable, isAiWorkflow } from './lib/preset-choice.js';
 import { FileInputs } from './ui/file-inputs.js';
 import { MaskSlot } from './ui/mask-editor.js';
 import { CornerSlot } from './ui/corner-editor.js';
-import { fileKind } from './lib/outputs.js';
+import { fileKind, resultParts } from './lib/outputs.js';
 import { deleteThumb, thumbKey, clearKidCaches } from './lib/thumb-cache.js';
 import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
@@ -275,6 +275,7 @@ const viewer = new Viewer({
     const r = await api.deleteHistory([it.historyId]);
     if (r.refused.length) { toast(`Not deleted: ${r.refused[0].reason}`, 8000); return false; }
     for (const q of queue.items) if (q.historyId === it.historyId) q.deleted = true;
+    goneIds.add(it.historyId);
     toast('Deleted');
     historyDirty = true;
     return true;
@@ -342,6 +343,7 @@ const editsView = new EditsView({
   host: $('#edit-host'), button: $('#btn-edit'),
   onChange: () => { picker.close(); paintThumbs(); },
   openResult: (f, meta) => openFile(f, meta),
+  onExported: () => { if (historyView.on) historyView.load(); },
 });
 /** Leaving the Edit tab for another section: its Back entries go first. */
 async function leaveEdits() {
@@ -401,16 +403,31 @@ function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(
 // Batch 10: the 3D / video / audio / file viewers' ⋮ menu: Save… (Drive or this phone) and Share.
 // Delete: audio, video, 3D and other results can be deleted from where they open, like pictures
 // (before, only Files' long-press selection could, which was hard to find on a phone).
-const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta),
+const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta), onFavorite: (meta) => favoriteFile(meta),
   // Batch 44: audio cover art: pick one of the app's pictures as the cover; Files / tiles refresh after a change
   onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); } };
+/** Favorite from a player's ⋮: the star is the result's (all its files), like the picture viewer's. */
+async function favoriteFile(meta) {
+  const fav = !meta.favorite;
+  try { await api.patchHistory(meta.historyId, { favorite: fav }); } catch (e) { toast('Could not save favorite: ' + e.message); return; }
+  meta.favorite = fav;
+  for (const q of queue.items) if (q.historyId === meta.historyId) q.favorite = fav;
+  historyView.syncFavorite(meta.historyId, fav);
+  paintThumbs();
+  toast(fav ? 'Added to Favorites' : 'Removed from Favorites');
+}
+const goneIds = new Set(); // results deleted from a viewer: browse() skips what is left of them in its list
 async function deleteFileResult(f, meta) {
   const what = { audio: 'audio', video: 'video', '3d': '3D model' }[fileKind(f)] || 'file';
-  if (!(await confirmDialog(`Delete this ${what} from the PC? Its Drive copy goes to the Drive trash.`, 'Delete'))) return false;
+  const parts = resultParts(historyView.entries.get(meta.historyId) || asEntry(queue.items.find((q) => q.historyId === meta.historyId) || {}));
+  const text = parts.length > 1 ? `Delete all ${parts.length} files of this result from the PC? Their Drive copies go to the Drive trash.` : `Delete this ${what} from the PC? Its Drive copy goes to the Drive trash.`;
+  if (!(await confirmDialog(text, 'Delete'))) return false;
   let r;
   try { r = await api.deleteHistory([meta.historyId]); } catch (e) { toast(e.message, 8000); return false; }
   if (r.refused.length) { toast(`Not deleted: ${r.refused[0].reason}`, 8000); return false; }
   deleteThumb(thumbKey(f));
+  for (const p of parts) if (p.file) deleteThumb(thumbKey(p.file));
+  goneIds.add(meta.historyId);
   for (const q of queue.items) if (q.historyId === meta.historyId) q.deleted = true;
   toast('Deleted');
   paintThumbs();
@@ -446,19 +463,20 @@ function browse(list, i, { replace = false, dir = 0 } = {}) {
     for (const p of [modelViewer, audioPlayer, videoPlayer, fileSheet]) if (p.ov.isOpen) p.close({ quiet: true });
   }
   const to = (j, d) => browse(list, j, { replace: true, dir: d });
+  const gone = (x) => x.deleted || goneIds.has(x.historyId ?? x.meta?.historyId);
   if (it.image) {
     let a = i, b = i;
     while (a > 0 && list[a - 1].image) a--;
     while (b < list.length - 1 && list[b + 1].image) b++;
     const run = list.slice(a, b + 1);
     // Batch 42: entries deleted since the list was made are skipped.
-    const alive = (x) => x && !x.deleted && !x.item?.deleted;
+    const alive = (x) => x && !gone(x);
     const next = (d) => { let j = d < 0 ? a - 1 : b + 1; while (list[j] && !alive(list[j])) j += d < 0 ? -1 : 1; return alive(list[j]) ? j : -1; };
     const edge = { can: (d) => next(d) >= 0, go: (d) => to(next(d), d) };
     viewer.open(() => run, i - a, { edge, replace, dir });
     return;
   }
-  const step = (d) => { let j = i + d; while (list[j] && (list[j].deleted || list[j].item?.deleted)) j += d; return list[j] ? j : -1; }; // Batch 42: skip deleted
+  const step = (d) => { let j = i + d; while (list[j] && gone(list[j])) j += d; return list[j] ? j : -1; }; // Batch 42: skip deleted
   openFile(it.file, it.meta, { nav: { can: (d) => step(d) >= 0, go: (d) => to(step(d), d) }, replace, dir });
 }
 
@@ -937,7 +955,15 @@ let wasLocked = false;
 function paintThumbs() {
   const live = () => queue.items.filter((x) => !x.deleted); // deleted from the viewer's trash
   renderThumbs($('#thumbs'), live(), (it) => {
-    if (!it.image && it.files?.length) { openFile(it.files[0], { ...it.meta, historyId: it.historyId }); return; }
+    if (it.files?.length) {
+      // every file of every finished result, so a swipe goes on like in Files; opens at this one's main thing
+      const list = live().filter((x) => x.status === 'done').flatMap((x) => {
+        const meta = { ...x.meta, historyId: x.historyId, favorite: x.favorite };
+        return resultParts(asEntry(x)).map((p) => (p.file ? { file: p.file, meta, of: x } : p.image === x.image ? x : { ...x, key: `${x.key}:${p.image.filename}`, image: p.image, of: x }));
+      });
+      browse(list, list.findIndex((x) => x === it || x.of === it));
+      return;
+    }
     if (!it.image) { if (it.error) toast(it.error, 8000); return; }
     const done = live().filter((x) => x.image);
     viewer.open(live, done.indexOf(it));
