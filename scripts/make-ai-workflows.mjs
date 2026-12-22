@@ -554,12 +554,13 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const img = n('LoadImage', { image: 'example.png' }, 'Texture / photo #image');
   const model = n('ChordLoadModel', { ckpt_name: 'chord_v1.safetensors' }, 'CHORD: load model');
   const s = sizeOf(n, L(img));
-  // CHORD draws a dark rim along the edges of its picture: a texture that tiles gets a border from its other side first
+  // CHORD draws a dark rim along the edges of its picture and guesses each side by itself: a texture that tiles gets a
+  // border from its other side first, and the two versions of the edge are faded into each other when it comes off
   const rim = math(n, 'a // 16', { a: L(s.w, INT) }, 'Border: 1/16 of the width');
   const pad = n('ConceptWrapPad', { image: L(img), direction: 'auto', pixels: L(rim, INT) }, 'Border from the other side (if it tiles)');
   const estP = n('ChordMaterialEstimation', { chord_model: L(model), image: L(pad) }, 'CHORD: material estimation');
   const heightP = n('ChordNormalToHeight', { normal: L(estP, 1) }, 'CHORD: normal to height');
-  const cut = (link, what) => L(n('ConceptWrapCrop', { image: link, original: L(img), direction: 'auto', pixels: L(rim, INT) }, `${what}: border off`));
+  const cut = (link, what) => L(n('ConceptWrapCrop', { image: link, original: L(img), direction: 'auto', pixels: L(rim, INT), blend: true }, `${what}: border off, edges matched`));
   const est = { base: cut(L(estP, 0), 'Base colour'), normal: cut(L(estP, 1), 'Normal'), rough: cut(L(estP, 2), 'Roughness'), metal: cut(L(estP, 3), 'Metalness') };
   const height = cut(L(heightP), 'Height');
   // CHORD's normal comes out DirectX (a lit top edge reads dark green; checked on a brick wall), so OpenGL gets the green channel flipped

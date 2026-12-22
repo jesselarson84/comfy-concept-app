@@ -171,12 +171,15 @@ pad, crop = s.ConceptWrapPad(), s.ConceptWrapCrop()
 p = pad.pad(tile, 'auto', 16)[0]
 big = s.ConceptTileResize().resize(tile, 256)[0]
 small = s.ConceptTileResize().resize(tile, 48)[0]
-print(json.dumps({
+ramp = p + torch.linspace(0, .2, 160)[None, :, None, None] + torch.linspace(0, .2, 160)[None, None, :, None]  # a model that is off by more towards one side
+joins = [[ratio(crop.crop(ramp, tile, 'auto', 16, blend=b)[0], d) for d in (1, 2)] for b in (False, True)]
+print(json.dumps({'joins': joins,
   'kinds': [s.tiles(x) for x in (tile, photo, one)], 'padded': [list(p.shape), list(pad.pad(photo, 'auto', 16)[0].shape)],
   'back': bool(torch.equal(crop.crop(p, tile, 'auto', 16)[0], tile)), 'mask': list(crop.crop(p[..., 0], tile, 'auto', 16)[0].shape),
   'big': [list(big.shape), ratio(big, 1), ratio(big, 2)], 'small': [list(small.shape), ratio(small, 1), ratio(small, 2)],
   'photo': list(s.ConceptTileResize().resize(photo[:, :64], 256)[0].shape)}))`, { torch: true });
   assert.deepEqual(o.kinds, ['both', 'off', 'x']);
+  assert.ok(Math.min(...o.joins[0]) > 1.5 && Math.max(...o.joins[1]) <= 1.05, `edges that disagree are matched: ${o.joins}`);
   assert.deepEqual(o.padded, [[1, 160, 160, 3], [1, 128, 128, 3]]);
   assert.equal(o.back, true);
   assert.deepEqual(o.mask, [1, 128, 128], 'a mask-shaped map (CHORD roughness) is cropped too');

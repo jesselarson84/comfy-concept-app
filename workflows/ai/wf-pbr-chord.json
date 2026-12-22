@@ -165,11 +165,12 @@
     "pixels": [
      "6",
      1
-    ]
+    ],
+    "blend": true
    },
    "class_type": "ConceptWrapCrop",
    "_meta": {
-    "title": "Base colour: border off"
+    "title": "Base colour: border off, edges matched"
    }
   },
   "11": {
@@ -186,11 +187,12 @@
     "pixels": [
      "6",
      1
-    ]
+    ],
+    "blend": true
    },
    "class_type": "ConceptWrapCrop",
    "_meta": {
-    "title": "Normal: border off"
+    "title": "Normal: border off, edges matched"
    }
   },
   "12": {
@@ -207,11 +209,12 @@
     "pixels": [
      "6",
      1
-    ]
+    ],
+    "blend": true
    },
    "class_type": "ConceptWrapCrop",
    "_meta": {
-    "title": "Roughness: border off"
+    "title": "Roughness: border off, edges matched"
    }
   },
   "13": {
@@ -228,11 +231,12 @@
     "pixels": [
      "6",
      1
-    ]
+    ],
+    "blend": true
    },
    "class_type": "ConceptWrapCrop",
    "_meta": {
-    "title": "Metalness: border off"
+    "title": "Metalness: border off, edges matched"
    }
   },
   "14": {
@@ -249,11 +253,12 @@
     "pixels": [
      "6",
      1
-    ]
+    ],
+    "blend": true
    },
    "class_type": "ConceptWrapCrop",
    "_meta": {
-    "title": "Height: border off"
+    "title": "Height: border off, edges matched"
    }
   },
   "15": {

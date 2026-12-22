@@ -137,6 +137,20 @@ def wrap_px(direction, pixels, w, h):
     return (min(pixels, w) if direction in ("both", "x") else 0, min(pixels, h) if direction in ("both", "y") else 0)
 
 
+def overlap(image, dim, border):
+    """Fades the start of the picture inside the border into the border past its end: both show the same spot. The outer
+    quarter of the border, where a model may draw a rim, is not used."""
+    n = border - border // 4
+    if n < 2:
+        return image
+    size = image.shape[dim] - 2 * border
+    t = (torch.arange(n, dtype=image.dtype, device=image.device) + 0.5) / n
+    t = (t * t * (3 - 2 * t)).reshape([-1 if i == dim else 1 for i in range(image.dim())])
+    out = image.clone()
+    out.narrow(dim, border, n).copy_(image.narrow(dim, border + size, n) * (1 - t) + image.narrow(dim, border, n) * t)
+    return out
+
+
 class ConceptWrapPad:
     @classmethod
     def INPUT_TYPES(cls):
@@ -166,6 +180,8 @@ class ConceptWrapCrop:
             "original": ("IMAGE", {"tooltip": "The picture before Wrap Pad: its size tells how much the step enlarged it."}),
             "direction": (DIRECTIONS, {"default": "both"}),
             "pixels": ("INT", {"default": 32, "min": 0, "max": 1024, "tooltip": "The same border as in Wrap Pad."}),
+        }, "optional": {
+            "blend": ("BOOLEAN", {"default": False, "tooltip": "For a step that works out the picture as a whole (a material model): its two versions of the same spot, inside and in the border, are faded into each other, so the edges agree."}),
         }}
 
     RETURN_TYPES = ("IMAGE",)
@@ -173,11 +189,13 @@ class ConceptWrapCrop:
     CATEGORY = "concept/seamless"
     DESCRIPTION = "Cuts the border Wrap Pad added off again, enlarged along with the picture."
 
-    def crop(self, image, original, direction, pixels):
+    def crop(self, image, original, direction, pixels, blend=False):
         h, w = original.shape[1], original.shape[2]
         px, py = wrap_px(tiles(original) if direction == "auto" else direction, pixels, w, h)
         H, W = image.shape[1], image.shape[2]
         x, y = round(px * W / (w + 2 * px)), round(py * H / (h + 2 * py))
+        if blend:
+            image = overlap(overlap(image, 2, x), 1, y)
         return (image[:, y:H - y, x:W - x],)  # a mask-shaped map ([b,h,w]) too
 
 
