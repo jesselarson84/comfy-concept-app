@@ -136,7 +136,7 @@
         <!-- Batch 36: Qwen checks every finished picture by itself (best / problem badges); videos: Pick best take -->
         <span id="qwen-checked" class="qwen-checked" hidden><i class="i i-sparkles gm-icon" aria-hidden="true"></i><span></span></span>
         <button id="btn-pick-best" class="link pick-best" type="button" hidden>Pick best take</button>
-        <button id="btn-clear" class="link">clear finished</button>
+        <button id="btn-clear" class="link">Clear finished</button>
       </div>
       <div id="thumbs" class="thumbs"></div>
     </section>
@@ -154,5 +154,7 @@
       <button id="btn-edit-update" class="btn edit-update" type="button" hidden><i class="i i-check"></i><span id="edit-update-label">Update job</span></button>
     </footer>
   </div>
+  <!-- Short messages (ui/dom.js toast). Here from the start: a screen reader only reads out what changes in a status it knows. -->
+  <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

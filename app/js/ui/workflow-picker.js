@@ -10,6 +10,7 @@
 // out with no tag; tapping one says what is missing.
 import { h, toast } from './dom.js';
 import { openLayer } from './layers.js';
+import { arrowKeys } from './focus.js';
 import { SUBGROUPS } from '../lib/presets.js';
 import { dropdown } from './dropdown.js';
 import { presetInfoButton, presetCautionButton, closeInfo } from './info-tip.js';
@@ -115,7 +116,7 @@ export class WorkflowPicker {
       onkeydown: (e) => { if (e.key === 'Enter') this.pop.querySelector('.ent[data-preset]:not(.dis)')?.click(); } });
     this.btn.addEventListener('click', () => (this.pop.hidden ? this.open() : this.close()));
     this.scrim.addEventListener('click', () => this.close());
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.pop.hidden) this.close(); });
+    arrowKeys(this.pop, '.ent[data-preset]:not(.dis):not(.editing)');
   }
 
   setItems(items) { this.items = items; if (!this.pop.hidden) this.render(); }
@@ -134,7 +135,7 @@ export class WorkflowPicker {
   }
 
   // Opens on the tab of the current preset.
-  open() { const cur = this.items.find((w) => w.id === this.current); if (cur) this.tab = tabOf(cur); this.render(); this.pop.hidden = false; this.scrim.hidden = false; this.btn.classList.add('open'); this.btn.setAttribute('aria-expanded', 'true'); this.pop.querySelector('.ent.on')?.scrollIntoView({ block: 'nearest' }); if (!this.layer) this.layer = openLayer(() => this.close()); }
+  open() { const cur = this.items.find((w) => w.id === this.current); if (cur) this.tab = tabOf(cur); this.render(); this.pop.hidden = false; this.scrim.hidden = false; this.btn.classList.add('open'); this.btn.setAttribute('aria-expanded', 'true'); this.pop.querySelector('.ent.on')?.scrollIntoView({ block: 'nearest' }); if (!this.layer) this.layer = openLayer(() => this.close(), { panel: this.pop, first: this.pop.querySelector('.ent.on') }); }
   close() { const l = this.layer; this.layer = null; l?.release(); closeInfo(); this.query = ''; this.search.value = ''; this.pop.hidden = true; this.scrim.hidden = true; this.btn.classList.remove('open'); this.btn.setAttribute('aria-expanded', 'false'); this.editing = null; }
 
   render() {
@@ -188,7 +189,7 @@ export class WorkflowPicker {
   }
 
   #editRow(w) {
-    const input = h('input.input', { type: 'text', value: w.label, maxlength: 60, 'aria-label': 'Preset name' });
+    const input = h('input.input', { type: 'text', value: w.label, maxlength: 60, 'aria-label': 'Preset name', dataset: { ownEscape: '' } });
     // Presets saved from the node view: rename and move to another section / sub section.
     const opts = SECTIONS.flatMap((s) => (SUBGROUPS[s.key]?.length ? SUBGROUPS[s.key].map((sub) => [`${s.key}|${sub}`, `${s.label} › ${sub}`]) : [[`${s.key}|`, s.label]]));
     // Batch 15: the app's own dropdown (ui/dropdown.js); stays open after a pick.
@@ -200,7 +201,7 @@ export class WorkflowPicker {
       await this.onEditGraph?.(w, { name: n, group, subgroup: sub || null });
       this.editing = null; if (!this.pop.hidden) this.render();
     };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { this.editing = null; this.render(); } });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { e.stopPropagation(); this.editing = null; this.render(); } });
     // No keyboard on open (found on the phone: it covered the "Move to" row);
     // just bring both rows into view.
     setTimeout(() => this.pop.querySelector('.ent-edit-wrap')?.scrollIntoView({ block: 'nearest' }), 0);

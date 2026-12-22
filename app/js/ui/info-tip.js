@@ -4,7 +4,7 @@
 // Tap (i) = open the popover under it; tap it again, tap anywhere else or press
 // Escape = close. Works with touch, mouse and keyboard (it is a real <button>
 // with an accessible name "About <setting>" and aria-expanded). The popover is
-// role="dialog" (non-modal) and named after the setting. The buttons carry
+// role="dialog" and named after the setting. The buttons carry
 // data-keep-live so they stay usable while a run locks the form.
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
@@ -23,7 +23,6 @@ function ensurePop() {
   document.body.append(pop);
   // Outside tap closes (pointerdown, so it also works before a scroll starts).
   document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest?.('.info-btn')) closeInfo(); }, true);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { const b = owner; closeInfo(); b?.focus(); } });
   // Keyboard sweep (Dec 2026): the keyboard hiding (the tap on this very button took focus off a text box)
   // resizes the page right AFTER the popup opened. It used to close here, so the first tap seemed swallowed.
   // Now it follows its button; it closes only when the button is gone from the page.
@@ -72,7 +71,7 @@ export function openInfo(btn, label, text) {
   btn.setAttribute('aria-expanded', 'true');
   btn.classList.add('on');
   place(btn);
-  layer ||= openLayer(() => { layer = null; closeInfo(); });
+  layer ||= openLayer(() => { layer = null; closeInfo(); }, { panel: pop });
 }
 
 /** Batch 32: the ⓘ on a preset row in the picker; the card is built when it opens. */

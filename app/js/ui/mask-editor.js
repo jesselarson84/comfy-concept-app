@@ -352,7 +352,7 @@ export class MaskSlot {
     if (src) pv.src = src;
     const empty = h('i.i.i-image.ref-empty', { 'aria-hidden': 'true', hidden: !!src });
     this.container.append(h('div.ref-slot.mask-slot', { dataset: { mask: spec.node } },
-      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Mask'), infoButton('Mask', spec.info || infoFor('mask'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.editor?.forget(); this.render(this.spec, this.source); this.onChange?.(); } }, 'clear') : null),
+      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Mask'), infoButton('Mask', spec.info || infoFor('mask'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.editor?.forget(); this.render(this.spec, this.source); this.onChange?.(); } }, 'Clear') : null),
       h('div.ref-body', {}, pv, empty),
       h('div.ref-buttons.one', {}, h('button.btn', { type: 'button', dataset: { act: 'paint' }, disabled: !this.source, onclick: () => this.paint() }, 'Paint'))));
   }

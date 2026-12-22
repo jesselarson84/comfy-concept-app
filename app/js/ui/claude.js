@@ -11,7 +11,7 @@
 //   - VariationsSheet: "Added N jobs to the batch — not started".
 // Batch 31: the separate "Ask Claude about this / N pictures" sheet (AskSheet) is gone.
 // Nothing here talks to the API key: requests go to this app's server (/api/claude/ask).
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead } from './dom.js';
 import { speechSupport, listen } from '../lib/speech.js';
 import { viewUrl } from '../comfy-client.js';
 import { openLayer } from './layers.js';
@@ -143,7 +143,6 @@ export function renderMarkdown(text) {
       : h('p.cl-p', {}, inl(b.c))));
 }
 
-/** A bottom sheet with a scrim; Escape and a tap on the scrim close it. */
 /** The Claude panel's full-screen picture: pinch to zoom, drag when zoomed, tap anywhere to go back to the chat.
  *  Batch 54: a tap is a finger that moved under ~24 px for under ~500 ms and was never two fingers (the old 8 px was smaller than a
  *  tablet fingertip, so a tap that wobbled a little did nothing). A pinch or a drag while zoomed never closes. */
@@ -179,27 +178,27 @@ export function openFullPicture(src, label = '') {
   ov.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); if (!pts.size) reset(); });
   ov.addEventListener('dblclick', () => { sc = 1; tx = 0; ty = 0; apply(); });
   document.body.append(ov);
-  layer = openLayer(() => { layer = null; ov.remove(); });
+  layer = openLayer(() => { layer = null; ov.remove(); }, { panel: ov });
 }
 
+const beside = () => matchMedia('(orientation: landscape) and (min-width: 900px)').matches; // as in styles.css
+
+/** A bottom sheet with a scrim; the X, a tap on the scrim, Back and Escape close it. */
 class Sheet {
   show(el) {
     this.close();
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.el = el;
-    this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
+    this.el.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(this.scrim, this.el);
-    // batch 40: Escape on the document (the input loses focus while Claude answers) and Android Back (layer)
-    this.onDocKey = (e) => { if (e.key === 'Escape' && this.isOpen) this.close(); };
-    document.addEventListener('keydown', this.onDocKey);
-    this.layer = openLayer(() => this.close());
+    // a tablet sideways: the chat sits beside the page, which stays in use, so Tab may go there
+    this.layer = openLayer(() => this.close(), { panel: this.el, trap: () => !(this.el?.classList.contains('cl-chat-sheet') && beside()) });
     if (this.el.classList.contains('cl-chat-sheet')) document.body.classList.add('chat-open'); // the toast moves out of the way
   }
   get isOpen() { return !!this.el?.isConnected; }
   close() {
     this.talk?.session?.cancel?.(); this.onClose?.(); this.onClose = null; this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
     document.body.classList.remove('chat-open');
-    if (this.onDocKey) { document.removeEventListener('keydown', this.onDocKey); this.onDocKey = null; }
     const l = this.layer; this.layer = null; l?.release();
   }
 }
@@ -252,8 +251,7 @@ export class ClaudeSheet extends Sheet {
       talk.busy = false;
     } });
     const el = h('div.sheet.claude-sheet', { role: 'dialog', 'aria-label': title, dataset: { mode } },
-      h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, this.model === 'qwen' ? this.icon?.(18) || null : claudeLogo(18), title), keys.length > 1 ? modelSwitch(() => this.model, (k) => { this.model = k; }, keys) : null),
+      sheetHead([this.model === 'qwen' ? this.icon?.(18) || null : claudeLogo(18), title], () => this.close(), keys.length > 1 ? modelSwitch(() => this.model, (k) => { this.model = k; }, keys) : null),
       out, talk.root,
       question ? null : h('span.cl-hint', {}, negative ? 'Only the negative prompt is written; nothing else changes. You press Run. Qwen is free and runs on your PC.' : 'Qwen writes the prompt. Ask for something this preset can’t make (a video, music, a 3D model) and it switches to the preset that can. You press Run. Qwen is free and runs on your PC.'));
     this.show(el);
@@ -424,13 +422,11 @@ export class ChatSheet extends Sheet {
     } });
     this.view = { paint, paintScreen, talk };
     const el = h('div.sheet.claude-sheet.cl-chat-sheet', { role: 'dialog', 'aria-label': 'Claude', dataset: { mode: 'chat', screen: screen.id } },
-      h('div.cl-grab', { 'aria-hidden': 'true' }),
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, claudeLogo(18), 'Claude', label), modelSwitch(() => this.model, (k) => { this.model = k; }),
+      sheetHead([claudeLogo(18), 'Claude', label], () => this.close(), modelSwitch(() => this.model, (k) => { this.model = k; }),
         h('button.link.cl-newchat', { type: 'button', title: 'Start a new chat', 'aria-label': 'New chat', dataset: { act: 'chat-new' }, onclick: () => {
           if (this.pending) { toast('Wait for Claude to answer first'); return; }
           chat.length = 0; saveChat(chat); paint(); talk.ta.focus();
-        } }, 'New chat'),
-        h('button.icon-btn.cl-close', { type: 'button', title: 'Close', 'aria-label': 'Close', dataset: { act: 'chat-close' }, onclick: () => this.close() }, h('i.i.i-x'))),
+        } }, 'New chat')),
       attach, log, talk.root,
       h('span.cl-hint', {}, 'ComfyUI and this app only. Never runs, queues or deletes anything. Closing the app or tapping New chat clears this chat.'));
     this.show(el);
@@ -448,7 +444,7 @@ export class VariationsSheet {
     this.close();
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.el = h('div.sheet.claude-sheet.cl-variations', { role: 'dialog', 'aria-label': 'Variations' },
-      h('div.cl-sheet-head', {}, h('span.cl-title', {}, claudeLogo(14), `Added ${rows.length} ${rows.length === 1 ? 'job' : 'jobs'} to the batch — not started`)),
+      sheetHead([claudeLogo(18), `Added ${rows.length} ${rows.length === 1 ? 'job' : 'jobs'} to the batch — not started`], () => this.close()),
       h('span.cl-hint', {}, 'Only what\'s listed changes between jobs. Edit or delete any of them, then start the batch yourself.'),
       h('div.cl-jobs', {}, ...rows.map((r, i) => h('div.cl-job', { dataset: { job: r.ids[0] } },
         h('span.cl-n', {}, String(i + 1)),
@@ -459,7 +455,7 @@ export class VariationsSheet {
         h('button.btn.cl-strong', { type: 'button', dataset: { act: 'open-batch' }, onclick: () => { this.close(); onOpenBatch(); } }, 'Open batch')),
       h('span.cl-cost.right', {}, `Opus · ${fmtCost(cost)}`));
     document.body.append(this.scrim, this.el);
-    this.layer = openLayer(() => { this.layer = null; this.close(); }); // Batch 43: Android Back closes it
+    this.layer = openLayer(() => { this.layer = null; this.close(); }, { panel: this.el }); // Batch 43: Android Back closes it
   }
   close() { const l = this.layer; this.layer = null; l?.release(); this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null; }
 }

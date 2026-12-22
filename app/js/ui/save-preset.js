@@ -9,7 +9,7 @@
 // (overwrite it) or Save as new. Built-in presets are never overwritten: saving
 // from one always makes a new preset.
 // -----------------------------------------------------------------------------
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead } from './dom.js';
 import { openLayer } from './layers.js';
 import { detectControls } from '../lib/workflow-detect.js';
 import { SUBGROUPS } from '../lib/presets.js';
@@ -83,15 +83,15 @@ export class SavePresetSheet {
     this.close();
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.el = h('div.sheet.save-preset', { role: 'dialog', 'aria-label': 'Save as preset' },
-      h('div.sheet-title', {}, mine ? `Save "${t.label}"` : 'Save as preset'),
+      sheetHead(mine ? `Save "${t.label}"` : 'Save as preset', () => this.close()),
       mine ? null : t.ai ? h('p.sp-note.muted', {}, `${t.label} itself stays as it is; this saves a new preset.`) : null,
       h('label.sp-row', {}, h('span.sp-label', {}, 'Name'), name),
       h('div.sp-row', {}, h('span.sp-label', {}, 'Section'), section),
       subRow, controls,
       h('div.sp-actions', {}, btn('Cancel', 'cancel', '', () => this.close()), ...actions));
-    this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') this.close(); if (e.key === 'Enter' && e.target === name) actions.at(-1).click(); });
+    this.el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && e.target === name) actions.at(-1).click(); });
     document.body.append(this.scrim, this.el);
-    this.layer = openLayer(() => this.close());
+    this.layer = openLayer(() => this.close(), { panel: this.el });
   }
 
   get isOpen() { return !!this.el?.isConnected; }

@@ -18,7 +18,7 @@
 // The floating Claude button knows this screen (screen()) and may fill in the preview
 // prompts (setSamplePrompts); it never starts anything.
 // -----------------------------------------------------------------------------
-import { h } from './dom.js';
+import { h, sheetHead } from './dom.js';
 import { dropdown } from './dropdown.js';
 import { openLayer, whenIdle } from './layers.js';
 import { viewUrl } from '../comfy-client.js';
@@ -29,7 +29,7 @@ import { loraInfoButton, loraCard } from './lora-info-card.js';
 import {
   TRAINABLE, FAMILIES, RESOLUTIONS, SETTING_LIMITS, slugify, comfySteps, trainMinutes, durationText, trainingGraph,
   defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, jobMinutes, sampleCost, fmtSize, trainingChecklist,
-  defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, KLEIN_LICENCE,
+  defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, KLEIN_LICENSE,
   displayName, loraType, foldOlder, filterLibrary, sections,
 } from '../lib/loras.js';
 
@@ -243,7 +243,7 @@ export class LoraManager {
     if (this.root.hidden) return;
     // batch 40 (item 176): Back on the captions step goes to set-up, not out of the LoRA screen
     const wantCap = this.tab === 'train' && this.draft.step === 'captions';
-    if (wantCap && !this.capLayer) this.capLayer = openLayer(() => { this.capLayer = null; this.draft.step = 'setup'; this.paint(); });
+    if (wantCap && !this.capLayer) this.capLayer = openLayer(() => { this.capLayer = null; this.draft.step = 'setup'; this.paint(); }, { escape: false });
     else if (!wantCap && this.capLayer) { const l = this.capLayer; this.capLayer = null; l.release(); }
     const n = (this.queue?.jobs || []).filter((j) => j.state === 'waiting' || j.running).length;
     const tab = (k, label) => h(`button.lm-tab${this.tab === k ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(this.tab === k), dataset: { tab: k }, onclick: () => this.setTab(k) }, label);
@@ -455,7 +455,7 @@ export class LoraManager {
     const fam = dropdown({ label: 'Model it is for', value: st.family, options: fams, onChange: (v) => { st.family = v; } });
     const go = h('button.btn.primary', { type: 'button', dataset: { act: 'lm-upload' }, onclick: () => send() }, 'Add');
     const el = h('div.sheet.lm-import', { role: 'dialog', 'aria-label': 'Add a LoRA' },
-      h('div.cl-grab', { 'aria-hidden': 'true' }), h('b.lm-sheet-t', {}, 'Add a LoRA'),
+      sheetHead('Add a LoRA', () => close()),
       fileBtn, pick, h('div.lt-label', {}, 'Name'), name, h('div.lt-label', {}, 'Model it is for'), fam,
       h('p.muted.lm-note', {}, 'It goes in ComfyUI\'s output/loras/concept/<model>/ folder with the LoRAs you trained, and shows up in the picker for that model.'),
       status, go);
@@ -480,7 +480,7 @@ export class LoraManager {
       xhr.send(st.file);
     };
     document.body.append(scrim, el);
-    lay = openLayer(() => close());
+    lay = openLayer(() => close(), { panel: el });
   }
 
   // ---- Train ----------------------------------------------------------------------
@@ -550,7 +550,7 @@ export class LoraManager {
       h('div.lt-label', {}, 'Base model'), h('div.lt-models', {}, seg('family', this.models().map(([k, m]) => [k, m.label]))),
       this.checklist(),
       this.toolkit ? this.advanced() : null,
-      d.family === 'flux3' ? h('p.lt-licence', { role: 'note', dataset: { act: 'lt-licence' } }, KLEIN_LICENCE) : null,
+      d.family === 'flux3' ? h('p.lt-license', { role: 'note', dataset: { act: 'lt-license' } }, KLEIN_LICENSE) : null,
       h('p.lt-note', {}, `${video}Qwen writes the captions on the PC, all in one style; you can check and edit them before training.${this.toolkit === false ? ' AI Toolkit is not set up on the PC, so ComfyUI\'s own (slow) training node trains it: one at a time, no queue.' : ''}`),
       d.error ? h('p.lt-err', { role: 'alert' }, d.error) : null,
       h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lt-captions' }, onclick: () => this.captions() }, 'Next: captions')));

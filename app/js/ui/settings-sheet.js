@@ -8,7 +8,7 @@
 // Batch 31: Claude is its own card: Use Claude · Model (Opus 5.5 or Sonnet 5.5,
 //   default Opus) · Pictures per message (default 12, with what it costs) · this
 //   month's spend · Monthly limit (default $50) · API key.
-import { h, toast } from './dom.js';
+import { h, toast, slideSwitch } from './dom.js';
 import * as api from '../api.js';
 import { claudeLogo, MODEL_NAMES } from './claude.js';
 import { kidCard } from './kid-mode.js';
@@ -146,15 +146,15 @@ export class SettingsSheet {
     const kidOn = !!this.kid?.device?.kid; // Kid mode: Claude's card is hidden (the PC refuses changes too)
     this.body.replaceChildren(
       group(h('span.st-section', {}, h('i.i.i-settings'), 'General'),
-        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), reset)),
+        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), slideSwitch(reset))),
       // Batch 44: cover art for audio (server/covers.js)
       this.covers && !kidOn ? group(h('span.st-section', {}, h('i.i.i-image'), 'Audio'),
         h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Cover new audio automatically'), h('small', {}, 'After a song or voice clip is made, Qwen writes a picture prompt from what it was made from and Z-Image Turbo paints a square cover. It shows on the tile and in the player, and goes inside the file when you Download or Share. Turn it off to make covers only with the Cover button in the player.')),
-          h('input', { type: 'checkbox', role: 'switch', id: 'st-covers', checked: !!this.covers.auto, 'aria-label': 'Cover new audio automatically',
-            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } }))) : '',
+          slideSwitch(h('input', { type: 'checkbox', role: 'switch', id: 'st-covers', checked: !!this.covers.auto, 'aria-label': 'Cover new audio automatically',
+            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } })))) : '',
       kidCard(this),
       kidOn ? '' : group(h('span.st-section', {}, claudeLogo(18), 'Claude'),
-      h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), sw),
+      h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), slideSwitch(sw)),
       this.pendingEnable ? h('p.st-ask', { role: 'alert' }, 'Add your API key below to turn Claude on.') : null,
       h('div.st-row', {}, h('span.st-lbl', {}, 'This month'),
         h('div.st-bar', {}, h('i', { style: { width: `${pct}%` } })),

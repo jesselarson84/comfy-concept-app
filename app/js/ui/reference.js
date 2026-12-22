@@ -52,7 +52,7 @@ export class ReferenceSlots {
       const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: (e) => e.target.files[0] && this.upload(slot.node, e.target.files[0]) });
       const label = slotName(slot.title, slots.length > 1 ? `Image ${slot.node}` : undefined);
       const box = h('div.ref-slot', { dataset: { node: slot.node }, onpointerdown: () => { this.active = slot.node; } },
-        h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, label), infoButton(label, slot.info)), set ? h('button.link', { onclick: () => { delete this.values[slot.node]; this.render(this.slots); this.onChange?.(); } }, 'clear') : null),
+        h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, label), infoButton(label, slot.info)), set ? h('button.link', { onclick: () => { delete this.values[slot.node]; this.render(this.slots); this.onChange?.(); } }, 'Clear') : null),
         h('div.ref-body', {}, preview, empty),
         h('div.ref-buttons', {},
           h('button.btn', { dataset: { from: 'gallery' }, onclick: () => this.openGallery(slot.node, fileIn) }, 'Gallery'), // batch 32: was "Pick"

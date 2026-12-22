@@ -8,7 +8,8 @@
 //   ← → keys        -> the same on a keyboard
 // Drags that start on a control (scrub bar, buttons, the waveform, the 3D canvas)
 // keep their own meaning.
-import { h } from './dom.js';
+import { h, calm } from './dom.js';
+import { isTopView } from './layers.js';
 
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
@@ -18,7 +19,7 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
  * Files page behind it would flash through (fixed after PR 38).
  */
 export function slideIn(content, dir) {
-  if (!dir || !content?.animate) return;
+  if (!dir || !content?.animate || calm()) return;
   content.animate([{ transform: `translateX(${dir * 18}%)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: EASE });
 }
 
@@ -47,7 +48,7 @@ export function swipeNav({ root, surface, visual = surface, ignore = () => false
     setTimeout(() => { place(0); busy = false; n.go(dir); }, from ? 140 : 0);
   }
   document.addEventListener('keydown', (e) => {
-    if (root.hidden || !nav || e.target.closest?.('input, textarea, [contenteditable]')) return;
+    if (!isTopView(root) || !nav || e.target.closest?.('input, textarea, [contenteditable]')) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); go(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
   });
 

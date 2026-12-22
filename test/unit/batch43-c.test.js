@@ -76,7 +76,7 @@ test('323: a paste does not go to a slot of the last preset', () => {
 test('327: Back closes the Aspect grid, info tips and Claude\'s batch sheet', () => {
   assert.match(read('app/js/ui/prompt-panel.js'), /this\.aspectLayer = openLayer\(/);
   assert.match(read('app/js/ui/info-tip.js'), /layer \|\|= openLayer\(/);
-  assert.match(read('app/js/ui/claude.js'), /this\.layer = openLayer\(\(\) => \{ this\.layer = null; this\.close\(\); \}\); \/\/ Batch 43/);
+  assert.match(read('app/js/ui/claude.js'), /this\.layer = openLayer\(\(\) => \{ this\.layer = null; this\.close\(\); \}, \{ panel: this\.el \}\); \/\/ Batch 43/);
 });
 
 // ---- slots, Change it, LoRA picks (281, 320, 296, 277, 321) -----------------------------------------

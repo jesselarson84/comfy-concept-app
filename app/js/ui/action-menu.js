@@ -9,6 +9,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
+import { arrowKeys } from './focus.js';
 import { onViewport } from './viewport.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -64,10 +65,6 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
 }
 
 export class ActionMenu {
-  constructor() {
-    this.onKey = (e) => { if (e.key === 'Escape' && this.el) { e.stopPropagation(); this.close(); } };
-  }
-
   get isOpen() { return !!this.el; }
 
   open(anchor, groups) {
@@ -91,9 +88,8 @@ export class ActionMenu {
     // Keyboard sweep: the keyboard hiding moves the page after the menu opened; follow the button.
     this.offVp = onViewport(() => this.#place());
     anchor.setAttribute('aria-expanded', 'true');
-    document.addEventListener('keydown', this.onKey, true);
-    this.layer = openLayer(() => this.close(true)); // batch 40: Back closes the menu first
-    this.el.querySelector('.amenu-row')?.focus({ preventScroll: true });
+    arrowKeys(this.el, '.amenu-row');
+    this.layer = openLayer(() => this.close(), { panel: this.el, first: this.el.querySelector('.amenu-row') }); // batch 40: Back closes the menu first
   }
 
   /** Under the button, right edges lined up (kept on screen); above it when there is no room below. */
@@ -118,7 +114,6 @@ export class ActionMenu {
     this.offVp?.(); this.offVp = null;
     this.scrim.remove(); this.el.remove(); this.scrim = this.el = null;
     this.anchor?.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('keydown', this.onKey, true);
     const l = this.layer; this.layer = null; l?.release();
   }
 }
