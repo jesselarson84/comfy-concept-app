@@ -660,7 +660,8 @@ export class LoraBuilder {
 
   /** Is the clean start made from a picture that is no longer the first starting picture? (src: what it was made from) */
   baseStale() {
-    const p = this.p, b = [...p.vars].reverse().find((v) => v.cat === 'base' && v.src);
+    // a change Claude made before batch 54 was drawn from the clean start itself: that says nothing about the starting picture
+    const p = this.p, bases = p.vars.filter((v) => v.cat === 'base'), b = bases.findLast((v) => v.src && !bases.some((x) => sameImage(x.image, v.src)));
     return !!b && !!p.starts[0] && !sameImage(b.src, p.starts[0]);
   }
   /** Forget the clean start and everything known from it (the other pictures are the caller's business). */
