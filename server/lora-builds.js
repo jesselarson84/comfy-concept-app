@@ -45,6 +45,20 @@ export function cleanProject(p, id) {
   };
 }
 
+// Kid mode: the texts of a build a kid device sees only for its own builds (names, types and pictures stay visible).
+const KID_TEXT = ['look', 'keepNote', 'ideas', 'identity'], KID_VAR_TEXT = ['prompt', 'label', 'instructions'];
+const blank = (o, keys) => ({ ...o, ...Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, Array.isArray(o[k]) ? [] : ''])) });
+export const kidBuild = (p) => ({ ...blank(p, KID_TEXT), vars: p.vars.map((v) => blank(v, KID_VAR_TEXT)), other: true });
+/** A kid device's save, with the stored text put back where it was sent none of it (own false) or a placeholder (hidden). */
+export function keepBuildText(sent, was, { own, hidden }) {
+  const shown = (s, w) => (s === hidden && typeof w === 'string' ? w : !s || !w || typeof s !== 'object' || typeof w !== 'object' ? s
+    : Array.isArray(s) ? s.map((x, i) => shown(x, w[i])) : Object.fromEntries(Object.entries(s).map(([k, x]) => [k, shown(x, w[k])])));
+  const keep = (s, w, keys) => (!s || !w ? s : { ...shown(s, w), ...(own ? {} : Object.fromEntries(keys.filter((k) => w[k]).map((k) => [k, w[k]]))) });
+  const old = new Map(was.vars.map((v) => [v.id, v]));
+  const { vars, ...rest } = sent;
+  return { ...keep(rest, was, KID_TEXT), vars: (Array.isArray(vars) ? vars : []).map((v) => keep(v, old.get(v?.id), KID_VAR_TEXT)) };
+}
+
 export function createLoraBuilds({ dataDir, trainer = null, log = () => {} }) {
   const dir = path.join(dataDir, 'lora-builds');
   const file = (id) => path.join(dir, `${id}.json`);
@@ -74,10 +88,10 @@ export function createLoraBuilds({ dataDir, trainer = null, log = () => {} }) {
 
   const get = (id) => { if (!ID.test(id)) throw bad(404, 'Not found'); const p = read(id); if (!p) throw bad(404, 'Not found'); return p; };
 
-  function save(id, body, { create = false } = {}) {
+  function save(id, body, { create = false, device } = {}) {
     // Batch 42: an autosave (put) for a build that was deleted must not bring it back.
     if (!create && !fs.existsSync(file(id))) throw bad(404, 'Not found');
-    const p = cleanProject(body?.project ?? body, id);
+    const p = { ...cleanProject(body?.project ?? body, id), device }; // device: the tag of the device that made it (server/index.js), never the client's
     if (JSON.stringify(p).length > MAX_BYTES) throw bad(413, 'This build is too big to save');
     fs.mkdirSync(dir, { recursive: true });
     const tmp = file(id) + '.tmp';
@@ -86,15 +100,15 @@ export function createLoraBuilds({ dataDir, trainer = null, log = () => {} }) {
     return p;
   }
 
-  function create(body) {
+  function create(body, device) {
     const seed = newProject({ type: body?.project?.type });
     const id = seed.id;
-    return save(id, { project: { ...seed, ...(body?.project || {}), id } }, { create: true });
+    return save(id, { project: { ...seed, ...(body?.project || {}), id } }, { create: true, device });
   }
 
-  function put(id, body) {
+  function put(id, body, device) {
     if (!ID.test(id)) throw bad(404, 'Not found');
-    return save(id, body);
+    return save(id, body, { device: read(id)?.device || device });
   }
 
   function remove(id) {

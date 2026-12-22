@@ -67,6 +67,8 @@ const INPUT_MEDIA = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|mp4|webm|mov|mkv|avi|m
 const VIDEO = /\.(mp4|webm|mov|mkv|avi|m4v)$/i;
 const PIN_RE = /^\d{4,8}$/;
 const MAX_DEVICES = 200; // Batch 42
+const JOB_MS = 6 * 3600e3; // how long a kid job waits for its picture check
+const MAX_OWNERS = 2000;
 const MAX_TRIES = 5, LOCK_MS = 60000;
 
 export const BLOCK_MESSAGE = 'Kid mode stopped this one. Try a different idea!';
@@ -100,14 +102,19 @@ function wordRegex(list) {
   const parts = list.map((w) => normalize(w.endsWith('*') ? w.slice(0, -1) : w).split(' ').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(' ') + (w.endsWith('*') ? '\\w*' : 's?'));
   return new RegExp(`(?:^|\\s)(${parts.join('|')})(?=\\s|$)`, 'i');
 }
-const BASE_RE = wordRegex(DEFAULT_WORDS);
-/** The first listed word in text, or null. words: the list (default: DEFAULT_WORDS). */
+/** A list with its patterns ready: building them for every text checked made kid devices slow for everyone. */
+export function compileWords(words) {
+  const list = words.filter(Boolean);
+  const single = list.filter((w) => !/([a-z])\1/i.test(normalize(w.replace(/\*$/, ''))));
+  return { list, re: list.length ? wordRegex(list) : null, single: single.length ? wordRegex(single) : null };
+}
+const BASE = compileWords(DEFAULT_WORDS);
+/** The first listed word in text, or null. words: a list, or one from compileWords (default: DEFAULT_WORDS). */
 export function wordHit(text, words = null) {
   // "cum laude" is a degree, not the listed word.
   const n = normalize(String(text || '').replace(/\b(?:magna |summa )?cum[\s-]+laude\b/gi, ' '));
-  const list = words && words !== DEFAULT_WORDS ? words.filter(Boolean) : null;
-  if (list && !list.length) return null;
-  const re = list ? wordRegex(list) : BASE_RE;
+  const { re, single } = !words || words === DEFAULT_WORDS ? BASE : Array.isArray(words) ? compileWords(words) : words;
+  if (!re) return null;
   const m = re.exec(n);
   if (m) return m[1];
   // Spelled out with gaps ("p o r n", "n.u.d.e" -> "n u d e"): runs of single letters joined up.
@@ -119,13 +126,11 @@ export function wordHit(text, words = null) {
   if (squeezed3 !== n) { const m3 = re.exec(squeezed3); if (m3) return m3[1]; }
   const squeezed = n.replace(/([a-z])\1+/g, '$1');
   if (squeezed !== n) {
-    const single = (list || DEFAULT_WORDS).filter((w) => !/([a-z])\1/i.test(normalize(w.replace(/\*$/, ''))));
-    const m4 = (single.length ? (list ? wordRegex(single) : SINGLE_RE) : null)?.exec(squeezed);
+    const m4 = single?.exec(squeezed);
     if (m4) return m4[1];
   }
   return null;
 }
-const SINGLE_RE = wordRegex(DEFAULT_WORDS.filter((w) => !/([a-z])\1/i.test(normalize(w.replace(/\*$/, '')))));
 
 /** True when a /comfy path is not plain: % escapes, //, backslashes or dot segments in the raw url
  *  (query string ignored). Kid devices get 403 for these so the gate cannot be dodged by an alias
@@ -346,7 +351,22 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   const verdicts = new Map(); // prompt text -> { ok, category, reason, at } (Qwen answers, 1 day)
   const inflight = new Map(); // scan key -> promise
   const jobs = new Map(); // promptId -> { device, text, at } kid jobs not checked yet
+  const owners = new Map(); // Batch 43: promptId -> the device that queued it (a kid device sees only its own jobs in ComfyUI's history and queue)
   let watchTimer = null;
+  // Both are kept on disk: a restart used to forget them, so those results were never checked and could be filed to Drive.
+  const jobsFile = path.join(dataDir, 'kid-safe-jobs.json');
+  try {
+    const d = JSON.parse(fs.readFileSync(jobsFile, 'utf8'));
+    for (const [id, j] of Object.entries(d.jobs || {})) if (j && now() - j.at < JOB_MS) jobs.set(id, { device: String(j.device || 'a kid device'), text: String(j.text || ''), at: j.at });
+    for (const [id, dev] of Array.isArray(d.owners) ? d.owners : []) if (typeof id === 'string' && typeof dev === 'string') owners.set(id, dev);
+  } catch {}
+  function saveJobs() {
+    try {
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(jobsFile + '.tmp', JSON.stringify({ jobs: Object.fromEntries(jobs), owners: [...owners] }));
+      fs.renameSync(jobsFile + '.tmp', jobsFile);
+    } catch (e) { log(`kidsafe: could not save the kid jobs: ${e.message}`); }
+  }
 
   function saveNow() { clearTimeout(saveTimer); saveTimer = null; fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 2)); fs.renameSync(tmp, file); }
   function saveSoon() { if (!saveTimer) saveTimer = setTimeout(() => { try { saveNow(); } catch (e) { log(`kidsafe: save failed: ${e.message}`); } }, 30000); saveTimer.unref?.(); }
@@ -361,7 +381,20 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     scanTimer.unref?.();
   }
   /** The word list: the parent's (data/kid-safe-words.txt) or the default. */
-  const wordList = () => { try { return fs.readFileSync(wordsFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')); } catch { return DEFAULT_WORDS; } };
+  // Kept in memory with its patterns: a list sent to a kid device is thousands of texts, and each one read the file again.
+  // The file's date and size are looked at once a second at most (it may be edited by hand); a save in the app drops it at once.
+  let words = null, wordsAt = 0, wordsStamp = '';
+  function wordRules() {
+    if (words && Math.abs(Date.now() - wordsAt) < 1000) return words;
+    let stamp = 'default'; try { const st = fs.statSync(wordsFile); stamp = `${st.mtimeMs}|${st.size}`; } catch {}
+    if (!words || stamp !== wordsStamp) {
+      let list = DEFAULT_WORDS;
+      try { list = fs.readFileSync(wordsFile, 'utf8').split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')); } catch {}
+      words = compileWords(list); wordsStamp = stamp;
+    }
+    wordsAt = Date.now();
+    return words;
+  }
 
   // ---- devices ----
   const kidCount = () => Object.values(data.devices).filter((d) => d.kid).length;
@@ -369,7 +402,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   function device(id, ua) {
     if (!id) return null;
     let d = data.devices[id];
-    if (!d && Object.keys(data.devices).length >= MAX_DEVICES) {
+    if (!d && isFull()) {
       // Batch 42: forged cookie ids must not each get a record + a disk write: past the cap they share one transient "unknown" device.
       return { name: 'Unknown device', kid: !!(data.newDevicesKid && data.pin), firstSeen: now(), lastSeen: now(), unknown: true };
     }
@@ -423,21 +456,35 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     return { pinSet: !!data.pin, device: d ? { name: d.name, kid: !!d.kid } : null, kidDevices: kidCount(), check: classifier?.status?.() || { state: 'missing' } };
   }
   /** This device on (no PIN needed) or off (parent PIN). */
-  function setThisDevice(devId, { on, pin }) {
+  function setThisDevice(devId, { on, pin }, ua) {
+    if (!data.devices[devId] && (!on || pin) && isFull()) { checkPin(pin, devId); admit(devId, ua); }
     const d = data.devices[devId];
-    if (!d) throw err(400, 'This device is not known yet. Reload the app.');
+    if (!d) throw err(400, isFull() ? 'The device list is full. Open Parent controls here once (with the PIN), then try again.' : 'This device is not known yet. Reload the app.');
     if (on) { if (!data.pin) throw err(400, 'Set a parent PIN first'); d.kid = true; saveNow(); warm(); }
     else { checkPin(pin, devId); d.kid = false; saveNow(); }
     return status(devId);
+  }
+  const isFull = () => Object.keys(data.devices).length >= MAX_DEVICES;
+  /** A device past the limit, let in by the parent PIN (only then: a forged cookie must stay cheap): the one unseen
+   *  for the longest makes room. A kid device is never removed (it would come back as an ordinary one). */
+  function admit(devId, ua) {
+    if (!devId || data.devices[devId]) return;
+    if (isFull()) {
+      const old = Object.entries(data.devices).filter(([, d]) => !d.kid).sort((a, b) => (a[1].lastSeen || 0) - (b[1].lastSeen || 0))[0];
+      if (old) delete data.devices[old[0]];
+    }
+    data.devices[devId] = { name: deviceName(ua), kid: data.newDevicesKid, firstSeen: now(), lastSeen: now() };
+    saveNow();
   }
   // ---- parent controls (every call carries the PIN) ----
   function parentView() {
     const devices = Object.entries(data.devices).filter(([, d]) => d.kid || now() - (d.lastSeen || 0) < 90 * 864e5)
       .sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0)).map(([id, d]) => ({ id, name: d.name, kid: !!d.kid, lastSeen: d.lastSeen }));
-    return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: wordList(), wordsDefault: !fs.existsSync(wordsFile) };
+    return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: wordRules().list, wordsDefault: !fs.existsSync(wordsFile) };
   }
-  function parent(pin, action = {}, devId) {
+  function parent(pin, action = {}, devId, ua) {
     checkPin(pin, devId);
+    admit(devId, ua);
     if (action.device) {
       const d = data.devices[action.device.id];
       if (!d) throw err(404, 'No such device');
@@ -449,11 +496,12 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     }
     if (typeof action.newDevicesKid === 'boolean') { data.newDevicesKid = action.newDevicesKid; saveNow(); }
     if (action.clearLog) { try { fs.unlinkSync(logFile); } catch {} }
-    if (action.resetWords) { try { fs.unlinkSync(wordsFile); } catch {} }
+    if (action.resetWords) { try { fs.unlinkSync(wordsFile); } catch {} words = null; }
     if (Array.isArray(action.words)) {
       const list = [...new Set(action.words.map((w) => String(w).trim().toLowerCase().slice(0, 60)).filter((w) => w && /[a-z0-9]/.test(w)))].slice(0, 2000);
       fs.mkdirSync(dataDir, { recursive: true });
       fs.writeFileSync(wordsFile, '# Kid mode word list (one per line, * at the end = any ending). Edit in Settings > Kid mode > Parent controls.\n' + list.join('\n') + '\n');
+      words = null;
     }
     return { ...parentView(), ...status(devId), thisId: devId };
   }
@@ -476,7 +524,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     const all = String(text ?? '');
     // Batch 42: ALL the text is checked (it used to be the first 6000 characters): the word list on everything,
     // Qwen on each 6000-character chunk (at most 8 chunks; a longer prompt is not accepted).
-    const hit = wordHit(all, wordList());
+    const hit = wordHit(all, wordRules());
     if (hit) { record({ kind, how: 'word list', category: hit, device: name, prompt: all.slice(0, 400) }); return { ok: false, message: BLOCK_MESSAGE }; }
     if (all.length > 6000 * 8) { record({ kind, how: 'too long', device: name, prompt: all.slice(0, 400) }); return { ok: false, message: kind === 'prompt' ? 'That prompt is too long for Kid mode. Try a shorter idea!' : 'That text is too long for Kid mode.' }; }
     for (let i = 0; i < all.length; i += 6000) {
@@ -581,15 +629,6 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     inflight.set(key, p);
     return p;
   }
-  /** Batch 44: the picture check for a picture file on the PC itself (an audio cover). key: what makes it unique (name + mtime). */
-  async function scanLocal(file, key) {
-    const k = `local|${key}`;
-    if (scans[k]) return scans[k];
-    try {
-      const j = judgeScores(await classifier.scores([file]), false, threshold);
-      const v = { ...j, at: now() }; scans[k] = v; saveScansSoon(); return v;
-    } catch (e) { return { ok: false, reason: e.message }; }
-  }
   /** Gate for GET /comfy/view on a kid device. query: URLSearchParams of the request. */
   async function viewAllowed(query, devId) {
     const v = await scanFile({ filename: query.get('filename'), subfolder: query.get('subfolder'), type: query.get('type') });
@@ -632,20 +671,21 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   }
 
   // ---- kid jobs: checked as soon as they finish ----
-  // Batch 43: which device queued each kid job (a kid device sees only its own jobs in ComfyUI's history and queue).
-  const owners = new Map();
   function track(promptId, devId, text) {
     if (!promptId) return;
-    owners.set(promptId, devId); if (owners.size > 5000) owners.delete(owners.keys().next().value);
+    owners.set(promptId, devId); if (owners.size > MAX_OWNERS) owners.delete(owners.keys().next().value);
     jobs.set(promptId, { device: data.devices[devId]?.name || 'a kid device', text: String(text || '').slice(0, 400), at: now() });
-    if (!watchTimer) { watchTimer = setInterval(() => watch().catch((e) => log(`kidsafe: ${e.message}`)), pollMs); watchTimer.unref?.(); }
+    saveJobs();
+    startWatch();
   }
+  function startWatch() { if (!watchTimer) { watchTimer = setInterval(() => watch().catch((e) => log(`kidsafe: ${e.message}`)), pollMs); watchTimer.unref?.(); } }
+  if (jobs.size) startWatch();
   let watching = false;
   async function watch() {
     if (watching) return; watching = true;
     try {
       for (const [id, j] of [...jobs]) {
-        if (now() - j.at > 6 * 3600e3) { jobs.delete(id); continue; }
+        if (now() - j.at > JOB_MS) { jobs.delete(id); saveJobs(); continue; }
         let h;
         try { h = (await (await fetchImpl(`${getComfyUrl()}/history/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(10000) })).json())?.[id]; } catch { continue; }
         if (!h || !(h.status?.completed || h.status?.status_str === 'error' || h.status?.status_str === 'success')) continue;
@@ -660,7 +700,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
           const del = dir ? await deleteFile(f, { outputDir: dir, anywhere: true }) : { ok: false, reason: 'not a saved output' };
           record({ kind: VIDEO.test(f.filename) ? 'video' : 'picture', how: 'picture check', reason: `score ${v.score}`, device: j.device, prompt: j.text, file: `${f.subfolder || ''}/${f.filename}`, deleted: !!del.ok });
         }
-        if (!unchecked) jobs.delete(id);
+        if (!unchecked) { jobs.delete(id); saveJobs(); }
       }
       if (!jobs.size) { clearInterval(watchTimer); watchTimer = null; }
     } finally { watching = false; }
@@ -672,9 +712,11 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   return {
     device, isKid, status,
     /** A device with no id yet (first request): a kid one when the parent said new devices are. */
-    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, scanLocal, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
+    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
     /** Batch 43: the word list alone (instant): the first listed word in text, or null. */
-    textHit: (text) => wordHit(text, wordList()),
+    textHit: (text) => wordHit(text, wordRules()),
+    /** The word list in use (the same object until the list changes). */
+    wordRules,
     /** Batch 43: the device that queued a kid job (null: not a kid job this server queued). */
     ownerOf: (promptId) => owners.get(promptId) || null,
     /** The filer waits for kid jobs that are not checked yet. */

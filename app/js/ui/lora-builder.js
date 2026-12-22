@@ -232,8 +232,9 @@ export class LoraBuilder {
   /** Send every waiting variation to ComfyUI, one after another (the PC works through them). */
   async submitWaiting() {
     const p = this.p; if (!p || this.submitting) return;
-    const waiting = p.vars.filter((v) => v.status === 'waiting');
-    if (!waiting.length) return;
+    // Kid mode: a build made on another device comes without its prompts (p.other), so its planned pictures can't be made here.
+    const waiting = p.vars.filter((v) => v.status === 'waiting' && (v.prompt || !p.other));
+    if (!waiting.length) { if (p.vars.some((v) => v.status === 'waiting')) this.toast('These pictures were planned on another device, so they are made there.', 6000); return; }
     this.submitting = true;
     try {
       try {

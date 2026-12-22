@@ -267,8 +267,8 @@ export function createCovers({
 
   /** Is it OK to show this cover on a kid device? (the picture check; a cover never seen is checked first) */
   async function kidOk(c) {
-    if (!kid?.scanLocal) return false;
-    const v = await kid.scanLocal(c.jpg, `${c.key}|${c.mtimeMs}`);
+    if (!kid?.scanPath) return false;
+    const v = await kid.scanPath(c.jpg); // kept by the cover's own date and size, so a replaced cover is checked again
     return !!v.ok;
   }
 

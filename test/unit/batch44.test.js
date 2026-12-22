@@ -94,7 +94,7 @@ test('140: a made cover is stored, served, embedded in the audio and hidden from
   let told = '';
   const kidVerdicts = new Map();
   const c = createCovers({ dataDir: dir, ffmpeg, outputDirOf: async () => out, history, qwen: { cover: async ({ text }) => { told = text; return { prompt: 'a red sunrise over water' }; } },
-    paint: async () => fs.readFileSync(png), kid: { scanLocal: async (f, k) => kidVerdicts.get('v') ?? { ok: true } }, retryMs: 5 });
+    paint: async () => fs.readFileSync(png), kid: { scanPath: async () => kidVerdicts.get('v') ?? { ok: true } }, retryMs: 5 });
   assert.equal(await c.find(ref), null);
   await c.make(ref);
   assert.match(told, /dream pop/); assert.match(told, /la/);

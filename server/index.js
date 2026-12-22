@@ -56,8 +56,9 @@
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import http from 'node:http';
-import zlib from 'node:zlib';
+import net from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, probeComfy, ROOT } from './config.js';
 import crypto from 'node:crypto';
@@ -73,11 +74,11 @@ import { createTagger } from './tagger.js';
 import { createQwen } from './qwen.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
-import { createLoraBuilds } from './lora-builds.js';
+import { createLoraBuilds, kidBuild, keepBuildText } from './lora-builds.js';
 import { createLoraLibrary, LoraMeta, LoraPrefs } from './lora-library.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
-import { readBody, parseMultipart } from './multipart.js';
+import { readBody, parseMultipart, parseJsonBody } from './multipart.js';
 import { createComfyInfo } from './comfy-info.js';
 import { PresetStore } from './presets.js';
 import { GraphPresetStore, outputKind } from './graph-presets.js';
@@ -132,6 +133,9 @@ const json = (res, status, body, { etag = false } = {}) => {
  *  (which IS the device's key) is never stored next to the results or sent to another device. */
 export const deviceTag = (id) => (id ? crypto.createHash('sha256').update(`cdev|${id}`).digest('base64url').slice(0, 16) : undefined);
 
+/** A download's name in a header: headers hold Latin letters only (Node throws on the rest), so a plain copy plus the real name (RFC 5987). */
+export const attachmentNamed = (name) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`;
+
 /** Batch 43: Kid mode: text a kid device may see only for its own results (Jesse, 2026-12-20). An entry made by
  *  another device (or by none: older entries, desktop runs) keeps only what is not text written for or about it. */
 const KID_KEEP = ['id', 'sessionId', 'createdAt', 'promptId', 'workflow', 'seed', 'width', 'height', 'steps', 'strength', 'action', 'images', 'files', 'favorite', 'status', 'project', 'folder', 'source', 'origin', 'preview', 'clip'];
@@ -147,15 +151,35 @@ export function kidEntry(e, tag) {
 }
 /** Batch 43: every string in body with a listed word (hit(s) -> the word or null) -> a placeholder; lists of names drop it.
  *  Graphs are left as they are (a preset's negative prompt often lists such words on purpose; renders are checked anyway). */
+const HIDDEN_TEXT = 'Hidden by Kid mode';
 const GRAPH_KEYS = new Set(['workflow', 'graph', 'claudeGraph', 'controls', 'defaults', 'inputs', 'prompt_graph']);
 export function scrubText(body, hit, depth = 0) {
-  if (typeof body === 'string') return body.length > 2 && hit(body) ? 'Hidden by Kid mode' : body;
+  if (typeof body === 'string') return body.length > 2 && hit(body) ? HIDDEN_TEXT : body;
   if (!body || typeof body !== 'object' || depth > 40) return body;
   if (Array.isArray(body)) {
     if (body.length && body.every((x) => typeof x === 'string')) return body.filter((x) => !(x.length > 2 && hit(x)));
     return body.map((x) => scrubText(x, hit, depth + 1));
   }
   return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, GRAPH_KEYS.has(k) && v && typeof v === 'object' ? v : scrubText(v, hit, depth + 1)]));
+}
+/** Kid mode: ComfyUI's node list without the dropdown choices the word list hides (/models leaves them out too). Only the
+ *  choices change: old style [["a", "b"], {...}], new style ["COMBO", { options: ["a", "b"] }], and choices with their own inputs. */
+export function scrubObjectInfo(info, hit) {
+  const bad = (x) => typeof x === 'string' && x.length > 2 && !!hit(x);
+  const inputs = (groups) => Object.fromEntries(Object.entries(groups || {}).map(([g, set]) => [g, set && typeof set === 'object' && !Array.isArray(set) ? Object.fromEntries(Object.entries(set).map(([k, s]) => [k, spec(s)])) : set]));
+  function spec(s) {
+    if (!Array.isArray(s)) return s;
+    const [type, o, ...rest] = s;
+    if (s.length < 2) return Array.isArray(type) ? [type.filter((x) => !bad(x))] : s;
+    const out = o && typeof o === 'object' && !Array.isArray(o) ? { ...o } : o;
+    if (Array.isArray(out?.options)) out.options = out.options.filter((x) => !bad(x) && !bad(x?.key)).map((x) => (x?.inputs ? { ...x, inputs: inputs(x.inputs) } : x));
+    if ((Array.isArray(type) || Array.isArray(out?.options)) && bad(out?.default)) delete out.default; // it names a choice that is gone
+    return [Array.isArray(type) ? type.filter((x) => !bad(x)) : type, out, ...rest];
+  }
+  return Object.fromEntries(Object.entries(info || {}).map(([name, n]) => [name, n && typeof n === 'object' ? {
+    ...n, ...(n.input ? { input: inputs(n.input) } : {}),
+    ...(Array.isArray(n.output) ? { output: n.output.map((x) => (Array.isArray(x) ? x.filter((y) => !bad(y)) : x)) } : {}),
+  } : n]));
 }
 /** Batch 43: every string in a value (Qwen's answer), for the Kid mode text check. */
 export function stringsOf(v, out = [], depth = 0) {
@@ -167,12 +191,7 @@ export function stringsOf(v, out = [], depth = 0) {
 const KID_COMFY_GET = /^\/(?:api\/)?(?:view|history(?:\/[\w-]+)?|queue|prompt|object_info(?:\/[\w-]+)?|models(?:\/[\w-]+)?|system_stats|concept\/progress|ws|index\.html)?$/;
 const KID_COMFY_POST = /^\/(?:api\/)?(?:prompt|queue|interrupt|upload\/(?:image|mask))$/;
 
-/** Batch 42: JSON request body -> an object. `null`, numbers, strings ("null" etc.) are a 400, not a 500 later on body.x. */
-export function parseJsonBody(text) {
-  const b = JSON.parse(text);
-  if (b === null || typeof b !== 'object') throw Object.assign(new Error('Bad JSON: the body must be an object'), { status: 400 });
-  return b;
-}
+export { parseJsonBody };
 
 /**
  * Batch 42: is this request from another web page (CSRF / DNS-rebinding style)? True when the browser says
@@ -184,6 +203,20 @@ export function crossOriginRequest(req) {
   const o = req.headers.origin;
   if (o === undefined || o === '') return false;
   try { return new URL(o).host.toLowerCase() !== String(req.headers.host || '').toLowerCase(); } catch { return true; }
+}
+
+/**
+ * Is the app opened under one of its own names? A web page whose domain is re-pointed at this PC (DNS rebinding) sends
+ * its own name as Host AND Origin, so crossOriginRequest lets it through. Such a page needs a public domain name, so
+ * these are fine: localhost, any IP address (LAN, Tailscale 100.x), a bare PC name, *.ts.net, the endings no public
+ * domain can have, and cfg.allowedHosts. No Host at all (not a browser) is fine too.
+ */
+export function hostAllowed(req, allowed = []) {
+  const h = String(req.headers.host || '').trim();
+  if (!h) return true;
+  let name; try { name = new URL(`http://${h}`).hostname.toLowerCase().replace(/\.$/, ''); } catch { return false; }
+  if (net.isIP(name.replace(/^\[|\]$/g, '')) || !name.includes('.') || /\.(ts\.net|localhost|local|lan|home|internal|home\.arpa)$/.test(name)) return true;
+  return Array.isArray(allowed) && allowed.some((a) => String(a).trim().toLowerCase().replace(/\.$/, '') === name);
 }
 
 export function createApp(cfg, opts = {}) {
@@ -420,17 +453,17 @@ export function createApp(cfg, opts = {}) {
       let t = null; try { t = await covers.tagged(ref, { kidDevice: !!req.kid }); } catch (e) { log(`covers: tagging ${ref.filename}: ${String(e.stderr || e.message).split('\n')[0]}`); }
       if (!t) { res.writeHead(302, { Location: `/comfy/view?${new URLSearchParams(ref)}`, 'Cache-Control': 'no-store' }); return res.end(); }
       const st = fs.statSync(t.path);
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="${t.name.replace(/"/g, '')}"`, 'Cache-Control': 'no-store' });
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': attachmentNamed(t.name), 'Cache-Control': 'no-store' });
       return req.method === 'HEAD' ? res.end() : fs.createReadStream(t.path).pipe(res);
     }
     if (p === '/api/cover/settings' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
-      let body; try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      let body; try { body = parseJsonBody((await readBody(req, 4096)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       return json(res, 200, covers.setAuto(body.auto !== false));
     }
     if (p === '/api/cover' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
-      let body; try { body = JSON.parse((await readBody(req, 8192)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      let body; try { body = parseJsonBody((await readBody(req, 8192)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
         if (body.action === 'remove') return json(res, 200, await covers.remove(body));
         if (body.action === 'use') return json(res, 200, await covers.use(body, body.from));
@@ -525,6 +558,8 @@ export function createApp(cfg, opts = {}) {
       let body;
       try { body = parseJsonBody((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       delete body.origin; // Batch 42: server-only (pc-sync / scheduler); a client must not mark its entry "desktop" (that lifts the delete folder limit)
+      // A kid device sees the text of the jobs its History names, so it may only name jobs it queued itself.
+      if (req.kid && !ownJob(body.promptId, req.deviceId)) delete body.promptId;
       // Batch 11: the project of the picture it was made from (upscale / 3D / Use as
       // reference), else the current project, else Unsorted. Never what the client says.
       const from = history.get(body?.parent?.historyId) || history.get(body?.source);
@@ -555,10 +590,14 @@ export function createApp(cfg, opts = {}) {
       return json(res, 200, req.kid ? kidEntry(migrateHistoryEntry(e), deviceTag(req.deviceId)) : out);
     }
     // ---- Batch 12: desktop ComfyUI + batches ----
-    if (p === '/api/pc/now' && req.method === 'GET') return json(res, 200, await pcSync.now());
+    if (p === '/api/pc/now' && req.method === 'GET') {
+      const st = await pcSync.now();
+      // Kid devices: the prompt of their own jobs only (here and in the job's workflow below).
+      return json(res, 200, req.kid && st.running && !ownJob(st.running.promptId, req.deviceId) ? { ...st, running: { ...st.running, prompt: '' } } : st);
+    }
     {
       const jm = /^\/api\/pc\/job\/([\w-]+)$/.exec(p);
-      if (jm && req.method === 'GET') { const j = await pcSync.job(jm[1]); return j ? json(res, 200, j) : json(res, 404, { error: 'That workflow is no longer available' }); }
+      if (jm && req.method === 'GET') { const j = req.kid && !ownJob(jm[1], req.deviceId) ? null : await pcSync.job(jm[1]); return j ? json(res, 200, j) : json(res, 404, { error: 'That workflow is no longer available' }); }
     }
     // Batch 14: "Select" in the mask editor -> SAM 2 mask (PNG) for one or more taps.
     if (p === '/api/sam/select' && req.method === 'POST') {
@@ -683,8 +722,8 @@ export function createApp(cfg, opts = {}) {
       try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
         if (p === '/api/kidsafe/pin') return json(res, 200, kidsafe.setPin(body, req.deviceId, req.kid)); // Batch 43: req.kid
-        if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body));
-        if (p === '/api/kidsafe/parent') { const { pin, ...action } = body; return json(res, 200, kidsafe.parent(pin, action, req.deviceId)); }
+        if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body, req.headers['user-agent']));
+        if (p === '/api/kidsafe/parent') { const { pin, ...action } = body; return json(res, 200, kidsafe.parent(pin, action, req.deviceId, req.headers['user-agent'])); }
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
@@ -743,19 +782,30 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/lora-builds' || p.startsWith('/api/lora-builds/')) {
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
+      const tag = deviceTag(req.deviceId);
+      // Builds from before the tag was kept: whoever made their first picture (History knows).
+      const madeBy = (b) => b.device || b.vars.map((v) => v.historyId && history.get(v.historyId)?.device).find(Boolean);
+      const bv = ({ device, ...b }) => (req.kid && madeBy({ ...b, device }) !== tag ? kidBuild(b) : b); // the tag never leaves the server
       const bm = /^\/api\/lora-builds\/([\w-]+)$/.exec(p);
       try {
         if (p === '/api/lora-builds' && req.method === 'GET') return json(res, 200, loraBuilds.list());
-        if (p === '/api/lora-builds' && req.method === 'POST') return json(res, 201, loraBuilds.create(body));
-        if (bm && req.method === 'GET') return json(res, 200, loraBuilds.get(bm[1]));
-        if (bm && req.method === 'PUT') return json(res, 200, loraBuilds.put(bm[1], body));
+        if (p === '/api/lora-builds' && req.method === 'POST') return json(res, 201, bv(loraBuilds.create(body, tag)));
+        if (bm && req.method === 'GET') return json(res, 200, bv(loraBuilds.get(bm[1])));
+        if (bm && req.method === 'PUT') {
+          const was = loraBuilds.get(bm[1]), sent = body.project ?? body;
+          if (req.kid && sent && typeof sent === 'object') body = { project: keepBuildText(sent, was, { own: madeBy(was) === tag, hidden: HIDDEN_TEXT }) };
+          return json(res, 200, bv(loraBuilds.put(bm[1], body, madeBy(was))));
+        }
         if (bm && req.method === 'DELETE') return json(res, 200, loraBuilds.remove(bm[1]));
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 30: LoRA training (AI Toolkit); batch 31: a queue with a start time ----
-    if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, trainer.status());
-    if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, trainer.view());
+    // Kid devices: the preview prompts of the LoRAs they queued themselves only.
+    const ownText = (o, device) => (req.kid && o?.samplePrompts && device !== deviceTag(req.deviceId) ? { ...o, samplePrompts: [] } : o);
+    const tv = (v) => { const one = (x) => ownText(x, trainer.deviceOf?.(x?.id)); return { ...one(v), ...(v?.jobs ? { jobs: v.jobs.map(one) } : {}) }; };
+    if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, tv(trainer.status()));
+    if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, tv(trainer.view()));
     if (p.startsWith('/api/train') && req.method === 'POST') {
       let body = {};
       try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
@@ -766,19 +816,23 @@ export function createApp(cfg, opts = {}) {
         if (text.trim()) { const v = await kidsafe.checkText(text, req.deviceId, 'prompt'); if (!v.ok) return json(res, 403, { error: v.message, kidMode: true }); }
       }
       try {
-        if (p === '/api/train') return json(res, 202, await trainer.start(body)); // batch 30: start one now
-        if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body));
-        if (p === '/api/train/stop') return json(res, 200, trainer.stop());
-        if (p === '/api/train/remove') return json(res, 200, await trainer.remove(String(body.id || '')));
-        if (p === '/api/train/order') return json(res, 200, trainer.order(body.ids));
-        if (p === '/api/train/schedule') return json(res, 200, trainer.schedule(body.at ?? null));
-        if (p === '/api/train/start') return json(res, 200, await trainer.startNow());
-        if (p === '/api/train/clear') return json(res, 200, trainer.clearFinished());
+        if (p === '/api/train') return json(res, 202, tv(await trainer.start(body, deviceTag(req.deviceId)))); // batch 30: start one now
+        if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body, deviceTag(req.deviceId)));
+        if (p === '/api/train/stop') return json(res, 200, tv(trainer.stop()));
+        if (p === '/api/train/remove') return json(res, 200, tv(await trainer.remove(String(body.id || ''))));
+        if (p === '/api/train/order') return json(res, 200, tv(trainer.order(body.ids)));
+        if (p === '/api/train/schedule') return json(res, 200, tv(trainer.schedule(body.at ?? null)));
+        if (p === '/api/train/start') return json(res, 200, tv(await trainer.startNow()));
+        if (p === '/api/train/clear') return json(res, 200, tv(trainer.clearFinished()));
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 31: the LoRA Manager's Library ----
-    if (p === '/api/loras' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.list()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
+    if (p === '/api/loras' && req.method === 'GET') { try {
+      const l = await loraLibrary.list();
+      const meta = (m) => { if (!m) return m; const { device, ...x } = m; return ownText(x, device); };
+      return json(res, 200, { ...l, loras: l.loras.map((e) => ({ ...e, meta: meta(e.meta) })) });
+    } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/loras/check' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.check(url.searchParams.get('slug'), url.searchParams.get('family'))); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/loras/import' && req.method === 'POST') {
       try { return json(res, 201, await loraLibrary.importFile(req, { family: url.searchParams.get('family'), name: url.searchParams.get('name'), replace: url.searchParams.get('replace') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
@@ -970,6 +1024,7 @@ export function createApp(cfg, opts = {}) {
     const v = await kidsafe.checkGraph(body?.prompt, devId);
     if (!v.ok) return json(res, 403, { error: { type: 'kid_mode', message: v.message, details: '' }, node_errors: {}, kidMode: true });
     body.prompt = v.graph;
+    delete body.prompt_id; // ComfyUI picks the id: a chosen one could be another device's job
     let r;
     try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); } catch (e) { return json(res, 502, { error: { message: `ComfyUI unreachable: ${e.message}` }, node_errors: {} }); }
     const text = await r.text();
@@ -1005,6 +1060,7 @@ export function createApp(cfg, opts = {}) {
     // metadata, is closed); ComfyUI's history and queue show this device's own jobs only, model lists pass the word list.
     const get = req.method === 'GET' || req.method === 'HEAD';
     if (!(get ? KID_COMFY_GET : req.method === 'POST' ? KID_COMFY_POST : /^$/).test(sub)) { json(res, 403, { error: 'Closed in Kid mode' }); return true; }
+    if (get && /^\/(api\/)?object_info(\/[\w-]+)?$/.test(sub)) { await kidObjectInfo(req, res, sub); return true; }
     if (get && /^\/(api\/)?(history(\/[\w-]+)?|queue|models(\/[\w-]+)?)$/.test(sub)) { await kidComfyJson(req, res, url, devId, sub); return true; }
     return false;
   }
@@ -1025,6 +1081,32 @@ export function createApp(cfg, opts = {}) {
     const tag = deviceTag(devId);
     return history.data.entries.some((e) => e.promptId === promptId && e.device === tag);
   }
+  /** ComfyUI's node list for a kid device: the file names the word list hides are left out of its dropdowns.
+   *  Megabytes, so the whole list is filtered and zipped once and kept until ComfyUI's answer or the word list changes. */
+  let kidInfo = { key: '', etag: '', gz: null };
+  async function kidObjectInfo(req, res, sub) {
+    const route = sub.replace(/^\/api\//, '/');
+    let r, raw;
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${route}`, { signal: AbortSignal.timeout(30000) }); raw = Buffer.from(await r.arrayBuffer()); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    if (!r.ok) return json(res, r.status, { error: `ComfyUI answered ${r.status}` });
+    const rules = kidsafe.wordRules().list.join('\n');
+    const key = crypto.createHash('sha256').update(raw).update(`|${route}|${rules}`).digest('base64url');
+    let hit = kidInfo.key === key ? kidInfo : null;
+    if (!hit) {
+      let d; try { d = JSON.parse(raw.toString('utf8')); } catch { return json(res, 502, { error: 'ComfyUI sent no JSON' }); }
+      const seen = new Map(); // the same choices stand in many nodes
+      const bad = (t) => { if (!seen.has(t)) seen.set(t, !!kidsafe.textHit(t)); return seen.get(t); };
+      const text = JSON.stringify(scrubObjectInfo(d, bad));
+      hit = { key, etag: `"kid-${key.slice(0, 24)}"`, gz: await new Promise((ok, no) => zlib.gzip(text, (e, z) => (e ? no(e) : ok(z)))) };
+      if (route === '/object_info') kidInfo = hit;
+    }
+    const head = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache', ETag: hit.etag, Vary: 'Accept-Encoding' };
+    if (String(req.headers['if-none-match'] || '').includes(hit.etag)) { res.writeHead(304, head); return res.end(); }
+    const zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const out = zip ? hit.gz : zlib.gunzipSync(hit.gz);
+    res.writeHead(200, { ...head, 'Content-Length': out.length, ...(zip ? { 'Content-Encoding': 'gzip' } : {}) });
+    res.end(req.method === 'HEAD' ? undefined : out);
+  }
   /** Batch 43: ComfyUI's history / queue / model lists for a kid device, filtered. */
   async function kidComfyJson(req, res, url, devId, sub) {
     const route = sub.replace(/^\/api\//, '/');
@@ -1040,8 +1122,20 @@ export function createApp(cfg, opts = {}) {
     return json(res, 200, d);
   }
 
+  const refusedHosts = new Set();
+  function hostOk(req) {
+    if (hostAllowed(req, cfg.allowedHosts)) return true;
+    const h = String(req.headers.host).slice(0, 100);
+    if (refusedHosts.size < 20 && !refusedHosts.has(h)) { refusedHosts.add(h); log(`refused: the app was opened as "${h}" (not in allowedHosts)`); }
+    return false;
+  }
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    // On every answer: no other site may show the app in a frame (the node view is a frame of our own), no guessing of file types.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    if (!hostOk(req)) { json(res, 403, { error: 'This address is not one of the app\'s own. Add it to "allowedHosts" in config.local.json on the PC to use it.' }); return; }
+    // One "/" and a path: "//x/..." or "http://..." would be read as another host here but passed on to ComfyUI as it is.
+    let url; try { if (!/^\/(?![/\\])/.test(req.url)) throw new Error(); url = new URL(req.url, 'http://localhost'); } catch { json(res, 400, { error: 'Bad URL' }); return; }
     try {
       // Batch 42: another web page (any site open on the PC / a tailnet device) must not drive the API.
       if (req.method !== 'GET' && req.method !== 'HEAD' && crossOriginRequest(req)) { json(res, 403, { error: 'Cross-origin request refused' }); return; }
@@ -1087,7 +1181,7 @@ export function createApp(cfg, opts = {}) {
   server.on('upgrade', (req, socket, head) => {
     // Batch 42: first thing: a client reset before ComfyUI answers 101 was an unhandled 'error' that killed node.
     socket.on('error', () => socket.destroy());
-    if (crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+    if (!hostOk(req) || crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
     upgraded.add(socket); socket.on('close', () => upgraded.delete(socket));
     if (req.url.startsWith('/comfy/')) {
       // Kid devices get no live preview frames (unchecked pictures); the app ignores them anyway.

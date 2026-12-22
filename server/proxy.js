@@ -81,6 +81,8 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
       // A redirect to "/x" from ComfyUI must become "/comfy/x" for the browser.
       if (headers.location && headers.location.startsWith('/')) headers.location = prefix + headers.location;
       if (frameable) allowSameOriginFrame(headers);
+      // An SVG result opened on its own is a page that can run scripts in the app's origin: sandboxed (an <img> of it is not affected).
+      if (isViewPath(options.path) && /^image\/svg/i.test(headers['content-type'] || '')) headers['content-security-policy'] = [headers['content-security-policy'], 'sandbox'].filter(Boolean).join(', ');
       // ComfyUI's /view sends ETag + Last-Modified but no Cache-Control, so browsers
       // keep files for a guessed while and a reused file name shows the old picture.
       // no-cache: always ask again (a cheap 304 when the file is unchanged).

@@ -256,11 +256,12 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
 
   /**
    * Put a LoRA in the queue. body: { family, folder, slug, name, kind, trigger, steps?,
-   * settings?, samplePrompts?, pictures?, replace?, startNow? }. The pictures and
+   * settings?, samplePrompts?, pictures?, replace?, startNow? }; device: the tag of the
+   * device that adds it (set by the server, never from the body; Kid mode hides other devices' prompts). The pictures and
    * captions must already be in ComfyUI's input/concept-train/<slug>/.
    */
   const adding = new Set(); // item 177: names being queued right now (a double tap would pass the check twice)
-  async function add(body = {}) {
+  async function add(body = {}, device) {
     body = body && typeof body === 'object' ? body : {}; // item 200: a null body is a 400, not a crash
     const { family, folder, slug } = body;
     store.ensureWritable();
@@ -273,9 +274,9 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     const other = Object.entries(meta?.all?.() || {}).find(([k, r]) => k.endsWith(`/${slug}`) && !k.startsWith(`${family}/`) && !['error', 'stopped', 'interrupted'].includes(r?.state));
     if (other) throw err(409, `"${slug}" is already a LoRA for ${other[0].split('/')[0]}. Pick another name.`);
     adding.add(slug);
-    try { return await addChecked(body); } finally { adding.delete(slug); }
+    try { return await addChecked(body, device); } finally { adding.delete(slug); }
   }
-  async function addChecked(body) {
+  async function addChecked(body, device) {
     const { family, folder, slug } = body;
     const d = await dirs();
     if (!d.input || !d.output || !d.models) throw err(503, 'ComfyUI\'s folders are unknown. Set "comfyInputDir", "comfyOutputDir" and "comfyModelsDir" in config.local.json.');
@@ -292,9 +293,9 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       family, slug, folder, name: String(body.name || slug).slice(0, 80), kind,
       trigger: String(body.trigger || '').slice(0, 40), classWord: kind === 'style' ? '' : cleanClassWord(body.classWord), pictures, settings, steps: settings.steps,
       samplePrompts: cleanPrompts(body.samplePrompts), state: 'waiting', value: 0, createdAt: now(),
-      startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [],
+      startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [], device,
     };
-    meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting' });
+    meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting', device });
     if (body.startNow) {
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
       data.jobs.splice(first < 0 ? data.jobs.length : first, 0, job);
@@ -318,10 +319,10 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   }
 
   /** Batch 30's POST /api/train: start this one now (refused while another one trains). */
-  async function start(body = {}) {
+  async function start(body = {}, device) {
     const r = running();
     if (r) throw err(409, `"${r.name}" is still training. Stop it first or wait for it to finish.`);
-    await add({ ...body, slug: body.slug, startNow: true });
+    await add({ ...body, slug: body.slug, startNow: true }, device);
     return status();
   }
 
@@ -524,6 +525,6 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   const timer = setInterval(() => { pump().catch((e) => log(`train: ${e.message}`)); }, tickMs);
   timer.unref?.();
 
-  return { status, view, add, start, stop, remove, order, schedule, startNow, clearFinished, busySlugs, available: () => !!python(), pump, close: () => clearInterval(timer) };
+  return { status, view, add, start, stop, remove, order, schedule, startNow, clearFinished, busySlugs, deviceOf: (id) => data.jobs.find((j) => j.id === id)?.device, available: () => !!python(), pump, close: () => clearInterval(timer) };
 }
 
