@@ -22,6 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { JsonStore } from './json-store.js';
 
 export const DEFAULT_PROJECTS_DIR = 'Q:\\My Drive\\Creative\\PROJECTS\\ACTIVE';
 export const OUTPUTS_DIR = '__comfy outputs';
@@ -65,18 +66,13 @@ export class ProjectStore {
     this.file = path.join(dataDir, 'projects.json');
     this.now = now;
     fs.mkdirSync(dataDir, { recursive: true });
-    let d = null;
-    try { d = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch {}
-    this.data = d && Array.isArray(d.projects) ? { version: 1, projects: d.projects } : { version: 1, projects: [] };
-    this.writing = Promise.resolve();
+    this.store = new JsonStore(this.file, { empty: () => ({ version: 1, projects: [] }), valid: (d) => Array.isArray(d?.projects) });
+    this.store.load();
     this.lastScan = 0;
   }
 
-  #save() {
-    const json = JSON.stringify(this.data, null, 1);
-    this.writing = this.writing.then(async () => { const tmp = this.file + '.tmp'; await fs.promises.writeFile(tmp, json); await fs.promises.rename(tmp, this.file); }).catch(() => {});
-    return this.writing;
-  }
+  get data() { return this.store.data; }
+  #save() { return this.store.save().catch((e) => { this.store.log(`projects: could not save: ${e.message}`); }); }
 
   /** ACTIVE is there (Drive for Desktop running, Q: mounted). */
   available() { try { return fs.statSync(this.root).isDirectory(); } catch { return false; } }
@@ -113,20 +109,37 @@ export class ProjectStore {
     const walk = (dir, rel, d) => {
       let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       const m = rel.length ? this.#readMarker(dir) : null;
-      if (m) { found.set(m.id, { rel: rel.join('/'), name: path.basename(dir) }); return; } // never look inside a project
+      if (m) { found.set(m.id, [...(found.get(m.id) || []), { rel: rel.join('/'), name: path.basename(dir) }]); return; } // never look inside a project
       if (d >= depth) return;
       for (const e of ents) if (e.isDirectory() && !hiddenDir(e.name)) walk(path.join(dir, e.name), [...rel, e.name], d + 1);
     };
     walk(this.root, [], 0);
     let changed = false;
-    for (const p of this.data.projects) {
-      const f = found.get(p.id);
+    const copies = []; // a copied project folder has the original's marker in it
+    for (const p of [...this.data.projects]) {
+      const all = found.get(p.id) || [];
+      // Its known place first; a moved one: the folder that kept its name, else the first.
+      const f = all.find((x) => x.rel === p.rel) || all.find((x) => x.name === p.name) || all[0];
+      for (const x of all) if (x !== f) copies.push([x, p]);
       if (f) { if (p.rel !== f.rel || p.missing) { p.rel = f.rel; p.name = f.name; delete p.missing; changed = true; } found.delete(p.id); }
       else if (!this.#check(p) && !p.missing) { p.missing = true; changed = true; }
     }
-    for (const [id, f] of found) { this.data.projects.push({ id, name: f.name, rel: f.rel, createdAt: this.now(), lastUsedAt: 0 }); changed = true; }
+    for (const [id, [f, ...rest]] of found) {
+      const p = { id, name: f.name, rel: f.rel, createdAt: this.now(), lastUsedAt: 0 };
+      this.data.projects.push(p); changed = true;
+      for (const x of rest) copies.push([x, p]);
+    }
+    for (const [x, p] of copies) if (this.#adoptCopy(x, p)) changed = true;
     if (changed) this.#save();
     return changed;
+  }
+
+  /** The folder at `rel` is a copy of project `p` (same marker, and p is still in its place): a project of its own. */
+  #adoptCopy({ rel, name }, p) {
+    const c = { id: 'p_' + crypto.randomUUID().slice(0, 8), name, rel, createdAt: this.now(), lastUsedAt: 0, ...(p.folders?.length ? { folders: [...p.folders] } : {}) };
+    try { this.#writeMarker(this.abs(rel), c); } catch { return null; } // not writable now: looked at again at the next scan
+    this.data.projects.push(c);
+    return c;
   }
 
   /** Every project, most recently used first; missing ones are looked for first. */
@@ -151,6 +164,7 @@ export class ProjectStore {
       const m = this.#readMarker(path.join(dir, e.name));
       let p = m ? this.get(m.id) : null;
       if (m && !p) { p = { id: m.id, name: e.name, rel: r, createdAt: this.now(), lastUsedAt: 0 }; this.data.projects.push(p); this.#save(); }
+      else if (p && p.rel.toLowerCase() !== r.toLowerCase() && this.#check(p)) { p = this.#adoptCopy({ rel: r, name: e.name }, p); if (p) this.#save(); }
       else if (p && p.rel !== r) { p.rel = r; p.name = e.name; delete p.missing; this.#save(); }
       const inside = this.data.projects.filter((x) => x.rel.toLowerCase().startsWith(r.toLowerCase() + '/')).length;
       return { name: e.name, path: r, project: p ? p.id : null, projects: inside };
@@ -163,14 +177,20 @@ export class ProjectStore {
 
   /** The folder under `rel` is a project from now on. */
   async mark(rel) {
-    this.#need();
+    this.#need(); this.store.ensureWritable();
     const parts = splitRel(rel);
     if (!parts.length) throw err(400, 'Pick a folder inside ' + path.basename(this.root));
     if (parts.some(hiddenDir)) throw err(400, 'That folder cannot be a project');
     const dir = this.abs(rel);
     try { if (!fs.statSync(dir).isDirectory()) throw new Error(); } catch { throw err(404, 'Folder not found'); }
     const m = this.#readMarker(dir);
-    if (m && this.get(m.id)) return this.get(m.id);
+    const known = m && this.get(m.id);
+    if (known && known.rel.toLowerCase() !== parts.join('/').toLowerCase() && this.#check(known)) {
+      const c = this.#adoptCopy({ rel: parts.join('/'), name: parts.at(-1) }, known);
+      if (!c) throw err(503, 'Google Drive did not let the app write to that folder. Try again.');
+      await this.#save(); return c;
+    }
+    if (known) return known;
     for (let i = 1; i < parts.length; i++) if (this.#readMarker(this.abs(parts.slice(0, i).join('/')))) throw err(400, 'Projects cannot hold other projects');
     const r = parts.join('/').toLowerCase();
     if (this.data.projects.some((p) => p.rel.toLowerCase().startsWith(r + '/'))) throw err(400, 'This folder already holds a project; projects cannot hold other projects');
@@ -184,7 +204,7 @@ export class ProjectStore {
 
   /** New project folder `name` in ACTIVE or a grouping folder, with "__comfy outputs" inside. */
   async create(parentRel, name) {
-    this.#need();
+    this.#need(); this.store.ensureWritable();
     const n = String(name ?? '').trim().replace(/\s+/g, ' ');
     if (!goodName(n) || hiddenDir(n)) throw err(400, 'Project names cannot start with "." or "__" or contain \\ / : * ? " < > |');
     const parts = splitRel(parentRel);

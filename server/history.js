@@ -4,9 +4,8 @@
 // filename/subfolder/type that ComfyUI's /view needs). Image bytes stay in
 // ComfyUI's output folder, so deleting this file never deletes images.
 //
-// Atomic writes: we write to history.json.tmp and then rename it over the real
-// file. A rename is atomic on the same disk, so a crash mid-write leaves
-// either the old file or the new one - never half a JSON file.
+// Safe reads and writes (a locked or damaged file never empties History, one
+// daily history.json.bak, many changes at once = a few writes): json-store.js.
 //
 // Sessions: an entry joins the latest session if it was made within
 // sessionGapMinutes of that session's last entry; otherwise a new session
@@ -16,44 +15,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
+import { JsonStore } from './json-store.js';
 
 export class HistoryStore {
   constructor(dataDir, { sessionGapMinutes = 90 } = {}) {
     this.file = path.join(dataDir, 'history.json');
     this.gapMs = sessionGapMinutes * 60 * 1000;
     fs.mkdirSync(dataDir, { recursive: true });
-    this.data = this.#load();
-    this.writing = Promise.resolve();
-  }
-
-  #load() {
-    try {
-      const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (Array.isArray(d.entries) && Array.isArray(d.sessions)) return d;
-    } catch (e) {
-      if (e.code !== 'ENOENT') {
-        // Corrupt file: keep it aside instead of silently overwriting.
-        try { fs.renameSync(this.file, this.file + '.corrupt-' + Date.now()); } catch {}
-      }
-    }
-    return { version: 1, sessions: [], entries: [] };
-  }
-
-  #save() {
-    // Serialise writes so two quick POSTs can't interleave.
-    const json = JSON.stringify(this.data, null, 1);
-    try { this.onChange?.(); } catch {} // posters.js: make the new results' thumbnails
-    // Batch 42: a failed write must not poison the queue for every later write.
-    this.writing = this.writing.catch(() => {}).then(async () => {
-      const tmp = this.file + '.tmp';
-      await fs.promises.writeFile(tmp, json);
-      await fs.promises.rename(tmp, this.file);
+    this.store = new JsonStore(this.file, {
+      empty: () => ({ version: 1, sessions: [], entries: [] }), valid: (d) => Array.isArray(d?.entries) && Array.isArray(d?.sessions),
+      onLoad: () => this.#changed(),
     });
-    return this.writing;
+    this.store.load();
   }
+
+  get data() { return this.store.data; }
+  /** history.json could not be read (yet): the list is empty but the file is not, so nothing may be cleaned up by it. */
+  get locked() { return this.store.locked; }
+  get writing() { return this.store.writing; }
+
+  #changed() { try { this.onChange?.(); } catch {} } // posters.js: make the new results' thumbnails
+  #save() { this.#changed(); return this.store.save(); }
 
   #sessionFor(now) {
-    const last = this.data.sessions.at(-1);
+    const last = this.data.sessions.findLast((s) => s.id !== 's_desktop'); // desktop runs have their own group (addExternal)
     if (last && now - last.lastAt <= this.gapMs) { last.lastAt = now; return last; }
     const s = { id: 's_' + crypto.randomUUID().slice(0, 8), startedAt: now, lastAt: now };
     this.data.sessions.push(s);
@@ -64,6 +49,7 @@ export class HistoryStore {
   // so it is only honoured for server code that passes { trusted: true } (addExternal, the scheduler);
   // POST /api/history never does, so a client cannot mark its own entry "desktop".
   async add(input, { sessionId = null, trusted = false } = {}) {
+    this.store.ensureWritable();
     const now = Number(input.createdAt) || Date.now();
     const pick = (k) => (input[k] === undefined ? undefined : input[k]);
     const e = {
@@ -108,6 +94,7 @@ export class HistoryStore {
    * long ago): one "desktop" session, so old runs never reshuffle the app's sessions.
    */
   async addExternal(input) {
+    this.store.ensureWritable();
     const sid = 's_desktop';
     const at = Number(input.createdAt) || Date.now();
     let s = this.data.sessions.find((x) => x.id === sid);

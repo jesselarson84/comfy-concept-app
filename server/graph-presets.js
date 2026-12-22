@@ -10,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { checkApiFormat } from '../app/js/lib/workflow-detect.js';
 import { SUBGROUPS } from '../app/js/lib/presets.js';
+import { JsonStore } from './json-store.js';
 
 /** One line, no control characters, at most 60 characters. */
 export const cleanName = (s) => String(s || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -52,20 +53,11 @@ export class GraphPresetStore {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'graph-presets.json');
     fs.mkdirSync(dataDir, { recursive: true });
-    this.data = this.#load();
-    this.writing = Promise.resolve();
+    this.store = new JsonStore(this.file, { empty: () => ({ version: 1, presets: [] }), valid: (d) => Array.isArray(d?.presets) });
+    this.store.load();
   }
-  #load() {
-    try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (Array.isArray(d.presets)) return d; } catch (e) {
-      if (e.code !== 'ENOENT') { try { fs.renameSync(this.file, this.file + '.corrupt-' + Date.now()); } catch {} }
-    }
-    return { version: 1, presets: [] };
-  }
-  #save() {
-    const json = JSON.stringify(this.data, null, 1);
-    this.writing = this.writing.catch(() => {}).then(async () => { const tmp = this.file + '.tmp'; await fs.promises.writeFile(tmp, json); await fs.promises.rename(tmp, this.file); });
-    return this.writing;
-  }
+  get data() { return this.store.data; }
+  #save() { return this.store.save(); }
   #uniqueName(name, exceptId) {
     let n = cleanName(name) || 'My preset';
     const taken = new Set(this.data.presets.filter((p) => p.id !== exceptId).map((p) => p.name.toLowerCase()));
@@ -76,6 +68,7 @@ export class GraphPresetStore {
   get(id) { return this.data.presets.find((p) => p.id === String(id).replace(/^graph:/, '')) || null; }
 
   async add({ name, group, subgroup, workflow, from }) {
+    this.store.ensureWritable();
     if (this.data.presets.length >= MAX) throw bad(`At most ${MAX} saved presets`);
     const wf = cleanGraph(workflow);
     const now = Date.now();

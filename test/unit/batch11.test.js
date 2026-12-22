@@ -177,6 +177,9 @@ test('filer: only the app\'s own outputs are filed; trash() deletes the filed co
   assert.ok(!fs.existsSync(p));
 });
 
+/** The routes start the filer too (kick, 50 ms), so a tick here may find it busy: go on until nothing waits. */
+const fileAll = async (s) => { for (let i = 0; i < 100 && (await s.app.filer.tick()).waiting; i++) await new Promise((r) => setTimeout(r, 20)); };
+
 test('server: project routes, the pick on this device for new outputs (batch 12: No project by default), inheritance from the source picture, move, delete -> Drive trash', async () => {
   let fetchImpl;
   const s = await startStack({ projects: true, appOptions: { filer: { fetchImpl: (...a) => fetchImpl(...a) } } });
@@ -205,7 +208,7 @@ test('server: project routes, the pick on this device for new outputs (batch 12:
     assert.equal(fresh.project, rocket.id);
     const none = (await j('POST', '/api/history', { prompt: 'n', images: [img('n.png')] })).body;
     assert.equal(none.project, null);
-    await s.app.filer.tick();
+    await fileAll(s);
     assert.ok(fs.existsSync(path.join(s.projectsDir, 'Apps/Cache', OUTPUTS_DIR, 'Images', 'a.png')));
     assert.ok(fs.existsSync(path.join(s.projectsDir, 'Rocket', OUTPUTS_DIR, 'Images', 'f.png')));
     assert.ok(fs.existsSync(path.join(s.projectsDir, UNSORTED_DIR, 'Images', 'n.png')));
@@ -217,7 +220,7 @@ test('server: project routes, the pick on this device for new outputs (batch 12:
     // move a (and what was made from it) to Rocket
     r = (await j('POST', '/api/projects/move', { ids: [a.id], project: rocket.id })).body;
     assert.equal(r.ids.length, 3); assert.equal(r.moved, 3);
-    await s.app.filer.tick();
+    await fileAll(s);
     assert.ok(fs.existsSync(path.join(s.projectsDir, 'Rocket', OUTPUTS_DIR, 'Images', 'a_up.png')));
     assert.ok(!fs.existsSync(path.join(s.projectsDir, 'Apps/Cache', OUTPUTS_DIR, 'Images', 'a.png')));
     assert.equal((await j('POST', '/api/projects/move', { ids: [a.id], project: 'p_nope' })).status, 404);
@@ -237,7 +240,7 @@ test('server: deleting an item sends its filed Drive copy to the trash', async (
   const s = await startStack({ projects: true, outputDir, appOptions: { filer: { fetchImpl: (...a) => fetchImpl(...a) } } });
   try {
     const e = await s.app.history.add({ prompt: 'd', images: [img('d.png')] });
-    await s.app.filer.tick();
+    await fileAll(s);
     const filed = path.join(s.projectsDir, UNSORTED_DIR, 'Images', 'd.png');
     assert.ok(fs.existsSync(filed));
     const r = await (await fetch(s.base + '/api/history/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [e.id] }) })).json();

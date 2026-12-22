@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { JsonStore } from './json-store.js';
 
 const MAX_NAME = 60;
 export const cleanName = (n) => String(n ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, MAX_NAME);
@@ -13,15 +14,12 @@ export class FolderStore {
   constructor(dataDir) {
     this.file = path.join(dataDir, 'folders.json');
     fs.mkdirSync(dataDir, { recursive: true });
-    try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); this.data = Array.isArray(d.folders) ? d : { version: 1, folders: [] }; } catch { this.data = { version: 1, folders: [] }; }
-    this.writing = Promise.resolve();
+    this.store = new JsonStore(this.file, { empty: () => ({ version: 1, folders: [] }), valid: (d) => Array.isArray(d?.folders) });
+    this.store.load();
   }
 
-  #save() {
-    const json = JSON.stringify(this.data, null, 1);
-    this.writing = this.writing.catch(() => {}).then(async () => { const tmp = this.file + '.tmp'; await fs.promises.writeFile(tmp, json); await fs.promises.rename(tmp, this.file); });
-    return this.writing;
-  }
+  get data() { return this.store.data; }
+  #save() { return this.store.save(); }
 
   list() { return this.data.folders.map((f) => ({ ...f, items: [...f.items] })); }
   get(id) { return this.data.folders.find((f) => f.id === id) || null; }
@@ -29,6 +27,7 @@ export class FolderStore {
   async create(name) {
     const n = cleanName(name);
     if (!n) throw Object.assign(new Error('Folder needs a name'), { status: 400 });
+    this.store.ensureWritable();
     const existing = this.data.folders.find((f) => f.name.toLowerCase() === n.toLowerCase());
     if (existing) return existing;
     const f = { id: 'f_' + crypto.randomUUID().slice(0, 8), name: n, createdAt: Date.now(), items: [] };

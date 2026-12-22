@@ -14,12 +14,14 @@
 //   seeds: [{node, input}], randomSeed, status, promptId, historyId, error }] }
 //   status: waiting | running | done | failed
 // -----------------------------------------------------------------------------
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { splitOutputs } from '../app/js/lib/outputs.js';
+import { JsonStore } from './json-store.js';
 
 const MAX_SEED = 2 ** 50;
+const MARK = 'concept_job'; // in a job's extra_data: our own id, so a job is recognised in ComfyUI's queue and history
+const ADOPT_MS = 60000;
 /** Batch 43: a job as another device's kid device sees it in the batch list (no prompt text, no label). */
 export function redactJob(j) {
   const meta = j.meta && typeof j.meta === 'object' ? j.meta : {};
@@ -29,12 +31,14 @@ export function redactJob(j) {
 }
 const err = (status, message) => Object.assign(new Error(message), { status });
 
-export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, onQueued = () => {}, clientId = 'concept-scheduler' } = {}) {
-  const file = path.join(dataDir, 'schedule.json');
-  let data = { start: null, jobs: [] };
-  try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.jobs)) data = { start: d.start || null, jobs: d.jobs }; } catch {}
+export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, onQueued = () => {}, clientId = 'concept-scheduler', promptTimeoutMs = 60000 } = {}) {
+  let data;
+  const store = new JsonStore(path.join(dataDir, 'schedule.json'), { empty: () => ({ start: null, jobs: [] }), valid: (d) => Array.isArray(d?.jobs), space: 0, onLoad: () => take() });
+  /** The loaded file. A backup can be a day old, so its jobs may have run already: it never starts by itself. */
+  function take() { data = store.data = { start: (!store.restored && store.data.start) || null, jobs: store.data.jobs }; }
+  store.load(); take();
   let timer = null, busy = false, waitReason = '';
-  const save = () => { try { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, file); } catch (e) { log(`scheduler: could not save: ${e.message}`); } };
+  const save = () => { try { store.saveSync(); } catch (e) { log(`scheduler: could not save: ${e.message}`); } };
   const comfy = async (p, opts = {}) => { const r = await fetchImpl(`${getComfyUrl()}${p}`, { signal: AbortSignal.timeout(10000), ...opts }); const j = await r.json().catch(() => ({})); if (!r.ok) throw err(r.status, j?.error?.message || j?.error || `ComfyUI ${p} answered ${r.status}`); return j; };
   const running = () => data.jobs.find((j) => j.status === 'running');
   const waiting = () => data.jobs.filter((j) => j.status === 'waiting');
@@ -44,7 +48,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     return {
       start: data.start, state, waitReason: state === 'waiting' ? waitReason : '',
       // Batch 43: the adding device's id never leaves the PC (kidView uses it).
-      jobs: data.jobs.map(({ graph, seeds, kid, device, ...j }) => j),
+      jobs: data.jobs.map(({ graph, seeds, kid, device, sentAt, ...j }) => j),
     };
   }
   /** Batch 43: the batch as a kid device sees it: other devices' jobs keep no prompt text or label. */
@@ -55,6 +59,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
 
   /** jobs: [{ graph, meta, seeds, randomSeed, label }] built by the app exactly like Run. */
   function add(jobs) {
+    store.ensureWritable();
     if (!Array.isArray(jobs) || !jobs.length) throw err(400, 'Nothing to add');
     // Batch 42: validate ALL jobs first, then push: no half-applied batch.
     for (const j of jobs) if (!j?.graph || typeof j.graph !== 'object' || Array.isArray(j.graph)) throw err(400, 'Bad job');
@@ -144,7 +149,9 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     if (!h) {
       // not finished: still queued / running? If ComfyUI lost it (restart), it failed.
       try { const q = await comfy('/queue'); if ([...(q.queue_running || []), ...(q.queue_pending || [])].some((x) => x[1] === j.promptId)) return; } catch { return; }
-      return finish(j, 'failed', 'ComfyUI lost the job (restarted?)');
+      // It may have finished between the two questions: look once more before calling it lost.
+      try { h = (await comfy(`/history/${encodeURIComponent(j.promptId)}`))[j.promptId]; } catch { return; }
+      if (!h) return finish(j, 'failed', 'ComfyUI lost the job (restarted?)');
     }
     if (h.status?.status_str === 'error') {
       const m = (h.status.messages || []).find((x) => x?.[0] === 'execution_error')?.[1];
@@ -169,6 +176,28 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   /** Batch 43: still the job to run now? (it may have been removed, replaced or the batch stopped during a wait) */
   const stillDue = (j) => data.jobs.includes(j) && j.status === 'waiting' && !!data.start && data.start.at <= now() && !running();
 
+  /**
+   * A job sent to ComfyUI whose answer never came (ComfyUI was busy loading, or this server stopped): it is
+   * found again by the marker it was sent with. Failed only when ComfyUI has it nowhere for a minute.
+   */
+  async function adopt(j) {
+    let q, h;
+    try { q = await comfy('/queue'); h = await comfy('/history?max_items=100'); } catch { return; } // no answer yet: asked again at the next tick
+    const mine = (x) => Array.isArray(x) && x[3]?.[MARK] === j.id;
+    const hit = [...(q.queue_running || []), ...(q.queue_pending || []), ...Object.values(h || {}).map((x) => x?.prompt)].find(mine);
+    if (hit) return taken(j, hit[1]);
+    if (now() - (j.sentAt || 0) >= ADOPT_MS) await finish(j, 'failed', j.sentAt ? 'ComfyUI did not take the job' : 'Did not start');
+  }
+
+  /** ComfyUI has the job: watch it and put it in History. */
+  async function taken(j, promptId) {
+    j.promptId = promptId; delete j.sentAt;
+    try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
+    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule', device: j.device }, { trusted: true }); // Batch 42: origin is server-only
+    j.historyId = e.id;
+    save();
+  }
+
   async function launch(j) {
     const graph = JSON.parse(JSON.stringify(j.graph));
     let seed;
@@ -182,17 +211,15 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     if (!stillDue(j)) return; // Batch 43: removed / replaced / stopped while the memory step ran
     if (seed !== undefined) j.meta = { ...j.meta, seed };
     if (mem?.ramShort) return finish(j, 'failed', mem.ramShort.message);
-    j.status = 'running'; j.startedAt = now(); save();
+    j.status = 'running'; j.startedAt = j.sentAt = now(); save();
     let r;
-    try { r = await comfy('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: clientId }) }); } catch (e) {
+    // 60 s: ComfyUI answers late while it loads a big model, and a late answer is not a refusal.
+    try { r = await comfy('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: clientId, extra_data: { [MARK]: j.id } }), signal: AbortSignal.timeout(promptTimeoutMs) }); } catch (e) {
+      if (!e.status && !/ECONNREFUSED/.test(e.cause?.code || '')) { j.sentAt = now(); save(); return adopt(j); } // no answer (timeout, dropped): it may have taken the job
       return finish(j, 'failed', `ComfyUI refused it: ${e.message}`);
     }
     if (!r.prompt_id) return finish(j, 'failed', 'ComfyUI did not take the job');
-    j.promptId = r.prompt_id;
-    try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
-    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule', device: j.device }, { trusted: true }); // Batch 42: origin is server-only
-    j.historyId = e.id;
-    save();
+    await taken(j, r.prompt_id);
   }
 
   async function tick() {
@@ -200,7 +227,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     busy = true;
     try {
       const r = running();
-      if (r) { if (r.promptId) await checkRunning(r); else await finish(r, 'failed', 'Did not start'); }
+      if (r) { if (r.promptId) await checkRunning(r); else await adopt(r); }
       if (!data.start || data.start.at > now() || running()) return view();
       const next = waiting()[0];
       if (!next) { data.start = null; save(); return view(); }
