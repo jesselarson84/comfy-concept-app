@@ -6,7 +6,7 @@
 param(
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'Comfy-Desktop\ComfyUI-Installs\ComfyUI'),
     [string]$SharedRoot  = (Join-Path $env:LOCALAPPDATA 'Comfy-Desktop\ComfyUI-Shared'),
-    [string]$ModelPathsYaml = (Join-Path $env:APPDATA 'Comfy Desktop\instance-model-paths\inst-1784150119408.yaml'),
+    [string]$ModelPathsYaml = '',  # empty = the newest one Comfy Desktop wrote (its name changes with every install)
     [int]$Port = 8188,
     [string]$LogDir = (Join-Path $env:LOCALAPPDATA 'ComfyBackground')
 )
@@ -20,7 +20,13 @@ $python = Join-Path $InstallRoot 'ComfyUI\.venv\Scripts\python.exe'
 if (-not (Test-Path $python)) { Say "python not found: $python"; exit 2 }
 $args = @('-s', 'ComfyUI\main.py', '--port', "$Port", '--enable-assets', '--enable-manager', '--disable-partner-nodes', '--fast',
           '--input-directory', (Join-Path $SharedRoot 'input'), '--output-directory', (Join-Path $SharedRoot 'output'))
-if (Test-Path $ModelPathsYaml) { $args += @('--extra-model-paths-config', $ModelPathsYaml) }
+if (-not $ModelPathsYaml) {
+    $yamlDir = Join-Path $env:APPDATA 'Comfy Desktop\instance-model-paths'
+    $newest = Get-ChildItem -LiteralPath $yamlDir -Filter '*.yaml' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($newest) { $ModelPathsYaml = $newest.FullName }
+}
+if (-not $ModelPathsYaml -or -not (Test-Path -LiteralPath $ModelPathsYaml)) { Say "WARNING: no model paths file found ($(if ($ModelPathsYaml) { $ModelPathsYaml } else { $yamlDir })); ComfyUI starts without its extra model folders" }
+else { $args += @('--extra-model-paths-config', $ModelPathsYaml) }
 $argLine = ($args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
 
 function PortBusy { [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) }

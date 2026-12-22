@@ -45,10 +45,10 @@ after(async () => { await browser?.close(); await s?.close(); });
 test('1-2. Settings: General and Claude are grouped cards with matching headings; no focus ring on the switches', async () => {
   await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet .st-group');
-  assert.equal(await page.$$eval('.settings-sheet .st-group:not(.kid-card)', (g) => g.length), 2);
+  assert.equal(await page.$$eval('.settings-sheet .st-group:not(.kid-card)', (g) => g.length), 3); // batch 44: + Audio (cover art)
   const heads = await page.$$eval('.st-group:not(.kid-card) > .st-section', (hs) => hs.map((x) => { const c = getComputedStyle(x); return [x.textContent.trim(), c.fontSize, c.fontWeight, c.color]; }));
-  assert.deepEqual(heads.map((x) => x[0]), ['General', 'Claude']);
-  assert.deepEqual(heads[0].slice(1), heads[1].slice(1), 'same size, boldness and brightness');
+  assert.deepEqual(heads.map((x) => x[0]), ['General', 'Audio', 'Claude']);
+  for (const x of heads.slice(1)) assert.deepEqual(x.slice(1), heads[0].slice(1), 'same size, boldness and brightness');
   assert.ok(parseFloat(heads[0][1]) >= 16, 'bigger section headings');
   await page.click('label.st-switch:has(#st-reset)');
   const ring = await page.$eval('#st-reset', (x) => { x.focus(); const c = getComputedStyle(x); return [c.outlineStyle, c.boxShadow]; });
@@ -105,7 +105,7 @@ test('6. Files stats: type colors, key with no numbers, today/this month toggle,
   await page.click('.hstats');
   await page.waitForSelector('.hstats.open .hperiod');
   assert.deepEqual(await page.$$eval('.hlegend span', (x) => x.map((s) => s.textContent)), ['Images', '3D', 'Video', 'Audio']);
-  assert.deepEqual(await page.$$eval('.hlegend .hsw', (x) => x.map((s) => getComputedStyle(s).backgroundColor)), ['rgb(18, 194, 170)', 'rgb(143, 147, 156)', 'rgb(155, 124, 240)', 'rgb(230, 163, 58)']);
+  assert.deepEqual(await page.$$eval('.hlegend .hsw', (x) => x.map((s) => getComputedStyle(s).backgroundColor)), ['rgb(11, 140, 233)', 'rgb(143, 147, 156)', 'rgb(155, 124, 240)', 'rgb(230, 163, 58)']);
   assert.equal(await page.$eval('.hperiod.on', (b) => b.dataset.period), 'month', 'This month by default');
   // last month's entry is out of "this month": 3 images + 1 3D model this month
   assert.equal(await page.$$eval('.hstats.open .htbar i', (x) => x.length), 2);

@@ -35,7 +35,7 @@ test('LTX-2.5 Video Control: Pose / Depth / Edges each keep only their preproces
   assert.deepEqual(pre(g), ['CannyEdgePreprocessor']);
   assert.deepEqual(g['64'].inputs.iclora_parameters, ['51', 0]);
   assert.deepEqual(g['64'].inputs.image, ['70', 0]);
-  assert.equal(g['62'].inputs.length, 97, 'the motion video is cut to the clip length');
+  assert.deepEqual([g['62'].class_type, g['62'].inputs.frames], ['ConceptMotionFrames', 97], 'the motion video is cut to the clip length');
   assert.equal(g['50'].inputs.lora_name, 'ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors');
 });
 

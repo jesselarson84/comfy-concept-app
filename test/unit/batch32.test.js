@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startStack, ROOT, pngBytes } from './helpers.js';
+/** The routes start the filer too (kick, 50 ms), so a tick here may find it busy: go on until nothing waits. */
+const fileAll = async (s) => { for (let i = 0; i < 100 && (await s.app.filer.tick()).waiting; i++) await new Promise((r) => setTimeout(r, 20)); };
 import { HistoryStore } from '../../server/history.js';
 import { ProjectStore, OUTPUTS_DIR, cleanFolder } from '../../server/projects.js';
 import { createFiler } from '../../server/filer.js';
@@ -103,12 +105,12 @@ test('server: runs go to the device\'s folder (made-from pictures keep their par
     assert.equal(up.folder, 'Yachts/Night', 'made from a picture: its folder');
     r = (await j('GET', '/api/projects')).body;
     assert.deepEqual(r.projects.find((p) => p.id === t.id).folders, ['Rockets', 'Yachts', 'Yachts/Night']);
-    await s.app.filer.tick();
+    await fileAll(s);
     assert.ok(fs.existsSync(path.join(s.projectsDir, 'T-Minus Tequila', OUTPUTS_DIR, 'Yachts', 'Night', 'Images', 'a_up.png')));
     r = (await j('POST', '/api/projects/move', { ids: [a.id], project: t.id, folder: 'Rockets/Old' })).body;
     assert.equal(r.moved, 2);
     assert.equal((await j('POST', '/api/projects/move', { ids: [a.id], project: t.id, folder: '../x' })).status, 400);
-    await s.app.filer.tick();
+    await fileAll(s);
     assert.ok(fs.existsSync(path.join(s.projectsDir, 'T-Minus Tequila', OUTPUTS_DIR, 'Rockets', 'Old', 'Images', 'a.png')));
     const hist = (await j('GET', '/api/history')).body.sessions.flatMap((x) => x.entries);
     assert.equal(hist.find((e) => e.id === a.id).folder, 'Rockets/Old');
@@ -203,7 +205,7 @@ test('ⓘ card: every shipped preset has steps, when to use it and a time on the
   }
   const p = load('wf-concept-looks');
   const card = presetAbout({ id: 'ai:wf-concept-looks', label: 'Concept Looks', description: p.manifest.description, ai: p.manifest, controls: { images: [{ title: 'Render or photo' }], prompt: [{ node: 'c2' }] } });
-  assert.deepEqual(card.sections.map((s) => s.head), ['What it does', 'Steps', 'When to use it', 'You give it', 'Time on the RTX 5080']);
+  assert.deepEqual(card.sections.map((s) => s.head), ['What it does', 'Steps', 'When to use it', 'You give it', 'License', 'Time on the RTX 5080']);
   assert.deepEqual(card.sections[3].list, ['Render or photo', 'A prompt']);
   const picker = read('app/js/ui/workflow-picker.js');
   assert.match(picker, /presetInfoButton\(rowName\(w\), \(\) => aboutCard\(w\)\)/);

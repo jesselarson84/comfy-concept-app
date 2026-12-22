@@ -20,6 +20,10 @@ export function splitOutputs(outputs = {}) {
     for (const f of o['3d'] || []) files.push({ ...f, kind: '3d' });
     for (const a of o.audio || []) files.push({ ...a, kind: 'audio' });
   }
+  // ComfyUI's Load Video / Load Image nodes report the file they loaded (type input). It is the user's own source, never a
+  // result: kept in History, Delete would refuse it and the result could never go.
+  const made = (x) => x.type !== 'input';
+  images.splice(0, images.length, ...images.filter(made)); files.splice(0, files.length, ...files.filter(made));
   // Pass-through previews (temp) of a graph that also saved a real result are noise:
   // preview pictures and (batch 36) preview audio/video, e.g. PreviewAudio beside SaveAudio.
   const real = (x) => x.type !== 'temp';
@@ -39,6 +43,31 @@ export function fileKind(f) {
   if (['3d', 'video', 'audio'].includes(f.kind)) return f.kind;
   const n = f.filename || '';
   return VIDEO_EXT.test(n) ? 'video' : AUDIO_EXT.test(n) ? 'audio' : MODEL3D_EXT.test(n) ? '3d' : 'file';
+}
+
+/** How many files a result holds, pictures included (Delete takes them all). */
+export const partCount = (e) => (e?.images?.length || 0) + (e?.files?.length || 0);
+
+/** The file that stands for a result: its first one when it has no pictures, or its 3D model even with
+ *  pictures (they are its texture maps). null: the result is a picture. */
+export function mainFile(e) {
+  const model = e?.files?.find((f) => fileKind(f) === '3d');
+  return (e?.images?.length ? model : e?.files?.[0]) || null;
+}
+
+/** Everything in a result, the main thing first: [{ image } or { file }]. */
+export function resultParts(e) {
+  const main = mainFile(e), images = (e?.images || []).map((image) => ({ image }));
+  const files = [...(main ? [main] : []), ...(e?.files || []).filter((f) => f !== main)].map((file) => ({ file }));
+  return main ? [...files, ...images] : [...images, ...files];
+}
+
+/** A tile's name for a screen reader: "Picture: robot in rain, favorite". */
+export function resultName(e) {
+  const main = mainFile(e), n = partCount(e);
+  const kind = main ? { '3d': '3D model', video: 'Video', audio: 'Audio' }[fileKind(main)] || 'File' : 'Picture';
+  const text = String(e.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (main || e.images?.[0])?.filename || '';
+  return `${kind}${n > 1 ? `, ${n} files` : ''}${text ? `: ${text}` : ''}${e.favorite ? ', favorite' : ''}`;
 }
 
 /** Short tile label for a non-image result (tapping it opens the 3D viewer / audio player). */

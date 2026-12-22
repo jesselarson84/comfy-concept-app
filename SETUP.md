@@ -111,9 +111,9 @@ git --version    # any version
 
 | Node pack | Needed for |
 |---|---|
-| **ComfyUI-GGUF** (city96) | FLUX 3 Klein (batch 33; LTX-2.5 runs int8 without it since batch 34), FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (with FLUX.1 Dev or Qwen-Image), Remove Lighting, Photo to Texture, Photo to 3D Model |
+| **ComfyUI-GGUF** (city96) | FLUX 3 Klein (batch 33; LTX-2.5 runs int8 without it since batch 34), FLUX.1 Fill (and its GGUF fallbacks), Qwen 2512, Qwen Image Edit 2511, Concept Looks (with FLUX.1 Dev), Remove Lighting, Photo to Texture, Photo to 3D Model, Camera Angles, Render to Photo |
 | **ComfyUI_UltimateSDUpscale** (ssitu) | Z-Image Turbo *Refine + upscale* (batch 34): the 2x tiled upscale. Without it the option is hidden and Z-Image runs as before. |
-| **comfyui_controlnet_aux** (Fannovel16) | Concept Looks (Pose; Depth with FLUX.1 Dev or Qwen-Image), LTX-2.5 Video Control (Pose, Depth, Edges). It downloads its own pose-detector files on first use. |
+| **comfyui_controlnet_aux** (Fannovel16) | Concept Looks (Pose), LTX-2.5 Video Control (Pose, Depth, Edges). It downloads its own pose-detector files on first use. |
 | **ComfyUI-Inpaint-CropAndStitch** (lquesada) | FLUX.1 Fill |
 | **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
 | **ComfyUI-Chatterbox** (wildminder) | Chatterbox Voice Swap, Change My Voice |
@@ -128,7 +128,7 @@ git --version    # any version
   node scripts/sync-comfy-menu.mjs --install "<custom_nodes>"
   ```
 
-  Run it again after each update of the app: it also removes menu entries for presets that were taken out.
+  Run it again after each update of the app: it also removes menu entries for presets that were taken out. Batch 55 adds nodes that **LTX-2.5 Extend**, **LTX-2.5 Control** and **Photo to Texture** need (and the 4K size of Grunge Map uses): run the command and restart ComfyUI, or those three stay greyed out.
 
 **Done when:** after a ComfyUI restart, each pack you installed is listed as installed in *Manager* → *Custom Nodes Manager*. Once the app runs (section 5), the presets that use it are no longer greyed out with **missing node**.
 
@@ -171,13 +171,26 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 
 **If it fails:** see [A preset says "needs download" or "missing node"](#a-preset-says-needs-download-or-missing-node).
 
-> **Licenses.** Some models have their own terms. Check the model's page before using results commercially, notably **CHORD** (research only), **FLUX.1 Dev / Fill** (non-commercial), **FLUX 3 Klein** (commercial only under $5M yearly revenue) and **LTX-2.5** (under $10M).
+> **Licenses.** Some models have their own terms. Check the model's page before using results commercially. The ⓘ card of a preset with limits has a *License* section.
+
+| Model | Presets | Limit |
+|---|---|---|
+| CHORD | PBR Maps (CHORD) | research only |
+| FLUX.1 Dev / Fill, FLUX.1 ControlNet Union Pro 2.0 | Concept Looks (with FLUX.1 Dev), FLUX.1 Fill (inpaint, outpaint) | non-commercial |
+| FLUX.2 Klein base 9B + UltraTex | Texture a Model | non-commercial |
+| 4x-UltraSharp, Remacri | Model Upscale, Photo to Texture, the 4K size | CC BY-NC-SA 4.0, non-commercial |
+| Hunyuan3D 2.1, HunyuanVideo 1.5 | Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model, HunyuanVideo 1.5 | not licensed in the EU, the UK or South Korea, results included |
+| Stable Audio 3 (its text encoder: Gemma terms) | Stable Audio 3 (SFX, Music), Smooth Edit Seams, Music Variation | commercial use under $1M yearly revenue, after registering |
+| DINOv3 encoders, BiRefNet v2 | Pixal3D, Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model, Texture a Model | DINOv3 License: check the terms for commercial use |
+| FLUX 3 Klein | FLUX 3 Klein (Text to Image, Image Edit) | commercial use under $5M yearly revenue |
+| LTX-2.5 | every LTX-2.5 preset | commercial use under $10M yearly revenue |
+| ACE Music V1 Flash | ACE Music V1 Flash | commercial use under $500K yearly revenue; show "ACE Music" |
 
 ### Required: Z-Image Turbo
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Required | `z_image_turbo_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors) | Z-Image Turbo (default), Concept Looks, Make Seamless, Grunge Map, Photo to Texture |
+| Required | `z_image_turbo_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors) | Z-Image Turbo (default), Concept Looks, Make Seamless (AI redraw), Grunge Map |
 | Required | `qwen_3_4b.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors) | Z-Image Turbo and the Z-Image workflows |
 | Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
 
@@ -194,11 +207,11 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `flux1-fill-dev-Q5_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q5_K_S.gguf) | FLUX.1 Fill (inpaint, outpaint) |
 | Optional | `t5xxl_fp8_e4m3fn.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors) | FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
 | Optional | `clip_l.safetensors` | `text_encoders` | [link](https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors) | FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
-| Optional | `qwen-image-2512-Q4_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf) | Qwen 2512, Concept Looks with Qwen-Image (the fp8 file gave noise on the RTX 5080) |
-| Optional | `Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors) | Qwen 2512, Concept Looks with Qwen-Image |
+| Optional | `qwen-image-2512-Q4_K_S.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-2512-GGUF/resolve/main/qwen-image-2512-Q4_K_S.gguf) | Qwen 2512 (the fp8 file gave noise on the RTX 5080) |
+| Optional | `Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-4steps-V1.0-fp32.safetensors) | Qwen 2512 |
 | Optional | `Qwen-Image-2512-Lightning-8steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-2512-Lightning/resolve/main/Qwen-Image-2512-Lightning-8steps-V1.0-bf16.safetensors) | Qwen 2512 with *Lightning: 8-step* (batch 35; Apache 2.0) |
-| Optional | `qwen_image_edit_2511_fp8mixed.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model on 16 GB+ cards (the GGUF below on smaller ones) |
-| Optional | `qwen-image-edit-2511-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model |
+| Optional | `qwen_image_edit_2511_fp8mixed.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2511_fp8mixed.safetensors) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model, Camera Angles, Render to Photo, Texture a Model on 16 GB+ cards (the GGUF below on smaller ones) |
+| Optional | `qwen-image-edit-2511-Q5_K_M.gguf` | `diffusion_models` | [link](https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/main/qwen-image-edit-2511-Q5_K_M.gguf) | Qwen Image Edit 2511, Remove Lighting, Photo to Texture, Photo to 3D Model, Camera Angles, Render to Photo |
 | Optional | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors) | the same as Qwen Image Edit 2511 |
 | Optional | `Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors` | `loras` | [link](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning/resolve/main/Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors) | Qwen Image Edit 2511, Camera Angles and Render to Photo with *Lightning: 8-step* (batch 35; Apache 2.0) |
 | Optional | `qwen-image-edit-2511-multiple-angles-lora.safetensors` | `loras` | [link](https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA/resolve/main/qwen-image-edit-2511-multiple-angles-lora.safetensors) | Camera Angles (batch 35; fal, Apache 2.0) |
@@ -208,17 +221,20 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `qwen_image_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors) | every Qwen preset |
 | Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B (image upscale), SeedVR2 7B Video Upscale |
 | Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 (image and video) |
-| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | the image upscaler, Photo to Texture, the 4K resolution option, Z-Image Turbo *Refine + upscale* (batch 34) |
+| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | Model Upscale, Photo to Texture, the 4K resolution option (CC BY-NC-SA 4.0, non-commercial) |
+| Optional | `4x-ClearRealityV1.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/ClearRealityV1/resolve/main/4x-ClearRealityV1.safetensors) | Model Upscale (one of the model choices; Apache-2.0 on its model page, CC BY-NC-SA 4.0 on OpenModelDB: check the terms) |
+| Optional | `4x_NMKD-Siax_200k.pth` | `upscale_models` | [link](https://huggingface.co/LS110824/upscale/resolve/main/4x_NMKD-Siax_200k.pth) | Model Upscale (one of the model choices; WTFPL) |
+| Optional | `4x_foolhardy_Remacri.pth` | `upscale_models` | [link](https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/main/4x_foolhardy_Remacri.pth) | Model Upscale (one of the model choices; CC BY-NC-SA 4.0, non-commercial) |
 
 ### Optional: Concept and texture workflows
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors` (6.7 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors) | Concept Looks; on 16 GB+ cards also Make Seamless, Photo to Texture |
+| Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors` (6.7 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors) | Concept Looks |
 | Optional | `Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors` (2 GB) | `model_patches` | [link](https://huggingface.co/alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1/resolve/main/Z-Image-Turbo-Fun-Controlnet-Union-2.1-lite-2602-8steps.safetensors) | A lighter choice in Concept Looks |
 | Optional | `FLUX.1-dev-ControlNet-Union-Pro-2.0.safetensors` | `controlnet` | [link](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0/resolve/main/diffusion_pytorch_model.safetensors) (saves as `diffusion_pytorch_model.safetensors`: **rename it**; the script does this for you) | Concept Looks with FLUX.1 Dev |
-| Optional | `depth_anything_3_base.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors) | Concept Looks (Depth, FLUX.1 Dev, Qwen-Image) |
-| Optional | `moge_2_vitl_normal_fp16.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | Depth + Normal, Pixal3D |
+| Optional | `depth_anything_3_base.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors) | Concept Looks (Depth) |
+| Optional | `moge_2_vitl_normal_fp16.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | Depth + Normal, Pixal3D, Concept Looks |
 | Optional | `chord_v1.safetensors` | `checkpoints` | [page](https://huggingface.co/Ubisoft/ubisoft-laforge-chord) (sign in and accept the terms, then download in the browser; the script can't) | PBR Maps (CHORD). Research-only license. Needs ComfyUI-Chord. |
 
 PBR Maps (not CHORD) needs no model.
@@ -227,37 +243,37 @@ PBR Maps (not CHORD) needs no model.
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `ace_music_v1_flash_int8_convrot.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music V1 Flash (community licence: commercial use under US$500K a year; show "ACE Music" linking to acemusic.ai in any product others use) |
+| Optional | `ace_music_v1_flash_int8_convrot.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music V1 Flash (community license: commercial use under US$500K a year; show "ACE Music" linking to acemusic.ai in any product others use) |
 | Optional | `unlimited_svg.safetensors` | `text_encoders` | [link](https://huggingface.co/jtydhr88/Unlimited-SVG-ComfyUI/resolve/main/unlimited_svg.safetensors) | Image to SVG (also needs the ComfyUI-UnlimitedSVG node pack in custom_nodes) |
 
 ### Optional: 3D
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `hunyuan_3d_v2.1.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | Hunyuan3D 2.1, Photo to 3D Model |
-| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine, Texture a Model (DINOv3 licence: check the terms for commercial use) |
-| Optional | `dino_v3_vit_h_bf16.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine |
-| Optional | `direct3d_v3_1.1_512_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
-| Optional | `direct3d_v3_1.1_1024_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
-| Optional | `direct3d_v3_1.1_1536_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine (MIT) |
+| Optional | `hunyuan_3d_v2.1.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model |
+| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine, Texture a Model (DINOv3 license: check the terms for commercial use) |
+| Optional | `dino_v3_vit_h_bf16.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (DINOv3 License: check the terms for commercial use) |
+| Optional | `direct3d_v3_1.1_512_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (MIT) |
+| Optional | `direct3d_v3_1.1_1024_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (MIT) |
+| Optional | `direct3d_v3_1.1_1536_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (MIT) |
 | Optional | `pixal3d_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_int8_convrot.safetensors) | Pixal3D |
 | Optional | `trellis_2_bf16.safetensors` (10.3 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_bf16.safetensors) | Pixal3D Image to Model, full quality (16 GB cards) |
 | Optional | `trellis_2_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors) | Pixal3D on GPUs under 12 GB (the bf16 file above on bigger ones) |
 | Optional | `trellis_2_shape_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors) | Pixal3D |
 | Optional | `trellis_2_texture_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors) | Pixal3D |
-| Optional | `dino_v3_L_naf_fp32.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors) | Pixal3D |
-| Optional | `flux-2-klein-base-9b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `flux-2-klein-9b_empty_prompt.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `ultratex_flux2_vae_fp32.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `dino_v3_L_naf_fp32.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors) | Pixal3D (DINOv3 License: check the terms for commercial use) |
+| Optional | `flux-2-klein-base-9b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `flux-2-klein-9b_empty_prompt.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `ultratex_flux2_vae_fp32.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
 
 ### Optional: Video
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.5 GB) | `diffusion_models` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) | LTX-2.5 Text to Video, Image to Video, First + Last Frame and Extend Video (batch 34; free for commercial use under $10M yearly revenue). The Lightricks page asks you to accept the licence while logged in to Hugging Face; the same file is also on huggingface.co/comfyicu/LTX-2.5 |
+| Optional | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.5 GB) | `diffusion_models` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) | LTX-2.5 Text to Video, Image to Video, First + Last Frame, Extend and Video Control (batch 34; free for commercial use under $10M yearly revenue). The Lightricks page asks you to accept the license while logged in to Hugging Face; the same file is also on huggingface.co/comfyicu/LTX-2.5 |
 | Optional | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` (15.4 GB) | `text_encoders` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors) | LTX-2.5 (the prompt encoder, int8) |
 | Optional | `ltx-2.5-video-vae-conv-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors) | LTX-2.5 |
 | Optional | `ltx-2.5-audio-vae-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors) | LTX-2.5 (the sound) |
@@ -284,7 +300,7 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `byt5_small_glyphxl_fp16.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors) | HunyuanVideo 1.5 (with `qwen_2.5_vl_7b_fp8_scaled.safetensors` above) |
 | Optional | `hunyuanvideo15_vae_fp16.safetensors` (2.5 GB) | `vae` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors) | HunyuanVideo 1.5 |
 | Optional | `sigclip_vision_patch14_384.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/sigclip_vision_384/resolve/main/sigclip_vision_patch14_384.safetensors) | HunyuanVideo 1.5 Image to Video |
-| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | the image upscaler (one of the model choices) |
+| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | Model Upscale (one of the model choices), Z-Image Turbo *Refine + upscale*, Camera Angles *Sharpen* (BSD 3-Clause) |
 
 ### Optional: Audio
 
@@ -314,7 +330,7 @@ The music edit workflows (batch 35) run on nodes in the app's own ComfyUI add-on
 
 **Steps**
 
-- [ ] Clone the repo and install its one dependency (the Claude SDK; without it, everything works except Claude):
+- [ ] Clone the repo and install its packages (`npm install` adds the Claude SDK and the 3D packages; without them the app runs, without Claude and fast 3D loading):
 
   ```powershell
   git clone https://github.com/<owner>/comfy-concept-app.git <app-folder>
@@ -338,7 +354,7 @@ The music edit workflows (batch 35) run on nodes in the app's own ComfyUI add-on
 
 Opening http://127.0.0.1:3100/ on the PC shows the form with the preset picker at the top.
 
-**If it fails:** `"comfyReachable": false` means the app can't see ComfyUI; see [ComfyUI not reachable](#comfyui-not-reachable). *Port in use* means something else is on 3100; set another `port` in section 6.
+**If it fails:** `"comfyReachable": false` means the app can't see ComfyUI; see [ComfyUI not reachable](#comfyui-not-reachable). *Already running on port 3100* means the app is running already (the second start stops by itself), or another program uses that port: then set another `port` in section 6.
 
 ## 6. Your own settings (config.local.json)
 
@@ -369,6 +385,7 @@ Opening http://127.0.0.1:3100/ on the PC shows the form with the preset picker a
   | `comfyOutputDir` | ComfyUI's `<output>` folder; needed to delete from **Files** and for *From Comfy UI* | found automatically when possible |
   | `comfyLaunchPath` | The program **Launch ComfyUI** starts when ComfyUI is not running | Comfy Desktop's default install (`%LOCALAPPDATA%\Programs\Comfy Desktop\Comfy Desktop.exe`) |
   | `aiToolkitDir` | AI Toolkit's folder, for LoRA training (section 11) | none: ComfyUI's slow training node |
+  | `allowedHosts` | Extra web addresses the app may be opened under. Not needed for localhost, the PC's name, an IP address or `*.ts.net`; only for a domain of your own, e.g. `["comfy.example.com"]` | none |
 
   The full list of settings is in README.md under **Run it**.
 - [ ] Restart the app (`stop-app.bat`, then `npm start`).
@@ -380,7 +397,7 @@ git status --short config.local.json   # prints nothing: git ignores the file
 (Invoke-WebRequest http://127.0.0.1:3100/api/config -UseBasicParsing).StatusCode   # 200 after the restart
 ```
 
-**If it fails:** a JSON typo stops the app from starting. Check the console or `data\server.log`; single backslashes in paths are the usual cause.
+**If it fails:** with a typing mistake in the file the app still starts, but uses none of the settings in it. **Settings** in the app then shows what is wrong, and so does `data\server.log`. Single backslashes in paths are the usual cause.
 
 ## 7. Keep it running
 
@@ -396,7 +413,7 @@ git status --short config.local.json   # prints nothing: git ignores the file
 
 | To… | Use |
 |---|---|
-| Start hidden now | `start-background.vbs` (logs to `data\server.log`) |
+| Start hidden now | `start-background.vbs` (logs to `data\server.log`; over 5 MB it starts again at the next start and the old one becomes `server.log.1`) |
 | Stop | `stop-app.bat` |
 | Start / stop / restart ComfyUI | `scripts\comfy-background\Comfy-Control.ps1 -Action Start|Stop|Restart|Status|UseDesktop` (the app's **Launch ComfyUI** button runs the same task) |
 | ComfyUI's log | `%LOCALAPPDATA%\ComfyBackground\comfy.log` and `supervisor.log` |
@@ -457,7 +474,7 @@ On the phone, with Tailscale connected, `https://<pc-name>.<tailnet>.ts.net/` sh
 
 - [ ] Open the address in **Safari** → Share → **Add to Home Screen**. The Android Share-sheet entry isn't available there.
 
-**Optional:** a small native Android app wraps the same page and adds saving to the gallery, sharing and voice input. See [ANDROID_SPEC.md](ANDROID_SPEC.md) and `android/README-ANDROID.md`. Put your address in `android/local.properties` as `comfy.serverUrl=https://...` before building, so *Clear data* on the phone keeps it. Batch 32 is **versionCode 7**: rebuild and reinstall it so the reference image's **Gallery** button opens the photo picker straight away (an older build still works; it shows the usual chooser). Batch 37 is **versionCode 8**: "from this device" pickers open your files and Google Drive with no Camera choice, and audio pickers show audio only. Batch 40 is **versionCode 9**: Back closes popups first, press Back again to exit. Batch 43 is **versionCode 10**: rebuild it so Kid mode also covers the app's own Save/Share, and for video fullscreen.
+**Optional:** a small native Android app wraps the same page and adds saving to the gallery, sharing and voice input. See [android/README-ANDROID.md](android/README-ANDROID.md). Put your address in `android/local.properties` as `comfy.serverUrl=https://...` before building, so *Clear data* on the phone keeps it. Batch 32 is **versionCode 7**: rebuild and reinstall it so the reference image's **Gallery** button opens the photo picker straight away (an older build still works; it shows the usual chooser). Batch 37 is **versionCode 8**: "from this device" pickers open your files and Google Drive with no Camera choice, and audio pickers show audio only. Batch 40 is **versionCode 9**: Back closes popups first, press Back again to exit. Batch 43 is **versionCode 10**: rebuild it so Kid mode also covers the app's own Save/Share, and for video fullscreen. Batch 50 is **versionCode 11**: no more blank screen when you open the app from its icon.
 
 **Done when:** a **Comfy UI** icon is on the home screen and opens the app full screen, without the browser bar.
 
@@ -467,7 +484,7 @@ On the phone, with Tailscale connected, `https://<pc-name>.<tailnet>.ts.net/` sh
 
 **Optional.** Claude is off by default, and everything else works without it.
 
-**Goal:** the Claude button (bottom right, on every screen) can set up the form, fix results, work with selected Files and help with LoRA training, within a spend limit you set.
+**Goal:** the Claude button (in the top bar of every screen) can set up the form, fix results, work with selected Files and help with LoRA training, within a spend limit you set.
 
 It uses the **Anthropic API**, which is billed separately from a Claude.ai subscription and is prepaid.
 
@@ -477,14 +494,14 @@ It uses the **Anthropic API**, which is billed separately from a Claude.ai subsc
 - [ ] **Buy credits** on the console's Billing page. Requests stop when they run out.
 - [ ] Make a **separate Workspace** for this app and give it a **monthly spend limit**. This is your backstop.
 - [ ] Create an **API key in that Workspace** and copy it (it starts with `sk-ant-`).
-- [ ] In the app: **Settings** (gear, top right) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
+- [ ] In the app: **Settings** (in the three-lines menu, top right) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
   - The key is stored only on the PC, in `data\claude-key.json` (git-ignored). The phone never sees it.
   - Alternatively, set the `ANTHROPIC_API_KEY` environment variable on the PC before starting the app.
 - [ ] Set the app's **Monthly limit** in the same card (default **$50**). The app adds up the real cost of each request and pauses Claude for the rest of the month once the limit is reached.
-- [ ] *(Optional)* The **Model**: Opus 5.5 (default, strongest) or Sonnet 5.5 (about half the price). Building a workflow always uses Opus 5.5.
-- [ ] *(Optional)* **Pictures per message** (default 12, up to 200): how many selected pictures go with each message. The card shows what they add to each message (about $0.0055 a picture on Opus 5.5); raise it for a one-off job, then lower it again.
+- [ ] *(Optional)* The **Model**: Opus 5.6 (default, strongest) or Sonnet 5.6 (about half the price). Building a workflow always uses Opus 5.6.
+- [ ] *(Optional)* **Pictures per message** (default 12, up to 200): how many selected pictures go with each message. The card shows what they add to each message (about $0.0055 a picture on Opus 5.6); raise it for a one-off job, then lower it again.
 
-**Done when:** the Claude button shows in the bottom-right corner, and asking it a question gets an answer.
+**Done when:** the Claude button shows in the top bar, and asking it a question gets an answer.
 
 **If it fails:** see [Claude errors](#claude-no-api-key-the-api-key-was-refused-or-monthly-limit-reached).
 
@@ -515,7 +532,7 @@ Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). I
 
 ## 11. LoRA training (AI Toolkit)
 
-The **LoRA Manager** (the LoRA button in the top bar, three stacked slabs, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word; every LoRA has an ⓘ card (`app/js/lib/lora-info.js`: add one when you install a new LoRA). Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (**LoRAs** in the three-lines menu, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word; every LoRA has an ⓘ card (`app/js/lib/lora-info.js`: add one when you install a new LoRA). Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
@@ -610,7 +627,7 @@ Optional, in `config.local.json`: `"kidSafePython"` (another Python with torch +
 ### Out of memory, or very slow
 
 - The picker marks presets that are tight on your card or will use system RAM.
-- After an out-of-memory error, the next run of that preset decodes in tiles automatically.
+- After an out-of-memory error, the next run of that preset decodes in tiles automatically, where the preset can. Otherwise the message says what to lower.
 - Close other GPU programs (games, local LLMs, browsers with many tabs), or lower the resolution or batch.
 
 ### The phone can't open the address
@@ -619,6 +636,10 @@ Optional, in `config.local.json`: `"kidSafePython"` (another Python with torch +
 - [ ] `tailscale serve status` on the PC shows the address pointing at port 3100.
 - [ ] The app runs: http://127.0.0.1:3100/ opens on the PC.
 - [ ] MagicDNS and HTTPS Certificates are on in the Tailscale admin console.
+
+### "This address is not one of the app's own"
+
+- You opened the app under a domain name it does not know. Use the `https://<pc-name>.<tailnet>.ts.net/` address, or add your name to `allowedHosts` in `config.local.json` (section 6) and restart the app.
 
 ### No "Install app" option, or Comfy UI isn't in the Share sheet
 

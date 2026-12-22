@@ -24,7 +24,7 @@
     "type": "text",
     "default": "",
     "label": "Edit points",
-    "info": "The time of each edit, e.g. \"0:42.5, 1:31\" (minutes:seconds). Empty: it looks for hard jumps in the wave, which finds hard cuts but not every soft edit, so typing the times is more reliable."
+    "info": "The time of each edit, e.g. \"0:42.5, 1:31\" (minutes:seconds). Empty: it looks for hard jumps in the wave, which finds hard cuts but not every soft edit, so typing the times is more reliable. If it finds none, it says so and stops."
    },
    "width": {
     "node": "20",

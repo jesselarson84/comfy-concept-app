@@ -85,8 +85,10 @@ test('SeedVR2 7B video: the 3B graph with the 7B int8 model (fp8 gave black vide
   assert.equal(b.workflow['66:52'].inputs.unet_name, 'seedvr2_7b_int8_convrot.safetensors');
   assert.deepEqual(Object.keys(b.preset.params), Object.keys(a.preset.params));
   const strip = (w) => JSON.stringify(Object.fromEntries(Object.entries(w).map(([k, n]) => [k, { ...n, inputs: { ...n.inputs, unet_name: 0, filename_prefix: 0 } }])));
-  const unsplit = (w) => ({ ...w, '66:105': { ...w['66:105'], inputs: { ...w['66:105'].inputs, value: false } } }); // Dec 2026: the 7B splits into chunks by default (4x 720p: 8.5 min vs 34)
+  const unsplit = (w) => ({ ...w, '66:105': { ...w['66:105'], inputs: { ...w['66:105'].inputs, value: false } }, '66:99': a.workflow['66:99'] }); // Dec 2026: the 7B splits into chunks by default (4x 720p: 8.5 min vs 34)
   assert.equal(b.workflow['66:105'].inputs.value, true);
+  const overlap = Object.entries(b.workflow).filter(([k, n]) => JSON.stringify(n.inputs.temporal_overlap) !== JSON.stringify(a.workflow[k]?.inputs.temporal_overlap)).map(([k]) => k);
+  assert.deepEqual(overlap, ['66:99'], 'the chunks overlap (check-presets); nothing else differs');
   assert.equal(strip(unsplit(b.workflow)), strip(a.workflow), 'same graph otherwise');
 });
 

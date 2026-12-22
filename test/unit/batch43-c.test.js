@@ -54,7 +54,7 @@ test('282: Hunyuan3D Refine faces reach Full; steppers never pass max; Batch min
   const src = read('app/js/ui/prompt-panel.js');
   assert.match(src, /if \(x > max \+ 1e-9\) x -= step;/);
   assert.match(src, /#stepBatch\(Math\.min\(this\.state\.batch, this\.maxBatch\(\)\) - 1\)/);
-  assert.match(src, /e\.batch\.value = Math\.min\(s\.batch, this\.maxBatch\(\)\); \/\/ Batch 43/);
+  assert.match(src, /#paintBatch\(\) \{ this\.el\.batch\.value = .*Math\.min\(this\.state\.batch, this\.maxBatch\(\)\)/);
 });
 test('283/322: stale enum falls back, decimals stay decimals, saved steps are reused', () => {
   const src = read('app/js/ui/prompt-panel.js');
@@ -76,7 +76,7 @@ test('323: a paste does not go to a slot of the last preset', () => {
 test('327: Back closes the Aspect grid, info tips and Claude\'s batch sheet', () => {
   assert.match(read('app/js/ui/prompt-panel.js'), /this\.aspectLayer = openLayer\(/);
   assert.match(read('app/js/ui/info-tip.js'), /layer \|\|= openLayer\(/);
-  assert.match(read('app/js/ui/claude.js'), /this\.layer = openLayer\(\(\) => \{ this\.layer = null; this\.close\(\); \}\); \/\/ Batch 43/);
+  assert.match(read('app/js/ui/claude.js'), /this\.layer = openLayer\(\(\) => \{ this\.layer = null; this\.close\(\); \}, \{ panel: this\.el \}\); \/\/ Batch 43/);
 });
 
 // ---- slots, Change it, LoRA picks (281, 320, 296, 277, 321) -----------------------------------------
@@ -84,7 +84,7 @@ test('281/320: restoring / loading slots empties the slots that were empty', () 
   const src = read('app/js/main.js');
   const rs = /function restoreSlots\(keep\) \{[\s\S]*?\n\}/.exec(src)[0];
   assert.match(rs, /if \(!want\[node\]\) delete refs\.values\[node\]/);
-  assert.match(src, /restoreSlots\(\{ refs: e\.prev\.refs, mask: e\.prev\.mask, corners: e\.prev\.corners \}\)/);
+  assert.match(src, /restoreSlots\(e\.prev\)/);
   assert.match(src, /function loadReference\(reference\)/);
   assert.ok(!/for \(const \[node, ref\] of Object\.entries\(refMap\)\) refs\.set\(node, ref\)/.test(src), 'no merge into old slots');
 });

@@ -153,13 +153,12 @@ export class ComfyClient extends EventTarget {
       return fetch(`${BASE}/upload/image`, { method: 'POST', body: fd });
     };
     let r;
-    try { r = await send(file); } catch (e) {
+    try {
       // A file picked from Google Drive on Android fails with
       // ERR_UPLOAD_FILE_CHANGED (Chromium sees its details change when the
       // upload starts). A copy in memory uploads fine, so retry with one.
-      if (!(file instanceof File)) throw e;
-      r = await send(await inMemoryCopy(file));
-    }
+      r = await send(file).catch(async (e) => { if (!(file instanceof File)) throw e; return send(await inMemoryCopy(file)); });
+    } catch (e) { throw e instanceof TypeError ? new Error('Could not reach the PC, the file was not uploaded. Try again.') : e; }
     if (!r.ok) throw new Error(`Upload failed (${r.status})`);
     const d = await r.json();
     return { ...d, ref: d.subfolder ? `${d.subfolder}/${d.name}` : d.name };
@@ -202,9 +201,12 @@ export function inputViewUrl(ref) {
   return viewUrl({ filename: i >= 0 ? ref.slice(i + 1) : ref, subfolder: i >= 0 ? ref.slice(0, i) : '', type: 'input' });
 }
 
-function describeError(data, status) {
+export function describeError(data, status) {
   // ComfyUI's 400: { error: {type, message, details}, node_errors: { id: { errors: [{message, details}], class_type } } }
   const parts = [];
+  // 502 / 504 come from this app's server: ComfyUI itself did not answer.
+  if (status === 502 || status === 504) return 'ComfyUI is not running or not reachable. Start it, then press Run again.';
+  if (typeof data?.error === 'string') parts.push(data.error);
   if (data?.error?.message) parts.push(data.error.message);
   for (const [id, ne] of Object.entries(data?.node_errors || {})) {
     for (const e of ne.errors || []) parts.push(`${ne.class_type || 'node'} #${id}: ${e.message}${e.details ? ' (' + e.details + ')' : ''}`);

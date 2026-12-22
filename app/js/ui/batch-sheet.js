@@ -10,7 +10,7 @@
 //     again opens a scroll-wheel clock (hour : minute, AM/PM).
 // Jobs run one after another on the PC, each after the previous finished and
 // only while the PC is free; a failed job is skipped. The phone can sleep.
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead, calm } from './dom.js';
 import { ActionMenu } from './action-menu.js';
 import { openLayer } from './layers.js';
 import * as api from '../api.js';
@@ -65,7 +65,7 @@ function wheel(values, selected, onPick, cls = '') {
   };
   col.addEventListener('scroll', () => { mark(); clearTimeout(t); t = setTimeout(() => onPick(values[mark()].v), 140); }, { passive: true });
   // a tap on a row scrolls it to the middle
-  col.addEventListener('click', (e) => { const it = e.target.closest('.bs-witem'); if (!it) return; const k = [...col.querySelectorAll('.bs-witem')].indexOf(it); col.scrollTo({ top: k * ITEM, behavior: 'smooth' }); });
+  col.addEventListener('click', (e) => { const it = e.target.closest('.bs-witem'); if (!it) return; const k = [...col.querySelectorAll('.bs-witem')].indexOf(it); col.scrollTo({ top: k * ITEM, behavior: calm() ? 'auto' : 'smooth' }); });
   requestAnimationFrame(() => { col.scrollTop = Math.max(0, values.findIndex((x) => x.v === selected)) * ITEM; mark(); });
   return col;
 }
@@ -117,9 +117,9 @@ export class BatchSheet {
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     this.body = h('div.bs-body');
     this.el = h('div.sheet.batch-sheet', { role: 'dialog', 'aria-label': 'Batch' },
-      h('div.sheet-title.pj-title', {}, h('span', {}, 'Batch'), h('span.spacer'), h('button.btn.icon', { type: 'button', 'aria-label': 'Close', onclick: () => this.close() }, h('i.i.i-x'))), this.body);
+      sheetHead('Batch', () => this.close()), this.body);
     document.body.append(this.scrim, this.el);
-    this.layer = openLayer(() => this.close());
+    this.layer = openLayer(() => this.close(), { panel: this.el });
     this.picking = false;
     this.paint();
     this.refresh();

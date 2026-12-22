@@ -4,7 +4,7 @@
 // "New folder", and "Save here". It opens in the folder last used for that
 // kind of file (images, 3D, audio, video), else (batch 11) the current project's
 // "__comfy outputs/<kind>" folder, or ACTIVE/__Comfy UI/<kind> with no project.
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead } from './dom.js';
 import { openLayer } from './layers.js';
 import * as api from '../api.js';
 import { driveLogo } from './action-menu.js';
@@ -33,13 +33,11 @@ export class DriveFolderSheet {
       this.saveBtn = h('button.btn.primary', { type: 'button', dataset: { act: 'save-here' }, onclick: () => this.finish(this.path) }, h('i.i.i-cloud-upload'), 'Save here');
       this.phone = phone;
       this.el = h('div.sheet.drive-sheet', { role: 'dialog', 'aria-label': 'Save to Drive' },
-        h('div.sheet-title', {}, driveLogo(20), 'Save to Drive'), this.crumbs, this.list,
+        sheetHead([driveLogo(20), 'Save to Drive'], () => this.finish(null)), this.crumbs, this.list,
         h('div.sp-actions', {}, h('button.btn', { type: 'button', dataset: { act: 'cancel' }, onclick: () => this.finish(null) }, 'Cancel'), this.saveBtn),
         phone ? h('button.link.df-phone', { type: 'button', dataset: { act: 'phone' }, onclick: () => this.finish(PHONE) }, h('i.i.i-smartphone'), 'Save to this phone instead') : null);
       document.body.append(this.scrim, this.el);
-      this.keydown = (e) => { if (e.key === 'Escape') this.finish(null); };
-      document.addEventListener('keydown', this.keydown);
-      this.layer = openLayer(() => this.close());
+      this.layer = openLayer(() => this.close(), { panel: this.el });
       this.load(lastFolder(kind), kind);
     });
   }
@@ -97,7 +95,6 @@ export class DriveFolderSheet {
 
   close() {
     this.scrim?.remove(); this.el?.remove(); this.scrim = this.el = null;
-    if (this.keydown) document.removeEventListener('keydown', this.keydown);
     const l = this.layer; this.layer = null; l?.release();
     if (this.resolve) { const r = this.resolve; this.resolve = null; r(null); }
   }

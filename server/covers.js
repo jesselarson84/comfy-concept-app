@@ -73,7 +73,8 @@ export function createCovers({
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')) }; } catch { fs.writeFileSync(settingsFile, JSON.stringify(settings)); }
   const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings));
   const status = { busy: null, error: '' };
-  const queue = [];           // { ref, force, tries, source: 'auto'|'user' }
+  const queue = [];           // { ref, waiters: [{ at, resolve, reject }] }: waiters = who asked for it by hand
+  let current = null;         // the job being made
   const failed = new Set();   // tried and failed: not retried automatically
   let working = false;
 
@@ -215,27 +216,35 @@ export function createCovers({
     if (working) return; working = true;
     try {
       while (queue.length) {
-        const job = queue.shift();
-        try { await makeOne(job.ref); status.error = ''; } catch (e) {
-          if (e.code === 'busy' && job.tries < 10) { job.tries++; queue.push(job); status.busy = { file: job.ref.filename, step: 'waiting for the GPU' }; await wait(retryMs); continue; }
+        const job = current = queue.shift();
+        try { await makeOne(job.ref); status.error = ''; for (const w of job.waiters.splice(0)) w.resolve(); } catch (e) {
+          // A busy GPU (a game, a long render) is not a failure: the song keeps its place until the GPU is free.
+          if (e.code === 'busy') { queue.unshift(job); current = null; status.busy = { file: job.ref.filename, step: 'waiting for the GPU' }; tellWaiters(); await new Promise((r) => { setTimeout(r, retryMs).unref?.(); }); tellWaiters(); continue; }
           status.error = e.message; failed.add(id(job.ref)); log(`covers: ${job.ref.filename}: ${e.message}`);
-          if (job.source === 'user') job.reject?.(e);
-          continue;
-        } finally { status.busy = null; }
-        job.resolve?.();
+          for (const w of job.waiters.splice(0)) w.reject(e);
+        } finally { status.busy = null; current = null; }
       }
     } finally { working = false; status.busy = null; }
   }
-  function enqueue(ref, source = 'auto') {
-    if (queue.some((j) => id(j.ref) === id(ref)) || status.busy?.file === ref.filename) return Promise.resolve();
-    return new Promise((resolve, reject) => { queue.push({ ref, tries: 0, source, resolve, reject }); worker(); });
+  /** Whoever asked a minute ago hears that the GPU is busy; the song stays in the queue. */
+  function tellWaiters() {
+    for (const j of queue) j.waiters = j.waiters.filter((w) => Date.now() - w.at < retryMs || w.reject(err(409, 'The GPU is busy. The cover is made as soon as it is free.')));
+  }
+  /** Adds a song once. asked: someone waits for it -> a promise for when its cover is made. */
+  function enqueue(ref, asked = false) {
+    let job = [current, ...queue].find((j) => j && id(j.ref) === id(ref));
+    const fresh = !job;
+    if (fresh) queue.push(job = { ref, waiters: [] });
+    const p = asked ? new Promise((resolve, reject) => { job.waiters.push({ at: Date.now(), resolve, reject }); }) : null;
+    if (fresh) worker();
+    return p;
   }
 
   // ---- public ------------------------------------------------------------------------
   async function make(ref) {
     ref = clean(ref); if (fileKind(ref) !== 'audio') throw err(400, 'Only audio gets a cover');
     failed.delete(id(ref));
-    await enqueue(ref, 'user');
+    await enqueue(ref, true);
     const c = await find(ref); return { ok: !!c };
   }
   async function remove(ref) {
@@ -258,8 +267,8 @@ export function createCovers({
 
   /** Is it OK to show this cover on a kid device? (the picture check; a cover never seen is checked first) */
   async function kidOk(c) {
-    if (!kid?.scanLocal) return false;
-    const v = await kid.scanLocal(c.jpg, `${c.key}|${c.mtimeMs}`);
+    if (!kid?.scanPath) return false;
+    const v = await kid.scanPath(c.jpg); // kept by the cover's own date and size, so a replaced cover is checked again
     return !!v.ok;
   }
 
@@ -302,7 +311,7 @@ export function createCovers({
         const s = await source(ref); if (!s) continue;
         const k = files(posterKey(ref, s.mtimeMs));
         if (exists(k.jpg) || exists(k.removed)) continue;
-        enqueue(ref, 'auto');
+        enqueue(ref);
       }
     }
   }

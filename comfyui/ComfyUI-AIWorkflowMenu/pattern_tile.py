@@ -11,13 +11,16 @@ understand the geometry either. This node makes the crop fit the pattern instead
   2. straighten: one affine warp turns those two repeats into exactly horizontal and vertical
      steps of a whole number of pixels (rotation, skew and a slight scale; not perspective);
   3. crop to whole repeats, so the left edge continues the right edge by construction;
-  4. touch up: a narrow band at each edge fades from the pixels that really come next in the
-     photo to the crop's own, which hides leftover light or colour drift without ghosting
-     (both copies are at the same point of the pattern).
+  4. touch up: in a narrow band at each edge the pixels that really come next in the photo go over
+     into the crop's own: the light as a fade, the detail along the cut where the two agree best
+     (both copies are at the same point of the pattern, but no two real bricks are alike).
 
 The tile is then scaled back to the picture's long side. Mode "auto" uses the pattern tile
 only when a clear repeat is found and otherwise passes on the fallback (the Blend result);
 "pattern" also accepts a weaker repeat.
+
+"square" (Photo to Texture, whose result is resized to a square): the tile itself is made about
+square, so that resize does not stretch the bricks. Off, the tile keeps the shape it comes out in.
 """
 import math
 
@@ -172,16 +175,44 @@ def _valid_rect(ok):
     return None if not len(rows) or not len(cols) else (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
 
 
-def _place(gray, lo, hi, period, axis, other):
+def _repeats(span, period):
+    """How many whole repeats fit in span with room left for the join: half a repeat when there are plenty
+    (a join in a few pixels is a visible line on bricks of different colours), else what there is."""
+    if span < period + 4:
+        return 1
+    n = max(1, int((span - max(4, round(0.05 * period))) // period))
+    return n - 1 if n >= 4 and span - n * period < 0.5 * period else n
+
+
+def square_plan(span_x, span_y, Lx, Ly):
+    """Repeats to crop (nx, ny) and copies of that crop to lay side by side (a, b) for a tile that is
+    about square (within 5 %, else as near as it gets), from at least half of the usable photo."""
+    mx, my = _repeats(span_x, Lx), _repeats(span_y, Ly)
+    c = [(abs(math.log(nx * a * Lx / (ny * b * Ly))), a * b, -nx * ny, (nx, ny, a, b))
+         for nx in range(1, mx + 1) for ny in range(1, my + 1) if 2 * nx * ny >= mx * my for a in (1, 2, 3) for b in (1, 2, 3)]
+    near = [x for x in c if x[0] <= 0.05]
+    return min(near, key=lambda x: (x[1], x[2], x[0]))[3] if near else min(c)[3]
+
+
+def _centre_crop(tile, w, h):
+    """[C, H, W] cut to at most w x h around its middle."""
+    H, W = tile.shape[1:]
+    w, h = min(w, W), min(h, H)
+    y, x = (H - h) // 2, (W - w) // 2
+    return tile[:, y:y + h, x:x + w]
+
+
+def _place(gray, lo, hi, period, axis, other, most=None):
     """Crop along one axis: (start, length, band) of whole repeats, placed where the edge matches best.
 
     The length may differ from n repeats by a few pixels: a photo is never perfectly flat, so the
     repeat is a little longer on one side than the other, and the join only has to match locally.
+    most: use at most this many repeats.
     """
     span = hi - lo
     if span < period:
         return None
-    n = max(1, int((span - max(4, round(0.05 * period))) // period)) if span >= period + 4 else 1
+    n = min(_repeats(span, period), most or 10 ** 6)
     slack = max(2, round(0.03 * period))
     o0, o1 = other
     best = None
@@ -250,6 +281,29 @@ def _smooth(n, device):
     return t * t * (3 - 2 * t)
 
 
+def _join_band(own, nxt, feather=6):
+    """The band [C, n, b] at the start of the tile: at its first column the pixels that really come next in the
+    photo (nxt), at its last the tile's own. The large-scale light fades over the whole band; the detail changes
+    over along the cut where the two agree best. Real bricks differ in length and colour, so fading the
+    detail too left half-transparent doubled bricks."""
+    C, n, b = own.shape
+    t = _smooth(b, own.device)[None, None, :]
+    if b < 3 * feather or n < 8:
+        return nxt * (1 - t) + own * t
+
+    def low(x):
+        return F.interpolate(F.interpolate(x[None], size=(max(2, n // 64), max(2, b // 64)), mode="area"), size=(n, b), mode="bilinear", align_corners=False)[0]
+    lo, ln = low(own), low(nxt)
+    ho, hn = own - lo, nxt - ln
+    err = ((ho - hn) ** 2).sum(0)
+    err = F.avg_pool2d(err[None, None], 5, stride=1, padding=2, count_include_pad=False)[0, 0].double().cpu().numpy()
+    err[:, :feather] = err[:, b - feather:] = 1e6     # the cut stays inside: both ends of the band must be pure
+    path = torch.from_numpy(_min_cut(err)).to(own.device).float()
+    w = ((torch.arange(b, device=own.device, dtype=torch.float32)[None, :] - path[:, None]) / feather + 0.5).clamp(0, 1)
+    w = (w * w * (3 - 2 * w))[None]
+    return (ln * (1 - t) + lo * t + hn * (1 - w) + ho * w).clamp(0, 1)
+
+
 def _rescale_tiling(tile, long_side, tx, ty):
     """[C, h, w] tile -> long side = long_side, resampled with its wrap-around neighbours."""
     C, h, w = tile.shape
@@ -263,7 +317,7 @@ def _rescale_tiling(tile, long_side, tx, ty):
     return big[:, (ry // 2) * H:(ry // 2) * H + H, (rx // 2) * W:(rx // 2) * W + W]
 
 
-def pattern_tile(img, direction="both", mode="auto"):
+def pattern_tile(img, direction="both", mode="auto", square=False):
     """[H, W, C] tensor (0-1) -> ([h, w, C] tile, report) or (None, report) when no repeat is found."""
     tx, ty = direction in ("both", "x"), direction in ("both", "y")
     H, W, C = img.shape
@@ -307,16 +361,23 @@ def pattern_tile(img, direction="both", mode="auto"):
         return None, report + " -> nothing left after straightening"
     x0, y0, x1, y1 = rect
     gw = _highpass(_gray(warped.permute(1, 2, 0)))
+    nx, ny, ca, cb = None, None, 1, 1
+    if square and tx and ty:
+        nx, ny, ca, cb = square_plan(x1 - x0, y1 - y0, Lx, Ly)
+    elif square and tx:      # the side that does not tile is cut to match, so the other may not be longer
+        nx = max(1, (y1 - y0) // Lx)
+    elif square and ty:
+        ny = max(1, (x1 - x0) // Ly)
 
     if ty:
-        py = _place(gw, y0, y1, Ly, "y", (x0, x1))
+        py = _place(gw, y0, y1, Ly, "y", (x0, x1), ny)
         if py is None:
             return None, report + f" -> picture shorter than one repeat ({y1 - y0} < {Ly})"
         cy, ch, by = py
     else:
         cy, ch, by = y0, y1 - y0, 0
     if tx:
-        px = _place(gw, x0, x1, Lx, "x", (cy, cy + ch))
+        px = _place(gw, x0, x1, Lx, "x", (cy, cy + ch), nx)
         if px is None:
             return None, report + f" -> picture narrower than one repeat ({x1 - x0} < {Lx})"
         cx, cw, bx = px
@@ -333,7 +394,7 @@ def pattern_tile(img, direction="both", mode="auto"):
     dym = torch.zeros(eh, ew, dtype=torch.float64)
     k = 16
     if ty and by:
-        maxs = max(2, round(0.06 * (Lx if tx else Ly)))
+        maxs = max(2, round(min(0.06 * (Lx if tx else Ly), 0.015 * max(H, W))))   # a photo's tilt is a few pixels; more would lock onto the next row of bricks
         if True:  # windows stay inside the crop and its extension
             a0, sl = _seam_shift(gw, cy, cy + ch, "y", cx, cx + ew, maxs, min(k, by))
             ramp = ((ys - ch * 2 / 3) / (ch / 3)).clamp(0, 1)
@@ -341,7 +402,7 @@ def pattern_tile(img, direction="both", mode="auto"):
             dxm += ramp[:, None] * (a0 + sl * xs)[None, :]
             report += f", top/bottom join shift {a0:+.1f}{sl * ew:+.1f}px"
     if tx and bx:
-        maxs = max(2, round(0.06 * (Ly if ty else Lx)))
+        maxs = max(2, round(min(0.06 * (Ly if ty else Lx), 0.015 * max(H, W))))
         if True:
             a0, sl = _seam_shift(gw, cx, cx + cw, "x", cy, cy + eh, maxs, min(k, bx))
             ramp = ((xs - cw * 2 / 3) / (cw / 3)).clamp(0, 1)
@@ -353,14 +414,17 @@ def pattern_tile(img, direction="both", mode="auto"):
     grid = torch.stack([gx / (out_w - 1) * 2 - 1, gy / (out_h - 1) * 2 - 1], dim=-1).float()[None].to(warped.device)
     reg = F.grid_sample(warped[None], grid, mode="bicubic", padding_mode="border", align_corners=True)[0].clamp(0, 1)
     if by:
-        t = _smooth(by, reg.device)[None, :, None]
-        reg[:, :by, :] = reg[:, ch:ch + by, :] * (1 - t) + reg[:, :by, :] * t
+        reg[:, :by, :] = _join_band(reg[:, :by, :].transpose(1, 2), reg[:, ch:ch + by, :].transpose(1, 2)).transpose(1, 2)
     reg = reg[:, :ch, :]
     if bx:
-        t = _smooth(bx, reg.device)[None, None, :]
-        reg[:, :, :bx] = reg[:, :, cw:cw + bx] * (1 - t) + reg[:, :, :bx] * t
+        reg[:, :, :bx] = _join_band(reg[:, :, :bx], reg[:, :, cw:cw + bx])
     tile = reg[:, :, :cw]
     report += f" -> straightened {out_w}x{out_h}, tile {cw}x{ch} ({round(cw / Lx) if tx else '-'} x {round(ch / Ly) if ty else '-'} repeats), edge bands {bx}/{by} px"
+    if square and tx and ty:
+        tile = tile.repeat(1, cb, ca)
+        report += f", {ca} x {cb} copies"
+    elif square:
+        tile = _centre_crop(tile, cw if tx else ch, cw if tx else ch)
     tile = _rescale_tiling(tile, max(H, W), tx, ty)
     return tile.permute(1, 2, 0), report
 
@@ -406,16 +470,20 @@ def _cut_wrap_x(img, band, feather=6):
     return out
 
 
-def cut_tile(img, direction="both"):
+def cut_tile(img, direction="both", square=False):
     """[H, W, C] tensor -> [H', W', C] tile for a texture with no repeat (concrete, gravel, fabric):
     cropped a little and joined along the best cuts, then scaled back to the long side."""
     tx, ty = direction in ("both", "x"), direction in ("both", "y")
     H, W, C = img.shape
     t = img.permute(2, 0, 1).float()
+    if square:
+        t = _centre_crop(t, min(H, W), min(H, W))
     if tx:
-        t = _cut_wrap_x(t, max(8, round(0.12 * W)))
+        t = _cut_wrap_x(t, max(8, round(0.12 * t.shape[2])))
     if ty:
-        t = _cut_wrap_x(t.transpose(1, 2), max(8, round(0.12 * H))).transpose(1, 2)
+        t = _cut_wrap_x(t.transpose(1, 2), max(8, round(0.12 * t.shape[1]))).transpose(1, 2)
+    if square:   # one direction only: the other side is still as long as before
+        t = _centre_crop(t, min(t.shape[1:]), min(t.shape[1:]))
     return _rescale_tiling(t, max(H, W), tx, ty).permute(1, 2, 0)
 
 
@@ -443,6 +511,7 @@ class ConceptPatternTile:
             "mode": (["auto", "pattern", "cut"], {"default": "auto", "tooltip": "auto: the pattern tile for a clear repeat, else the cut join. pattern: also a weaker repeat. cut: always the cut join (no repeat search)."}),
         }, "optional": {
             "fallback": ("IMAGE", {"tooltip": "Older graphs: used when no clear repeat is found. Without it the cut join is used."}),
+            "square": ("BOOLEAN", {"default": False, "tooltip": "Make the tile about square (fewer repeats, or copies side by side), for a result that is resized to a square."}),
         }}
 
     RETURN_TYPES = ("IMAGE",)
@@ -450,17 +519,17 @@ class ConceptPatternTile:
     CATEGORY = "concept/seamless"
     DESCRIPTION = "Makes a texture tile: a geometric pattern is straightened and cropped to whole repeats; anything else is cropped a little and joined along the best cut."
 
-    def tile(self, image, direction, mode, fallback=None):
+    def tile(self, image, direction, mode, fallback=None, square=False):
         outs = []
         for i in range(image.shape[0]):
-            t, report = (None, "cut join") if mode == "cut" else pattern_tile(image[i], direction, mode)
+            t, report = (None, "cut join") if mode == "cut" else pattern_tile(image[i], direction, mode, square)
             if t is None:
                 if fallback is not None and fallback.shape[0] > 0:
                     # batch 43: only this picture takes the fallback (it used to replace the whole batch)
                     t = fallback[min(i, fallback.shape[0] - 1)]
                     report += " -> fallback"
                 else:
-                    t = cut_tile(image[i], direction)
+                    t = cut_tile(image[i], direction, square)
                     report += " -> cut join"
             print(f"[Pattern tile] {report}")
             outs.append(t)

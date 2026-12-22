@@ -37,11 +37,12 @@ after(async () => { await browser?.close(); await s?.close(); });
 test('Type is one dropdown, Character by default, with the hint of the chosen kind', async () => {
   await page.evaluate(() => window.conceptApp.loraManager.open({ tab: 'build' }));
   await page.click('[data-act="lb-new"]');
-  await page.waitForSelector('select.lb-kind');
-  assert.equal(await page.$eval('select.lb-kind', (x) => x.value), 'character');
-  assert.equal(await page.$$eval('select.lb-kind option', (o) => o.length), 8);
+  await page.waitForSelector('.lb-kind');
+  assert.equal(await page.$eval('.lb-kind', (x) => x.value), 'character');
   const hint1 = await page.textContent('.lb-kindhint');
-  await page.selectOption('select.lb-kind', 'style');
+  await page.click('.lb-kind .dd-btn');
+  assert.equal(await page.$$eval('.dd-pop .dd-opt small', (o) => o.filter((x) => x.textContent.length > 10).length), 8, 'each kind with its one-line hint');
+  await page.click('.dd-pop [data-value="style"]');
   assert.notEqual(await page.textContent('.lb-kindhint'), hint1, 'the hint follows the choice');
 });
 

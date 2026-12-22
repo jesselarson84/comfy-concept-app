@@ -6,6 +6,7 @@
 //   3. ready         - the overlay goes away by itself (also whenever the socket connects)
 import { h } from './dom.js';
 import * as api from '../api.js';
+import { holdFocus } from './focus.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** A monitor with a power symbol well inside it (clear of the edges). */
@@ -42,14 +43,13 @@ export class LaunchOverlay {
 
   /** ComfyUI is not answering: show the Launch card (unless it is already starting). */
   show() {
-    if (this.state === 'starting') { this.root.hidden = false; return; }
-    this.state = 'down';
-    this.paintDown();
+    if (this.state !== 'starting') { this.state = 'down'; this.paintDown(); }
     this.root.hidden = false;
+    this.focus ||= holdFocus(this.root);
   }
 
   /** ComfyUI answers (or the user went to Files): gone. */
-  hide() { this.root.hidden = true; if (this.state !== 'starting') this.state = 'hidden'; }
+  hide() { this.root.hidden = true; this.focus?.release(); this.focus = null; if (this.state !== 'starting') this.state = 'hidden'; }
 
   paintDown(error = '') {
     this.card.replaceChildren(...[
@@ -86,7 +86,7 @@ export class LaunchOverlay {
         this.paintStarting(3);
         try { await this.onReady?.(); } catch { /* the presets load again on the next visit */ }
         this.state = 'hidden';
-        this.root.hidden = true;
+        this.hide();
         return;
       }
       // Batch 25: Comfy Desktop open but still on its home screen -> say so (once)

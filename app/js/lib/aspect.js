@@ -24,6 +24,12 @@ export function parseAspect(a) {
   return { ratio: '1:1', orient: 'landscape' };
 }
 
+/** The ratio in the grid nearest to a picture's size (older results kept only width and height). */
+export function aspectOf(width, height) {
+  const off = (k) => { const [w, h] = aspectShape(k); return Math.abs(Math.log((width / height) / (w / h))); };
+  return ASPECT_GRID.reduce((a, b) => (off(b) < off(a) ? b : a));
+}
+
 /** { ratio, orient } -> canonical string ("1:1" has no orientation). */
 export function aspectKey({ ratio, orient }) { return ratio === '1:1' ? '1:1' : `${ratio}-${orient === 'portrait' ? 'portrait' : 'landscape'}`; }
 

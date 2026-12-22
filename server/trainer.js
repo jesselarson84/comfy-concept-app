@@ -19,7 +19,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
-import { TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts, cleanClassWord } from '../app/js/lib/loras.js';
+import { JsonStore } from './json-store.js';
+import { aboutOf, TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts, cleanClassWord } from '../app/js/lib/loras.js';
 
 /** "--flag X" or "--flag=X" from ComfyUI's command line (system_stats argv). */
 export function argvFlag(argv, name) {
@@ -87,6 +88,9 @@ export function toolkitJob({ family, datasetDir, trainingDir, slug, steps, rank 
           batch_size: 1, steps, gradient_accumulation: 1, train_unet: true, train_text_encoder: false,
           gradient_checkpointing: true, cache_text_embeddings: true, noise_scheduler: 'flowmatch',
           timestep_type: family === 'wan22' ? 'linear' : 'weighted', optimizer: 'adamw8bit', lr: learningRate, dtype: 'bf16', disable_sampling: !sampleEvery,
+          // Wan trains two models in turn and only one fits on the card: 10 steps each instead of 1 saves most of the swapping
+          // (100 steps on the 5080, 2026-12-22: 4 min 47 s instead of 7 min 25 s, both models trained)
+          ...(family === 'wan22' ? { switch_boundary_every: 10 } : {}),
         },
         model,
         sample,
@@ -164,6 +168,8 @@ async function comfyFoldersAsk({ cfg, getComfyUrl, fetchImpl = fetch }) {
 
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const err = (status, message) => Object.assign(new Error(message), { status });
+/** Nothing listens at ComfyUI's address (it is closed), as opposed to: it is there but does not answer. */
+const comfyClosed = (e) => /ECONNREFUSED/.test(`${e?.cause?.code || ''} ${e?.code || ''} ${e?.message || ''}`);
 const lastLines = (text, n = 12) => String(text || '').split(/\r?\n|\r/).map((l) => l.trimEnd()).filter((l) => l.trim()).slice(-n);
 
 /**
@@ -176,32 +182,31 @@ const lastLines = (text, n = 12) => String(text || '').split(/\r?\n|\r/).map((l)
  *   job states: waiting, starting, training, done, error, stopped, interrupted
  * meta: the LoRA records (server/lora-library.js LoraMeta), updated when a job ends.
  */
-export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () => {}, env = process.env, fetchImpl = fetch, spawnImpl = spawn, exists = (p) => fs.existsSync(p), now = Date.now, tickMs = 15000 }) {
+export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () => {}, env = process.env, fetchImpl = fetch, spawnImpl = spawn, exists = (p) => fs.existsSync(p), now = Date.now, tickMs = 15000, queueTimeoutMs = 5000 }) {
   const work = () => path.join(cfg.dataDir, 'training');
   const file = () => path.join(work(), 'queue.json');
+  const store = new JsonStore(file(), { empty: () => ({ jobs: [] }), valid: (d) => Array.isArray(d?.jobs), onLoad: () => take() });
   let data = { jobs: [], active: false, startAt: null, only: null }; // only: a job started on its own (Batch 43)
   let child = null, waitReason = '', pumping = false;
   const dirty = { t: 0 };
+  /** The LoRA's record. A record that cannot be saved must never stop the queue. */
+  const note = (j, patch) => { try { meta?.update(j.family, j.slug, patch); } catch (e) { log(`train: could not save the record of ${j.slug}: ${e.message}`); } };
 
-  function load() {
-    try { const d = JSON.parse(fs.readFileSync(file(), 'utf8')); if (Array.isArray(d.jobs)) data = { jobs: d.jobs, active: !!d.active, startAt: Number.isFinite(d.startAt) ? d.startAt : null, only: typeof d.only === 'string' ? d.only : null }; } catch { /* first run */ }
+  function take() {
+    const d = store.data, live = !store.restored; // a backup can be a day old: its jobs may have run already, so it never starts by itself
+    data = { jobs: d.jobs, active: live && !!d.active, startAt: live && Number.isFinite(d.startAt) ? d.startAt : null, only: live && typeof d.only === 'string' ? d.only : null };
     for (const j of data.jobs) {
       if (j.state === 'starting' || j.state === 'training') {
         j.state = 'interrupted'; j.endedAt = now(); j.error = 'The app server stopped while this was training.';
         try { harvest(j, false); } catch { /* folders gone */ }
         // Batch 43: the LoRA record too, or its name stayed "training" and blocked that name for good
-        try { meta?.update(j.family, j.slug, { state: 'interrupted', endedAt: j.endedAt, checkpoints: j.checkpoints }); } catch { /* no record */ }
+        metaFailed(j, { state: 'interrupted', endedAt: j.endedAt, checkpoints: j.checkpoints });
       }
     }
     save();
   }
   function save() {
-    try {
-      fs.mkdirSync(work(), { recursive: true });
-      const tmp = file() + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
-      fs.renameSync(tmp, file());
-    } catch (e) { log(`train: could not save the queue: ${e.message}`); }
+    try { store.data = data; store.saveSync(); } catch (e) { log(`train: could not save the queue: ${e.message}`); }
     dirty.t = now();
   }
 
@@ -254,13 +259,15 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
 
   /**
    * Put a LoRA in the queue. body: { family, folder, slug, name, kind, trigger, steps?,
-   * settings?, samplePrompts?, pictures?, replace?, startNow? }. The pictures and
+   * settings?, samplePrompts?, pictures?, replace?, startNow? }; device: the tag of the
+   * device that adds it (set by the server, never from the body; Kid mode hides other devices' prompts). The pictures and
    * captions must already be in ComfyUI's input/concept-train/<slug>/.
    */
   const adding = new Set(); // item 177: names being queued right now (a double tap would pass the check twice)
-  async function add(body = {}) {
+  async function add(body = {}, device) {
     body = body && typeof body === 'object' ? body : {}; // item 200: a null body is a 400, not a crash
     const { family, folder, slug } = body;
+    store.ensureWritable();
     if (!python()) throw err(503, 'AI Toolkit is not set up on the PC (see SETUP.md, "LoRA training").');
     if (!TRAINABLE[family]?.toolkit) throw err(400, 'That model cannot be trained here.');
     if (!SLUG.test(String(slug || ''))) throw err(400, 'Bad name');
@@ -270,9 +277,9 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     const other = Object.entries(meta?.all?.() || {}).find(([k, r]) => k.endsWith(`/${slug}`) && !k.startsWith(`${family}/`) && !['error', 'stopped', 'interrupted'].includes(r?.state));
     if (other) throw err(409, `"${slug}" is already a LoRA for ${other[0].split('/')[0]}. Pick another name.`);
     adding.add(slug);
-    try { return await addChecked(body); } finally { adding.delete(slug); }
+    try { return await addChecked(body, device); } finally { adding.delete(slug); }
   }
-  async function addChecked(body) {
+  async function addChecked(body, device) {
     const { family, folder, slug } = body;
     const d = await dirs();
     if (!d.input || !d.output || !d.models) throw err(503, 'ComfyUI\'s folders are unknown. Set "comfyInputDir", "comfyOutputDir" and "comfyModelsDir" in config.local.json.');
@@ -280,18 +287,22 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     // item 173: pictures removed after they were uploaded must not be trained: keep only the files of the ones sent
     if (Array.isArray(body.images) && body.images.length) pruneDataset(path.join(d.input, 'concept-train', slug), body.images);
     const kind = body.kind === 'style' ? 'style' : 'character';
+    const about = kind === 'style' ? aboutOf(body.about) : '';
     const pictures = Math.max(0, Math.min(200, Math.round(Number(body.pictures) || 0)));
     const settings = body.settings
       ? cleanSettings(body.settings, { kind, family, pictures: pictures || 15 })
       : { steps: Math.max(10, Math.min(5000, Math.round(Number(body.steps) || 0))) };
     const job = {
       id: `t${now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-      family, slug, folder, name: String(body.name || slug).slice(0, 80), kind,
+      family, slug, folder, name: String(body.name || slug).slice(0, 80), kind, about,
       trigger: String(body.trigger || '').slice(0, 40), classWord: kind === 'style' ? '' : cleanClassWord(body.classWord), pictures, settings, steps: settings.steps,
       samplePrompts: cleanPrompts(body.samplePrompts), state: 'waiting', value: 0, createdAt: now(),
-      startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [],
+      startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [], device,
     };
-    meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting' });
+    // lora-10: training a name again: the finished LoRA's record comes back if this one is removed or ends without a new LoRA
+    const before = meta?.get?.(family, slug);
+    if (before?.state === 'done') job.prevMeta = before;
+    meta?.put({ family, slug, name: job.name, kind, about: about || null, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting', device });
     if (body.startNow) {
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
       data.jobs.splice(first < 0 ? data.jobs.length : first, 0, job);
@@ -302,6 +313,12 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     save();
     await pump();
     return pub(job);
+  }
+
+  /** The record of a job that ended without a new LoRA (failed, stopped, interrupted): the old LoRA of that name keeps its own. */
+  function metaFailed(job, patch) {
+    if (!job.prevMeta) return note(job, patch);
+    try { meta?.put(job.prevMeta); } catch (e) { log(`train: could not save the record of ${job.slug}: ${e.message}`); }
   }
 
   /** Item 173: delete files in a dataset folder that belong to no listed picture (names without extension are compared). */
@@ -315,21 +332,25 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   }
 
   /** Batch 30's POST /api/train: start this one now (refused while another one trains). */
-  async function start(body = {}) {
+  async function start(body = {}, device) {
     const r = running();
     if (r) throw err(409, `"${r.name}" is still training. Stop it first or wait for it to finish.`);
-    await add({ ...body, slug: body.slug, startNow: true });
+    await add({ ...body, slug: body.slug, startNow: true }, device);
     return status();
   }
 
-  /** Is ComfyUI generating? Then the queue waits (two jobs on one card run out of memory). */
+  /**
+   * Is ComfyUI generating? Then the queue waits (two jobs on one card run out of memory): the reason, or null.
+   * ComfyUI answers slowly exactly while it loads a big model, so no answer counts as busy; closed is free.
+   */
   async function comfyBusy() {
+    const silent = 'ComfyUI is not answering (busy?); training starts when it does';
     try {
-      const r = await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(5000) });
-      if (!r.ok) return false;
+      const r = await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(queueTimeoutMs) });
+      if (!r.ok) return silent;
       const q = await r.json();
-      return (q?.queue_running || []).length > 0;
-    } catch { return false; }
+      return (q?.queue_running || []).length > 0 ? 'ComfyUI is still making something; training starts when it is done' : null;
+    } catch (e) { return comfyClosed(e) ? null : silent; }
   }
 
   async function pump() {
@@ -343,13 +364,15 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       if (!data.active && !only) return;
       const next = only || waiting()[0];
       if (!next) { data.active = false; waitReason = ''; save(); return; }
-      if (await comfyBusy()) { waitReason = 'ComfyUI is still making something; training starts when it is done'; return; }
+      if (child) { waitReason = 'The last training is still closing'; return; } // stopped, but still on the graphics card
+      const busy = await comfyBusy();
+      if (busy) { waitReason = busy; return; }
       waitReason = '';
       try { await launch(next); if (next === only && next.state !== 'waiting') { data.only = null; save(); } } catch (e) {
         // Batch 42: a launch that throws must not leave the job 'starting' / waiting and block the queue.
         log(`train: could not start ${next.slug}: ${e.message}`);
         next.state = 'error'; next.error = `Could not start: ${e.message}`; next.endedAt = now(); save();
-        try { meta?.update(next.family, next.slug, { state: 'error' }); } catch {}
+        metaFailed(next, { state: 'error' });
         setTimeout(() => pumpSafe(), 500);
       }
     } finally { pumping = false; }
@@ -358,7 +381,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   function pumpSafe() { return pump().catch((e) => log(`train: ${e.message}`)); }
 
   async function launch(job) {
-    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); meta?.update(job.family, job.slug, { state: 'error' }); setTimeout(() => pumpSafe(), 500); };
+    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); metaFailed(job, { state: 'error' }); setTimeout(() => pumpSafe(), 500); };
     const py = python();
     if (!py) return fail('AI Toolkit is not set up on the PC.');
     let d;
@@ -373,7 +396,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     fs.writeFileSync(jobFile, JSON.stringify(toolkitJob({ family: job.family, datasetDir, trainingDir: work(), slug: job.slug, steps: job.steps, settings: full ? job.settings : null, samplePrompts: full ? job.samplePrompts : [] }), null, 2));
     Object.assign(job, { state: 'starting', value: 0, startedAt: now(), endedAt: null, error: null, files: [], checkpoints: [], log: [], outputDir: d.output });
     save();
-    meta?.update(job.family, job.slug, { state: 'training' });
+    note(job, { state: 'training' });
     // the GPU to itself: ComfyUI drops its models, Ollama its model
     try { await fetchImpl(getComfyUrl() + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(8000) }); } catch { /* not fatal */ }
     try { await Promise.race([ollama?.unloadAll?.(), new Promise((res) => { const t = setTimeout(res, 10000); t.unref?.(); })]); } catch { /* not fatal */ } // Batch 42: a hung Ollama must not leave the job 'starting' forever
@@ -404,8 +427,8 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     c.on('exit', (code) => {
       if (child === c) child = null;
       job.endedAt = now();
-      if (job.state === 'stopped') { try { harvest(job, false); } catch { /* keep going */ } save(); return; }
-      if (job.state === 'error') return;
+      if (job.state === 'stopped') { try { harvest(job, false); } catch { /* keep going */ } save(); setTimeout(() => pumpSafe(), 1000); return; }
+      if (job.state === 'error') { setTimeout(() => pumpSafe(), 1000); return; }
       if (code !== 0) {
         const lines = tail.split(/\r?\n|\r/).map((l) => l.trim()).filter(Boolean);
         const e = [...lines].reverse().find((l) => /Error|error:|Exception/.test(l));
@@ -422,7 +445,8 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
         } catch (e2) { job.state = 'error'; job.error = e2.message; job.log = lastLines(tail, 15); }
       }
       save();
-      meta?.update(job.family, job.slug, { state: job.state, files: job.files, checkpoints: job.checkpoints, endedAt: job.endedAt, startedAt: job.startedAt });
+      const ended = { state: job.state, files: job.files, checkpoints: job.checkpoints, endedAt: job.endedAt, startedAt: job.startedAt };
+      if (job.state === 'done') note(job, ended); else metaFailed(job, ended);
       setTimeout(() => pumpSafe(), 1000);
     });
   }
@@ -459,7 +483,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       if (process.platform === 'win32' && pid) execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
       else child.kill('SIGTERM');
     }
-    meta?.update(j.family, j.slug, { state: 'stopped' });
+    metaFailed(j, { state: 'stopped' });
     save();
     log('train: stopped');
     return view();
@@ -473,7 +497,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     data.jobs = data.jobs.filter((x) => x !== j);
     if (j.state === 'waiting') {
       try { const d = await dirs(); if (d.input && SLUG.test(j.slug)) fs.rmSync(path.join(d.input, 'concept-train', j.slug), { recursive: true, force: true }); } catch { /* ComfyUI off: the pictures stay */ }
-      meta?.remove(j.family, j.slug, { onlyIf: 'waiting' });
+      if (j.prevMeta) meta?.put(j.prevMeta); else meta?.remove(j.family, j.slug, { onlyIf: 'waiting' });
     }
     if (!waiting().length && !running()) { data.active = false; data.startAt = null; }
     save();
@@ -511,10 +535,10 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
 
   function clearFinished() { data.jobs = data.jobs.filter((j) => ['waiting', 'starting', 'training'].includes(j.state)); save(); return view(); }
 
-  load();
+  store.load(); take();
   const timer = setInterval(() => { pump().catch((e) => log(`train: ${e.message}`)); }, tickMs);
   timer.unref?.();
 
-  return { status, view, add, start, stop, remove, order, schedule, startNow, clearFinished, busySlugs, available: () => !!python(), pump, close: () => clearInterval(timer) };
+  return { status, view, add, start, stop, remove, order, schedule, startNow, clearFinished, busySlugs, deviceOf: (id) => data.jobs.find((j) => j.id === id)?.device, available: () => !!python(), pump, close: () => clearInterval(timer) };
 }
 

@@ -7,7 +7,7 @@ import { createEditStore } from './store.js';
 import { createEditorMedia } from './media.js';
 import { createExporter } from './export.js';
 import { serveCopy } from '../vanished.js';
-import { readBody } from '../multipart.js';
+import { readBody, parseJsonBody } from '../multipart.js';
 
 export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirOf, kidsafe, log }) {
   const store = createEditStore({ projects, dataDir: cfg.dataDir });
@@ -16,7 +16,7 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
 
   const body = async (req, max = 4 * 1024 * 1024) => {
     const t = (await readBody(req, max)).toString('utf8');
-    try { return t ? JSON.parse(t) : {}; } catch { throw Object.assign(new Error('Bad JSON'), { status: 400 }); }
+    try { return t ? parseJsonBody(t) : {}; } catch (e) { throw e.status ? e : Object.assign(new Error('Bad JSON'), { status: 400 }); }
   };
   /** Kid mode: a source a kid device may not see is "missing" there; titles pass the word check. */
   const allowed = async (req, items) => {
@@ -83,7 +83,7 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
         if ((await allowed(req, sources)).includes(false)) return json(res, 403, { error: 'Closed in Kid mode' }), true;
         return json(res, 202, exporter.start(b.doc, b.titles)), true;
       }
-      if (p === '/api/editor/export/cancel' && req.method === 'POST') return json(res, 200, exporter.cancel()), true;
+      if (p === '/api/editor/export/cancel' && req.method === 'POST') { exporter.cancel(); await exporter.idle(); return json(res, 200, exporter.status()), true; } // answered once ffmpeg has stopped: Export works again right away
       return json(res, 404, { error: 'Unknown API route' }), true;
     } catch (e) {
       if (!e.status || e.status >= 500) log(`editor ${req.method} ${p}:`, e.stack || e.message);

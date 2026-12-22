@@ -120,7 +120,7 @@ test('199: a start time still works when ComfyUI is closed (folders remembered)'
   const s = setup(); touch(path.join(s.d.input, 'concept-train', 'one', 'a.png'));
   const cfg2 = { ...s.cfg }; delete cfg2.comfyInputDir; delete cfg2.comfyOutputDir; delete cfg2.comfyModelsDir;
   let up = true;
-  const fetchImpl = async (u) => { if (!up) throw new Error('fetch failed'); return String(u).endsWith('/system_stats') ? { ok: true, json: async () => ({ system: { argv: ['--base-directory', path.join(s.d.input, '..')] } }) } : { ok: true, json: async () => ({ queue_running: [] }) }; };
+  const fetchImpl = async (u) => { if (!up) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); return String(u).endsWith('/system_stats') ? { ok: true, json: async () => ({ system: { argv: ['--base-directory', path.join(s.d.input, '..')] } }) } : { ok: true, json: async () => ({ queue_running: [] }) }; };
   const kids = []; const spawnImpl = () => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.pid = 7; kids.push(c); return c; };
   const t = createTrainer({ cfg: cfg2, getComfyUrl: () => 'http://c', ollama: null, meta: s.meta, fetchImpl, spawnImpl, env: {}, tickMs: 1e9 });
   await t.add(job('one'));            // remembers the folders

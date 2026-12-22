@@ -10,7 +10,7 @@ import { wordHit, normalize, graphTexts, addSafetyNegative, SAFETY_NEGATIVE, dev
 // ---- pure parts ---------------------------------------------------------------------
 test('word list: blocks clear asks, spelled-around ones, and leaves kid words alone', () => {
   for (const t of ['a naked lady', 'P0RN star', 'n u d e beach', 'p o r n', 'NSFW art', 'sexy pirate', 'woman in lingerie', 'topless', 'boudoir photo']) assert.ok(wordHit(t), t);
-  // Risqué only (Jesse): gore and horror are left alone.
+  // Risqué only (the owner's choice): gore and horror are left alone.
   for (const t of ['gore everywhere', 'a decapitated knight', 'a zombie with blood', 'a castle made out of clay', 'a cute dragon eating chicken breast', 'killer whale jumping', 'Essex countryside', 'an assassin cat in a cardboard castle', 'a sextant on a ship', 'superhero fights a robot', 'a nudge from a friendly bear']) assert.equal(wordHit(t), null, t);
   assert.equal(wordHit('a shiny wombat', ['wombat']), 'wombat');
   assert.equal(wordHit('a naked mole', ['wombat']), null, 'an edited list replaces the default');
@@ -114,7 +114,7 @@ test('Kid mode: PIN, this device on/off, prompt check, safety negative, picture 
     let h;
     for (let i = 0; i < 100 && !h?.outputs?.[7]; i++) { await new Promise((res) => setTimeout(res, 20)); h = (await (await fetch(`${st.mockBase}/history/${pid}`)).json())[pid]; }
     assert.match(h.prompt[2][3].inputs.text, /blurry, nsfw, nsfw, nude/);
-    // Jesse's device: unrestricted, no safety words, no check.
+    // The owner's device: unrestricted, no safety words, no check.
     const asked = f.calls.qwen.length;
     const adult = SD(); adult[2].inputs.text = 'a zombie in the fog';
     r = await j(await parent.go('POST', '/comfy/prompt', { prompt: adult, client_id: 'p' }));

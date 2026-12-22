@@ -45,8 +45,13 @@ export function installFocusScroll() {
   installFocusScroll.done = true;
   // body.kb-open while a text box has the cursor (phone layout hides the results strip meanwhile)
   const isText = (el) => !!el?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]), textarea');
-  document.addEventListener('focusin', (e) => { document.body.classList.toggle('kb-open', isText(e.target)); });
-  document.addEventListener('focusout', (e) => { setTimeout(() => { if (!isText(document.activeElement)) document.body.classList.remove('kb-open'); }, 0); });
+  document.addEventListener('focusin', (e) => { if (isText(e.target)) document.body.classList.add('kb-open'); else settle(); });
+  // Not between a press and its release: the strip coming back moved the page, and the button being pressed lost its click.
+  let pressed = false;
+  const settle = () => setTimeout(() => { if (!pressed && !isText(document.activeElement)) document.body.classList.remove('kb-open'); }, 0);
+  document.addEventListener('focusout', settle);
+  document.addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pressed = false; settle(); }, true);
   document.addEventListener('focusin', (e) => {
     const el = e.target;
     if (!el?.matches?.('input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=search]), textarea:not(.cl-input)')) return;

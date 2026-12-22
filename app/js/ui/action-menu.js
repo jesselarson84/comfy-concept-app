@@ -9,6 +9,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
+import { arrowKeys } from './focus.js';
 import { onViewport } from './viewport.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -40,16 +41,18 @@ export function moreButton(onclick) {
   return h('button.icon-btn.more-btn', { type: 'button', title: 'More', 'aria-label': 'More', 'aria-haspopup': 'menu', dataset: { act: 'more' }, onclick }, h('i.i.i-more-vertical'));
 }
 
-/** ⋮ for the 3D / video / audio / file viewers: Save… (Drive or this phone), Share and
+/** ⋮ for the 3D / video / audio / file viewers: Favorite, Save… (Drive or this phone), Share and
  *  Delete (results saved in Files only, like the picture viewer's).
- *  getFile() -> the open result; hooks: { onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
+ *  getFile() -> the open result; hooks: { onFavorite(meta), onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
  *  getMeta() -> what it was opened with (meta.historyId: its Files entry); close() after a delete. */
 export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, close = () => {} } = {}) {
   const menu = new ActionMenu();
   const btn = moreButton(() => {
     const f = getFile(); if (!f) return;
     const meta = getMeta() || {};
-    menu.open(btn, [{ title: 'Keep & send', items: [
+    menu.open(btn, [{ items: [
+      { act: 'favorite', icon: meta.favorite ? 'i-star-fill' : 'i-star', label: meta.favorite ? 'Remove from Favorites' : 'Favorite', on: !!meta.favorite, hidden: !(meta.historyId && hooks.onFavorite), fn: () => hooks.onFavorite(meta) },
+    ] }, { title: 'Keep & send', items: [
       { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', hidden: !hooks.onSave, fn: () => hooks.onSave(f) },
       { act: 'share', icon: 'i-share-2', label: 'Share', hidden: !hooks.onShare, fn: () => hooks.onShare(f) },
       { act: 'editor', icon: 'i-film-edit', label: 'Send to editor', hidden: !(hooks.onEdit && /\.(mp4|webm|mov|mkv|wav|mp3|flac|ogg|m4a)$/i.test(f.filename || '')), fn: () => hooks.onEdit(f, meta) },
@@ -62,10 +65,6 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
 }
 
 export class ActionMenu {
-  constructor() {
-    this.onKey = (e) => { if (e.key === 'Escape' && this.el) { e.stopPropagation(); this.close(); } };
-  }
-
   get isOpen() { return !!this.el; }
 
   open(anchor, groups) {
@@ -89,15 +88,15 @@ export class ActionMenu {
     // Keyboard sweep: the keyboard hiding moves the page after the menu opened; follow the button.
     this.offVp = onViewport(() => this.#place());
     anchor.setAttribute('aria-expanded', 'true');
-    document.addEventListener('keydown', this.onKey, true);
-    this.layer = openLayer(() => this.close(true)); // batch 40: Back closes the menu first
-    this.el.querySelector('.amenu-row')?.focus({ preventScroll: true });
+    arrowKeys(this.el, '.amenu-row');
+    this.layer = openLayer(() => this.close(), { panel: this.el, first: this.el.querySelector('.amenu-row') }); // batch 40: Back closes the menu first
   }
 
   /** Under the button, right edges lined up (kept on screen); above it when there is no room below. */
   #place() {
     const anchor = this.anchor, el = this.el;
-    if (!el || !anchor?.isConnected) return;
+    // a plain { getBoundingClientRect } anchor (the Files row menu, opened where the finger is) has no isConnected
+    if (!el || !anchor || anchor.isConnected === false) return;
     const r = anchor.getBoundingClientRect();
     el.style.top = `${Math.round(r.bottom + 4)}px`;
     el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
@@ -115,7 +114,6 @@ export class ActionMenu {
     this.offVp?.(); this.offVp = null;
     this.scrim.remove(); this.el.remove(); this.scrim = this.el = null;
     this.anchor?.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('keydown', this.onKey, true);
     const l = this.layer; this.layer = null; l?.release();
   }
 }

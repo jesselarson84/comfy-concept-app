@@ -45,9 +45,10 @@ export async function kidHides(urls, { fetchImpl = globalThis.fetch } = {}) {
   return false;
 }
 /** Before any ComfyUI queue: the server applies the memory profile (unload
- *  Ollama always on small GPUs, only when free VRAM is short on big ones). */
-export async function prepareComfyQueue(workflow) {
-  try { return await req('POST', '/api/memory/before-queue', { workflow }); } catch { return null; }
+ *  Ollama always on small GPUs, only when free VRAM is short on big ones).
+ *  light: this run loads no AI model, nothing is unloaded or freed for it. */
+export async function prepareComfyQueue(workflow, { light = false } = {}) {
+  try { return await req('POST', '/api/memory/before-queue', { workflow, ...(light ? { light } : {}) }); } catch { return null; }
 }
 export const getWorkflows = ({ fresh = false } = {}) => req('GET', '/api/workflows' + (fresh ? '?fresh=1' : '')).then((d) => d.workflows);
 // Save as preset (node view): graphs saved into a picker section.

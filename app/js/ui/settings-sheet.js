@@ -5,10 +5,10 @@
 //   turning it on with no key asks for the key first) · this month's spend bar ·
 //   Monthly limit ($) · API key (entered once, kept on the PC; the phone only ever
 //   sees "Saved on your PC").
-// Batch 31: Claude is its own card: Use Claude · Model (Opus 5.5 or Sonnet 5.5,
+// Batch 31: Claude is its own card: Use Claude · Model (Opus 5.6 or Sonnet 5.6,
 //   default Opus) · Pictures per message (default 12, with what it costs) · this
 //   month's spend · Monthly limit (default $50) · API key.
-import { h, toast } from './dom.js';
+import { h, toast, slideSwitch } from './dom.js';
 import * as api from '../api.js';
 import { claudeLogo, MODEL_NAMES } from './claude.js';
 import { kidCard } from './kid-mode.js';
@@ -20,15 +20,15 @@ export const resetOnClose = () => localStorage.getItem(RESET_KEY) === '1';
 const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 /**
  * Batch 31: what one picture adds to a message. A 1024 px picture is about 1,370
- * input tokens (28 px tiles); Opus 5.5 $4 / Sonnet 5.5 $2 per million input tokens.
+ * input tokens (28 px tiles); Opus 5.6 $4 / Sonnet 5.6 $2 per million input tokens.
  */
 export const PICTURE_USD = { opus: 1370 * 4 / 1e6, sonnet: 1370 * 2 / 1e6 };
 export const MAX_PICTURES = 200;
-/** "12 pictures add up to about $0.07 to each message with Opus 5.5" (+ a warning when high). */
+/** "12 pictures add up to about $0.07 to each message with Opus 5.6" (+ a warning when high). */
 export function picturesCost(n, model = 'opus') {
   const each = PICTURE_USD[model] || PICTURE_USD.opus;
   const usd = n * each;
-  const line = `${n} ${n === 1 ? 'picture adds' : 'pictures add'} up to about ${usd < 0.01 ? '$0.01' : money(usd)} to each message with ${MODEL_NAMES[model] || 'Opus 5.5'} (they are sent again with every message).`;
+  const line = `${n} ${n === 1 ? 'picture adds' : 'pictures add'} up to about ${usd < 0.01 ? '$0.01' : money(usd)} to each message with ${MODEL_NAMES[model] || 'Opus 5.6'} (they are sent again with every message).`;
   return n > 24 ? `${line} That is high: lower it again after the job.` : line;
 }
 /** "2026-12-01" -> "Dec 1" */
@@ -61,6 +61,9 @@ export class SettingsSheet {
           h('div.st-head', {}, h('span', {}, 'Settings')), // batch 40: no X: the top bar buttons leave Settings
           this.body);
         this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+        // A typing slip in config.local.json on the PC: say so here, or its settings are silently gone.
+        const { el, body } = this;
+        api.getConfig().then((c) => { if (c.configError && this.el === el) body.before(h('div.st-warn', { role: 'alert' }, `The settings file on the PC has a problem: ${c.configError} Fix it, then restart the app on the PC.`)); }).catch(() => {});
         this.host.append(this.el);
         this.host.hidden = false;
         document.body.classList.add('settings-on');
@@ -143,15 +146,15 @@ export class SettingsSheet {
     const kidOn = !!this.kid?.device?.kid; // Kid mode: Claude's card is hidden (the PC refuses changes too)
     this.body.replaceChildren(
       group(h('span.st-section', {}, h('i.i.i-settings'), 'General'),
-        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), reset)),
+        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), slideSwitch(reset))),
       // Batch 44: cover art for audio (server/covers.js)
       this.covers && !kidOn ? group(h('span.st-section', {}, h('i.i.i-image'), 'Audio'),
         h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Cover new audio automatically'), h('small', {}, 'After a song or voice clip is made, Qwen writes a picture prompt from what it was made from and Z-Image Turbo paints a square cover. It shows on the tile and in the player, and goes inside the file when you Download or Share. Turn it off to make covers only with the Cover button in the player.')),
-          h('input', { type: 'checkbox', role: 'switch', id: 'st-covers', checked: !!this.covers.auto, 'aria-label': 'Cover new audio automatically',
-            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } }))) : '',
+          slideSwitch(h('input', { type: 'checkbox', role: 'switch', id: 'st-covers', checked: !!this.covers.auto, 'aria-label': 'Cover new audio automatically',
+            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } })))) : '',
       kidCard(this),
       kidOn ? '' : group(h('span.st-section', {}, claudeLogo(18), 'Claude'),
-      h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), sw),
+      h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), slideSwitch(sw)),
       this.pendingEnable ? h('p.st-ask', { role: 'alert' }, 'Add your API key below to turn Claude on.') : null,
       h('div.st-row', {}, h('span.st-lbl', {}, 'This month'),
         h('div.st-bar', {}, h('i', { style: { width: `${pct}%` } })),
@@ -159,7 +162,7 @@ export class SettingsSheet {
         st.limitReached ? h('p.st-ask', {}, 'The limit is reached: Claude is paused until then.') : null),
       h('div.st-row', {}, h('label.st-lbl', { for: 'st-limit' }, 'Monthly limit'),
         h('div.st-limit', {}, h('span.muted', {}, '$'), limit, h('small.muted', {}, 'Claude stops answering until next month once this is reached.'))),
-      h('div.st-row', {}, h('span.st-lbl', {}, 'Model'), seg, h('small.muted', {}, 'Used for everything Claude does in the app. The chat can switch for one conversation. Building a workflow always uses Opus 5.5.')),
+      h('div.st-row', {}, h('span.st-lbl', {}, 'Model'), seg, h('small.muted', {}, 'Used for everything Claude does in the app. The chat can switch for one conversation. Building a workflow always uses Opus 5.6.')),
       h('div.st-row', {}, h('label.st-lbl', { for: 'st-pics' }, 'Pictures per message'),
         h('div.st-limit', {}, pics, h('small.muted', { id: 'st-pics-cost' }, `${picturesCost(st.maxPictures ?? 12, st.defaultModel)} Up to ${MAX_PICTURES}, all in one request. More picked than this: Claude gets the first ones in the order you tapped them.`))),
       h('div.st-row', {}, h('span.st-lbl', {}, 'API key'), keyRow,

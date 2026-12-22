@@ -114,6 +114,23 @@
      }
     },
     "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
+   },
+   "cfg": {
+    "node": "10",
+    "input": "cfg",
+    "type": "number",
+    "min": 1,
+    "max": 6,
+    "step": 0.5,
+    "default": 4,
+    "label": "Guidance",
+    "control": "slider",
+    "when": {
+     "param": "lightning",
+     "is": "off"
+    },
+    "offValue": 1,
+    "info": "How strictly the model follows the prompt and avoids the negative prompt. Only used with Lightning off; with Lightning on it runs at 1 and this is greyed out."
    }
   },
   "maxBatch": 4,
@@ -143,7 +160,8 @@
   ],
   "info": {
    "image": "A render (Cinema 4D, Unreal, Blender), a game screenshot, an illustration or a painting. The photo keeps its shape and layout.",
-   "prompt": "Optional: describe what is in the picture (\"an old fisherman in a yellow raincoat on a dock\"). It helps the model, but it works without. Leave empty to keep everything as it is."
+   "prompt": "Optional: describe what is in the picture (\"an old fisherman in a yellow raincoat on a dock\"). It helps the model, but it works without. Leave empty to keep everything as it is.",
+   "negative": "Only used with Lightning off."
   }
  },
  "workflow": {

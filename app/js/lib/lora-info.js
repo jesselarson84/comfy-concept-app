@@ -14,7 +14,7 @@ export const INFO = {
     use: 'Any Z-Image Turbo picture that comes out washed out or flat, people and rooms especially.',
     how: 'Pick it under + LoRA. Start at strength 0.7; lower it if the light gets too dramatic.',
     works: 'Z-Image Turbo (text to image). No preset adds it for you.',
-    licence: 'Apache 2.0',
+    license: 'Apache 2.0',
     source: ['Turbo Flow DPO on Hugging Face', 'https://huggingface.co/F16/z-image-turbo-flow-dpo'],
   },
   'zimage_lenovo_ultrareal': {
@@ -22,7 +22,7 @@ export const INFO = {
     use: 'Pictures that should look like a real snapshot (people, rooms, street scenes).',
     how: 'Pick it under + LoRA, strength 0.7 to 1.0. Put its trigger word l3n0v0 in the prompt.',
     works: 'Z-Image Turbo (text to image). No preset adds it for you.',
-    licence: 'Commercial use of the pictures is allowed (Civitai terms)',
+    license: 'Commercial use of the pictures is allowed (Civitai terms)',
     source: ['Lenovo UltraReal on Civitai', 'https://civitai.com/models/1662740'],
   },
   'qwen-image-edit-2511-pbr-v2': {
@@ -30,7 +30,7 @@ export const INFO = {
     use: 'Making a texture from a photo that has shadows or a lit side.',
     how: 'You do not pick it: the Remove Lighting preset adds it by itself.',
     works: 'Qwen Image Edit 2511, in the Remove Lighting preset.',
-    licence: 'Apache 2.0',
+    license: 'Apache 2.0',
     source: ['PBR LoRA v2 on Hugging Face', 'https://huggingface.co/Mike0021/qwen-image-edit-2511-pbr-lora'],
   },
   'qwen-image-edit-2511-multiple-angles-lora': {
@@ -38,7 +38,7 @@ export const INFO = {
     use: 'Seeing a character, product or room from another side while it stays the same thing.',
     how: 'You do not pick it: the Camera Angles preset adds it by itself.',
     works: 'Qwen Image Edit 2511, in the Camera Angles preset.',
-    licence: 'Apache 2.0',
+    license: 'Apache 2.0',
     source: ['Multiple Angles LoRA by fal', 'https://huggingface.co/fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA'],
   },
   'anything2real_2601_a_final_patched': {
@@ -46,7 +46,7 @@ export const INFO = {
     use: 'Making a render or drawing look like a real photo.',
     how: 'You do not pick it: the Render to Photo preset adds it by itself.',
     works: 'Qwen Image Edit 2511, in the Render to Photo preset.',
-    licence: 'Apache 2.0',
+    license: 'Apache 2.0',
     source: ['Anything2Real on Hugging Face', 'https://huggingface.co/lrzjason/Anything2Real'],
   },
   'ultratex_flux2_klein_9b_albedo_lora_bf16': {
@@ -54,7 +54,7 @@ export const INFO = {
     use: 'Texturing a model with Texture a Model.',
     how: 'You do not pick it: the Texture a Model preset adds it by itself.',
     works: 'FLUX.2 Klein 9B, in the Texture a Model preset.',
-    licence: 'FLUX Non-Commercial: personal use only, not for client work',
+    license: 'FLUX Non-Commercial: personal use only, not for client work',
     source: ['UltraTex on Hugging Face', 'https://huggingface.co/Comfy-Org/UltraTex'],
   },
   'ultratex_flux2_klein_9b_metallic_roughness_lora_bf16': {
@@ -62,7 +62,7 @@ export const INFO = {
     use: 'Texturing a model with Texture a Model.',
     how: 'You do not pick it: the Texture a Model preset adds it by itself.',
     works: 'FLUX.2 Klein 9B, in the Texture a Model preset.',
-    licence: 'FLUX Non-Commercial: personal use only, not for client work',
+    license: 'FLUX Non-Commercial: personal use only, not for client work',
     source: ['UltraTex on Hugging Face', 'https://huggingface.co/Comfy-Org/UltraTex'],
   },
   'ltx-2-19b-lora-camera-control-dolly-in': {
@@ -70,7 +70,7 @@ export const INFO = {
     use: 'A slow, cinematic move toward the subject.',
     how: 'Pick it under + LoRA on an LTX-2.5 preset. It moves the camera for the whole clip.',
     works: 'LTX-2.5 text and image to video. No preset adds it for you.',
-    licence: 'LTX-2 Community License',
+    license: 'LTX-2 Community License',
     source: ['Camera Control Dolly In by Lightricks', 'https://huggingface.co/Lightricks/LTX-2-19b-LoRA-Camera-Control-Dolly-In'],
   },
 };
@@ -89,7 +89,7 @@ export function loraInfo(e) {
   if (hit) {
     return { known: true, sections: [
       { head: 'What it does', text: hit.what }, { head: 'Use it for', text: hit.use }, { head: 'How to use it', text: hit.how },
-      { head: 'Works with', text: hit.works }, { head: 'Licence', text: hit.licence }, { head: 'Source', link: hit.source }, note,
+      { head: 'Works with', text: hit.works }, { head: 'License', text: hit.license }, { head: 'Source', link: hit.source }, note,
     ].filter(Boolean) };
   }
   if (e?.mine) {
@@ -98,7 +98,7 @@ export function loraInfo(e) {
     const trained = [m.captions ? `${m.captions} pictures` : null, (s.steps || m.steps) ? `${s.steps || m.steps} steps` : null, day(e.date)].filter(Boolean).join(', ');
     return { known: true, sections: [
       { head: 'What it does', text: `A LoRA you trained in the app. It teaches ${model} ${kind}.` },
-      e.trigger ? { head: 'How to use it', text: `Put the trigger word "${e.trigger}" in the prompt. ${m.kind ? useLine(e.trigger, m.classWord, m.kind) : ''}`.trim() } : { head: 'How to use it', text: 'Its trigger word is not recorded.' },
+      e.trigger ? { head: 'How to use it', text: `Put the trigger word "${e.trigger}" in the prompt. ${m.kind ? useLine(e.trigger, m.classWord, m.kind, m.about) : ''}`.trim() } : { head: 'How to use it', text: 'Its trigger word is not recorded.' },
       { head: 'Works with', text: `${model} presets that take LoRAs (the + LoRA button).` },
       trained ? { head: 'Trained with', text: trained } : null, note,
     ].filter(Boolean) };

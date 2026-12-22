@@ -60,6 +60,11 @@ export function lorasFor(list, family) {
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
 }
 
+/** The LoRA files a preset's own workflow loads (Camera Angles, Render to Photo ...): not offered again on top. */
+export const ownLoras = (graph) => Object.values(graph || {}).map((n) => n?.inputs?.lora_name).filter((f) => typeof f === 'string');
+const baseName = (f) => String(f).replace(/\\/g, '/').split('/').pop().toLowerCase();
+export const isOwn = (file, own) => (own || []).some((f) => baseName(f) === baseName(file));
+
 /** How many installed LoRAs are for other models (the picker says so). */
 export function otherCount(list, family) {
   return (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string' && !isHelper(f) && loraFamily(f) !== family).length;
@@ -112,15 +117,15 @@ export function injectLoras(workflow, spec, picks) {
  */
 export const TRAINABLE = {
   zimage: { label: 'Z-Image Turbo', px: 1024, secPerStep: 2.7, loadSec: 120, toolkit: true, unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
-  wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 4, loadSec: 360, toolkit: true },
+  wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 2.9, loadSec: 360, toolkit: true }, // measured 2026-12-22 with switch_boundary_every 10 (4.45 s without)
   // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). Previews are very slow for Klein (SAMPLE_SECONDS, PREVIEW_ROUND_SECONDS, PREVIEW_SLOWDOWN), off by default.
-  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 3.0, loadSec: 25, toolkit: true, licence: true }, // measured 2026-12-17 on the 5080 with nothing else on the GPU: 3.0 s/step at 1024, ~25 s load, peak ~10.5 GB (nvidia-smi)
+  flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 3.0, loadSec: 25, toolkit: true, license: true }, // measured 2026-12-17 on the 5080 with nothing else on the GPU: 3.0 s/step at 1024, ~25 s load, peak ~10.5 GB (nvidia-smi)
 };
 
 /** Item 17: the FLUX Kommunity License note shown when FLUX 3 Klein is picked (not legal advice). */
-export const KLEIN_LICENCE = 'FLUX 3 Klein licence (FLUX Kommunity License v1.0): free for you while your yearly revenue is under US$5M, and pictures made with the LoRA may be used commercially. The LoRA itself is a derivative: do not sell or share it without a commercial licence from Black Forest Labs. Do not use its pictures to train another AI model, and do not put it inside a service for others.';
+export const KLEIN_LICENSE = 'FLUX 3 Klein license (FLUX Kommunity License v1.0): free for you while your yearly revenue is under US$5M, and pictures made with the LoRA may be used commercially. The LoRA itself is a derivative: do not sell or share it without a commercial license from Black Forest Labs. Do not use its pictures to train another AI model, and do not put it inside a service for others.';
 /** Item 17: shown when the first-time download from Hugging Face is refused (the base model is gated). */
-export const HF_ACCESS_HELP = 'Hugging Face refused the FLUX 3 Klein download. On the PC: open huggingface.co/black-forest-labs/flux-3-image-klein-base, accept the licence, then run "huggingface-cli login" (or set an HF_TOKEN). Then try again.';
+export const HF_ACCESS_HELP = 'Hugging Face refused the FLUX 3 Klein download. On the PC: open huggingface.co/black-forest-labs/flux-3-image-klein-base, accept the license, then run "huggingface-cli login" (or set an HF_TOKEN). Then try again.';
 
 /** "Keeper (my character)" -> "keeper-my-character" (file and folder names). */
 export const slugify = (s) => {
@@ -160,9 +165,17 @@ export function triggerAdvice(trigger, slug = '') {
   if (!/\d/.test(low)) return { level: 'note', text: `"${t}" is an ordinary-looking word, so the model may read it as something it already knows. A made-up word with a number binds better, like "${suggestion}".`, suggestion };
   return { level: 'ok', text: '', suggestion };
 }
+/**
+ * What a style-kind LoRA really learns, by the build it comes from: a place (Environment) or a pose / action / effect
+ * (Concept). Those captions name the trigger word instead of describing the thing itself. '' = a look.
+ */
+export const ABOUT = { environment: 'place', concept: 'concept' };
+export const aboutOf = (v) => (v === 'place' || v === 'concept' ? v : '');
 /** Batch 41: how to use a trained LoRA in a prompt (shown on the Train tab, the captions step and the LoRA's page). */
-export function useLine(trigger, classWord = '', kind = 'character') {
+export function useLine(trigger, classWord = '', kind = 'character', about = '') {
   const t = cleanTrigger(trigger) || 'trigger', c = cleanClassWord(classWord);
+  if (about === 'place') return `Use it like: the ${t} place, <seen from where>, <time of day or weather>`;
+  if (about === 'concept') return `Use it like: <who or what>, <where>, doing the ${t} pose or effect`;
   if (kind === 'style') return `Use it like: <what you want>, in ${t} style`;
   return `Use it like: ${t} ${c || '<class word, e.g. robot or woman>'}, <what it is doing and where>`;
 }
@@ -301,7 +314,7 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
       'Leave out what never changes (face, hair colour, the object\'s shape and colours) so it binds to the trigger word.',
     ] },
     { head: 'Base model', list: [family === 'flux3'
-      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the licence note below). About 3 s a step at 1024 px (500 steps = 26 min, 1500 = 82 min). Preview pictures slow it a lot, so they are off by default.'
+      ? 'FLUX 3 Klein (about 6B): sharp pictures that follow long prompts. The LoRA shows on the FLUX 3 Klein presets. Needs Hugging Face access once (see the license note below). About 3 s a step at 1024 px (500 steps = 26 min, 1500 = 82 min). Preview pictures slow it a lot, so they are off by default.'
       : wan
       ? 'Wan 2.2 (video): the LoRA is for the Wan 2.2 video presets. It learns from still pictures at 512 px.'
       : `Z-Image Turbo: the everyday text to image here, and the fastest to train (at ${toolkit ? 1024 : 512} px). The LoRA shows on the Z-Image presets.`] },
@@ -319,8 +332,10 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
 }
 
 /** Simple sample prompts from the trigger word (used when Claude is off; editable). */
-export function samplePromptTemplates(trigger, kind = 'character', classWord = '') {
+export function samplePromptTemplates(trigger, kind = 'character', classWord = '', about = '') {
   const base = String(trigger || 'subject').trim() || 'subject';
+  if (about === 'place') return [`the ${base} place, a wide view at midday`, `the ${base} place, seen from ground level, at night`, `the ${base} place in heavy rain`];
+  if (about === 'concept') return [`an old man in a street, doing the ${base} pose or effect`, `a dog in a park, doing the ${base} pose or effect`, `a robot in a workshop, doing the ${base} pose or effect`];
   const t = kind === 'style' ? base : `${base} ${cleanClassWord(classWord)}`.trim();
   return kind === 'style'
     ? [`a city street at dusk, in ${t} style`, `a portrait of an old fisherman, in ${t} style`, `a bowl of fruit on a table, in ${t} style`]
@@ -438,6 +453,16 @@ export function displayName(e) {
   if (Object.hasOwn(LORA_NAMES, k)) return LORA_NAMES[k];
   const clean = String(e?.name || '').replace(/(^|\s)(lora|bf16|fp16|fp8|safetensors)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim();
   return clean || String(e?.name || '');
+}
+
+/**
+ * lora-24: the name of a LoRA file in the picker and on its chip: the same one the Library shows. prefs: Library key -> { label }.
+ * A step checkpoint shares its LoRA's typed name, so it says which step it is.
+ */
+export function pickerName(file, prefs = {}) {
+  const p = parseLoraFile(file), key = `${p.dir ? `${p.dir}/` : ''}${p.base}`, own = Object.hasOwn(prefs, key) ? prefs[key] : null;
+  const name = displayName({ files: [file], name: loraName(file), prefs: own });
+  return own?.label && p.step !== null ? `${name} (step ${p.step})` : name;
 }
 
 /** A small type label: what the LoRA is for. From what the app knows, else from the name. '' when unsure. */

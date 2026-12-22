@@ -84,7 +84,7 @@ test('Pattern Tile node: registered in the pack, same inputs as the object_info 
   assert.match(py, /"mode": \(\["auto", "pattern", "cut"\]/);
   assert.match(read('comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), /from \.pattern_tile import NODE_CLASS_MAPPINGS/);
   const oi = JSON.parse(read('test/fixtures/object-info.json')).ConceptPatternTile;
-  assert.deepEqual([oi.input_order.required, oi.input_order.optional], [['image', 'direction', 'mode'], ['fallback']]);
+  assert.deepEqual([oi.input_order.required, oi.input_order.optional], [['image', 'direction', 'mode'], ['fallback', 'square']]);
   assert.ok(JSON.parse(read('comfyui/ComfyUI-AIWorkflowMenu/web/workflows/api/wf-make-seamless.json')), 'menu copy rebuilt');
 });
 

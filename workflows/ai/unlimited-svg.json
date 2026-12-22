@@ -41,6 +41,12 @@
    }
   ],
   "maxBatch": 4,
+  "seedWhen": {
+   "param": "variation",
+   "notIn": [
+    0
+   ]
+  },
   "vram": {
    "estMB": 9000,
    "basis": "COMFY-169: unlimited_svg.safetensors 6.7 GB bf16 language model, autoregressive (tested: icon in 28 s on the RTX 5080)"
@@ -73,6 +79,10 @@
     "image": [
      "1",
      0
+    ],
+    "mask": [
+     "1",
+     1
     ],
     "clip": [
      "2",

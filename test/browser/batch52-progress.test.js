@@ -22,7 +22,7 @@ before(async () => {
   await page.evaluate(() => window.conceptApp.loraManager.open({ tab: 'build' }));
   await page.waitForSelector('.lb-intro');
   await page.click('[data-act="lb-new"]');
-  await page.waitForSelector('select.lb-kind');
+  await page.waitForSelector('.lb-kind');
   await page.click('[data-act="lb-type-next"]');
   await page.waitForSelector('[data-step="pictures"]');
 });

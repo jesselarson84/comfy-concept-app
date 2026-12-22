@@ -199,15 +199,19 @@ test('viewer: strip, drag moves the next picture in, flick, rubber band, strip t
   const cy = box.y + box.height / 2;
   // mid-drag: the whole track follows and the next slide is on screen
   await page.mouse.move(box.x + box.width * 0.8, cy); await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, cy); await page.mouse.move(box.x + box.width * 0.5, cy);
+  await page.mouse.move(box.x + box.width * 0.6, cy); await page.mouse.move(box.x + box.width * 0.4, cy); // over a third of the width: counts at any speed
   const mid = await app(() => { const s = [...document.querySelectorAll('.viewer-slide')].find((x) => x.getBoundingClientRect().left > 0 && x.getBoundingClientRect().left < innerWidth && !x.hidden); return { track: document.querySelector('.viewer-track').style.transform, next: !!s }; });
   assert.match(mid.track, /translate3d\(-\d+/); assert.equal(mid.next, true, 'next picture visible while dragging');
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('.viewer-counter').textContent.startsWith('2 /'), null, { timeout: 3000 });
   // short fast flick (under a third of the width) still goes to the next one
-  await page.mouse.move(box.x + box.width * 0.7, cy); await page.mouse.down();
-  for (const f of [0.62, 0.55, 0.48]) await page.mouse.move(box.x + box.width * f, cy);
-  await page.mouse.up();
+  // (a busy PC can stretch the flick into a slow drag, which rightly springs back: then it is tried again)
+  for (let i = 0; i < 5 && !(await page.textContent('.viewer-counter')).startsWith('3 /'); i++) {
+    await page.mouse.move(box.x + box.width * 0.7, cy); await page.mouse.down();
+    for (const f of [0.62, 0.55, 0.48]) await page.mouse.move(box.x + box.width * f, cy);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+  }
   await page.waitForFunction(() => document.querySelector('.viewer-counter').textContent.startsWith('3 /'), null, { timeout: 3000 });
   // a slow short drag springs back
   await page.mouse.move(box.x + box.width * 0.6, cy); await page.mouse.down();

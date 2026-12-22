@@ -62,7 +62,7 @@ test('+ in the prompt box (batch 8): the sheet offers photo, video, recording, f
 test('a photo: uploaded, "What next?" lists only presets that take a picture; picking one fills its slot', async () => {
   await setFile('device', 'wall.png', 'image/png', PNG);
   await page.waitForFunction(() => document.querySelector('.preset-chooser:not([hidden]) .ov-title')?.textContent === 'What next?');
-  assert.equal(await page.isVisible('.preset-chooser .pc-preview img'), true);
+  await page.waitForSelector('.preset-chooser .pc-preview img'); // shown once the picture has loaded
   const rows = await page.$$eval('.preset-chooser .ent .nm', (r) => r.map((x) => x.textContent));
   assert.ok(rows.includes('Photo to Texture') && rows.includes('PBR Maps') && rows.includes('Remove Lighting'), rows.join(', '));
   assert.ok(!rows.includes('Z-Image Turbo') && !rows.includes('Stable Audio 3 SFX'), 'nothing that takes no picture');

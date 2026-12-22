@@ -77,7 +77,8 @@
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting",
-    "wf-render-to-photo"
+    "wf-render-to-photo",
+    "wf-texture-model"
    ],
    "required": false,
    "group": "Image",
@@ -175,7 +176,8 @@
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting",
-    "wf-render-to-photo"
+    "wf-render-to-photo",
+    "wf-texture-model"
    ],
    "required": false,
    "group": "Image"
@@ -193,7 +195,8 @@
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting",
-    "wf-render-to-photo"
+    "wf-render-to-photo",
+    "wf-texture-model"
    ],
    "required": false,
    "group": "Image"
@@ -209,7 +212,8 @@
     "wf-photo-texture",
     "wf-photo-to-3d",
     "wf-remove-lighting",
-    "wf-render-to-photo"
+    "wf-render-to-photo",
+    "wf-texture-model"
    ],
    "required": false,
    "group": "Image"
@@ -242,23 +246,62 @@
    "url": "https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors",
    "presets": [
     "upscale-4x-model",
-    "wf-photo-texture",
-    "z-image-turbo"
+    "wf-photo-texture"
    ],
    "required": false,
    "group": "Image",
-   "note": "Also used by the 4K resolution option and Z-Image Turbo Refine + upscale."
+   "note": "Also used by the 4K resolution option.",
+   "license": "CC BY-NC-SA 4.0 (non-commercial)"
   },
   {
    "file": "RealESRGAN_x4plus.safetensors",
    "folder": "upscale_models",
    "url": "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors",
    "presets": [
+    "upscale-4x-model",
+    "wf-camera-angles",
+    "z-image-turbo"
+   ],
+   "required": false,
+   "group": "Image",
+   "note": "One of the upscale model choices; also used by Z-Image Turbo Refine + upscale and the Sharpen option of Camera Angles.",
+   "license": "BSD 3-Clause (the Real-ESRGAN project)"
+  },
+  {
+   "file": "4x-ClearRealityV1.safetensors",
+   "folder": "upscale_models",
+   "url": "https://huggingface.co/Kim2091/ClearRealityV1/resolve/main/4x-ClearRealityV1.safetensors",
+   "presets": [
     "upscale-4x-model"
    ],
    "required": false,
    "group": "Image",
-   "note": "One of the upscale model choices (batch 29: the Real-ESRGAN video preset is retired)."
+   "license": "Apache-2.0 on its model page, CC BY-NC-SA 4.0 on OpenModelDB (check the terms)",
+   "note": "One of the Model Upscale choices."
+  },
+  {
+   "file": "4x_NMKD-Siax_200k.pth",
+   "folder": "upscale_models",
+   "url": "https://huggingface.co/LS110824/upscale/resolve/main/4x_NMKD-Siax_200k.pth",
+   "presets": [
+    "upscale-4x-model"
+   ],
+   "required": false,
+   "group": "Image",
+   "license": "WTFPL",
+   "note": "One of the Model Upscale choices. A copy: the author hosts it outside Hugging Face (openmodeldb.info)."
+  },
+  {
+   "file": "4x_foolhardy_Remacri.pth",
+   "folder": "upscale_models",
+   "url": "https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/main/4x_foolhardy_Remacri.pth",
+   "presets": [
+    "upscale-4x-model"
+   ],
+   "required": false,
+   "group": "Image",
+   "license": "CC BY-NC-SA 4.0 (non-commercial)",
+   "note": "One of the Model Upscale choices."
   },
   {
    "file": "Z-Image-Turbo-Fun-Controlnet-Union-2.1-2602-8steps.safetensors",
@@ -289,7 +332,8 @@
    ],
    "required": false,
    "group": "Concept and textures",
-   "note": "Downloads as diffusion_pytorch_model.safetensors: save it under this file name."
+   "note": "Downloads as diffusion_pytorch_model.safetensors: save it under this file name.",
+   "license": "FLUX.1 [dev] non-commercial"
   },
   {
    "file": "depth_anything_3_base.safetensors",
@@ -336,7 +380,8 @@
     "wf-photo-to-3d"
    ],
    "required": false,
-   "group": "3D"
+   "group": "3D",
+   "license": "Tencent Hunyuan 3D 2.1 Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "birefnet_v2_dis5k_bf16.safetensors",
@@ -353,7 +398,7 @@
    "group": "3D",
    "size": 624812706,
    "sha256": "173c6334faa6e6622a08fbc7ecc69187ccf797323006be9cd51aae31d85a18e1",
-   "license": "DINOv3 licence (check the terms for commercial use)",
+   "license": "DINOv3 license (check the terms for commercial use)",
    "note": "COMFY-169: BiRefNet v2 (DIS5K) replaces the first BiRefNet for the cut-out in the 3D presets."
   },
   {
@@ -369,7 +414,7 @@
    "group": "3D",
    "size": 1681247696,
    "sha256": "a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53",
-   "license": "MIT (Direct3D-V3)"
+   "license": "DINOv3 License (check the terms for commercial use)"
   },
   {
    "file": "direct3d_v3_1.1_512_bf16.safetensors",
@@ -428,7 +473,7 @@
    "size": 6916029163,
    "sha256": "488199ccb20e60b094a89b4f0a1e3a1d490a474e82eafe81ccb7c8baaa7fa71f",
    "license": "ACE Music v1 Flash Community License",
-   "note": "Shown to others, the app must display the text \"ACE Music\" linked to acemusic.ai where music is made or played (not needed while only you use it). Commercial use under US$500K yearly revenue; a service whose main job is generating music needs a separate licence; outputs may not train other AI models; no imitating a real singer without consent."
+   "note": "Shown to others, the app must display the text \"ACE Music\" linked to acemusic.ai where music is made or played (not needed while only you use it). Commercial use under US$500K yearly revenue; a service whose main job is generating music needs a separate license; outputs may not train other AI models; no imitating a real singer without consent."
   },
   {
    "file": "unlimited_svg.safetensors",
@@ -504,7 +549,8 @@
     "pixal3d-trellis2"
    ],
    "required": false,
-   "group": "3D"
+   "group": "3D",
+   "license": "DINOv3 License (check the terms for commercial use)"
   },
   {
    "file": "wan2.2_ti2v_5B_fp16.safetensors",
@@ -637,7 +683,8 @@
     "hunyuanvideo15-t2v"
    ],
    "required": false,
-   "group": "Video"
+   "group": "Video",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "hunyuanvideo1.5_480p_i2v_cfg_distilled_fp8_scaled.safetensors",
@@ -647,7 +694,8 @@
     "hunyuanvideo15-i2v"
    ],
    "required": false,
-   "group": "Video"
+   "group": "Video",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "hunyuanvideo1.5_720p_sr_distilled_fp8_scaled.safetensors",
@@ -659,7 +707,8 @@
    ],
    "required": false,
    "group": "Video",
-   "note": "Only for the 720p upscale option."
+   "note": "Only for the 720p upscale option.",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "hunyuanvideo15_latent_upsampler_720p.safetensors",
@@ -671,7 +720,8 @@
    ],
    "required": false,
    "group": "Video",
-   "note": "Only for the 720p upscale option."
+   "note": "Only for the 720p upscale option.",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "hunyuanvideo1.5_1080p_sr_distilled_fp8_scaled.safetensors",
@@ -683,7 +733,8 @@
    ],
    "required": false,
    "group": "Video",
-   "note": "Only for the 1080p upscale option."
+   "note": "Only for the 1080p upscale option.",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "hunyuanvideo15_latent_upsampler_1080p.safetensors",
@@ -695,7 +746,8 @@
    ],
    "required": false,
    "group": "Video",
-   "note": "Only for the 1080p upscale option."
+   "note": "Only for the 1080p upscale option.",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "byt5_small_glyphxl_fp16.safetensors",
@@ -717,7 +769,8 @@
     "hunyuanvideo15-t2v"
    ],
    "required": false,
-   "group": "Video"
+   "group": "Video",
+   "license": "Tencent Hunyuan Community License (EU, UK and South Korea excluded, results included; check the terms)"
   },
   {
    "file": "sigclip_vision_patch14_384.safetensors",
@@ -778,7 +831,8 @@
     "sa3-small-sfx"
    ],
    "required": false,
-   "group": "Audio"
+   "group": "Audio",
+   "license": "Stability AI Community License (commercial use under US$1M yearly revenue, with registration)"
   },
   {
    "file": "t5gemma_b_b_ul2.safetensors",
@@ -792,7 +846,8 @@
     "wf-smooth-seams"
    ],
    "required": false,
-   "group": "Audio"
+   "group": "Audio",
+   "license": "Gemma Terms of Use"
   },
   {
    "file": "t3_cfg.safetensors",
@@ -847,7 +902,7 @@
    "required": false,
    "group": "Video",
    "license": "LTX-2 Community License (free commercial use under US$10M yearly revenue)",
-   "note": "21.5 GB. The Lightricks repo asks you to accept the licence first (Hugging Face login); the same file is also at huggingface.co/comfyicu/LTX-2.5."
+   "note": "21.5 GB. The Lightricks repo asks you to accept the license first (Hugging Face login); the same file is also at huggingface.co/comfyicu/LTX-2.5."
   },
   {
    "file": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
@@ -1036,7 +1091,8 @@
    "presets": [
     "ltx25-control"
    ],
-   "group": "Video"
+   "group": "Video",
+   "license": "LTX-2 Community License (free commercial use under US$10M yearly revenue)"
   },
   {
    "required": false,
@@ -1046,7 +1102,8 @@
    "presets": [
     "sa3-small-music"
    ],
-   "group": "Audio"
+   "group": "Audio",
+   "license": "Stability AI Community License (commercial use under US$1M yearly revenue, with registration)"
   },
   {
    "required": false,
@@ -1058,7 +1115,8 @@
     "wf-music-variation",
     "wf-smooth-seams"
    ],
-   "group": "Audio"
+   "group": "Audio",
+   "license": "Stability AI Community License (commercial use under US$1M yearly revenue, with registration)"
   },
   {
    "file": "flux-2-klein-base-9b_int8_convrot.safetensors",

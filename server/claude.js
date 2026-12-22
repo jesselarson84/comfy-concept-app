@@ -42,7 +42,7 @@
 // "pictures per message" setting (default 12; 1-200, all in one request: the API
 // takes up to 600 a request). Chat may also load pictures, add variations to the
 // batch (not started) and, on the LoRA Train tab only, write the job's preview
-// prompts (set_sample_prompts). Haiku is gone: Opus 5.5 (default) or Sonnet 5.5.
+// prompts (set_sample_prompts). Haiku is gone: Opus 5.6 (default) or Sonnet 5.6.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,13 +52,21 @@ import { matches, entryTags } from '../app/js/lib/history-filter.js';
 import { RATIOS, ASPECT_GRID } from '../app/js/lib/aspect.js';
 import { cleanPrompts } from '../app/js/lib/loras.js';
 
-export const MODELS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5' };
-const NAMES = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-opus-5-5': 'Opus 5.5' };
+export const MODELS = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6' };
+const NAMES = { 'claude-sonnet-5-6': 'Sonnet 5.6', 'claude-opus-5-6': 'Opus 5.6' };
 /** $ per million tokens: input, output, cache write (5 min), cache read. */
 export const PRICES = {
+  'claude-sonnet-5-6': { in: 2, out: 10, write: 2.5, read: 0.10 },
+  'claude-opus-5-6': { in: 4, out: 20, write: 5, read: 0.20 },
+  // Not to choose: what the API itself may step down to when a model declines (fallbacks: 'default').
   'claude-sonnet-5-5': { in: 2, out: 10, write: 2.5, read: 0.10 },
   'claude-opus-5-5': { in: 4, out: 20, write: 5, read: 0.20 },
+  'claude-opus-5': { in: 5, out: 25, write: 6.25, read: 0.50 },
+  'claude-opus-4-8': { in: 5, out: 25, write: 6.25, read: 0.50 },
+  'claude-sonnet-5': { in: 2, out: 10, write: 2.5, read: 0.20 },
 };
+/** Kinds of refusal that cost their input even when nothing was written (platform.claude.com, "Refusals and fallback: pricing"). */
+const BILLED_REFUSALS = ['bio', 'frontier_llm', 'reasoning_extraction'];
 export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 };
 /** Batch 31: the "pictures per message" setting goes up to this (one request; the API takes 600). */
 export const MAX_PICTURES = 200;
@@ -69,9 +77,36 @@ const err = (status, message, extra = {}) => Object.assign(new Error(message), {
 
 /** Dollars for one reply's usage (unknown models are priced as Opus, never as free). */
 export function costOf(model, usage = {}) {
-  const p = PRICES[model] || PRICES[Object.keys(PRICES).find((k) => String(model || '').startsWith(k))] || PRICES['claude-opus-5-5'];
+  const p = PRICES[model] || PRICES[Object.keys(PRICES).find((k) => String(model || '').startsWith(`${k}-2`))] || PRICES['claude-opus-5-6']; // -2…: a dated id
   const n = (x) => (Number.isFinite(x) ? x : 0);
   return (n(usage.input_tokens) * p.in + n(usage.output_tokens) * p.out + n(usage.cache_creation_input_tokens) * p.write + n(usage.cache_read_input_tokens) * p.read) / 1e6;
+}
+
+/**
+ * Dollars for one whole reply. When a model declined and another one stepped in, the plain usage is only that last
+ * model's; usage.iterations has every attempt, each at its own model's price. A refusal before any output is free,
+ * except for BILLED_REFUSALS.
+ */
+export function costOfReply(asked, res = {}) {
+  const u = res.usage || {};
+  const tries = u.iterations?.length ? u.iterations : [{ ...u, model: res.model }];
+  const hops = (res.content || []).filter((b) => b.type === 'fallback');
+  return tries.reduce((sum, t, i) => {
+    const last = i === tries.length - 1;
+    const declined = last ? res.stop_reason === 'refusal' : true;
+    const category = last ? res.stop_details?.category : hops[i]?.trigger?.category;
+    if (declined && !t.output_tokens && !BILLED_REFUSALS.includes(category)) return sum;
+    return sum + costOf(t.model || (last && res.model) || asked, t);
+  }, 0);
+}
+
+/**
+ * What of a reply goes back to Claude on the next step. When a model was stopped halfway and another took over, its
+ * tool calls and thinking from before the switch must not be used or sent back; its text stays.
+ */
+export function keepBlocks(content) {
+  const at = content.findLastIndex((b) => b.type === 'fallback');
+  return content.filter((b, i) => i >= at || b.type === 'text' || b.type === 'fallback');
 }
 
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -303,12 +338,17 @@ function allTools(build) {
 export function describeError(e, SDK) {
   const is = (name) => SDK && SDK[name] && e instanceof SDK[name];
   const st = e?.status;
+  if (e?.name === 'TimeoutError' || is('APIConnectionTimeoutError')) return { status: 504, message: 'Claude took too long. Try again or ask for less at once.' };
   if (is('AuthenticationError') || st === 401) return { status: 502, message: 'The API key was refused. Replace it in Settings.' };
   if (is('PermissionDeniedError') || st === 403) return { status: 502, message: 'This API key may not use that model (check its Workspace at platform.claude.com).' };
+  if (st === 402) return { status: 502, message: 'The Claude account has no credit left. Add credit at platform.claude.com.' };
+  if (st === 404) return { status: 502, message: 'That Claude model is not available for this API key. Pick the other model.' };
+  if (st === 413) return { status: 413, message: 'That is too much for one message. Attach fewer pictures.' };
   if (is('RateLimitError') || st === 429) return { status: 503, message: 'Claude is busy or the Workspace limit was reached. Try again in a minute.' };
   if (is('BadRequestError') || st === 400) return { status: 502, message: `Claude could not take that request: ${e.message}` };
-  if (is('APIConnectionTimeoutError') || is('APIConnectionError') || e?.code === 'ECONNREFUSED') return { status: 503, message: 'Could not reach Claude from the PC (no internet?).' };
-  if (st >= 500) return { status: 503, message: 'Claude had a problem on its side. Try again.' };
+  if (is('APIConnectionError') || e?.code === 'ECONNREFUSED') return { status: 503, message: 'Could not reach Claude from the PC (no internet?).' };
+  if (st >= 500 || (!st && e?.type)) return { status: 503, message: 'Claude had a problem on its side. Try again.' }; // no status: said in the middle of an answer
+  if (e?.name === 'CutOffError') return { status: 503, message: 'The connection to Claude broke off before the answer was complete. Try again.' };
   return { status: 500, message: e?.message || 'Claude failed' };
 }
 
@@ -323,10 +363,11 @@ async function loadSdk() {
  * @param o.objectInfo()     async -> ComfyUI /object_info or null
  * @param o.history          HistoryStore
  * @param o.fetchPicture(img) async -> { data (base64), media } for an output picture
- * @param o.makeClient({ apiKey }) test seam -> { beta: { messages: { create } } }
+ * @param o.makeClient({ apiKey }) test seam -> { beta: { messages: { stream } } }
  * @param o.baseURL          test seam: the fake Claude server
+ * @param o.replyMs          the longest one reply may take
  */
-export function createClaude({ dataDir, presets, objectInfo, history, fetchPicture, env = process.env, makeClient, baseURL, now = () => new Date(), log = () => {} }) {
+export function createClaude({ dataDir, presets, objectInfo, history, fetchPicture, env = process.env, makeClient, baseURL, replyMs = 10 * 60000, now = () => new Date(), log = () => {} }) {
   const keys = new KeyStore(dataDir, env);
   const spend = new SpendStore(dataDir, { now });
   const settings = new ClaudeSettings(dataDir);
@@ -343,13 +384,26 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     if (makeClient) return makeClient({ apiKey, baseURL });
     if (sdk === undefined) sdk = await loadSdk();
     if (!sdk) throw err(500, 'The Claude SDK is not installed on the PC. Run "npm install" in the app folder, then restart the app.');
-    return new sdk({ apiKey, ...(baseURL ? { baseURL } : {}), maxRetries: 2, timeout: 120000 });
+    return new sdk({ apiKey, ...(baseURL ? { baseURL } : {}), maxRetries: 1, timeout: replyMs });
+  }
+
+  /** One reply, streamed: a long answer keeps the line busy, so it is not cut off and asked (and paid) again. */
+  async function replyOf(c, req) {
+    const stream = c.beta.messages.stream(req);
+    let late = false;
+    const timer = setTimeout(() => { late = true; stream.abort(); }, replyMs); // the SDK's own timeout stops counting once the answer starts
+    try { return await stream.finalMessage(); } catch (e) {
+      const got = stream.currentMessage;
+      if (got) spend.add(costOf(got.model, got.usage)); // cut off halfway: what is known of its cost still counts
+      if (late) throw Object.assign(new Error('no complete answer in time'), { name: 'TimeoutError' });
+      throw got && !e.status && !e.type ? Object.assign(new Error(e.message), { name: 'CutOffError' }) : e;
+    } finally { clearTimeout(timer); }
   }
 
   /**
    * One request from the phone. -> { reply, actions, model, costUsd, spentUsd, limitUsd, steps }
    * mode: prompt / question / chat / fix / files / variations; the model comes from the
-   * chat's switch or the Settings default (batch 31: Opus 5.5 or Sonnet 5.5, no Haiku).
+   * chat's switch or the Settings default (batch 31: Opus 5.6 or Sonnet 5.6, no Haiku).
    * question: answers only, with the look-only tools; the form is never changed.
    */
   async function ask(body = {}, ctx = {}) {
@@ -405,7 +459,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
           prompt: !!c.prompt.length, negative: !!c.negative.length, seed: !!c.seed.length, aspect: !!(c.width.length && c.height.length), resolution: !!m?.size && m?.subgroup === 'Text to Image',
           pictureSlots: (c.images || []).map((x, i) => ({ slot: i + 1, title: String(x.title || '').replace(/#\w+/g, '').trim() || `Picture ${i + 1}` })),
           maxBatch: m?.maxBatch || 20, size: m?.size,
-          settings: Object.fromEntries(Object.entries(m?.params || {}).map(([k, p]) => [k, { label: p.label, type: p.type, ...(p.options ? { options: p.options } : { min: p.min, max: p.max }), default: p.default }])),
+          settings: Object.fromEntries(Object.entries(m?.params || {}).map(([k, p]) => [k, { label: p.label, type: p.type, ...(p.options ? { options: p.options } : { min: p.min, max: p.max, ...(p.step > 1 ? { step: p.step } : {}) }), default: p.default }])),
         };
       },
       search_history: ({ query = '', tags = [] }) => {
@@ -577,17 +631,18 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
           betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         };
         let res;
-        try { res = await c.beta.messages.create(req); } catch (e) { const d = describeError(e, sdk); log(`claude: ${d.message}`); throw err(d.status, d.message); }
-        const cost = costOf(res.model || MODELS[k], res.usage);
+        try { res = await replyOf(c, req); } catch (e) { const d = describeError(e, sdk); log(`claude: ${d.message}`); throw err(d.status, d.message); }
+        const cost = costOfReply(MODELS[k], res);
         costUsd += cost; spend.add(cost);
-        msgs.push({ role: 'assistant', content: res.content });
-        const textOut = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+        const blocks = keepBlocks(res.content);
+        msgs.push({ role: 'assistant', content: blocks });
+        const textOut = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
         if (res.stop_reason === 'refusal') { stopped = 'refusal'; reply = `Claude declined this request${res.stop_details?.category ? ` (${res.stop_details.category})` : ''}. Nothing was changed.`; formChangesClear(); break; }
         if (res.stop_reason === 'max_tokens') { stopped = 'max_tokens'; reply = textOut || 'The answer was too long and got cut off.'; break; }
         if (res.stop_reason !== 'tool_use') { reply = textOut; break; }
         if (n >= maxSteps) { stopped = 'steps'; reply = textOut || 'That took too many steps, so I stopped. What was set so far is on the form.'; break; }
         const results = [];
-        for (const b of res.content) {
+        for (const b of blocks) {
           if (b.type !== 'tool_use') continue;
           const fn = Object.hasOwn(tools, b.name) && allowed.has(b.name) ? tools[b.name] : null;
           try {
@@ -619,7 +674,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     // Batch 43: Kid mode: an answer with a word from the Kid mode list is not shown (nor what it would have changed).
     let shown = reply || 'Done.';
     if (ctx.textOk && !ctx.textOk([shown, ...variations.map((v) => `${v.label} ${v.changes?.prompt || ''}`), formChanges.prompt || '', ...(samplePrompts || []), buildEdit?.instruction || ''].join('\n'))) { formChangesClear(); actions.length = 0; shown = 'Kid mode hid this answer. Try asking a different way!'; }
-    return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.5' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
+    return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.6' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 
   return { status, ask, keys, spend, settings };

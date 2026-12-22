@@ -142,7 +142,7 @@ export function createModelLite({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = asyn
       for (const ref of refs().reverse()) { // newest first
         try { const r = await ensure(ref); if (r) keep.add(r.key); } catch {}
       }
-      if (full && await outputDirOf()) {
+      if (full && !history.locked && await outputDirOf()) { // locked: see posters.js
         for (const n of fs.readdirSync(dir)) { if (!keep.has(n.split('.')[0])) { try { fs.unlinkSync(path.join(dir, n)); } catch {} } }
         lastFull = Date.now();
       }

@@ -119,13 +119,20 @@ export async function readGpuUtil(run) {
   try { const n = Number(String(await run()).split(/\r?\n/)[0].trim()); return Number.isFinite(n) ? n : null; } catch { return null; }
 }
 
+/** Nothing answered at that address (switched off, model not there), as opposed to: this picture did not work. */
+export function unreachable(e) {
+  const code = e?.cause?.code || e?.code || '';
+  return !!e?.away || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT/.test(`${code} ${e?.message || ''}`) || (!code && e?.message === 'fetch failed');
+}
+
 export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuUtil, model = 'qwen4:35b-a3b', intervalMs = 20000, quietMs = 180000, busyPercent = 30, blocked = () => null, keepAlive = 0, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
   const settingsFile = path.join(dataDir, 'tagger.json');
   const previewsDir = path.join(dataDir, 'previews');
-  let enabled = true;
-  try { enabled = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).enabled !== false; } catch {}
+  let saved = {}; // { enabled, retried }: retried = the skipped ones got their second chance (start())
+  try { saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8')) || {}; } catch {}
+  let enabled = saved.enabled !== false;
   const state = { status: enabled ? 'waiting' : 'off', reason: '', quietSince: null, lastTagAt: null, running: false };
-  let timer = null;
+  let timer = null, awayLogged = '';
 
   const previewFile = (id) => path.join(previewsDir, `${id}.img`);
   const clipFile = (id) => path.join(previewsDir, `${id}.clip`);
@@ -150,10 +157,14 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
 
   function status() { return { enabled, status: state.status, reason: state.reason, model, ...counts() }; }
 
+  async function saveSettings(patch) {
+    saved = { ...saved, ...patch };
+    await fs.promises.mkdir(dataDir, { recursive: true });
+    await fs.promises.writeFile(settingsFile, JSON.stringify(saved, null, 1));
+  }
   async function setEnabled(on) {
     enabled = !!on;
-    await fs.promises.mkdir(dataDir, { recursive: true });
-    await fs.promises.writeFile(settingsFile, JSON.stringify({ enabled }, null, 1));
+    await saveSettings({ enabled });
     state.status = enabled ? 'waiting' : 'off'; state.reason = ''; state.quietSince = null;
     if (!enabled) unload();
     return status();
@@ -175,7 +186,7 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
     if (src.kind === 'preview') return fs.promises.readFile(previewFile(e.id));
     const i = src.image;
     const q = new URLSearchParams({ filename: i.filename, subfolder: i.subfolder || '', type: i.type || 'output' });
-    const r = await fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(30000) });
+    const r = await fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(30000) }).catch((x) => { throw Object.assign(x, { comfy: true }); });
     if (!r.ok) throw Object.assign(new Error(`ComfyUI /view ${r.status}`), { gone: r.status === 404 });
     return Buffer.from(await r.arrayBuffer());
   }
@@ -187,7 +198,7 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(180000),
       body: JSON.stringify({ model, prompt: src.clip ? CLIP_PROMPT : TAG_PROMPT, images: [bytes.toString('base64')], think: THINK.tags, stream: false, keep_alive: keepAlive, options: { temperature: 0, num_ctx: 8192, num_predict: 3072 } }),
     });
-    if (!r.ok) throw new Error(`Ollama ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`);
+    if (!r.ok) throw Object.assign(new Error(`Ollama ${r.status}: ${(await r.text().catch(() => '')).slice(0, 200)}`), { away: r.status === 404 || r.status === 503 }); // 404: the model is not pulled
     const tags = normalizeTags((await r.json()).response);
     if (!tags) throw new Error('the model gave no usable tags');
     if (!src.clip) for (const g of CLIP_GROUPS) delete tags[g];
@@ -219,18 +230,27 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
       try {
         const tags = await tagOne(item.e, item.src);
         await history.setTags(item.e.id, { ...tags, model, at: now() });
-        state.lastTagAt = now();
+        state.lastTagAt = now(); awayLogged = '';
       } catch (err) {
-        log('tagger:', item.e.id, err.message);
-        await history.tagFailed(item.e.id, err.gone ? MAX_FAILS : 1);
-        if (/ollama|ECONNREFUSED|fetch failed/i.test(err.message)) { state.status = 'paused'; state.reason = 'Ollama is not answering'; state.quietSince = null; return status(); }
+        // Ollama (or ComfyUI) switched off says nothing about the picture: wait, and count no failure.
+        const away = unreachable(err);
+        if (!away || awayLogged !== err.message) log('tagger:', item.e.id, err.message);
+        awayLogged = away ? err.message : '';
+        if (!away) await history.tagFailed(item.e.id, err.gone ? MAX_FAILS : 1);
+        if (away || /ollama|fetch failed|timeout/i.test(err.message)) { state.status = 'paused'; state.reason = `${err.comfy ? 'ComfyUI' : 'Ollama'} is not answering`; state.quietSince = null; return status(); }
       }
       state.status = next() ? 'tagging' : 'done';
       return status();
     } finally { state.running = false; }
   }
 
-  function start() { if (!timer) { timer = setInterval(() => tick().catch(() => {}), intervalMs); timer.unref?.(); } }
+  /** Once: pictures skipped for good while a switched-off Ollama still counted as their failure get another try. */
+  async function retrySkipped() {
+    if (saved.retried || history.locked) return;
+    await history.clearTagFails();
+    await saveSettings({ retried: true });
+  }
+  function start() { if (!timer) { retrySkipped().catch((e) => log('tagger:', e.message)); timer = setInterval(() => tick().catch(() => {}), intervalMs); timer.unref?.(); } }
   function stop() { clearInterval(timer); timer = null; }
 
   return { tick, start, stop, status, setEnabled, savePreview, dropPreviews, hasPreview, hasClip };

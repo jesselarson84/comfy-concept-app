@@ -10,15 +10,15 @@
  },
  "2": {
   "inputs": {
-   "images": [
+   "image": [
     "1",
     0
    ],
    "longer_edge": 2048
   },
-  "class_type": "ResizeImagesByLongerEdge",
+  "class_type": "ConceptTileResize",
   "_meta": {
-   "title": "Working size"
+   "title": "Working size (a tile stays a tile)"
   }
  },
  "3": {
@@ -73,22 +73,54 @@
  },
  "7": {
   "inputs": {
-   "image": [
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
     "6",
     0
    ],
-   "blur_radius": 31,
-   "sigma": 10
+   "floats.u_float0": 10,
+   "ints.u_int0": 31,
+   "ints.u_int1": 0
   },
-  "class_type": "ImageBlur",
+  "class_type": "GLSLShader",
   "_meta": {
-   "title": "Height: wide average"
+   "title": "Height: wide average: blur across"
   }
  },
  "8": {
   "inputs": {
-   "image": [
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
     "7",
+    0
+   ],
+   "floats.u_float0": 10,
+   "ints.u_int0": 31,
+   "ints.u_int1": 1
+  },
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "Height: wide average: blur down"
+  }
+ },
+ "9": {
+  "inputs": {
+   "image": [
+    "8",
+    0
+   ]
+  },
+  "class_type": "SplitImageWithAlpha",
+  "_meta": {
+   "title": "Height: wide average"
+  }
+ },
+ "10": {
+  "inputs": {
+   "image": [
+    "9",
     0
    ]
   },
@@ -97,14 +129,14 @@
    "title": "Height: detail: invert"
   }
  },
- "9": {
+ "11": {
   "inputs": {
    "image1": [
     "6",
     0
    ],
    "image2": [
-    "8",
+    "10",
     0
    ],
    "blend_factor": 0.5,
@@ -115,7 +147,7 @@
    "title": "Height: detail"
   }
  },
- "10": {
+ "12": {
   "inputs": {
    "value": 0
   },
@@ -124,14 +156,14 @@
    "title": "Raised parts (0 auto, 1 lighter, 2 darker)"
   }
  },
- "11": {
+ "13": {
   "inputs": {
    "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  float m2 = 0.0, m3 = 0.0;\n  for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {\n    float d = texture(u_image0, (vec2(float(x), float(y)) + 0.5) / 64.0).r - 0.5;\n    m2 += d * d; m3 += d * d * d;\n  }\n  m2 /= 4096.0; m3 /= 4096.0;\n  float skew = m3 / max(pow(m2, 1.5), 1e-6);\n  fragColor0 = vec4(vec3(skew > 0.0 ? 1.0 : 0.0), 1.0);\n}\n",
    "size_mode": "custom",
    "size_mode.width": 1,
    "size_mode.height": 1,
    "images.image0": [
-    "9",
+    "11",
     0
    ]
   },
@@ -140,20 +172,20 @@
    "title": "Height: are the gaps light?"
   }
  },
- "12": {
+ "14": {
   "inputs": {
    "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform sampler2D u_image1;\nuniform int u_int0;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  vec3 c = texture(u_image0, v_texCoord).rgb;\n  bool flip = u_int0 == 2 || (u_int0 == 0 && texture(u_image1, vec2(0.5)).r > 0.5);\n  fragColor0 = vec4(flip ? 1.0 - c : c, 1.0);\n}\n",
    "size_mode": "from_input",
    "images.image0": [
-    "9",
-    0
-   ],
-   "images.image1": [
     "11",
     0
    ],
+   "images.image1": [
+    "13",
+    0
+   ],
    "ints.u_int0": [
-    "10",
+    "12",
     0
    ]
   },
@@ -162,10 +194,10 @@
    "title": "Height: raised parts up"
   }
  },
- "13": {
+ "15": {
   "inputs": {
    "image": [
-    "12",
+    "14",
     0
    ]
   },
@@ -174,10 +206,10 @@
    "title": "Height: RGB"
   }
  },
- "14": {
+ "16": {
   "inputs": {
    "images": [
-    "13",
+    "15",
     0
    ],
    "factor": 2
@@ -187,21 +219,53 @@
    "title": "Height: depth"
   }
  },
- "15": {
+ "17": {
   "inputs": {
-   "image": [
-    "14",
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
+    "16",
     0
    ],
-   "blur_radius": 1,
-   "sigma": 0.6
+   "floats.u_float0": 0.6,
+   "ints.u_int0": 1,
+   "ints.u_int1": 0
   },
-  "class_type": "ImageBlur",
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "Height: blur across"
+  }
+ },
+ "18": {
+  "inputs": {
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
+    "17",
+    0
+   ],
+   "floats.u_float0": 0.6,
+   "ints.u_int0": 1,
+   "ints.u_int1": 1
+  },
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "Height: blur down"
+  }
+ },
+ "19": {
+  "inputs": {
+   "image": [
+    "18",
+    0
+   ]
+  },
+  "class_type": "SplitImageWithAlpha",
   "_meta": {
    "title": "Height"
   }
  },
- "16": {
+ "20": {
   "inputs": {
    "expression": "(-2) % a",
    "values.a": [
@@ -214,7 +278,7 @@
    "title": "Normal x-2: x shift"
   }
  },
- "17": {
+ "21": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -227,7 +291,7 @@
    "title": "Normal x-2: y shift"
   }
  },
- "18": {
+ "22": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -235,7 +299,7 @@
     1
    ],
    "values.b": [
-    "16",
+    "20",
     1
    ]
   },
@@ -244,7 +308,7 @@
    "title": "Normal x-2: rest x"
   }
  },
- "19": {
+ "23": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -252,7 +316,7 @@
     1
    ],
    "values.b": [
-    "17",
+    "21",
     1
    ]
   },
@@ -261,18 +325,18 @@
    "title": "Normal x-2: rest y"
   }
  },
- "20": {
+ "24": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "16",
+    "20",
     1
    ],
    "height": [
-    "17",
+    "21",
     1
    ],
    "x": 0,
@@ -283,22 +347,22 @@
    "title": "Normal x-2: A"
   }
  },
- "21": {
+ "25": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "18",
+    "22",
     1
    ],
    "height": [
-    "17",
+    "21",
     1
    ],
    "x": [
-    "16",
+    "20",
     1
    ],
    "y": 0
@@ -308,23 +372,23 @@
    "title": "Normal x-2: B"
   }
  },
- "22": {
+ "26": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "16",
+    "20",
     1
    ],
    "height": [
-    "19",
+    "23",
     1
    ],
    "x": 0,
    "y": [
-    "17",
+    "21",
     1
    ]
   },
@@ -333,26 +397,26 @@
    "title": "Normal x-2: C"
   }
  },
- "23": {
+ "27": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "18",
+    "22",
     1
    ],
    "height": [
-    "19",
+    "23",
     1
    ],
    "x": [
-    "16",
+    "20",
     1
    ],
    "y": [
-    "17",
+    "21",
     1
    ]
   },
@@ -361,10 +425,10 @@
    "title": "Normal x-2: D"
   }
  },
- "24": {
+ "28": {
   "inputs": {
    "image1": [
-    "23",
+    "27",
     0
    ],
    "direction": "right",
@@ -372,7 +436,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "22",
+    "26",
     0
    ]
   },
@@ -381,10 +445,10 @@
    "title": "Normal x-2: top"
   }
  },
- "25": {
+ "29": {
   "inputs": {
    "image1": [
-    "21",
+    "25",
     0
    ],
    "direction": "right",
@@ -392,7 +456,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "20",
+    "24",
     0
    ]
   },
@@ -401,10 +465,10 @@
    "title": "Normal x-2: bottom"
   }
  },
- "26": {
+ "30": {
   "inputs": {
    "image1": [
-    "24",
+    "28",
     0
    ],
    "direction": "down",
@@ -412,7 +476,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "25",
+    "29",
     0
    ]
   },
@@ -421,7 +485,7 @@
    "title": "Normal x-2: shifted"
   }
  },
- "27": {
+ "31": {
   "inputs": {
    "expression": "(2) % a",
    "values.a": [
@@ -434,7 +498,7 @@
    "title": "Normal x+2: x shift"
   }
  },
- "28": {
+ "32": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -447,7 +511,7 @@
    "title": "Normal x+2: y shift"
   }
  },
- "29": {
+ "33": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -455,7 +519,7 @@
     1
    ],
    "values.b": [
-    "27",
+    "31",
     1
    ]
   },
@@ -464,7 +528,7 @@
    "title": "Normal x+2: rest x"
   }
  },
- "30": {
+ "34": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -472,7 +536,7 @@
     1
    ],
    "values.b": [
-    "28",
+    "32",
     1
    ]
   },
@@ -481,18 +545,18 @@
    "title": "Normal x+2: rest y"
   }
  },
- "31": {
+ "35": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "27",
+    "31",
     1
    ],
    "height": [
-    "28",
+    "32",
     1
    ],
    "x": 0,
@@ -503,22 +567,22 @@
    "title": "Normal x+2: A"
   }
  },
- "32": {
+ "36": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "29",
+    "33",
     1
    ],
    "height": [
-    "28",
+    "32",
     1
    ],
    "x": [
-    "27",
+    "31",
     1
    ],
    "y": 0
@@ -528,23 +592,23 @@
    "title": "Normal x+2: B"
   }
  },
- "33": {
+ "37": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "27",
+    "31",
     1
    ],
    "height": [
-    "30",
+    "34",
     1
    ],
    "x": 0,
    "y": [
-    "28",
+    "32",
     1
    ]
   },
@@ -553,26 +617,26 @@
    "title": "Normal x+2: C"
   }
  },
- "34": {
+ "38": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "29",
+    "33",
     1
    ],
    "height": [
-    "30",
+    "34",
     1
    ],
    "x": [
-    "27",
+    "31",
     1
    ],
    "y": [
-    "28",
+    "32",
     1
    ]
   },
@@ -581,10 +645,10 @@
    "title": "Normal x+2: D"
   }
  },
- "35": {
+ "39": {
   "inputs": {
    "image1": [
-    "34",
+    "38",
     0
    ],
    "direction": "right",
@@ -592,7 +656,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "33",
+    "37",
     0
    ]
   },
@@ -601,10 +665,10 @@
    "title": "Normal x+2: top"
   }
  },
- "36": {
+ "40": {
   "inputs": {
    "image1": [
-    "32",
+    "36",
     0
    ],
    "direction": "right",
@@ -612,7 +676,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "31",
+    "35",
     0
    ]
   },
@@ -621,10 +685,10 @@
    "title": "Normal x+2: bottom"
   }
  },
- "37": {
+ "41": {
   "inputs": {
    "image1": [
-    "35",
+    "39",
     0
    ],
    "direction": "down",
@@ -632,7 +696,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "36",
+    "40",
     0
    ]
   },
@@ -641,10 +705,10 @@
    "title": "Normal x+2: shifted"
   }
  },
- "38": {
+ "42": {
   "inputs": {
    "image": [
-    "37",
+    "41",
     0
    ]
   },
@@ -653,14 +717,14 @@
    "title": "Normal: slope x: invert"
   }
  },
- "39": {
+ "43": {
   "inputs": {
    "image1": [
-    "26",
+    "30",
     0
    ],
    "image2": [
-    "38",
+    "42",
     0
    ],
    "blend_factor": 0.5,
@@ -671,7 +735,7 @@
    "title": "Normal: slope x"
   }
  },
- "40": {
+ "44": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -684,7 +748,7 @@
    "title": "Normal y-2: x shift"
   }
  },
- "41": {
+ "45": {
   "inputs": {
    "expression": "(-2) % a",
    "values.a": [
@@ -697,7 +761,7 @@
    "title": "Normal y-2: y shift"
   }
  },
- "42": {
+ "46": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -705,7 +769,7 @@
     1
    ],
    "values.b": [
-    "40",
+    "44",
     1
    ]
   },
@@ -714,7 +778,7 @@
    "title": "Normal y-2: rest x"
   }
  },
- "43": {
+ "47": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -722,7 +786,7 @@
     1
    ],
    "values.b": [
-    "41",
+    "45",
     1
    ]
   },
@@ -731,18 +795,18 @@
    "title": "Normal y-2: rest y"
   }
  },
- "44": {
+ "48": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "40",
+    "44",
     1
    ],
    "height": [
-    "41",
+    "45",
     1
    ],
    "x": 0,
@@ -753,22 +817,22 @@
    "title": "Normal y-2: A"
   }
  },
- "45": {
+ "49": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "42",
+    "46",
     1
    ],
    "height": [
-    "41",
+    "45",
     1
    ],
    "x": [
-    "40",
+    "44",
     1
    ],
    "y": 0
@@ -778,23 +842,23 @@
    "title": "Normal y-2: B"
   }
  },
- "46": {
+ "50": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "40",
+    "44",
     1
    ],
    "height": [
-    "43",
+    "47",
     1
    ],
    "x": 0,
    "y": [
-    "41",
+    "45",
     1
    ]
   },
@@ -803,26 +867,26 @@
    "title": "Normal y-2: C"
   }
  },
- "47": {
+ "51": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "42",
+    "46",
     1
    ],
    "height": [
-    "43",
+    "47",
     1
    ],
    "x": [
-    "40",
+    "44",
     1
    ],
    "y": [
-    "41",
+    "45",
     1
    ]
   },
@@ -831,10 +895,10 @@
    "title": "Normal y-2: D"
   }
  },
- "48": {
+ "52": {
   "inputs": {
    "image1": [
-    "47",
+    "51",
     0
    ],
    "direction": "right",
@@ -842,7 +906,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "46",
+    "50",
     0
    ]
   },
@@ -851,10 +915,10 @@
    "title": "Normal y-2: top"
   }
  },
- "49": {
+ "53": {
   "inputs": {
    "image1": [
-    "45",
+    "49",
     0
    ],
    "direction": "right",
@@ -862,7 +926,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "44",
+    "48",
     0
    ]
   },
@@ -871,10 +935,10 @@
    "title": "Normal y-2: bottom"
   }
  },
- "50": {
+ "54": {
   "inputs": {
    "image1": [
-    "48",
+    "52",
     0
    ],
    "direction": "down",
@@ -882,7 +946,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "49",
+    "53",
     0
    ]
   },
@@ -891,7 +955,7 @@
    "title": "Normal y-2: shifted"
   }
  },
- "51": {
+ "55": {
   "inputs": {
    "expression": "(0) % a",
    "values.a": [
@@ -904,7 +968,7 @@
    "title": "Normal y+2: x shift"
   }
  },
- "52": {
+ "56": {
   "inputs": {
    "expression": "(2) % a",
    "values.a": [
@@ -917,7 +981,7 @@
    "title": "Normal y+2: y shift"
   }
  },
- "53": {
+ "57": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -925,7 +989,7 @@
     1
    ],
    "values.b": [
-    "51",
+    "55",
     1
    ]
   },
@@ -934,7 +998,7 @@
    "title": "Normal y+2: rest x"
   }
  },
- "54": {
+ "58": {
   "inputs": {
    "expression": "a - b",
    "values.a": [
@@ -942,7 +1006,7 @@
     1
    ],
    "values.b": [
-    "52",
+    "56",
     1
    ]
   },
@@ -951,18 +1015,18 @@
    "title": "Normal y+2: rest y"
   }
  },
- "55": {
+ "59": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "51",
+    "55",
     1
    ],
    "height": [
-    "52",
+    "56",
     1
    ],
    "x": 0,
@@ -973,22 +1037,22 @@
    "title": "Normal y+2: A"
   }
  },
- "56": {
+ "60": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "53",
+    "57",
     1
    ],
    "height": [
-    "52",
+    "56",
     1
    ],
    "x": [
-    "51",
+    "55",
     1
    ],
    "y": 0
@@ -998,23 +1062,23 @@
    "title": "Normal y+2: B"
   }
  },
- "57": {
+ "61": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "51",
+    "55",
     1
    ],
    "height": [
-    "54",
+    "58",
     1
    ],
    "x": 0,
    "y": [
-    "52",
+    "56",
     1
    ]
   },
@@ -1023,26 +1087,26 @@
    "title": "Normal y+2: C"
   }
  },
- "58": {
+ "62": {
   "inputs": {
    "image": [
-    "15",
+    "19",
     0
    ],
    "width": [
-    "53",
+    "57",
     1
    ],
    "height": [
-    "54",
+    "58",
     1
    ],
    "x": [
-    "51",
+    "55",
     1
    ],
    "y": [
-    "52",
+    "56",
     1
    ]
   },
@@ -1051,10 +1115,10 @@
    "title": "Normal y+2: D"
   }
  },
- "59": {
+ "63": {
   "inputs": {
    "image1": [
-    "58",
+    "62",
     0
    ],
    "direction": "right",
@@ -1062,7 +1126,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "57",
+    "61",
     0
    ]
   },
@@ -1071,10 +1135,10 @@
    "title": "Normal y+2: top"
   }
  },
- "60": {
+ "64": {
   "inputs": {
    "image1": [
-    "56",
+    "60",
     0
    ],
    "direction": "right",
@@ -1082,7 +1146,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "55",
+    "59",
     0
    ]
   },
@@ -1091,10 +1155,10 @@
    "title": "Normal y+2: bottom"
   }
  },
- "61": {
+ "65": {
   "inputs": {
    "image1": [
-    "59",
+    "63",
     0
    ],
    "direction": "down",
@@ -1102,7 +1166,7 @@
    "spacing_width": 0,
    "spacing_color": "black",
    "image2": [
-    "60",
+    "64",
     0
    ]
   },
@@ -1111,10 +1175,10 @@
    "title": "Normal y+2: shifted"
   }
  },
- "62": {
+ "66": {
   "inputs": {
    "image": [
-    "61",
+    "65",
     0
    ]
   },
@@ -1123,14 +1187,14 @@
    "title": "Normal: slope y: invert"
   }
  },
- "63": {
+ "67": {
   "inputs": {
    "image1": [
-    "50",
+    "54",
     0
    ],
    "image2": [
-    "62",
+    "66",
     0
    ],
    "blend_factor": 0.5,
@@ -1141,10 +1205,10 @@
    "title": "Normal: slope y"
   }
  },
- "64": {
+ "68": {
   "inputs": {
    "images": [
-    "39",
+    "43",
     0
    ],
    "factor": 2
@@ -1154,10 +1218,10 @@
    "title": "Normal x: x2"
   }
  },
- "65": {
+ "69": {
   "inputs": {
    "images": [
-    "64",
+    "68",
     0
    ],
    "factor": 2
@@ -1167,10 +1231,10 @@
    "title": "Normal x: strength"
   }
  },
- "66": {
+ "70": {
   "inputs": {
    "images": [
-    "63",
+    "67",
     0
    ],
    "factor": 2
@@ -1180,10 +1244,10 @@
    "title": "Normal y: x2"
   }
  },
- "67": {
+ "71": {
   "inputs": {
    "images": [
-    "66",
+    "70",
     0
    ],
    "factor": 2
@@ -1193,10 +1257,10 @@
    "title": "Normal y: strength"
   }
  },
- "68": {
+ "72": {
   "inputs": {
    "image": [
-    "67",
+    "71",
     0
    ]
   },
@@ -1205,15 +1269,15 @@
    "title": "Normal y: OpenGL flip"
   }
  },
- "69": {
+ "73": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "68",
+    "72",
     0
    ],
    "on_true": [
-    "67",
+    "71",
     0
    ]
   },
@@ -1222,16 +1286,16 @@
    "title": "Normal convention (DirectX / OpenGL)"
   }
  },
- "70": {
+ "74": {
   "inputs": {
    "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform sampler2D u_image1;\nin vec2 v_texCoord;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  vec3 nrm = normalize(vec3(texture(u_image0, v_texCoord).r * 2.0 - 1.0, texture(u_image1, v_texCoord).r * 2.0 - 1.0, 1.0));\n  fragColor0 = vec4(nrm * 0.5 + 0.5, 1.0);\n}\n",
    "size_mode": "from_input",
    "images.image0": [
-    "65",
+    "69",
     0
    ],
    "images.image1": [
-    "69",
+    "73",
     0
    ]
   },
@@ -1240,10 +1304,10 @@
    "title": "Normal map (normalised)"
   }
  },
- "71": {
+ "75": {
   "inputs": {
    "image": [
-    "70",
+    "74",
     0
    ]
   },
@@ -1252,10 +1316,10 @@
    "title": "Normal map"
   }
  },
- "72": {
+ "76": {
   "inputs": {
    "image": [
-    "13",
+    "15",
     0
    ]
   },
@@ -1264,10 +1328,10 @@
    "title": "Roughness: dark = rough"
   }
  },
- "73": {
+ "77": {
   "inputs": {
    "images": [
-    "72",
+    "76",
     0
    ],
    "factor": 1.4
@@ -1277,10 +1341,10 @@
    "title": "Roughness: spread"
   }
  },
- "74": {
+ "78": {
   "inputs": {
    "images": [
-    "73",
+    "77",
     0
    ],
    "factor": 1
@@ -1290,24 +1354,56 @@
    "title": "Roughness level"
   }
  },
- "75": {
+ "79": {
   "inputs": {
-   "image": [
-    "15",
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
+    "19",
     0
    ],
-   "blur_radius": 8,
-   "sigma": 4
+   "floats.u_float0": 4,
+   "ints.u_int0": 8,
+   "ints.u_int1": 0
   },
-  "class_type": "ImageBlur",
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "AO: local average: blur across"
+  }
+ },
+ "80": {
+  "inputs": {
+   "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
+   "size_mode": "from_input",
+   "images.image0": [
+    "79",
+    0
+   ],
+   "floats.u_float0": 4,
+   "ints.u_int0": 8,
+   "ints.u_int1": 1
+  },
+  "class_type": "GLSLShader",
+  "_meta": {
+   "title": "AO: local average: blur down"
+  }
+ },
+ "81": {
+  "inputs": {
+   "image": [
+    "80",
+    0
+   ]
+  },
+  "class_type": "SplitImageWithAlpha",
   "_meta": {
    "title": "AO: local average"
   }
  },
- "76": {
+ "82": {
   "inputs": {
    "image": [
-    "75",
+    "81",
     0
    ]
   },
@@ -1316,14 +1412,14 @@
    "title": "AO: cavity: invert"
   }
  },
- "77": {
+ "83": {
   "inputs": {
    "image1": [
-    "15",
+    "19",
     0
    ],
    "image2": [
-    "76",
+    "82",
     0
    ],
    "blend_factor": 0.5,
@@ -1334,10 +1430,10 @@
    "title": "AO: cavity"
   }
  },
- "78": {
+ "84": {
   "inputs": {
    "images": [
-    "77",
+    "83",
     0
    ],
    "factor": 2
@@ -1347,10 +1443,10 @@
    "title": "AO: deepen"
   }
  },
- "79": {
+ "85": {
   "inputs": {
    "images": [
-    "78",
+    "84",
     0
    ],
    "factor": 2
@@ -1360,7 +1456,7 @@
    "title": "AO: flat = white"
   }
  },
- "80": {
+ "86": {
   "inputs": {
    "width": [
     "4",
@@ -1378,14 +1474,14 @@
    "title": "AO: white"
   }
  },
- "81": {
+ "87": {
   "inputs": {
    "image1": [
-    "80",
+    "86",
     0
    ],
    "image2": [
-    "79",
+    "85",
     0
    ],
    "blend_factor": 0.8,
@@ -1396,7 +1492,7 @@
    "title": "AO: strength"
   }
  },
- "82": {
+ "88": {
   "inputs": {
    "width": [
     "4",
@@ -1414,14 +1510,14 @@
    "title": "RMA (roughness, metallic, AO): red: colour"
   }
  },
- "83": {
+ "89": {
   "inputs": {
    "image1": [
-    "74",
+    "78",
     0
    ],
    "image2": [
-    "82",
+    "88",
     0
    ],
    "blend_factor": 1,
@@ -1432,7 +1528,7 @@
    "title": "RMA (roughness, metallic, AO): red"
   }
  },
- "84": {
+ "90": {
   "inputs": {
    "width": [
     "4",
@@ -1450,14 +1546,14 @@
    "title": "RMA (roughness, metallic, AO): blue: colour"
   }
  },
- "85": {
+ "91": {
   "inputs": {
    "image1": [
-    "81",
+    "87",
     0
    ],
    "image2": [
-    "84",
+    "90",
     0
    ],
    "blend_factor": 1,
@@ -1468,14 +1564,14 @@
    "title": "RMA (roughness, metallic, AO): blue"
   }
  },
- "86": {
+ "92": {
   "inputs": {
    "image1": [
-    "83",
+    "89",
     0
    ],
    "image2": [
-    "85",
+    "91",
     0
    ],
    "blend_factor": 1,
@@ -1486,7 +1582,7 @@
    "title": "RMA (roughness, metallic, AO): R+B"
   }
  },
- "87": {
+ "93": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_basecolor",
    "images": [
@@ -1499,11 +1595,11 @@
    "title": "Save base colour"
   }
  },
- "88": {
+ "94": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_normal",
    "images": [
-    "71",
+    "75",
     0
    ]
   },
@@ -1512,11 +1608,11 @@
    "title": "Save normal"
   }
  },
- "89": {
+ "95": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_height",
    "images": [
-    "15",
+    "19",
     0
    ]
   },
@@ -1525,11 +1621,11 @@
    "title": "Save height"
   }
  },
- "90": {
+ "96": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_roughness",
    "images": [
-    "74",
+    "78",
     0
    ]
   },
@@ -1538,11 +1634,11 @@
    "title": "Save roughness"
   }
  },
- "91": {
+ "97": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_ao",
    "images": [
-    "81",
+    "87",
     0
    ]
   },
@@ -1551,11 +1647,11 @@
    "title": "Save AO"
   }
  },
- "92": {
+ "98": {
   "inputs": {
    "filename_prefix": "concept-app/pbr_rma",
    "images": [
-    "86",
+    "92",
     0
    ]
   },

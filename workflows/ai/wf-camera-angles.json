@@ -5,9 +5,11 @@
   "label": "Camera Angles",
   "menuPath": "Concept/Camera Angles",
   "menuOrder": 5,
-  "source": "Batch 35: Qwen Image Edit 2511 preset + fal Qwen-Image-Edit-2511-Multiple-Angles-LoRA (Apache 2.0, huggingface.co/fal). Prompt format \"<sks> [view] [height] [distance]\" from its model card. Tested on the RTX 5080 against the same seed at strength 0: the LoRA follows the asked view, height and distance where the plain model often does not.; 2026-12-21: Sharpen option (4x-UltraSharp then back to ~1.5 MP) used by the LoRA Build turnaround",
+  "source": "Batch 35: Qwen Image Edit 2511 preset + fal Qwen-Image-Edit-2511-Multiple-Angles-LoRA (Apache 2.0, huggingface.co/fal). Prompt format \"<sks> [view] [height] [distance]\" from its model card. Tested on the RTX 5080 against the same seed at strength 0: the LoRA follows the asked view, height and distance where the plain model often does not.; 2026-12-21: Sharpen option (4x upscale model, RealESRGAN x4plus since 2026-12-22, then back to ~1.5 MP) used by the LoRA Build turnaround",
   "output": "image",
   "description": "The same subject from another camera position: pick the side, the camera height and the distance (Qwen Image Edit 2511 + the Multiple-Angles LoRA, 96 positions). Works best on one clear subject. Pick View from: Turntable to get every angle of one picture as a batch.",
+  "promptOptional": true,
+  "promptHint": "Optional: what must stay the same",
   "params": {
    "azimuth": {
     "node": "31",
@@ -225,6 +227,23 @@
     },
     "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
    },
+   "cfg": {
+    "node": "10",
+    "input": "cfg",
+    "type": "number",
+    "min": 1,
+    "max": 6,
+    "step": 0.5,
+    "default": 4,
+    "label": "Guidance",
+    "control": "slider",
+    "when": {
+     "param": "lightning",
+     "is": "off"
+    },
+    "offValue": 1,
+    "info": "How strictly the model follows the prompt and avoids the negative prompt. Only used with Lightning off; with Lightning on it runs at 1 and this is greyed out."
+   },
    "sharp": {
     "node": "47",
     "input": "switch",
@@ -286,7 +305,8 @@
   ],
   "info": {
    "image": "The picture to see from another angle: one clear subject (a character, a product, a vehicle) works best. The result keeps its shape.",
-   "prompt": "Optional: what must stay the same, in a sentence (for example \"The same man: grey hair, glasses on his head. Only the camera angle changes.\"). It is added after the camera instruction. The LoRA Build uses it to keep the same person."
+   "prompt": "Optional: what must stay the same, in a sentence (for example \"The same man: grey hair, glasses on his head. Only the camera angle changes.\"). It is added after the camera instruction. The LoRA Build uses it to keep the same person.",
+   "negative": "Only used with Lightning off."
   }
  },
  "workflow": {
@@ -646,7 +666,7 @@
   },
   "44": {
    "inputs": {
-    "model_name": "4x-UltraSharp.safetensors"
+    "model_name": "RealESRGAN_x4plus.safetensors"
    },
    "class_type": "UpscaleModelLoader",
    "_meta": {

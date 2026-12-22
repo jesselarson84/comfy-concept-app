@@ -15,7 +15,7 @@
   },
   "params": {
    "tiling": {
-    "node": "39",
+    "node": "41",
     "input": "value",
     "type": "enum",
     "options": [
@@ -42,6 +42,16 @@
        "value": "both"
       },
       {
+       "node": "36",
+       "input": "direction",
+       "value": "off"
+      },
+      {
+       "node": "38",
+       "input": "direction",
+       "value": "off"
+      },
+      {
        "node": "34",
        "input": "switch",
        "value": false
@@ -50,6 +60,16 @@
      "both": [
       {
        "node": "33",
+       "input": "direction",
+       "value": "both"
+      },
+      {
+       "node": "36",
+       "input": "direction",
+       "value": "both"
+      },
+      {
+       "node": "38",
        "input": "direction",
        "value": "both"
       },
@@ -66,6 +86,16 @@
        "value": "x"
       },
       {
+       "node": "36",
+       "input": "direction",
+       "value": "x"
+      },
+      {
+       "node": "38",
+       "input": "direction",
+       "value": "x"
+      },
+      {
        "node": "34",
        "input": "switch",
        "value": true
@@ -74,6 +104,16 @@
      "y": [
       {
        "node": "33",
+       "input": "direction",
+       "value": "y"
+      },
+      {
+       "node": "36",
+       "input": "direction",
+       "value": "y"
+      },
+      {
+       "node": "38",
        "input": "direction",
        "value": "y"
       },
@@ -110,11 +150,11 @@
     "info": "Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept."
    },
    "size": {
-    "node": "37",
+    "node": "39",
     "input": "width",
     "also": [
      {
-      "node": "37",
+      "node": "39",
       "input": "height"
      }
     ],
@@ -222,6 +262,23 @@
      }
     },
     "info": "How many refinement passes. 4-step Lightning: 2-8 (4 is what it is made for); 8-step Lightning: 4-12 (8); Lightning off: 20-50 (40 by default). More takes longer and rarely helps past that."
+   },
+   "cfg": {
+    "node": "10",
+    "input": "cfg",
+    "type": "number",
+    "min": 1,
+    "max": 6,
+    "step": 0.5,
+    "default": 4,
+    "label": "Guidance",
+    "control": "slider",
+    "when": {
+     "param": "lightning",
+     "is": "off"
+    },
+    "offValue": 1,
+    "info": "How strictly the model follows the prompt and avoids the negative prompt. Only used with Lightning off; with Lightning on it runs at 1 and this is greyed out."
    }
   },
   "corners": {
@@ -244,6 +301,7 @@
    "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   },
   "info": {
+   "negative": "Only used with Lightning off.",
    "corners": "Optional, for photos taken at an angle: drag the four dots onto the corners of the surface (any rectangle on it, such as a group of whole bricks). The photo is straightened to look straight-on before the texture is made, so the rows come out level instead of tilted or fanning. Skip it for straight-on photos: the lines are levelled after the edit anyway.",
    "image": "A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.",
    "prompt": "Name the surface and say what to keep and what to lose, in plain words: \"the grey wall tiles\", \"flatten the dented panel underneath, keep the chipped paint and every chip\", \"remove the screws\", \"make the planks run horizontally\". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it."
@@ -682,7 +740,8 @@
      0
     ],
     "direction": "both",
-    "mode": "auto"
+    "mode": "auto",
+    "square": true
    },
    "class_type": "ConceptPatternTile",
    "_meta": {
@@ -717,12 +776,26 @@
   },
   "36": {
    "inputs": {
+    "image": [
+     "34",
+     0
+    ],
+    "direction": "both",
+    "pixels": 32
+   },
+   "class_type": "ConceptWrapPad",
+   "_meta": {
+    "title": "Border from the other side"
+   }
+  },
+  "37": {
+   "inputs": {
     "upscale_model": [
      "35",
      0
     ],
     "image": [
-     "34",
+     "36",
      0
     ]
    },
@@ -731,10 +804,28 @@
     "title": "Upscale 4x (model)"
    }
   },
-  "37": {
+  "38": {
    "inputs": {
     "image": [
-     "36",
+     "37",
+     0
+    ],
+    "original": [
+     "34",
+     0
+    ],
+    "direction": "both",
+    "pixels": 32
+   },
+   "class_type": "ConceptWrapCrop",
+   "_meta": {
+    "title": "Border off again"
+   }
+  },
+  "39": {
+   "inputs": {
+    "image": [
+     "38",
      0
     ],
     "upscale_method": "lanczos",
@@ -747,11 +838,11 @@
     "title": "Texture size (square)"
    }
   },
-  "38": {
+  "40": {
    "inputs": {
     "filename_prefix": "concept-app/photo_texture",
     "images": [
-     "37",
+     "39",
      0
     ]
    },
@@ -760,7 +851,7 @@
     "title": "Save Image"
    }
   },
-  "39": {
+  "41": {
    "inputs": {
     "value": "both"
    },

@@ -45,13 +45,13 @@ test('ACE Music V1 Flash: the template graph (ABC score + codes + ab3 sampler), 
   assert.equal(Object.values(out).find((n) => n.class_type === 'KSampler').inputs.steps, 20);
 });
 
-test('ACE Music V1 Flash: the About card carries the attribution rule; models.json carries the licence', () => {
+test('ACE Music V1 Flash: the About card carries the attribution rule; models.json carries the license', () => {
   const a = ABOUT['ace-music-flash'];
   assert.ok(a, 'has an About entry');
   assert.match(a.notice, /"ACE Music" linked to acemusic\.ai/);
   assert.match(a.notice, /US\$500K/);
   const card = presetAbout({ id: 'ai:ace-music-flash', label: 'ACE Music V1 Flash', description: 'x', controls: {}, ai: {} });
-  const lic = card.sections.find((s) => s.head === 'Licence');
+  const lic = card.sections.find((s) => s.head === 'License');
   assert.ok(lic && /acemusic\.ai/.test(lic.text));
   const m = models.find((x) => x.file === 'ace_music_v1_flash_int8_convrot.safetensors');
   assert.equal(m.folder, 'checkpoints');

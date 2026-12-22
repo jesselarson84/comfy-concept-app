@@ -28,6 +28,7 @@
 //   GET  /api/qwen           { available, model, name, reason? }
 //   POST /api/qwen/<task>    see the functions below
 // -----------------------------------------------------------------------------
+import { thingOf } from '../app/js/lib/lora-build.js';
 
 export const QWEN_NAME = 'Qwen 4';
 export const QWEN_MODEL = 'qwen4:35b-a3b';
@@ -208,17 +209,27 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
    * Batch 54: the LoRA Build's picture checks. image = the picture to check (picture 1), other = a picture to compare it with (picture 2, optional).
    * what 'face': { eyes_ok, same_person, problem }: are both eyes the same size, level, round and sharp, and (with other) is it the same person.
    * what 'who': { who }: one short line about the person (hair, glasses, clothes, age) for the turnaround's "same person" line.
+   * classWord: what it is. Not a person ("dog"): the eyes are never judged, only whether it is the same dog.
    * A face seen from behind or far away (eyes not visible) is eyes_ok. hold: more checks follow.
    */
-  async function check({ image, other = null, what = 'face', hold = false }) {
+  async function check({ image, other = null, what = 'face', classWord = '', hold = false }) {
+    const thing = thingOf(classWord);
     const imgs = [await picture(image)];
     if (other && what !== 'who') imgs.push(await picture(other));
     if (what === 'who') {
-      const system = 'Describe the person in the picture in ONE short line for an artist who must draw the same person again: age group, hair (colour, length, style), glasses or other worn items, and the clothes with their colours. Plain words, no names. Answer with JSON {"who": "..."} only.';
-      const o = await ask({ system, user: 'Who is in the picture?', images: imgs, format: { type: 'object', properties: { who: { type: 'string' } }, required: ['who'] }, temperature: 0.2, think: false, hold: !!hold });
+      const system = thing ? `Describe the ${thing} in the picture in ONE short line for an artist who must draw the same ${thing} again: its shape, colours, materials and markings, and anything it wears. Plain words, no names. Answer with JSON {"who": "..."} only.`
+        : 'Describe the person in the picture in ONE short line for an artist who must draw the same person again: age group, hair (colour, length, style), glasses or other worn items, and the clothes with their colours. Plain words, no names. Answer with JSON {"who": "..."} only.';
+      const o = await ask({ system, user: thing ? 'What is in the picture?' : 'Who is in the picture?', images: imgs, format: { type: 'object', properties: { who: { type: 'string' } }, required: ['who'] }, temperature: 0.2, think: false, hold: !!hold });
       return { who: clip(o.who, 300) };
     }
-    const system = [
+    const system = thing ? [
+      `You check pictures of a ${thing} made by an AI image model. Picture 1 is the picture to check.`,
+      other ? `Picture 2 is the original picture of the ${thing}.` : '',
+      'eyes_ok: always true.',
+      other ? `same_person: true when picture 1 shows the same ${thing} as picture 2 (same shape, proportions, colours, materials and markings). The pose, angle and background may differ.` : 'same_person: always true.',
+      'problem: a few words naming what is wrong, or "" when nothing is.',
+      'Answer with JSON {"eyes_ok": true|false, "same_person": true|false, "problem": ""} only.',
+    ].filter(Boolean).join('\n') : [
       'You check pictures of a person made by an AI image model. Picture 1 is the picture to check.',
       other ? 'Picture 2 is the original photo of the person.' : '',
       'eyes_ok: true when both eyes in picture 1 are the same size, level with each other, round and sharp, and look the same way. If the eyes cannot be seen (a view from behind, the face turned away or tiny), answer true.',
@@ -227,27 +238,36 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
       'Answer with JSON {"eyes_ok": true|false, "same_person": true|false, "problem": ""} only.',
     ].filter(Boolean).join('\n');
     const o = await ask({ system, user: 'Check picture 1.', images: imgs, format: { type: 'object', properties: { eyes_ok: { type: 'boolean' }, same_person: { type: 'boolean' }, problem: { type: 'string' } }, required: ['eyes_ok', 'same_person', 'problem'] }, temperature: 0, think: false, hold: !!hold });
-    return { eyes_ok: o.eyes_ok !== false, same_person: o.same_person !== false, problem: clip(o.problem, 80) };
+    return { eyes_ok: !!thing || o.eyes_ok !== false, same_person: o.same_person !== false, problem: clip(o.problem, 80) };
   }
 
   /**
    * A LoRA training caption for one picture. Batch 36: one style for the whole set.
    * Character / object: "photo of <trigger>, " then only what changes (pose, angle, light,
    * background) as short comma-separated phrases, never the subject's own features.
-   * Style: what is shown, ending with "in <trigger> style". hold: more pictures follow.
+   * Style: what is shown, ending with "in <trigger> style". about 'place' (Environment build): "the <trigger> place, "
+   * then only viewpoint, light and weather. about 'concept': who and where, ending with "doing the <trigger> pose or
+   * effect", never the pose itself: what a caption describes does not bind to the trigger word. hold: more pictures follow.
    */
-  async function caption({ image, trigger = '', classWord = '', kind = 'character', hold = false }) {
+  async function caption({ image, trigger = '', classWord = '', kind = 'character', about = '', hold = false }) {
     const img = await picture(image);
     const word = String(trigger || '').replace(/[^\w -]/g, '').trim().slice(0, 40) || 'subject';
     // Batch 41: the trigger is always used with its class word ("pimbo7x robot"): a bare made-up word does not bind (Klein test)
     const cw = kind === 'style' ? '' : String(classWord || '').toLowerCase().replace(/[^a-z\s-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
     const t = cw ? `${word} ${cw}` : word;
     const style = kind === 'style';
-    const system = style
+    const place = style && about === 'place', concept = style && about === 'concept';
+    const system = place
+      ? `Write a training caption for a LoRA of one place, always in the same form: "the ${t} place, <viewpoint>, <light or time of day>, <weather>". Short comma-separated phrases, lower case, under 25 words. The viewpoint is only where the camera is: "eye level", "from above", "from ground level", "from the left", "wide view", "close detail" or the like. Leave out the weather indoors. Never describe the place itself (its buildings, objects, layout, materials or colours) and never say what kind of place it is. Answer with JSON {"prompt": "..."} only.`
+      : concept
+      ? `Write a training caption for a LoRA of one pose, action or visual effect, always in the same form: "<who or what>, <setting>, <light>, doing the ${t} pose or effect". Short comma-separated phrases, lower case, under 25 words. Never describe the pose, the action, the gesture or the effect itself: the last words stand for it. Answer with JSON {"prompt": "..."} only.`
+      : style
       ? `Write a training caption for a style LoRA. Describe what the picture shows (subjects, setting, composition) as short comma-separated phrases, but NOT its art style, colours or technique, and end with "in ${t} style". Under 30 words. Answer with JSON {"prompt": "..."} only.`
       : `Write a training caption for a LoRA of one character or object, always in the same form: "photo of ${t}, <pose or framing>, <view angle and facing>, <light>, <background>". Short comma-separated phrases, lower case, under 30 words. Describe only what changes between pictures. Never describe the ${t} itself (its face, body, fur, colours, shape or clothes that always appear). Answer with JSON {"prompt": "..."} only.`;
     const p = cleanPrompt((await ask({ system, user: 'Caption this picture.', images: [img], format: SCHEMA_PROMPT, temperature: 0.2, think: THINK.caption, hold: !!hold })).prompt);
     if (!p) throw err(502, 'Qwen could not caption the picture. Try again.');
+    if (place) return { caption: p.toLowerCase().startsWith(`the ${t.toLowerCase()} place`) ? p : `the ${t} place, ${p}` };
+    if (concept) return { caption: p.toLowerCase().includes(t.toLowerCase()) ? p : `${p.replace(/[\s,.]+$/, '')}, doing the ${t} pose or effect` };
     return { caption: style || p.toLowerCase().startsWith(`photo of ${t.toLowerCase()}`) ? p : `photo of ${t}, ${p.replace(/^photo of\s+/i, '')}` };
   }
 

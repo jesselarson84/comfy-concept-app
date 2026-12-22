@@ -4,9 +4,8 @@
 // filename/subfolder/type that ComfyUI's /view needs). Image bytes stay in
 // ComfyUI's output folder, so deleting this file never deletes images.
 //
-// Atomic writes: we write to history.json.tmp and then rename it over the real
-// file. A rename is atomic on the same disk, so a crash mid-write leaves
-// either the old file or the new one - never half a JSON file.
+// Safe reads and writes (a locked or damaged file never empties History, one
+// daily history.json.bak, many changes at once = a few writes): json-store.js.
 //
 // Sessions: an entry joins the latest session if it was made within
 // sessionGapMinutes of that session's last entry; otherwise a new session
@@ -16,44 +15,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
+import { JsonStore } from './json-store.js';
 
 export class HistoryStore {
   constructor(dataDir, { sessionGapMinutes = 90 } = {}) {
     this.file = path.join(dataDir, 'history.json');
     this.gapMs = sessionGapMinutes * 60 * 1000;
     fs.mkdirSync(dataDir, { recursive: true });
-    this.data = this.#load();
-    this.writing = Promise.resolve();
-  }
-
-  #load() {
-    try {
-      const d = JSON.parse(fs.readFileSync(this.file, 'utf8'));
-      if (Array.isArray(d.entries) && Array.isArray(d.sessions)) return d;
-    } catch (e) {
-      if (e.code !== 'ENOENT') {
-        // Corrupt file: keep it aside instead of silently overwriting.
-        try { fs.renameSync(this.file, this.file + '.corrupt-' + Date.now()); } catch {}
-      }
-    }
-    return { version: 1, sessions: [], entries: [] };
-  }
-
-  #save() {
-    // Serialise writes so two quick POSTs can't interleave.
-    const json = JSON.stringify(this.data, null, 1);
-    try { this.onChange?.(); } catch {} // posters.js: make the new results' thumbnails
-    // Batch 42: a failed write must not poison the queue for every later write.
-    this.writing = this.writing.catch(() => {}).then(async () => {
-      const tmp = this.file + '.tmp';
-      await fs.promises.writeFile(tmp, json);
-      await fs.promises.rename(tmp, this.file);
+    this.store = new JsonStore(this.file, {
+      empty: () => ({ version: 1, sessions: [], entries: [] }), valid: (d) => Array.isArray(d?.entries) && Array.isArray(d?.sessions),
+      onLoad: () => this.#changed(),
     });
-    return this.writing;
+    this.store.load();
   }
+
+  get data() { return this.store.data; }
+  /** history.json could not be read (yet): the list is empty but the file is not, so nothing may be cleaned up by it. */
+  get locked() { return this.store.locked; }
+  get writing() { return this.store.writing; }
+
+  #changed() { try { this.onChange?.(); } catch {} } // posters.js: make the new results' thumbnails
+  #save() { this.#changed(); return this.store.save(); }
 
   #sessionFor(now) {
-    const last = this.data.sessions.at(-1);
+    const last = this.data.sessions.findLast((s) => s.id !== 's_desktop'); // desktop runs have their own group (addExternal)
     if (last && now - last.lastAt <= this.gapMs) { last.lastAt = now; return last; }
     const s = { id: 's_' + crypto.randomUUID().slice(0, 8), startedAt: now, lastAt: now };
     this.data.sessions.push(s);
@@ -64,6 +49,7 @@ export class HistoryStore {
   // so it is only honoured for server code that passes { trusted: true } (addExternal, the scheduler);
   // POST /api/history never does, so a client cannot mark its own entry "desktop".
   async add(input, { sessionId = null, trusted = false } = {}) {
+    this.store.ensureWritable();
     const now = Number(input.createdAt) || Date.now();
     const pick = (k) => (input[k] === undefined ? undefined : input[k]);
     const e = {
@@ -77,6 +63,9 @@ export class HistoryStore {
       seed: pick('seed'),
       width: pick('width'), height: pick('height'), steps: pick('steps'), strength: pick('strength'),
       reference: pick('reference'),
+      // What else the form needs to make it again (Reuse settings from Files): shape, resolution, LoRAs, painted mask,
+      // marked corners ('' = none), video / sound / 3D files. Absent = not recorded (older entries, other sources).
+      ...reuseFields(input),
       // Workflow actions (upscale, 3D...): which action, its params, and the
       // image it was run on, so results link back to their parent.
       action: pick('action'), params: pick('params'), parent: pick('parent'),
@@ -108,6 +97,7 @@ export class HistoryStore {
    * long ago): one "desktop" session, so old runs never reshuffle the app's sessions.
    */
   async addExternal(input) {
+    this.store.ensureWritable();
     const sid = 's_desktop';
     const at = Number(input.createdAt) || Date.now();
     let s = this.data.sessions.find((x) => x.id === sid);
@@ -179,6 +169,14 @@ export class HistoryStore {
     return e;
   }
 
+  /** Untagged entries that were given up on get another try (tagger.js, once). */
+  async clearTagFails() {
+    let n = 0;
+    for (const e of this.data.entries) if (!e.tags && e.tagFails) { delete e.tagFails; n++; }
+    if (n) await this.#save();
+    return n;
+  }
+
   /** Newest session first, entries newest first. Entries made with a retired
    *  preset id come back mapped (copies; the stored data is never rewritten). */
   list({ favoritesOnly = false, only = null } = {}) {
@@ -213,6 +211,18 @@ export function withViewVersion(e) {
   if (!v) return e;
   const s = (list) => (Array.isArray(list) ? list.map((i) => (i && i.v == null ? { ...i, v: String(v) } : i)) : list);
   return { ...e, images: s(e.images), files: s(e.files) };
+}
+
+function reuseFields(x) {
+  const str = (v, re, max = 300) => (typeof v === 'string' && v.length <= max && re.test(v) ? v : undefined);
+  return {
+    aspect: str(x.aspect, /^\d+:\d+(-portrait|-landscape)?$/, 24),
+    res: str(x.res, /^[124]k$/),
+    loras: Array.isArray(x.loras) ? x.loras.filter((l) => l && str(l.file, /\S/) && Number.isFinite(l.strength)).slice(0, 20).map((l) => ({ file: l.file, strength: l.strength })) : undefined,
+    mask: str(x.mask, /\S/),
+    corners: str(x.corners, /^([\d.]+,[\d.]+(;[\d.]+,[\d.]+){3})?$/),
+    inputs: x.inputs && typeof x.inputs === 'object' && !Array.isArray(x.inputs) ? Object.fromEntries(Object.entries(x.inputs).filter(([k, v]) => k.length <= 80 && str(v, /\S/)).slice(0, 8)) : undefined,
+  };
 }
 
 function sanitizeImages(list) {

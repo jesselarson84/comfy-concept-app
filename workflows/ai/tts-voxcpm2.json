@@ -7,6 +7,7 @@
   "source": "Batch 33: the PC smoke test (ComfyUI-VoxCPM v2.4.1: VoxCPM_TTS + VoxCPM_VoiceCloning with reference audio), API format. Batch 38: tested on the PC: short standard descriptions gave the steadiest adult voices (an empty one gave a random voice, sometimes childlike or whispered; temperature 0.7 was worse), so the default is \"warm female voice\"; the level (which ran from -19 to -50 dB) is set to about -16 LUFS by Finish Audio. Batch 39: tested on the PC and by ear: a full-sentence description (who, texture, pace, mood) changes pace and pitch clearly; a terse word list was weaker and one seed came out whispered, so the Voice description tip now shows the full-sentence form.",
   "output": "audio",
   "description": "Speaks the text you type. Give a voice sample to copy that voice, or describe the voice in Voice description. Fine for client work (Apache 2.0). Only copy voices you have permission to use.",
+  "promptHint": "Type the words to speak…",
   "params": {
    "voice": {
     "node": "1",
@@ -88,7 +89,7 @@
     "model_name": "VoxCPM2",
     "lora_name": "None",
     "text": "Hello. This is the new voice model, speaking at forty eight kilohertz.",
-    "voice_design": "",
+    "voice_design": "warm female voice",
     "cfg": 2,
     "steps": 10,
     "normalize_text": false,

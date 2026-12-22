@@ -64,6 +64,6 @@ test('corner editor: the slot writes its value into the graph and history', () =
   assert.match(src, /export function parseCorners/);
   assert.match(read('app/index.html'), /<div id="corner-slot" class="refs" hidden><\/div>/);
   assert.match(read('app/js/main.js'), /cornerSlot\.apply\(workflow\)/);
-  assert.match(read('app/js/main.js'), /corners: cornerSlot\.value \|\| undefined/);
+  assert.match(read('app/js/main.js'), /corners: ai\?\.corners \? cornerSlot\.value \|\| '' : undefined/);
   assert.match(read('app/sw.js'), /'\/js\/ui\/corner-editor\.js'/);
 });

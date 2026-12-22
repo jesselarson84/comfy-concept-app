@@ -40,8 +40,8 @@ test('modelError gives plain sentences', async () => {
 
 test('208: every picture of an entry opens in the viewer, with a count badge and an exact confirm', () => {
   const hv = src('js/ui/history-view.js');
-  assert.match(hv, /imgNo: n \+ 1/);
+  assert.match(hv, /imgNo: e\.images\.indexOf\(p\.image\) \+ 1/);
   assert.match(hv, /thumb-count/);
-  assert.match(src('js/ui/viewer.js'), /Delete all \$\{it\.count\} pictures/);
+  assert.match(src('js/ui/viewer.js'), /Delete all \$\{count\} pictures/); // the exact words: check-files.test.js
   assert.match(src('js/ui/viewer.js'), /o\.historyId === it\.historyId\) o\.deleted = true/);
 });

@@ -279,7 +279,7 @@ test('/api/train/queue and /api/loras answer; the Run block knows a LoRA is trai
 });
 
 // ---- the one Claude button --------------------------------------------------------
-test('Claude: Opus 5.5 and Sonnet 5.5 only; $50 and 12 pictures by default; the Train screen may write preview prompts', () => {
+test('Claude: Opus 5.6 and Sonnet 5.6 only; $50 and 12 pictures by default; the Train screen may write preview prompts', () => {
   assert.deepEqual(Object.keys(MODELS), ['opus', 'sonnet']);
   assert.ok(!Object.keys(PRICES).some((k) => /haiku/.test(k)));
   assert.deepEqual(DEFAULT_SETTINGS, { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 });
@@ -291,7 +291,7 @@ test('Claude: Opus 5.5 and Sonnet 5.5 only; $50 and 12 pictures by default; the 
   assert.ok(names('files').includes('load_pictures') && names('files').includes('add_variations'), 'merge looks and variations from the chat');
   // the cost note in Settings
   assert.ok(Math.abs(PICTURE_USD.opus - 0.00548) < 1e-6);
-  assert.match(picturesCost(12), /12 pictures add up to about \$0\.07 to each message with Opus 5\.5/);
+  assert.match(picturesCost(12), /12 pictures add up to about \$0\.07 to each message with Opus 5\.6/);
   assert.match(picturesCost(100), /That is high/);
 });
 

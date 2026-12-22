@@ -5,7 +5,7 @@
 // If the current preset takes that kind of file it goes straight into its slot;
 // otherwise "What next?" lists only the presets that take it and the picked one
 // gets it. The app never switches presets on its own.
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead } from './dom.js';
 import { startRecording } from '../lib/recorder.js';
 import { openLayer } from './layers.js';
 
@@ -49,7 +49,7 @@ export class ImportSheet {
     const row = (act, icon, label, sub, fn) => h('button.sheet-row', { type: 'button', dataset: { act }, onclick: () => { this.close(); fn(); } }, h(`i.i.${icon}`), h('span', {}, label, h('small.muted', {}, sub)));
     this.scrim = h('div.sheet-scrim', { onclick: () => this.close() });
     // Batch 8: opened from the + in the prompt box; Paste and From Comfy UI added.
-    this.el = h('div.sheet.import-sheet', { role: 'dialog', 'aria-label': 'Attach' }, h('div.sheet-title', {}, 'Attach'),
+    this.el = h('div.sheet.import-sheet', { role: 'dialog', 'aria-label': 'Attach' }, sheetHead('Attach', () => this.close()),
       img ? row('photo', 'i-image-plus', 'Take a photo', 'Camera', () => this.inputs.photo.click()) : null,
       vid ? row('video', 'i-video', 'Record a video', 'Camera', () => this.inputs.video.click()) : null,
       aud ? row('record', 'i-audio-lines', 'Record audio', 'Microphone, e.g. a voice line', () => this.record()) : null,
@@ -58,7 +58,7 @@ export class ImportSheet {
       img ? row('paste', 'i-images', 'Paste a picture', 'From the clipboard', () => this.paste()) : null,
       ...(this.fromComfy && img ? [row('comfy', 'i-images', 'From Files', 'One of your results', () => this.fromComfy())] : []));
     document.body.append(this.scrim, this.el);
-    this.layer = openLayer(() => this.close());
+    this.layer = openLayer(() => this.close(), { panel: this.el });
   }
 
   /** A picture on the clipboard (Async Clipboard API: HTTPS, asks permission on Android). */
@@ -95,12 +95,12 @@ export class ImportSheet {
     const cancel = h('button.btn', { type: 'button', dataset: { act: 'cancel' } }, 'Cancel');
     const scrim = h('div.sheet-scrim');
     const box = h('div.sheet.rec-sheet', { role: 'dialog', 'aria-label': 'Recording' },
-      h('div.sheet-title', {}, h('span.rec-dot'), 'Recording'), h('div.rec-row', {}, meter, time),
+      sheetHead([h('span.rec-dot'), 'Recording'], () => { rec.cancel(); end(); }), h('div.rec-row', {}, meter, time),
       h('p.muted', {}, 'Quiet room, phone a few inches from your mouth, slightly to the side.'),
       h('div.sp-actions', {}, cancel, stop));
     document.body.append(scrim, box);
     // Batch 42: Back closes the recording sheet and stops the microphone (it used to leave the page with the mic live).
-    let layer = openLayer(() => { layer = null; rec.cancel(); end(); });
+    let layer = openLayer(() => { layer = null; rec.cancel(); end(); }, { panel: box });
     const tick = setInterval(() => {
       const s = Math.floor((Date.now() - rec.started) / 1000);
       time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

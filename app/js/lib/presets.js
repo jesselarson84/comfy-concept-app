@@ -17,7 +17,11 @@
 //     promptFormat: { unless: regex, template: "[1] {text}" }
 //     info:   { prompt | negative | image | image.<node> | video | audio | ...: text }
 //             and params.<key>.info: the (i) texts (lib/setting-info.js)
-//     maxBatch, vram: { estMB, basis, measuredMB }, files: [{ folder, file }]
+//     maxBatch, vram: { estMB, basis, measuredMB, lightWhen }, files: [{ folder, file }]
+//     promptHint: grey text of the empty Prompt box;  promptOptional: true = Run works with an empty prompt
+//     outputScale: { param, is, factor }  that choice makes the result factor x the render size by itself
+//     seedWhen: { param, is | in | notIn }  the seed only matters then (else every run is the same: one run)
+//     vram.lightWhen: same shape: the choice loads no model, so nothing has to be unloaded for it
 //   }
 // Prompt / negative / seed / reference images / width+height are found by
 // detectControls() from the #tags in node titles, exactly like the other
@@ -67,6 +71,9 @@ export function validatePreset(id, file) {
   if (!KINDS.includes(kind)) return fail(`kind must be one of ${KINDS.join(', ')}`);
   if (!groupsFor(kind).includes(m.group)) return fail(`group must be one of ${groupsFor(kind).join(', ')}`);
   if (m.promptDefault !== undefined && typeof m.promptDefault !== 'string') return fail('promptDefault must be a string');
+  if (m.promptHint !== undefined && typeof m.promptHint !== 'string') return fail('promptHint must be a string');
+  for (const [name, w] of [['outputScale', m.outputScale], ['seedWhen', m.seedWhen], ['vram.lightWhen', m.vram?.lightWhen]]) if (w !== undefined && !m.params?.[w?.param]) return fail(`${name} names unknown param ${w?.param}`);
+  if (m.outputScale && !(m.outputScale.factor > 1)) return fail('outputScale needs a factor above 1');
   if (typeof m.label !== 'string' || !m.label.trim()) return fail('manifest needs a label');
   if (!OUTPUTS.includes(m.output)) return fail(`output must be one of ${OUTPUTS.join(', ')}`);
   const params = {};
@@ -97,6 +104,7 @@ export function validatePreset(id, file) {
       if (!(p.default >= p.min && p.default <= p.max)) return fail(`param ${key}: default outside [min, max]`);
     } else if (p.type === 'text') {
       if (typeof p.default !== 'string') return fail(`param ${key}: text default must be a string`);
+      if (p.whenEmpty !== undefined && typeof p.whenEmpty !== 'string') return fail(`param ${key}: whenEmpty must be a string`);
     } else return fail(`param ${key}: type must be int, number, enum or text`);
     if (p.control && !CONTROLS.includes(p.control)) return fail(`param ${key}: control must be one of ${CONTROLS.join(', ')}`);
     for (const w of p.when ? (p.when.all || [p.when]) : []) if (!(m.params[w.param])) return fail(`param ${key}: "when" names unknown param ${w.param}`);
@@ -143,10 +151,10 @@ export function validatePreset(id, file) {
   return {
     ok: true, id,
     manifest: {
-      kind, promptDefault: m.promptDefault || '', assistant: typeof m.assistant === 'string' ? m.assistant : '',
+      kind, promptDefault: m.promptDefault || '', promptHint: m.promptHint || '', promptOptional: m.promptOptional === true, assistant: typeof m.assistant === 'string' ? m.assistant : '',
       group: m.group, label: m.label.trim(), menuPath: m.menuPath || `${m.group}/${m.label}`, source: String(m.source || ''),
       ...menuParts(m.group, m.menuPath, m.label.trim()), menuOrder: Number.isFinite(m.menuOrder) ? m.menuOrder : 999,
-      output: m.output, description: String(m.description || ''), params, size: m.size || null,
+      output: m.output, description: String(m.description || ''), params, size: m.size || null, outputScale: m.outputScale || null, seedWhen: m.seedWhen || null,
       inputs: (m.inputs || []).map((x) => ({ ...x, node: String(x.node) })), promptFormat: m.promptFormat || null,
       maxBatch: Number.isFinite(m.maxBatch) ? m.maxBatch : 20, vram: { estMB: 0, ...(m.vram || {}) }, files: m.files || [],
       optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [], with: (o.with || []).map(String), ...(o.flag ? { flag: { node: String(o.flag.node), input: o.flag.input } } : {}) })),
@@ -172,6 +180,7 @@ export function validatePreset(id, file) {
 //   modes    { param, values: { [value]: { min, max, default } } }  range follows another setting
 //            and: a second setting; a 'value/value2' key wins over 'value' (Concept Looks:
 //            Follow layout by model and guide)
+//   whenEmpty  (text) what the graph gets when the box is empty (ACE-Step 1.5: "[instrumental]")
 //   zeroAtMax  the top of the range sends 0 (e.g. DecimateMesh 0 = full mesh)
 //   multiplyBy / divideBy  unit conversion into the graph (seconds -> tokens, % -> 0..1)
 //   auto     'key' (ACE-Step): the enum has an "auto" option although the node has no
@@ -203,6 +212,13 @@ export function paramActive(p, values = {}, params = {}) {
   if (w.notIn) return !w.notIn.map(String).includes(v);
   return true;
 }
+
+/** A manifest condition ({ param, is | in | notIn }) holds with these values; none = def. */
+export const manifestWhen = (manifest, when, values = {}, def = true) => (when ? paramActive({ when }, values, manifest.params) : def);
+/** How many times bigger than the render size the preset's own upscale makes the result (Z-Image: Refine = 3). */
+export const outputFactor = (manifest, values = {}) => (manifest?.outputScale && manifestWhen(manifest, manifest.outputScale, values) ? manifest.outputScale.factor : 1);
+/** This run loads no AI model (manifest vram.lightWhen), so nothing has to leave the graphics card for it. */
+export const isLightRun = (manifest, values = {}) => manifestWhen(manifest, manifest?.vram?.lightWhen, values, false);
 
 /** Control a param gets in the Settings area. */
 export function controlFor(p) {
@@ -253,7 +269,7 @@ export function clampPresetValues(manifest, { params = {}, width, height, batch 
     const r = paramRange(d, p);
     const given = params?.[k];
     const v = given === undefined || given === null || given === '' ? r.default : p[k];
-    const c = Math.min(r.max, Math.max(r.min, v));
+    const c = onStep(d, Math.min(r.max, Math.max(r.min, v)), r);
     if (c !== v && given !== undefined) notes.push(`${d.label}: ${v} is outside ${r.min}-${r.max}, using ${c}`);
     p[k] = c;
   }
@@ -307,6 +323,7 @@ export function applyPresetParams(manifest, workflow, params, filled = null) {
   for (const [key, p] of Object.entries(manifest.params)) {
     let v = params[key] ?? p.default;
     if (!paramActive(p, params, manifest.params) && 'offValue' in p) v = p.offValue;
+    if (p.whenEmpty && !String(v ?? '').trim()) v = p.whenEmpty;
     if (p.auto === 'key' && v === 'auto') v = resolveAutoKey(p.options, out[p.node]?.inputs?.tags, out[p.node]?.inputs?.seed);
     if (p.zeroAtMax && Number(v) >= p.max) v = 0;
     if (p.multiplyBy) v = Math.round(v * p.multiplyBy);
@@ -392,7 +409,7 @@ export function checkInstalled(workflow, info, files = []) {
     if (!list.includes(norm(f.file))) missingModels.push({ file: f.file, where: `models/${f.folder}` });
   }
   const reasons = [];
-  if (missingNodes.length) reasons.push(`missing custom node${missingNodes.length > 1 ? 's' : ''}: ${missingNodes.join(', ')}`);
+  if (missingNodes.length) reasons.push(`missing custom node${missingNodes.length > 1 ? 's' : ''}: ${missingNodes.join(', ')}${missingNodes.some((n) => /^Concept[A-Z]/.test(n)) ? ' (update the app\'s ComfyUI add-on, then restart ComfyUI)' : ''}`);
   const unverified = missingModels.filter((m) => m.unverified), absent = missingModels.filter((m) => !m.unverified);
   if (absent.length) reasons.push(`needs download: ${[...new Set(absent.map((m) => m.file.split(/[\\/]/).pop()))].join(', ')}`);
   if (unverified.length) reasons.push(`cannot check ${unverified.length} model file(s) on a remote ComfyUI: ${unverified.map((m) => m.file).join(', ')}`);
@@ -455,6 +472,13 @@ export function presetAvailability(p, info, hw = {}, opts = {}) {
   return { ...fit, estMB: est };
 }
 
+/** A whole-number setting with a step (LTX frames: 25, 33, 41...) on its nearest allowed value; the sliders do the same. */
+function onStep(p, v, { min = p.min, max = p.max } = {}) {
+  if (p.type !== 'int' || !(p.step > 1)) return v;
+  const c = min + Math.round((v - min) / p.step) * p.step;
+  return c > max ? c - p.step : c;
+}
+
 /**
  * Clamp values to a manifest's params ({ key: { type: number|int|enum, min, max, options, default, label } }).
  * -> { params, notes } (one plain note per adjusted value). Batch 15: moved here from lib/actions.js.
@@ -474,7 +498,8 @@ export function clampParams(manifest, given = {}) {
     let c = Math.min(p.max, Math.max(p.min, num));
     if (p.type === 'int') c = Math.round(c);
     if (c !== num) notes.push(`${p.label}: ${num} is outside ${p.min}-${p.max}, using ${c}`);
-    params[key] = c;
+    params[key] = onStep(p, c);
+    if (params[key] !== c) notes.push(`${p.label}: goes in steps of ${p.step}, using ${params[key]}`);
   }
   for (const k of Object.keys(given || {})) if (!(k in manifest.params)) notes.push(`ignored unknown setting "${k}"`);
   return { params, notes };

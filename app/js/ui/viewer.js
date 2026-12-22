@@ -26,9 +26,10 @@
 // Files: open(..., { edge }) - past the first / last picture the swipe carries on to
 // the folder's videos, audio and 3D (edge.can(dir), edge.go(dir) opens that player).
 // -----------------------------------------------------------------------------
-import { h, toast } from './dom.js';
+import { h, toast, sheetHead, calm } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
 import { kidHides } from '../api.js';
+import { openView, isTopView } from './layers.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { confirmDialog } from './history-view.js';
 import { projectLabel, projectById } from './projects.js';
@@ -56,6 +57,7 @@ export function whenLabel(ms, { full = false } = {}) {
   return `${(full ? yearFmt : dayFmt).format(d)} · ${timeFmt.format(d)}`;
 }
 
+const STRIP_SIDE = 40, STRIP_ITEM = 52, STRIP_GAP = 6; // thumbnails kept on each side; their size and gap in styles.css (.viewer-strip)
 const EASE_OUT = 'cubic-bezier(.22,.8,.3,1)';
 const SPRING = 'cubic-bezier(.3,1.35,.5,1)';
 
@@ -79,6 +81,14 @@ export function paintSlide(slide, it) {
 export function syncSiblings(items, it) {
   if (!it.historyId) return;
   for (const o of items) if (o.historyId === it.historyId) o.favorite = it.favorite;
+}
+
+/** What Delete asks. Batch 40: a result goes as a whole, so every other picture and file in it is named. */
+export function deleteText(it) {
+  const count = it.count || 1 + (it.extraImages?.length || 0), others = it.others ?? it.files?.length ?? 0;
+  const more = others ? ` and the ${others === 1 ? 'other file' : `${others} other files`} made with ${count > 1 ? 'them' : 'it'}` : '';
+  if (count > 1) return `This is picture ${it.imgNo || 1} of ${count} made together. Delete all ${count} pictures${more} from the PC? Their Drive copies go to the Drive trash.`;
+  return more ? `Delete this image${more} from the PC? Their Drive copies go to the Drive trash.` : 'Delete this image from the PC? Its Drive copy goes to the Drive trash.';
 }
 
 export class Viewer {
@@ -120,16 +130,16 @@ export class Viewer {
     // Batch 36: auto-check found a problem: what it is, Keep (hides it) or Re-roll (a new seed).
     this.problem = h('div.viewer-problem', { hidden: true, role: 'status' });
     this.strip = h('div.viewer-strip', { role: 'listbox', 'aria-label': 'All pictures' });
+    this.strip.addEventListener('scroll', () => this.#stripScrolled(), { passive: true });
     this.bottom = h('div.viewer-bottom', {}, h('div.viewer-info', {}, this.problem, this.caption, this.meta, this.tags), this.strip);
     this.root = h('div.viewer', { role: 'dialog', 'aria-modal': 'true', hidden: true }, this.top, this.stage, this.bottom);
     document.body.append(this.root);
     this.#layoutSlides();
     this.#gestures();
     document.addEventListener('keydown', (e) => {
-      if (this.root.hidden) return;
+      if (!isTopView(this.root) && !(this.details && isTopView(this.details))) return;
       if (e.key === 'ArrowRight') this.go(1);
       else if (e.key === 'ArrowLeft') this.go(-1);
-      else if (e.key === 'Escape') this.close();
     });
     // Android back button / gesture closes the viewer instead of leaving the app
     // (the details sheet first, when it is open: it has its own history entry).
@@ -159,6 +169,7 @@ export class Viewer {
     this.index = Math.max(0, index);
     const wasHidden = this.root.hidden;
     this.root.hidden = false;
+    this.view ||= openView(() => this.close(), this.root);
     this.ignorePop = false;
     this.root.classList.remove('chrome-hidden');
     this.#resetDismiss(false);
@@ -181,6 +192,7 @@ export class Viewer {
     this.detailsPushed = false;
     this.closeDetails();
     this.root.hidden = true;
+    this.view.release(); this.view = null;
     if (!quiet) document.body.classList.remove('viewer-open');
     if (steps && history.state?.viewer) history.go(-steps);
     this.onClose?.();
@@ -318,7 +330,7 @@ export class Viewer {
     const it = this.current(); if (!it || this.bare) return;
     const run = (fn) => () => { const cur = this.current(); if (cur) fn(cur); };
     this.menu.open(this.moreBtn, [
-      { items: [{ act: 'favorite', icon: it.favorite ? 'i-star-fill' : 'i-star', label: it.favorite ? 'Remove from favorites' : 'Favorite', on: !!it.favorite, fn: () => this.favorite() }] },
+      { items: [{ act: 'favorite', icon: it.favorite ? 'i-star-fill' : 'i-star', label: it.favorite ? 'Remove from Favorites' : 'Favorite', on: !!it.favorite, fn: () => this.favorite() }] },
       { title: 'Keep & send', items: [
         { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', fn: run((cur) => (this.hooks.onSave ? this.hooks.onSave(cur) : this.save())) },
         { act: 'share', icon: 'i-share-2', label: 'Share', fn: () => this.share() },
@@ -348,13 +360,11 @@ export class Viewer {
     this.detailsBody = h('div.vd-body');
     this.detailsScrim = h('div.sheet-scrim.vd-scrim', { onclick: () => this.closeDetails() });
     this.details = h('div.sheet.viewer-details', { role: 'dialog', 'aria-label': 'Details' },
-      h('button.vd-grab', { type: 'button', 'aria-label': 'Close details', onclick: () => this.closeDetails() }),
-      h('div.sheet-title', {}, 'Details'), this.detailsBody);
+      sheetHead('Details', () => this.closeDetails()), this.detailsBody);
     document.body.append(this.detailsScrim, this.details);
     history.pushState({ ...(history.state || {}), viewer: true, details: true }, '');
     this.detailsPushed = true;
-    this.onDetailsKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeDetails(); } };
-    document.addEventListener('keydown', this.onDetailsKey, true);
+    this.detailsView = openView(() => this.closeDetails(), this.details);
     // Swipe the sheet down to close it.
     let y0 = null;
     this.details.addEventListener('pointerdown', (e) => { y0 = this.details.scrollTop <= 0 ? e.clientY : null; });
@@ -366,7 +376,7 @@ export class Viewer {
     if (!this.details) return;
     this.details.remove(); this.detailsScrim.remove();
     this.details = this.detailsScrim = null;
-    document.removeEventListener('keydown', this.onDetailsKey, true);
+    this.detailsView.release(); this.detailsView = null;
     // Closed by a tap / Escape / swipe: drop its history entry (that Back is ours, ignore it).
     if (this.detailsPushed) { this.detailsPushed = false; this.ignorePop = true; history.back(); }
   }
@@ -415,21 +425,48 @@ export class Viewer {
 
   #paintStrip(list) {
     const key = list.map((i) => i.key ?? viewUrl(i.image)).join('|');
-    if (key !== this.stripKey) {
-      this.stripKey = key;
-      this.strip.replaceChildren(...list.map((it, i) => h('button.viewer-strip-item', {
-        type: 'button', role: 'option', 'aria-label': `Picture ${i + 1}`,
-        onclick: () => { if (i !== this.index) this.jump(i, { dir: Math.sign(i - this.index) }); },
-      }, h('img', { src: viewUrl(it.image, { thumb: true }), alt: '', loading: 'lazy', draggable: false }))));
-    }
+    if (key !== this.stripKey) { this.stripKey = key; this.stripList = list; this.stripAt = null; }
     this.strip.hidden = list.length < 2;
-    [...this.strip.children].forEach((b, i) => { b.classList.toggle('on', i === this.index); b.setAttribute('aria-selected', String(i === this.index)); });
-    const cur = this.strip.children[this.index];
-    if (cur && !this.strip.hidden) {
-      const left = cur.offsetLeft - (this.strip.clientWidth - cur.offsetWidth) / 2;
-      this.strip.scrollTo({ left, behavior: this.stripPainted ? 'smooth' : 'auto' });
-      this.stripPainted = true;
-    }
+    if (this.strip.hidden) { this.strip.replaceChildren(); return; }
+    const at = this.stripAt, i = this.index;
+    if (!at || (i < at.from + 10 && at.from > 0) || (i >= at.to - 10 && at.to < list.length)) this.#drawStrip(i);
+    for (const b of this.strip.querySelectorAll('.on')) this.#markStrip(b, false);
+    const cur = this.#stripItem(i);
+    if (cur) this.#markStrip(cur, true);
+    this.strip.scrollTo({ left: i * this.#stripStep() - (this.strip.clientWidth - STRIP_ITEM) / 2 + this.#stripPad(), behavior: this.stripPainted && !calm() ? 'smooth' : 'auto' });
+    this.stripPainted = true;
+  }
+
+  /** Only the thumbnails around picture `mid` exist; empty space before and after keeps every place right. */
+  #drawStrip(mid) {
+    const list = this.stripList, from = Math.max(0, mid - STRIP_SIDE), to = Math.min(list.length, mid + STRIP_SIDE + 1);
+    this.stripAt = { from, to };
+    const gap = (n) => (n ? h('span.viewer-strip-gap', { 'aria-hidden': 'true', style: { width: `${n * this.#stripStep() - STRIP_GAP}px` } }) : null);
+    this.strip.replaceChildren(...[gap(from), ...list.slice(from, to).map((it, k) => {
+      const i = from + k;
+      const b = h('button.viewer-strip-item', {
+        type: 'button', role: 'option', 'aria-label': `Picture ${i + 1}`, dataset: { i },
+        onclick: () => { if (i !== this.index) this.jump(i, { dir: Math.sign(i - this.index) }); },
+      }, h('img', { src: viewUrl(it.image, { thumb: true }), alt: '', loading: 'lazy', draggable: false }));
+      this.#markStrip(b, i === this.index);
+      return b;
+    }), gap(list.length - to)].filter(Boolean));
+  }
+  #markStrip(b, on) { b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+  #stripItem(i) { return this.strip.querySelector(`[data-i="${i}"]`); }
+  #stripStep() { return STRIP_ITEM + STRIP_GAP; }
+  #stripPad() { return parseFloat(getComputedStyle(this.strip).paddingLeft) || 0; }
+
+  /** Scrolled by hand (or on the way to a far picture): draw the part that is on screen. */
+  #stripScrolled() {
+    if (this.stripRaf || !this.stripAt) return;
+    this.stripRaf = requestAnimationFrame(() => {
+      this.stripRaf = 0;
+      if (this.strip.hidden || !this.stripAt) return;
+      const first = Math.floor((this.strip.scrollLeft - this.#stripPad()) / this.#stripStep()), last = first + Math.ceil(this.strip.clientWidth / this.#stripStep());
+      const { from, to } = this.stripAt;
+      if ((first < from + 5 && from > 0) || (last > to - 5 && to < this.stripList.length)) this.#drawStrip(Math.max(0, Math.min(this.stripList.length - 1, Math.round((first + last) / 2))));
+    });
   }
 
   async favorite() {
@@ -440,15 +477,14 @@ export class Viewer {
       await this.hooks.onFavorite?.(it);
       // Batch 42: each picture of a multi-picture entry is its own item object; the flag belongs to the entry.
       syncSiblings(this.getItems(), it);
-      toast(it.favorite ? 'Added to favorites' : 'Removed from favorites');
+      toast(it.favorite ? 'Added to Favorites' : 'Removed from Favorites');
     } catch (e) { it.favorite = !it.favorite; this.#updateChrome(); toast('Could not save favorite: ' + e.message); }
   }
 
   /** Delete this one picture from the PC (after a confirm), then show the next one. */
   async remove() {
     const it = this.current(); if (!it?.historyId || !this.hooks.onDelete) return;
-    const many = it.count > 1; // batch 40: an entry holding several pictures goes as a whole
-    if (!(await confirmDialog(many ? `This is picture ${it.imgNo || 1} of ${it.count} made together. Delete all ${it.count} pictures from the PC? Their Drive copies go to the Drive trash.` : 'Delete this image from the PC? Its Drive copy goes to the Drive trash.', 'Delete'))) return;
+    if (!(await confirmDialog(deleteText(it), 'Delete'))) return;
     let ok = false;
     try { ok = await this.hooks.onDelete(it); } catch (e) { toast(e.message, 8000); }
     if (!ok) return;

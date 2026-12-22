@@ -1,6 +1,6 @@
 // Batch 16 browser tests, updated for batch 17 and batch 31 (one Claude button: the
 // chat bottom right knows the screen; no Claude in the prompt box or the Files
-// selection bar; Opus 5.5 / Sonnet 5.5, no Haiku). Claude on the phone (never the
+// selection bar; Opus 5.6 / Sonnet 5.6, no Haiku). Claude on the phone (never the
 // real API - the server's SDK talks to test/mock-claude.js). Off by default and
 // hidden; Settings asks for the key first and never shows it; prompt help from the
 // prompt's ⋮ (Write prompt… / Talk prompt) in a sheet with the model switch;
@@ -107,11 +107,11 @@ test('Settings: turning Claude on with no key asks for the key first; the key ne
   await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet');
   assert.match(await page.textContent('.settings-sheet'), /About \$0\.00 of \$50\.00 used this month/, 'batch 31: $50 by default');
-  // batch 31: the Claude card: model Opus 5.5 / Sonnet 5.5 (no Haiku), pictures per message 12 with its cost
-  assert.deepEqual(await page.$$eval('.settings-sheet .cl-seg button', (b) => b.map((x) => x.textContent)), ['Opus 5.5', 'Sonnet 5.5']);
+  // batch 31: the Claude card: model Opus 5.6 / Sonnet 5.6 (no Haiku), pictures per message 12 with its cost
+  assert.deepEqual(await page.$$eval('.settings-sheet .cl-seg button', (b) => b.map((x) => x.textContent)), ['Opus 5.6', 'Sonnet 5.6']);
   assert.equal(await page.getAttribute('.settings-sheet .cl-seg [data-model="opus"]', 'aria-checked'), 'true');
   assert.equal(await page.inputValue('#st-pics'), '12');
-  assert.match(await page.textContent('#st-pics-cost'), /12 pictures add up to about \$0\.07 to each message with Opus 5\.5/);
+  assert.match(await page.textContent('#st-pics-cost'), /12 pictures add up to about \$0\.07 to each message with Opus 5\.6/);
   assert.doesNotMatch(await page.textContent('.settings-sheet'), /Haiku/);
   assert.match(await page.textContent('.settings-sheet'), /platform\.claude\.com/);
   assert.match(await page.textContent('.settings-sheet'), /Reset to defaults when the app closes/);
@@ -155,17 +155,17 @@ test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers,
   await page.waitForSelector('.claude-sheet[data-mode="chat"]');
   assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Create', 'the screen label');
   assert.deepEqual(await page.$$eval('.claude-sheet .cl-seg button', (b) => b.map((x) => x.dataset.model)), ['opus', 'sonnet']);
-  assert.equal(await page.getAttribute('.claude-sheet .cl-seg [data-model="opus"]', 'aria-checked'), 'true', 'Opus 5.5 by default');
+  assert.equal(await page.getAttribute('.claude-sheet .cl-seg [data-model="opus"]', 'aria-checked'), 'true', 'Opus 5.6 by default');
   assert.equal(await page.locator('.claude-sheet .cl-pill [data-act="talk"]').count(), 1, 'the mic');
   await page.fill('.claude-sheet .cl-input', 'QUESTION what does guidance do?');
   await page.click('.claude-sheet [data-act="send"]');
   await page.waitForSelector('.claude-sheet .cl-said .cl-text');
   assert.equal(await app(() => JSON.stringify(window.conceptApp.panel.state)), before_, 'a question changes nothing');
   const req = (await claudeReqs())[0].body;
-  assert.equal(req.model, 'claude-opus-5-5');
+  assert.equal(req.model, 'claude-opus-5-6');
   assert.deepEqual(req.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'get_preset_graph', 'node_info', 'propose_graph']);
   assert.match(JSON.stringify(req.messages.at(-1)), /\[Screen: Create\]/);
-  assert.match(await page.textContent('.claude-sheet .cl-said .cl-cost'), /Opus 5\.5 · /);
+  assert.match(await page.textContent('.claude-sheet .cl-said .cl-cost'), /Opus 5\.6 · /);
   await shot('chat');
   // Sonnet for this chat
   await page.click('.claude-sheet .cl-seg [data-model="sonnet"]');
@@ -173,7 +173,7 @@ test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers,
   await page.fill('.claude-sheet .cl-input', 'QUESTION and steps?');
   await page.click('.claude-sheet [data-act="send"]');
   await page.waitForFunction(() => document.querySelectorAll('.claude-sheet .cl-said').length === 2);
-  assert.equal((await claudeReqs())[0].body.model, 'claude-sonnet-5-5');
+  assert.equal((await claudeReqs())[0].body.model, 'claude-sonnet-5-6');
   await page.click('.claude-sheet .cl-seg [data-model="opus"]');
   await closeSheet();
   // the chat is still there when it opens again (wiped only when the app closes)
@@ -205,7 +205,7 @@ test('viewer: ⋮ Ask Claude about this opens the same chat with the picture; a 
   await page.click('.amenu [data-act="ask-claude"]');
   await page.waitForSelector('.claude-sheet[data-mode="chat"][data-screen="viewer"]');
   assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Viewer');
-  assert.equal(await page.locator('.claude-sheet .cl-attach-strip .cl-pick').count(), 1, 'the picture is attached');
+  assert.equal(await page.locator('.claude-sheet .cl-attach-strip .cl-bigpic img').count(), 1, 'the picture is attached (batch 54: one picture shows big, without a thumbnail row)');
   assert.match(await page.textContent('.claude-sheet .cl-attach-strip'), /1 picture sent with each message/);
   await shot('viewer-chat');
   await resetClaude();
@@ -214,7 +214,7 @@ test('viewer: ⋮ Ask Claude about this opens the same chat with the picture; a 
   await page.waitForSelector('.viewer', { state: 'hidden' });
   assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Create', 'the chat follows to the form');
   const req = (await claudeReqs())[0].body;
-  assert.equal(req.model, 'claude-opus-5-5');
+  assert.equal(req.model, 'claude-opus-5-6');
   const img = req.messages.at(-1).content.find((c) => c.type === 'image');
   assert.ok(img && img.source.media_type === 'image/jpeg' && img.source.data.length > 50, 'the picture went along (JPEG)');
   assert.match(JSON.stringify(req.messages.at(-1)), /\[Screen: Viewer\][^]*seed \d+/);
@@ -244,7 +244,7 @@ test('Files: no Claude button in the selection bar; the Claude button sees the s
   await chatSend('QUESTION which one is sharper?');
   assert.match(await page.textContent('.claude-sheet .cl-said:last-child'), /2 picture\(s\)/);
   const q = (await claudeReqs())[0].body;
-  assert.equal(q.model, 'claude-opus-5-5');
+  assert.equal(q.model, 'claude-opus-5-6');
   // tap order: picture 1 is the one tapped first
   const last = JSON.stringify(q.messages.at(-1).content);
   assert.match(last, new RegExp(`Picture 1[^]*Picture 2`));
@@ -275,7 +275,7 @@ test('variations: N jobs land in the batch NOT started, each editable / removabl
   await resetClaude();
   await chatSend('Give me 6 takes on this: 3 lighting moods, each from a low and a high angle');
   await page.waitForSelector('.cl-variations', { timeout: 15000 });
-  assert.equal((await claudeReqs())[0].body.model, 'claude-opus-5-5', 'Opus 5.5 (the default)');
+  assert.equal((await claudeReqs())[0].body.model, 'claude-opus-5-6', 'Opus 5.6 (the default)');
   assert.match(await page.textContent('.cl-variations'), /Added 6 jobs to the batch — not started/);
   assert.equal(await page.locator('.cl-variations .cl-job').count(), 6);
   const sched = await (await fetch(s.base + '/api/schedule')).json();

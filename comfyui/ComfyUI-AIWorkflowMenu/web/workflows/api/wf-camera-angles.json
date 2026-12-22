@@ -355,7 +355,7 @@
  },
  "44": {
   "inputs": {
-   "model_name": "4x-UltraSharp.safetensors"
+   "model_name": "RealESRGAN_x4plus.safetensors"
   },
   "class_type": "UpscaleModelLoader",
   "_meta": {

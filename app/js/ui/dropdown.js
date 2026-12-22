@@ -2,10 +2,11 @@
 // -----------------------------------------------------------------------------
 // A button that opens a list in the same style as the aspect ratio grid. Like the
 // ratio grid it STAYS OPEN after a pick: a tap outside or Escape closes it. Only one is open at a time.
+// Keyboard: arrows, Home and End move, Enter picks, Tab goes on to the next field.
 //
 //   const dd = dropdown({ options: [['1k', '1K'], ...], value: '1k', label: 'Resolution', onChange })
 //   dd.value            current value (string); setting it repaints, no change event
-//   dd.setOptions(opts) replace the list ([value, label] pairs or plain values)
+//   dd.setOptions(opts) replace the list ([value, label] pairs or plain values; a third item is a small line under the label, in the list only)
 //   'change' event      fires (bubbles) on a pick, like a <select>
 // The list is fixed-positioned in <body> so sheets and scrolling menus don't clip it.
 // An invisible scrim sits under it: the tap that closes it does nothing else
@@ -13,6 +14,7 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { openLayer } from './layers.js';
+import { arrowKeys } from './focus.js';
 import { onViewport } from './viewport.js';
 
 let openDd = null;
@@ -35,18 +37,18 @@ export function tapOutScrim(onClose, cls = 'dd-scrim') {
 }
 
 function closeOpen() { openDd?.close(); }
+/** Close the open list when its button is inside el (el is about to be rebuilt: the list would keep a removed button). */
+export function closeDropdownIn(el) { if (openDd && el.contains(openDd)) closeOpen(); }
 
 let wired = false;
 function wireGlobal() {
   if (wired) return;
   wired = true;
-  // Capture + stop, so Escape closes only the list (not the sheet or menu under it).
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openDd) { e.stopImmediatePropagation(); e.preventDefault(); const b = openDd.btn; closeOpen(); b.focus(); } }, true);
   // Keyboard sweep: the keyboard hiding resizes the page just after a tap opened a list; follow the button, do not close.
   onViewport(() => { if (openDd?.place) openDd.place(); });
 }
 
-const norm = (opts) => opts.map((o) => (Array.isArray(o) ? [String(o[0]), String(o[1] ?? o[0])] : [String(o), String(o)]));
+const norm = (opts) => opts.map((o) => (Array.isArray(o) ? [String(o[0]), String(o[1] ?? o[0]), o[2] || ''] : [String(o), String(o)]));
 
 export function dropdown({ options = [], value, label = '', className = '', onChange } = {}) {
   wireGlobal();
@@ -56,6 +58,8 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
   const btn = h('button.dd-btn', { type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', 'aria-label': label }, text, h('i.i.i-chevron-down', { 'aria-hidden': 'true' }));
   const list = h('div.dd-list');
   const pop = h('div.dd-pop', { role: 'listbox', 'aria-label': label, hidden: true }, list);
+  arrowKeys(pop, '.dd-opt');
+  pop.addEventListener('keydown', (e) => { if (e.key === 'Tab') root.close(); }); // the focus is back on the button, and Tab goes on from there
   let layer = null;
   const scrim = tapOutScrim(() => root.close());
   const root = h(`div.dd${className ? '.' + className.split(' ').filter(Boolean).join('.') : ''}`, { dataset: { label } }, btn);
@@ -65,7 +69,7 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
     for (const b of list.children) b.setAttribute('aria-selected', String(b.dataset.value === cur));
   };
   const build = () => {
-    list.replaceChildren(...opts.map(([v, l]) => h('button.dd-opt', { type: 'button', role: 'option', dataset: { value: v }, onclick: () => pick(v) }, l)));
+    list.replaceChildren(...opts.map(([v, l, sub]) => h('button.dd-opt', { type: 'button', role: 'option', dataset: { value: v }, onclick: () => pick(v) }, l, sub ? h('small', {}, sub) : null)));
     paint();
   };
   const pick = (v) => {
@@ -86,9 +90,10 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
     pop.hidden = false;
     place();
     btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open');
-    list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    const on = list.querySelector('[aria-selected="true"]');
+    on?.scrollIntoView({ block: 'nearest' });
     openDd = root;
-    layer = openLayer(() => root.close());
+    layer = openLayer(() => root.close(), { panel: pop, first: on || list.firstElementChild, trap: false });
   };
   root.close = () => {
     pop.hidden = true; pop.remove(); scrim.remove();
@@ -98,6 +103,7 @@ export function dropdown({ options = [], value, label = '', className = '', onCh
   };
   root.btn = btn; root.pop = pop; root.place = () => { if (!pop.hidden) place(); };
   btn.addEventListener('click', () => (pop.hidden ? open() : root.close()));
+  btn.addEventListener('keydown', (e) => { if (/^Arrow(Up|Down)$/.test(e.key) && pop.hidden) { e.preventDefault(); open(); } });
   Object.defineProperty(root, 'value', { get: () => cur, set: (v) => { cur = String(v); paint(); } });
   Object.defineProperty(root, 'disabled', { get: () => btn.disabled, set: (v) => { btn.disabled = !!v; if (v) root.close(); } });
   root.setOptions = (o) => { opts = norm(o); if (!opts.some(([v]) => v === cur)) cur = opts[0]?.[0] ?? ''; build(); };

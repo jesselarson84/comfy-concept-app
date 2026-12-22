@@ -61,6 +61,7 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
   const ffprobe = /ffmpeg(\.exe)?$/i.test(ffmpeg) ? ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace('ffmpeg', 'ffprobe')) : 'ffprobe';
   const index = new Map(); // "type/sub/name" -> { key, lq (data URI) }
   const jobs = new Map();  // out path -> Promise
+  const failed = new Set(); // file versions ffmpeg could not read: the background pass leaves them until the file changes
   const queue = []; let active = 0;
   const stats = { made: 0, failed: 0, served: 0, lastScanMs: 0 };
   let ffmpegOk = true;
@@ -81,7 +82,7 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
     const src = path.join(out, ...(ref.subfolder ? ref.subfolder.split('/') : []), ref.filename);
     for (const get of [() => src, () => copyOf(ref)]) { // gone from ComfyUI's folder: its Drive copy (vanished.js)
       const p = get(); if (!p) continue;
-      try { const st = await fs.promises.stat(p); if (st.isFile()) return { src: p, mtimeMs: st.mtimeMs }; } catch {}
+      try { const st = await fs.promises.stat(p); if (st.isFile()) return { src: p, mtimeMs: st.mtimeMs, size: st.size }; } catch {}
     }
     return null;
   }
@@ -139,13 +140,18 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
     if (!s) return null;
     const key = posterKey(ref, s.mtimeMs);
     if (kind === '3d') { const st = stillOf(ref, key); if (!st) return null; s.src = st; }
+    const tried = `${key}|${s.size}`;
+    if (!urgent && failed.has(tried)) return { key, kind }; // a phone asking for it does try again
     const want = sizes || ['sm', 'lq', ...(kind === 'video' ? ['lg'] : [])];
     let made = false;
-    for (const size of want) {
-      if (size === 'lq' && !exists(file(key, 'sm'))) await schedule(file(key, 'sm'), () => make(kind, s.src, key, 'sm'), urgent);
-      const out = file(key, size);
-      if (!exists(out)) { await schedule(out, () => make(kind, s.src, key, size), urgent); made = true; }
-    }
+    try {
+      for (const size of want) {
+        if (size === 'lq' && !exists(file(key, 'sm'))) await schedule(file(key, 'sm'), () => make(kind, s.src, key, 'sm'), urgent);
+        const out = file(key, size);
+        if (!exists(out)) { await schedule(out, () => make(kind, s.src, key, size), urgent); made = true; }
+      }
+      failed.delete(tried);
+    } catch (e) { if (ffmpegOk) failed.add(tried); throw Object.assign(e, { key }); }
     if (exists(file(key, 'lq'))) {
       const prev = index.get(id(ref));
       if (prev?.key !== key || made) index.set(id(ref), { key, lq: 'data:image/jpeg;base64,' + fs.readFileSync(file(key, 'lq')).toString('base64') });
@@ -170,9 +176,9 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
       const keep = new Set();
       for (const ref of all) {
         if (!full && index.has(id(ref))) { keep.add(index.get(id(ref)).key); continue; }
-        try { const r = await ensure(ref); if (r) keep.add(r.key); } catch (e) { log(`posters: ${ref.filename}: ${String(e.stderr || e.message).trim().split('\n')[0]}`); }
+        try { const r = await ensure(ref); if (r) keep.add(r.key); } catch (e) { if (e.key) keep.add(e.key); log(`posters: ${ref.filename}: ${String(e.stderr || e.message).trim().split('\n')[0]}`); }
       }
-      if (full && await outputDirOf()) {
+      if (full && !history.locked && await outputDirOf()) { // locked: History is not empty, it could only not be read yet
         // Posters of files that left History (or were replaced): removed.
         for (const n of fs.readdirSync(dir)) { const k = n.split('.')[0]; if (!keep.has(k)) { try { fs.unlinkSync(path.join(dir, n)); } catch {} } }
         lastFull = Date.now();
@@ -231,6 +237,7 @@ export function createPosters({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async 
     const key = posterKey(ref, s.mtimeMs);
     await fs.promises.writeFile(path.join(dir, `${key}.still`), buf);
     for (const size of ['sm', 'lq']) { try { fs.unlinkSync(file(key, size)); } catch {} }
+    failed.clear(); // the still it could not use is replaced
     return !!(await ensure(ref, { urgent: true }));
   }
 

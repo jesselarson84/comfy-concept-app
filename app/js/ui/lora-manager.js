@@ -18,7 +18,8 @@
 // The floating Claude button knows this screen (screen()) and may fill in the preview
 // prompts (setSamplePrompts); it never starts anything.
 // -----------------------------------------------------------------------------
-import { h } from './dom.js';
+import { h, sheetHead } from './dom.js';
+import { dropdown } from './dropdown.js';
 import { openLayer, whenIdle } from './layers.js';
 import { viewUrl } from '../comfy-client.js';
 import { askQwen } from '../api.js';
@@ -28,7 +29,7 @@ import { loraInfoButton, loraCard } from './lora-info-card.js';
 import {
   TRAINABLE, FAMILIES, RESOLUTIONS, SETTING_LIMITS, slugify, comfySteps, trainMinutes, durationText, trainingGraph,
   defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, jobMinutes, sampleCost, fmtSize, trainingChecklist,
-  defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, KLEIN_LICENCE,
+  defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, aboutOf, KLEIN_LICENSE,
   displayName, loraType, foldOlder, filterLibrary, sections,
 } from '../lib/loras.js';
 
@@ -202,10 +203,11 @@ export class LoraManager {
   }
 
   /** Batch 41: the builder hands its kept pictures to the Train tab (nothing starts there until the user taps). */
-  startTrainFrom({ files, name, trigger, classWord, kind, family, steps }) {
+  startTrainFrom({ files, name, trigger, classWord, kind, about, family, steps, buildId }) {
     const d = this.draft = this.newDraft();
-    Object.assign(d, { name, trigIn: trigger || '', classWord: classWord || '', kind: kind === 'style' ? 'style' : 'character', family: TRAINABLE[family] ? family : 'zimage' });
+    Object.assign(d, { name, trigIn: trigger || '', classWord: classWord || '', kind: kind === 'style' ? 'style' : 'character', about: kind === 'style' ? aboutOf(about) : '', family: TRAINABLE[family] ? family : 'zimage' });
     d.files = files.slice(0, MAX);
+    d.buildId = buildId || null; // the build hears under which name, model and trigger word it was queued (#queueJob)
     if (steps) { d.settings = { steps }; d.touched = { steps: true }; }
     this.setTab('train');
   }
@@ -241,7 +243,7 @@ export class LoraManager {
     if (this.root.hidden) return;
     // batch 40 (item 176): Back on the captions step goes to set-up, not out of the LoRA screen
     const wantCap = this.tab === 'train' && this.draft.step === 'captions';
-    if (wantCap && !this.capLayer) this.capLayer = openLayer(() => { this.capLayer = null; this.draft.step = 'setup'; this.paint(); });
+    if (wantCap && !this.capLayer) this.capLayer = openLayer(() => { this.capLayer = null; this.draft.step = 'setup'; this.paint(); }, { escape: false });
     else if (!wantCap && this.capLayer) { const l = this.capLayer; this.capLayer = null; l.release(); }
     const n = (this.queue?.jobs || []).filter((j) => j.state === 'waiting' || j.running).length;
     const tab = (k, label) => h(`button.lm-tab${this.tab === k ? '.on' : ''}`, { type: 'button', role: 'tab', 'aria-selected': String(this.tab === k), dataset: { tab: k }, onclick: () => this.setTab(k) }, label);
@@ -333,7 +335,7 @@ export class LoraManager {
     const thumb = e.samples?.length ? h('img.lm-thumb', { src: e.samples[e.samples.length - 1].url, alt: '', loading: 'lazy' }) : null; // batch 45: no first-letter box, only a real preview picture
     const bits = [e.familyName, e.trigger ? `“${e.trigger}”` : (e.mine ? 'trigger unknown' : null), e.size ? fmtSize(e.size) : null, e.date ? day(e.date) : null].filter(Boolean);
     const fav = !!e.prefs?.fav;
-    const star = this.selecting ? null : h(`span.lm-star${fav ? '.on' : ''}`, { role: 'button', tabindex: '0', 'aria-label': fav ? 'Remove from favorites' : 'Add to favorites', dataset: { act: 'lm-fav' },
+    const star = this.selecting ? null : h(`span.lm-star${fav ? '.on' : ''}`, { role: 'button', tabindex: '0', 'aria-label': fav ? 'Remove from Favorites' : 'Add to Favorites', dataset: { act: 'lm-fav' },
       onclick: (ev) => { ev.stopPropagation(); this.setFav(e, !fav); },
       onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); this.setFav(e, !fav); } } }, h(`i.i.i-star${fav ? '-fill' : ''}`));
     return h(`button.lm-row${on ? '.on' : ''}`, { type: 'button', dataset: { key: e.key }, 'aria-pressed': this.selecting ? String(on) : undefined,
@@ -384,12 +386,12 @@ export class LoraManager {
       h('label.lm-field', {}, h('span', {}, 'Name shown (the file keeps its name)'), nameIn),
       h('label.lm-field', {}, h('span', {}, 'Note (shows as a tag in the list)'), noteIn),
       h('div.lm-go2', {},
-        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.setFav(e, !e.prefs?.fav) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to favorites'),
+        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.savePrefs(e, { fav: !e.prefs?.fav, label: nameIn.value, note: noteIn.value }) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to Favorites'),
         h('button.btn', { type: 'button', dataset: { act: 'lm-prefs-save' }, onclick: () => this.savePrefs(e, { label: nameIn.value, note: noteIn.value }, 'Saved') }, 'Save')));
     const about = h('div.lm-card.lm-about', {}, h('div.lm-sub', {}, 'About this LoRA'), loraCard(e));
     const facts = h('div.lm-card', {},
       kv('Model', e.familyName), kv('Trigger word', e.trigger || (e.mine ? 'unknown' : 'unknown (made elsewhere)')),
-      e.trigger && m.kind !== null ? kv('Use it like', useLine(e.trigger, m.classWord, m.kind).replace(/^Use it like: /, '')) : null,
+      e.trigger && m.kind !== null ? kv('Use it like', useLine(e.trigger, m.classWord, m.kind, m.about).replace(/^Use it like: /, '')) : null,
       kv('What it is', m.kind === 'style' ? 'Style' : m.kind === 'character' ? 'Character / object' : null),
       kv('Size', e.size ? fmtSize(e.size) : null), kv('Date', e.date ? `${day(e.date)} ${clock(e.date)}` : null),
       kv('Files', e.files.map((f) => f.split('/').pop()).join(', ')),
@@ -450,10 +452,10 @@ export class LoraManager {
     const name = h('input.lt-input', { placeholder: 'Name', 'aria-label': 'Name', oninput: (ev) => { st.name = ev.target.value; } });
     const pick = h('input', { type: 'file', accept: '.safetensors', hidden: true, onchange: (ev) => { st.file = ev.target.files[0] || null; if (st.file && !st.name) { st.name = st.file.name.replace(/\.safetensors$/i, ''); name.value = st.name; } fileBtn.textContent = st.file ? `${st.file.name} (${fmtSize(st.file.size)})` : 'Choose a .safetensors file'; } });
     const fileBtn = h('button.btn.lm-file', { type: 'button', dataset: { act: 'lm-choose' }, onclick: () => pick.click() }, 'Choose a .safetensors file');
-    const fam = h('select.lt-input', { 'aria-label': 'Model it is for', onchange: (ev) => { st.family = ev.target.value; } }, ...fams.map(([k, v]) => h('option', { value: k }, v)));
+    const fam = dropdown({ label: 'Model it is for', value: st.family, options: fams, onChange: (v) => { st.family = v; } });
     const go = h('button.btn.primary', { type: 'button', dataset: { act: 'lm-upload' }, onclick: () => send() }, 'Add');
     const el = h('div.sheet.lm-import', { role: 'dialog', 'aria-label': 'Add a LoRA' },
-      h('div.cl-grab', { 'aria-hidden': 'true' }), h('b.lm-sheet-t', {}, 'Add a LoRA'),
+      sheetHead('Add a LoRA', () => close()),
       fileBtn, pick, h('div.lt-label', {}, 'Name'), name, h('div.lt-label', {}, 'Model it is for'), fam,
       h('p.muted.lm-note', {}, 'It goes in ComfyUI\'s output/loras/concept/<model>/ folder with the LoRAs you trained, and shows up in the picker for that model.'),
       status, go);
@@ -478,12 +480,12 @@ export class LoraManager {
       xhr.send(st.file);
     };
     document.body.append(scrim, el);
-    lay = openLayer(() => close());
+    lay = openLayer(() => close(), { panel: el });
   }
 
   // ---- Train ----------------------------------------------------------------------
   newDraft() {
-    return { step: 'setup', files: [], name: '', kind: 'character', family: 'zimage', items: [], trigger: '', trigIn: '', classWord: '', busy: false, undo: null, sig: null, samplePrompts: [], settings: null, touched: {}, advOpen: false, error: '' };
+    return { step: 'setup', files: [], name: '', kind: 'character', about: '', family: 'zimage', items: [], trigger: '', trigIn: '', classWord: '', busy: false, undo: null, sig: null, samplePrompts: [], settings: null, touched: {}, advOpen: false, error: '' };
   }
 
   /** Models that can be trained now: AI Toolkit's, or only Z-Image (ComfyUI's node). */
@@ -492,7 +494,7 @@ export class LoraManager {
   /** The settings shown: defaults for kind / model / pictures, with what you changed kept. */
   settingsFor() {
     const d = this.draft;
-    const def = defaultSettings(d.kind, d.family, Math.max(d.items.length || d.files.length, 1));
+    const def = defaultSettings(d.kind, d.family, Math.max((d.step === 'setup' ? 0 : d.items.length) || d.files.length, 1)); // lora-17: in set-up the captioned set can be an older, smaller one
     const s = { ...def };
     for (const k of Object.keys(d.touched)) if (d.settings && k in d.settings) s[k] = d.settings[k];
     return cleanSettings(s, { kind: d.kind, family: d.family, pictures: d.files.length });
@@ -521,13 +523,13 @@ export class LoraManager {
       const clash = this.entries().find((e) => e.trigger && e.trigger.toLowerCase() === t.toLowerCase() && e.slug !== slug);
       const adv = triggerAdvice(t, slug); // batch 41 (item 229): a name-like or ordinary word does not bind
       trigAdv.hidden = adv.level === 'ok'; trigAdv.className = `lt-${adv.level === 'warn' ? 'warn' : 'note'} lt-trigadv`; trigAdv.textContent = adv.text;
-      useEl.textContent = useLine(t, d.classWord, d.kind);
+      useEl.textContent = useLine(t, d.classWord, d.kind, d.about);
       trigWarn.hidden = !clash;
       trigWarn.textContent = clash ? `"${clash.name}" already uses the trigger word "${t}". Two LoRAs with one trigger word get mixed up: change it.` : '';
     };
     const name = h('input.lt-input', { value: d.name, placeholder: 'e.g. Keeper (my character)', 'aria-label': 'Name', oninput: (e) => { d.name = e.target.value; upd(); } });
     queueMicrotask(upd);
-    const seg = (key, opts) => h('div.lt-seg', {}, ...opts.map(([v, label]) => h(`button${d[key] === v ? '.on' : ''}`, { type: 'button', dataset: { v }, onclick: () => { d[key] = v; this.paint(); } }, label)));
+    const seg = (key, opts) => h('div.lt-seg', {}, ...opts.map(([v, label]) => h(`button${d[key] === v ? '.on' : ''}`, { type: 'button', dataset: { v }, onclick: () => { d[key] = v; if (key === 'kind') d.about = ''; this.paint(); } }, label)));
     const video = d.family === 'wan22' ? 'A Wan 2.2 LoRA is for the Wan 2.2 video presets; it learns from still pictures. ' : '';
     this.body.replaceChildren(h('div.lm-train', {},
       h('div.lt-label', {}, h('span', {}, 'Pictures'), h('span', {}, `${d.files.length} of ${MIN}-${MAX}`)),
@@ -548,7 +550,7 @@ export class LoraManager {
       h('div.lt-label', {}, 'Base model'), h('div.lt-models', {}, seg('family', this.models().map(([k, m]) => [k, m.label]))),
       this.checklist(),
       this.toolkit ? this.advanced() : null,
-      d.family === 'flux3' ? h('p.lt-licence', { role: 'note', dataset: { act: 'lt-licence' } }, KLEIN_LICENCE) : null,
+      d.family === 'flux3' ? h('p.lt-license', { role: 'note', dataset: { act: 'lt-license' } }, KLEIN_LICENSE) : null,
       h('p.lt-note', {}, `${video}Qwen writes the captions on the PC, all in one style; you can check and edit them before training.${this.toolkit === false ? ' AI Toolkit is not set up on the PC, so ComfyUI\'s own (slow) training node trains it: one at a time, no queue.' : ''}`),
       d.error ? h('p.lt-err', { role: 'alert' }, d.error) : null,
       h('button.btn.primary.lt-go', { type: 'button', dataset: { act: 'lt-captions' }, onclick: () => this.captions() }, 'Next: captions')));
@@ -637,6 +639,9 @@ export class LoraManager {
   cwText() { const d = this.draft; return d.kind === 'style' ? '' : cleanClassWord(d.classWord); }
   withClass() { return [this.draft.trigger, this.cwText()].filter(Boolean).join(' '); }
 
+  /** A caption without Qwen, or for an emptied box: the trigger word still trains. */
+  plainCaption() { const d = this.draft; if (d.about) return d.about === 'place' ? `the ${d.trigger} place` : `doing the ${d.trigger} pose or effect`; return d.kind === 'style' ? `a picture in ${d.trigger} style` : `photo of ${this.withClass()}`; }
+
   /** The trigger word: the typed one, else made from the name. */
   trigText() { const d = this.draft; return cleanTrigger(d.trigIn) || defaultTrigger(slugify(d.name)); }
 
@@ -661,8 +666,9 @@ export class LoraManager {
           set(k, Number(e.target.value)); this.syncAdv(); e.target.value = String(this.settingsFor()[k]);
         } }));
     };
-    const res = h('label.lm-field', {}, h('span', {}, 'Resolution'), h('select.lt-input', { dataset: { key: 'resolution' }, onchange: (e) => { set('resolution', Number(e.target.value)); this.syncAdv(); } },
-      ...RESOLUTIONS.map((r) => h('option', { value: String(r), selected: s.resolution === r }, `${r} px${r === TRAINABLE[d.family]?.px ? ' (default)' : ''}`))));
+    const resDd = dropdown({ label: 'Resolution', value: s.resolution, options: RESOLUTIONS.map((r) => [r, `${r} px${r === TRAINABLE[d.family]?.px ? ' (default)' : ''}`]), onChange: (v) => { set('resolution', Number(v)); this.syncAdv(); } });
+    resDd.dataset.key = 'resolution';
+    const res = h('div.lm-field', {}, h('span', {}, 'Resolution'), resDd);
     const det = h('details.lm-adv', { open: d.advOpen, ontoggle: (e) => { d.advOpen = e.target.open; } },
       h('summary', {}, h('i.i.i-sliders-horizontal'), 'Advanced'),
       h('div.lm-grid', {},
@@ -686,7 +692,7 @@ export class LoraManager {
     const trigger = this.trigText();
     d.settings = this.settingsFor();
     const px = this.toolkit ? Math.max(d.settings.resolution, TRAINABLE[d.family].px) : 512;
-    const sig = JSON.stringify([d.slug, trigger, this.cwText(), d.kind, d.family, px, d.files.map((f) => f._key || `${f.name}|${f.size}|${f.lastModified}`)]);
+    const sig = JSON.stringify([d.slug, trigger, this.cwText(), d.kind, d.about, d.family, px, d.files.map((f) => f._key || `${f.name}|${f.size}|${f.lastModified}`)]);
     // item 172: the same pictures, name and trigger: keep the captions you edited, upload and caption nothing again
     if (d.items.length === d.files.length && d.sig === sig) { d.trigger = trigger; d.step = 'captions'; this.paint(); this.root.scrollTop = 0; return; }
     d.busy = true;
@@ -723,17 +729,25 @@ export class LoraManager {
         await this.captionAll((i) => { d.progEl.textContent = `Qwen is writing caption ${i + 1} of ${d.items.length}…`; });
       } catch (e) {
         // no Qwen: a plain caption with the trigger word still trains
-        for (const it of d.items) it.caption ||= d.kind === 'style' ? `a picture in ${d.trigger} style` : `photo of ${this.withClass()}`;
+        for (const it of d.items) it.caption ||= this.plainCaption();
         this.toast(`Qwen did not answer (${String(e.message || '').replace(/[\s.?!…]+$/, '')}). Plain captions were used: every caption is the same, so edit them if you like.`, 8000);
       }
       d.sig = sig;
-      if (!d.samplePrompts.length) d.samplePrompts = samplePromptTemplates(d.trigger, d.kind, d.classWord);
+      this.followPrompts();
       d.step = 'captions';
     } finally {
       d.busy = false;
       this.paint();
       if (d.step === 'captions') this.root.scrollTop = 0;
     }
+  }
+
+  /** lora-18: the preview prompts follow the trigger word, class word and kind; edited ones keep their text and only get the new trigger word. */
+  followPrompts() {
+    const d = this.draft, auto = samplePromptTemplates(d.trigger, d.kind, d.classWord, d.about), old = d.promptTrigger;
+    if (!d.samplePrompts.length || JSON.stringify(d.samplePrompts) === JSON.stringify(d.autoPrompts)) d.samplePrompts = [...auto];
+    else if (old && old !== d.trigger) { const re = new RegExp(`(?<![\\p{L}\\p{N}_-])${old}(?![\\p{L}\\p{N}_-])`, 'gu'); d.samplePrompts = d.samplePrompts.map((p) => p.replace(re, d.trigger)); }
+    d.autoPrompts = auto; d.promptTrigger = d.trigger;
   }
 
   /** Batch 36: Qwen captions every picture in one style; it stays loaded until the last one. */
@@ -750,7 +764,7 @@ export class LoraManager {
   }
   captionOne(i, hold = false) {
     const d = this.draft;
-    return askQwen('caption', { image: { filename: d.items[i].name, subfolder: d.folder, type: 'input' }, trigger: d.trigger, classWord: this.cwText(), kind: d.kind, hold });
+    return askQwen('caption', { image: { filename: d.items[i].name, subfolder: d.folder, type: 'input' }, trigger: d.trigger, classWord: this.cwText(), kind: d.kind, about: d.about, hold });
   }
 
   steps() { return this.toolkit ? this.draft.settings?.steps || this.settingsFor().steps : comfySteps(this.draft.items.length); }
@@ -772,10 +786,10 @@ export class LoraManager {
       try { await this.captionAll((i) => { all.lastChild.textContent = `Captioning ${i + 1} of ${d.items.length}…`; }); } catch (e) { this.toast(e.message, 6000); }
       this.paint();
     } }, h('i.i.i-sparkles.gm-icon', { 'aria-hidden': 'true' }), h('span', {}, 'Caption all with Qwen'));
-    const what = d.kind === 'style' ? 'what is shown, ending with the style word' : 'the trigger word first, then only what changes (pose, angle, light, background)';
+    const what = d.about === 'place' ? 'the trigger word for the place, then only the viewpoint, light and weather' : d.about === 'concept' ? 'who and where, with the trigger word standing for the pose or effect' : d.kind === 'style' ? 'what is shown, ending with the style word' : 'the trigger word first, then only what changes (pose, angle, light, background)';
     const n = this.steps();
     const head = h('div.lm-bar', {}, h('button.icon-btn', { type: 'button', 'aria-label': 'Back to set up', dataset: { act: 'lt-back' }, onclick: () => { d.step = 'setup'; this.paint(); } }, h('i.i.i-chevron-left')), h('b.lm-dname', {}, `Captions: ${d.name}`));
-    const kids = [head, h('p.lt-note', {}, `Trigger word: "${d.trigger}"${this.cwText() ? ` with the class word "${this.cwText()}"` : ''}. Use it in a prompt to bring in what the LoRA learned.`), h('p.lt-note.lt-useline', { dataset: { act: 'lt-useline' } }, useLine(d.trigger, d.classWord, d.kind)),
+    const kids = [head, h('p.lt-note', {}, `Trigger word: "${d.trigger}"${this.cwText() ? ` with the class word "${this.cwText()}"` : ''}. Use it in a prompt to bring in what the LoRA learned.`), h('p.lt-note.lt-useline', { dataset: { act: 'lt-useline' } }, useLine(d.trigger, d.classWord, d.kind, d.about)),
       h('div.lt-caphead', {}, h('span.muted', {}, `Captions (${d.items.length})`), all),
       d.qwenCaptioned ? h('p.lt-note.lt-capok', {}, h('i.i.i-check'), ` Qwen captioned all ${d.items.length} the same way: ${what}.${d.kind === 'style' ? '' : ` It never describes the ${d.kind === 'object' ? 'object' : 'subject'} itself, so the LoRA learns it.`}`) : null,
       h('div.lt-caps', {}, ...boxes)].filter(Boolean);
@@ -811,7 +825,7 @@ export class LoraManager {
 
   async writeCaptions() {
     const d = this.draft;
-    for (const it of d.items) await upload(new Blob([it.caption.trim() || `photo of ${this.withClass()}`], { type: 'text/plain' }), it.name.replace(/\.png$/i, '.txt'), d.folder);
+    for (const it of d.items) await upload(new Blob([it.caption.trim() || this.plainCaption()], { type: 'text/plain' }), it.name.replace(/\.png$/i, '.txt'), d.folder);
   }
 
   async queueJob(startNow) {
@@ -828,7 +842,8 @@ export class LoraManager {
     const prompts = cleanPrompts(d.samplePrompts);
     try {
       await this.writeCaptions();
-      await req('POST', '/api/train/jobs', { family: d.family, folder: d.folder, slug: d.slug, name: d.name, kind: d.kind, trigger: d.trigger, classWord: this.cwText(), pictures: d.items.length, images: d.items.map((it) => it.name), settings: d.settings, samplePrompts: prompts, startNow });
+      const job = await req('POST', '/api/train/jobs', { family: d.family, folder: d.folder, slug: d.slug, name: d.name, kind: d.kind, about: d.about, trigger: d.trigger, classWord: this.cwText(), pictures: d.items.length, images: d.items.map((it) => it.name), settings: d.settings, samplePrompts: prompts, startNow });
+      if (d.buildId) await this.builder.trainQueued(d.buildId, { slug: d.slug, family: d.family, trigger: d.trigger, createdAt: Number(job?.createdAt) || 0 });
     } catch (e) { d.error = e.message; return this.paint(); }
     this.toast(startNow ? `"${d.name}" is starting on the PC` : `"${d.name}" is in the queue`, 5000);
     this.draft = this.newDraft();
@@ -933,7 +948,7 @@ export class LoraManager {
     const times = [j.createdAt ? `Queued ${when(j.createdAt)}` : null, j.startedAt ? `started ${when(j.startedAt)}` : null, j.endedAt ? `ended ${when(j.endedAt)}` : null, j.startedAt && j.endedAt ? `took ${mins(j.startedAt, j.endedAt)}` : null].filter(Boolean).join(' · ');
     const est = j.state === 'waiting' && j.settings?.resolution ? ` · ${durationText(jobMinutes(j.family, j.settings, j.samplePrompts?.length || 0))}` : '';
     return h('div.lm-job', { dataset: { id: j.id, state: j.state } },
-      h('div.lm-job-top', {}, h('b', {}, j.name), h('span.lm-chip', { dataset: { state: j.state } }, STATE_TEXT[j.state] || j.state)),
+      h('div.lm-job-top', {}, h('b', {}, j.name), h('span.lm-state', { dataset: { state: j.state } }, STATE_TEXT[j.state] || j.state)),
       h('div.lm-meta', {}, `${FAMILIES[j.family] || j.family} · ${j.steps} steps${j.pictures ? ` · ${j.pictures} pictures` : ''}${est}`),
       j.running ? h('div.lt-prog.lm-prog', {}, h('div.lt-bar', {}, h('i', { style: `width:${pct}%` })),
         h('div.lt-row', {}, h('span', {}, j.value ? `Step ${j.value} of ${j.max}` : 'Loading the model…'), h('span', {}, left ? `${left} left` : ''))) : null,

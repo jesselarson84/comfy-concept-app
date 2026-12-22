@@ -6,10 +6,11 @@
 // Scrubbing shows the filmstrip picture while the timeline moves and the real
 // frame when it stops.
 import { h } from '../dom.js';
-import { layout, activeAt, opacityAt, gainAt, frameSize, PAD } from '../../lib/edit-model.js';
+import { layout, heard, activeAt, opacityAt, gainAt, frameSize, PAD } from '../../lib/edit-model.js';
 import { drawTitles } from './title-draw.js';
 
 const PRE = 0.4, PRELOAD = 2.5, KEEP = 8; // KEEP: players kept before an idle one is reused
+const MUSIC_WAIT = 4000; // ms Play waits at most for music that is still being decoded
 
 export class Stage {
   /** media: MediaStore. onState(): playing / paused changed. */
@@ -25,7 +26,8 @@ export class Stage {
     this.layers = h('div.ed-layers');
     this.frame = h('div.ed-frame', {}, this.layers, this.still, this.titles, this.msg);
     this.root = h('div.ed-stage', { onclick: () => this.toggle() }, this.frame);
-    this.musicNodes = []; this.musicBuf = new Map();
+    this.musicNodes = []; this.musicOn = new Set(); // clip ids started in this Play
+    this.musicBuf = new Map(); // url -> { p: Promise<AudioBuffer|null>, done }
     this.ro = new ResizeObserver(() => this.#fit());
     this.ro.observe(this.root);
   }
@@ -51,6 +53,13 @@ export class Stage {
     for (const p of this.players) p.id = null;
     for (const [id, img] of this.images) if (!doc.video.some((c) => c.id === id)) { img.remove(); this.images.delete(id); }
     this.T = Math.max(0, Math.min(this.T, Math.max(0, this.L.total - 0.05)));
+    this.#warmMusic();
+  }
+
+  /** A file arrived on this device (or failed): decode music ahead of Play, and join in when already playing. */
+  mediaChanged() {
+    this.#warmMusic();
+    if (this.started) this.#startMusic(this.run);
   }
 
   destroy() { this.pause(); this.seekToken++; this.ro.disconnect(); for (const p of this.players) { p.v.removeAttribute('src'); p.v.load(); p.v.remove(); } this.players = []; this.ctx?.close().catch(() => {}); this.ctx = null; }
@@ -67,37 +76,44 @@ export class Stage {
     p.gain.gain.value = 0;
   }
 
-  async #buffer(src) {
+  /** The decoded sound of a music file that is on this device, or null. Works before the first tap. */
+  #buffer(src) {
     const m = this.media.get(src);
     if (m?.state !== 'ready') return null;
-    if (!this.musicBuf.has(m.url)) this.musicBuf.set(m.url, fetch(m.url).then((r) => r.arrayBuffer()).then((b) => this.ctx.decodeAudioData(b)).catch(() => null));
-    return this.musicBuf.get(m.url);
-  }
-
-  async #startMusic(run) {
-    this.#stopMusic();
-    const total = this.L.total;
-    for (const c of this.doc.music) {
-      if (c.start >= total) continue;
-      const buf = await this.#buffer(c.src);
-      if (!buf || run !== this.run || !this.started) continue;
-      const T = this.ctx.currentTime - this.c0, end = Math.min(c.start + c.len, total);
-      if (end - T < 0.05) continue;
-      const node = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-      node.buffer = buf; node.connect(gain).connect(this.ctx.destination);
-      const at = (t) => this.c0 + t; // edit time -> audio clock
-      const g = gain.gain, fi = Math.min(c.fi, c.len), fo = Math.min(c.fo, end - c.start);
-      const level = (t) => c.vol * Math.min(1, fi ? (t - c.start) / fi : 1, fo ? (end - t) / fo : 1);
-      const from = Math.max(T, c.start);
-      g.setValueAtTime(Math.max(0, level(from)), at(from));
-      if (fi && from < c.start + fi) g.linearRampToValueAtTime(level(c.start + fi), at(c.start + fi));
-      if (fo && end - fo > from) g.setValueAtTime(c.vol, at(Math.max(end - fo, c.start + fi)));
-      if (fo) g.linearRampToValueAtTime(0, at(end));
-      node.start(at(from), c.in + (from - c.start), end - from);
-      this.musicNodes.push(node);
+    let b = this.musicBuf.get(m.url);
+    if (!b) {
+      this.decoder ||= new OfflineAudioContext(2, 1, 48000);
+      b = { done: false };
+      b.p = fetch(m.url).then((r) => r.arrayBuffer()).then((x) => this.decoder.decodeAudioData(x)).catch(() => null).finally(() => { b.done = true; });
+      this.musicBuf.set(m.url, b);
     }
+    return b;
   }
-  #stopMusic() { for (const n of this.musicNodes) { try { n.stop(); } catch {} } this.musicNodes = []; }
+  #warmMusic() { for (const c of this.doc?.music || []) this.#buffer(c.src); }
+
+  /** Start every music clip that is not playing yet in this Play (each as soon as it is decoded). */
+  #startMusic(run) { for (const c of this.doc.music) this.#startClip(c, run); }
+  async #startClip(c, run) {
+    const { len, fi, fo } = heard(c, this.L.total);
+    const buf = len > 0 && await this.#buffer(c.src)?.p;
+    if (!buf || run !== this.run || !this.started || this.musicOn.has(c.id)) return;
+    const T = this.ctx.currentTime - this.c0, end = c.start + len;
+    if (end - T < 0.05) return;
+    this.musicOn.add(c.id);
+    const node = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    node.buffer = buf; node.connect(gain).connect(this.ctx.destination);
+    const at = (t) => this.c0 + t; // edit time -> audio clock
+    const g = gain.gain;
+    const level = (t) => c.vol * Math.min(1, fi ? (t - c.start) / fi : 1, fo ? (end - t) / fo : 1);
+    const from = Math.max(T, c.start);
+    g.setValueAtTime(Math.max(0, level(from)), at(from));
+    if (fi && from < c.start + fi) g.linearRampToValueAtTime(c.vol, at(c.start + fi));
+    if (fo && end - fo > from) g.setValueAtTime(c.vol, at(end - fo));
+    if (fo) g.linearRampToValueAtTime(0, at(end));
+    node.start(at(from), c.in + (from - c.start), end - from);
+    this.musicNodes.push(node);
+  }
+  #stopMusic() { for (const n of this.musicNodes) { try { n.stop(); } catch {} } this.musicNodes = []; this.musicOn.clear(); }
 
   // ---------- players and pictures ----------
   #ready(c) { return this.media.get(c.src)?.state === 'ready'; }
@@ -127,7 +143,7 @@ export class Stage {
     if (c.kind === 'image') {
       let img = this.images.get(c.id);
       if (!img) { img = h('img.ed-layer', { alt: '', draggable: false }); this.images.set(c.id, img); this.layers.append(img); }
-      if (m?.state === 'ready' && img.getAttribute('src') !== m.url) img.src = m.url;
+      if (m?.state === 'ready' && img.getAttribute('src') !== m.url) { img.src = m.url; img.classList.toggle('see-through', !!m.alpha); }
       return { el: img, image: true, c };
     }
     const p = this.#player(c, busy);
@@ -214,6 +230,7 @@ export class Stage {
     const m = this.media.get(c.src);
     const w = this.frame.clientWidth, ht = this.frame.clientHeight;
     const base = { opacity: opacityAt(this.doc, c, t) };
+    el.classList.toggle('see-through', !!m.alpha);
     if (c.kind === 'image') { Object.assign(el.style, base, { backgroundImage: `url(${m.url})`, backgroundSize: 'contain', backgroundPosition: 'center', width: `${w}px`, height: `${ht}px`, left: '0', top: '0' }); return; }
     // one filmstrip cell is a 16:9 centre crop of the picture: drawn where that crop sits
     const aspect = m.width / m.height || 16 / 9, fit = Math.min(w / aspect, ht), pw = fit * aspect, ph = fit;
@@ -236,6 +253,13 @@ export class Stage {
     this.seekToken++;
     this.playing = true; this.started = false; this.#noStills(); this.onState();
     const t = this.T;
+    // music about to be heard that is still being decoded: a moment's wait, not a silent start
+    const late = this.doc.music.filter((c) => c.start < t + 5 && c.start + c.len > t).map((c) => this.#buffer(c.src)).filter((b) => b && !b.done);
+    if (late.length) {
+      this.#say('Getting the music ready…');
+      await Promise.race([Promise.all(late.map((b) => b.p)), new Promise((r) => setTimeout(r, MUSIC_WAIT))]);
+      if (!this.playing || run !== this.run) return;
+    }
     const on = activeAt(this.doc, t), busy = new Set(on.map((c) => c.id));
     const loaded = on.map((c) => this.#load(c, t, busy));
     this.#paint(loaded.map((x) => ({ el: x.el, o: opacityAt(this.doc, x.c, t) })));

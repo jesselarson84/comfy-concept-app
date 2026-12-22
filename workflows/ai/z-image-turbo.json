@@ -4,7 +4,7 @@
   "label": "Z-Image Turbo Text to Image",
   "menuPath": "Image/Text to Image/Z-Image Turbo",
   "menuOrder": 1,
-  "source": "ComfyUI-AIWorkflowMenu image/z_image_turbo.json (converted to API format with the ComfyUI 1.59.10 frontend); batch 34: Refine + upscale from Z-Image_wRefine_Upscale.json (1.5x second pass at denoise 0.3, then Ultimate SD Upscale 2x at 0.2 with 4x-UltraSharp; 1024 px tiles: same look as the reference 512 px tiles, 48 s instead of 66 s on the 5080), switched off by default",
+  "source": "ComfyUI-AIWorkflowMenu image/z_image_turbo.json (converted to API format with the ComfyUI 1.59.10 frontend); batch 34: Refine + upscale from Z-Image_wRefine_Upscale.json (1.5x second pass at denoise 0.3, then Ultimate SD Upscale 2x at 0.2, first with 4x-UltraSharp, since 2026-12-22 with RealESRGAN x4plus (free to use, same look in a side by side test); 1024 px tiles: same look as the reference 512 px tiles, 48 s instead of 66 s on the 5080), switched off by default",
   "output": "image",
   "description": "Fast, photographic pictures from a prompt. Refine + upscale (off by default) gives a sharper picture 3x the size.",
   "size": {
@@ -15,6 +15,11 @@
    "min": 512,
    "max": 2048,
    "multiple": 16
+  },
+  "outputScale": {
+   "param": "refine",
+   "is": true,
+   "factor": 3
   },
   "params": {
    "refine": {
@@ -33,7 +38,7 @@
      "true": "On"
     },
     "span2": true,
-    "info": "Off (the default): one pass at the size you pick, a few seconds. On: a second pass at 1.5x the size with a light redraw (sharper faces, hands and textures), then a 2x tiled upscale with Ultimate SD Upscale, so 1024 x 1024 comes out 3072 x 3072. About 50 s per picture on the PC."
+    "info": "Off (the default): one pass at the size you pick, a few seconds. On: a second pass at 1.5x the size with a light redraw (sharper faces, hands and textures), then a 2x tiled upscale with Ultimate SD Upscale, so 1024 x 1024 comes out 3072 x 3072. About 50 s per picture on the PC at 1K, about 9 minutes at 4K (6144 x 6144)."
    },
    "refineDenoise": {
     "node": "57:44",
@@ -332,11 +337,11 @@
   },
   "57:40": {
    "inputs": {
-    "model_name": "4x-UltraSharp.safetensors"
+    "model_name": "RealESRGAN_x4plus.safetensors"
    },
    "class_type": "UpscaleModelLoader",
    "_meta": {
-    "title": "Refine: upscale model (4x-UltraSharp)"
+    "title": "Refine: upscale model (RealESRGAN x4plus)"
    }
   },
   "57:41": {

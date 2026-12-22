@@ -81,14 +81,18 @@ export class MaskEditor {
     new ResizeObserver(() => { if (!this.ov.root.hidden) this.refit(); }).observe(s);
   }
 
-  /** Opens for a picture (LoadImage ref). Same picture -> the painting is kept. */
-  async open(sourceRef, onDone) {
+  /**
+   * Opens for a picture (LoadImage ref). Same picture -> the painting is kept.
+   * mask: the slot's mask; one this editor did not paint (Reuse, batch Edit, a reload) is loaded as paint first.
+   */
+  async open(sourceRef, mask, onDone) {
     this.onDone = onDone;
     this.ov.show();
     // Batch 42: `source` is set only after the picture loaded, so a failed load can be retried.
     // The slot's 'clear' sets forget(): Paint then starts a blank mask instead of the old strokes.
-    if (this.source !== sourceRef || this.cleared) {
-      this.cleared = false;
+    const load = (mask || null) !== (this.mask || null);
+    if (this.source !== sourceRef || this.cleared || load) {
+      this.cleared = false; this.mask = null;
       this.undo = []; this.undoBtn.disabled = true; this.dirty = false;
       await new Promise((res, rej) => { this.img.onload = res; this.img.onerror = () => rej(new Error('Could not load the picture')); this.img.src = inputViewUrl(sourceRef); })
         .catch((e) => { toast(e.message); this.ov.close(); throw e; });
@@ -98,11 +102,31 @@ export class MaskEditor {
       this.layer.style.width = `${this.w}px`; this.layer.style.height = `${this.h}px`;
       this.ctx = this.canvas.getContext('2d', { desynchronized: true });
       this.userView = false;
+      if (mask) {
+        const img = new Image();
+        try { await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = inputViewUrl(mask); }); this.ctx.drawImage(this.#asPaint(img).canvas, 0, 0); this.mask = mask; } catch { toast('Could not load the old mask'); }
+      }
     }
     this.refit(true);
   }
 
-  /** Batch 42: the slot's 'clear' on this picture: the next open() starts blank. */
+  /** A black/white mask picture as paint at the picture's size; n = painted pixels. */
+  #asPaint(img) {
+    const canvas = h('canvas'); canvas.width = this.w; canvas.height = this.h;
+    const c = canvas.getContext('2d', { willReadFrequently: true });
+    c.drawImage(img, 0, 0, this.w, this.h);
+    const d = c.getImageData(0, 0, this.w, this.h);
+    let n = 0;
+    for (let i = 0; i < d.data.length; i += 4) {
+      const on = d.data[i] > 127;
+      d.data[i] = 0xfd; d.data[i + 1] = 0x99; d.data[i + 2] = 0x03; d.data[i + 3] = on ? 255 : 0; // PAINT
+      if (on) n++;
+    }
+    c.putImageData(d, 0, 0);
+    return { canvas, n };
+  }
+
+  /** Batch 42: the slot's 'clear' on this picture: the next open() starts from what the slot holds (nothing). */
   forget() { this.cleared = true; }
 
   refit(force) {
@@ -209,21 +233,11 @@ export class MaskEditor {
     try {
       const blob = await samSelect(this.source, [{ x: p.x, y: p.y }]);
       const bmp = await createImageBitmap(blob);
-      const tmp = h('canvas'); tmp.width = this.w; tmp.height = this.h;
-      const tc = tmp.getContext('2d', { willReadFrequently: true });
-      tc.drawImage(bmp, 0, 0, this.w, this.h);
-      const d = tc.getImageData(0, 0, this.w, this.h);
-      let n = 0;
-      for (let i = 0; i < d.data.length; i += 4) {
-        const on = d.data[i] > 127;
-        d.data[i] = 0xfd; d.data[i + 1] = 0x99; d.data[i + 2] = 0x03; d.data[i + 3] = on ? 255 : 0; // PAINT
-        if (on) n++;
-      }
+      const { canvas, n } = this.#asPaint(bmp);
       if (!n) { toast('Nothing found there - try tapping the middle of the object'); return; }
-      tc.putImageData(d, 0, 0);
       this.pushUndo();
       this.ctx.globalCompositeOperation = 'source-over';
-      this.ctx.drawImage(tmp, 0, 0);
+      this.ctx.drawImage(canvas, 0, 0);
     } catch (e) { toast(e.message, 6000); } finally {
       dot.remove();
       this.selecting = false;
@@ -267,6 +281,8 @@ export class MaskEditor {
   /** Batch 40: X asks first when strokes were painted and not yet kept with Done. */
   async tryClose() {
     if (this.dirty && !(await confirmDialog('Discard the mask you painted? It has not been kept yet.', 'Discard'))) return;
+    // discarded strokes are gone: the next open() starts from the slot's mask again
+    if (this.dirty) this.forget();
     this.dirty = false;
     this.ov.close();
   }
@@ -318,8 +334,8 @@ export class MaskEditor {
 
 /** The block under the picture: mask preview, Paint, clear. */
 export class MaskSlot {
-  constructor(container, comfy) {
-    this.container = container; this.comfy = comfy;
+  constructor(container, comfy, onChange) {
+    this.container = container; this.comfy = comfy; this.onChange = onChange;
     this.editor = null;
     this.spec = null; this.source = undefined; this.value = null; this.preview = null;
   }
@@ -336,20 +352,24 @@ export class MaskSlot {
     if (src) pv.src = src;
     const empty = h('i.i.i-image.ref-empty', { 'aria-hidden': 'true', hidden: !!src });
     this.container.append(h('div.ref-slot.mask-slot', { dataset: { mask: spec.node } },
-      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Mask'), infoButton('Mask', spec.info || infoFor('mask'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.editor?.forget(); this.render(this.spec, this.source); } }, 'clear') : null),
+      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Mask'), infoButton('Mask', spec.info || infoFor('mask'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.editor?.forget(); this.render(this.spec, this.source); this.onChange?.(); } }, 'Clear') : null),
       h('div.ref-body', {}, pv, empty),
       h('div.ref-buttons.one', {}, h('button.btn', { type: 'button', dataset: { act: 'paint' }, disabled: !this.source, onclick: () => this.paint() }, 'Paint'))));
   }
+
+  /** A mask that was already painted (a result's, or the form's own put back): call after render() knows its picture. */
+  restore(value, preview = null) { this.value = value || null; this.preview = preview; this.render(this.spec, this.source); this.onChange?.(); }
 
   async paint() {
     if (!this.source) return;
     this.editor = this.editor || new MaskEditor();
     const source = this.source;
-    await this.editor.open(source, async (r) => {
+    await this.editor.open(source, this.value, async (r) => {
       const up = await this.comfy.uploadImage(r.file, 'mask.png');
       if (this.source !== source) return;
-      this.value = up.ref; this.preview = r.preview;
+      this.value = this.editor.mask = up.ref; this.preview = r.preview;
       this.render(this.spec, this.source);
+      this.onChange?.();
     }).catch(() => {});
   }
 

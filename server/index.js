@@ -56,7 +56,9 @@
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, probeComfy, ROOT } from './config.js';
 import crypto from 'node:crypto';
@@ -72,25 +74,26 @@ import { createTagger } from './tagger.js';
 import { createQwen } from './qwen.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
-import { createLoraBuilds } from './lora-builds.js';
+import { createLoraBuilds, kidBuild, keepBuildText } from './lora-builds.js';
 import { createLoraLibrary, LoraMeta, LoraPrefs } from './lora-library.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
-import { readBody, parseMultipart } from './multipart.js';
+import { readBody, parseMultipart, parseJsonBody } from './multipart.js';
 import { createComfyInfo } from './comfy-info.js';
 import { PresetStore } from './presets.js';
 import { GraphPresetStore, outputKind } from './graph-presets.js';
 import { detectControls } from '../app/js/lib/workflow-detect.js';
 import { isHeavy } from '../app/js/lib/memory-options.js';
+import { isLightRun } from '../app/js/lib/presets.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 import { isLegacyPreset, migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
 import { defaultPreset } from '../app/js/lib/preset-choice.js';
-import { historyOutputs, comfyOutputDir, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
+import { historyOutputs, createOutputDirMemo, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
 import { FolderStore } from './folders.js';
 import { saveToDrive, listDriveFolders, makeDriveFolder } from './drive.js';
 import { ProjectStore, KIND_DIRS, cleanFolder } from './projects.js';
 import { createFiler } from './filer.js';
-import { localPath, driveCopyOf, vanishedEntries, serveCopy } from './vanished.js';
+import { localPath, driveCopyOf, vanishedEntries, createPruneGuard, serveCopy } from './vanished.js';
 import { createPcSync } from './pc-sync.js';
 import { createScheduler } from './scheduler.js';
 import { createSam } from './sam.js';
@@ -106,20 +109,35 @@ const COMFY_SNIPPET = '<link rel="stylesheet" href="/comfy-tweaks.css" data-conc
 // Written to stdout/stderr, which start-background.vbs sends to data\server.log.
 const log = (...a) => console.error(new Date().toISOString(), ...a);
 
-const json = (res, status, body) => {
+const json = (res, status, body, { etag = false } = {}) => {
   if (status === 409 || status >= 500) log(`answered ${status}:`, body?.error || '', body?.detail || '');
   // Batch 43: Kid mode: any listed word in what a kid device is sent (another device's titles, names, prompts) is hidden.
   if (res.kidScrub) body = res.kidScrub(body);
   // Batch 43: a 413 keeps the connection (readBody drains the rest of the oversize body): "Connection: close" with
   // the body still coming reset the connection on Windows, so the client saw a network error, not the 413.
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body));
+  const text = JSON.stringify(body), head = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  const asked = res.req?.headers || {};
+  // etag: true (the History list): the phone keeps its copy and is told "304, not changed" instead of getting it all again.
+  if (etag) {
+    head.ETag = `W/"${crypto.createHash('sha1').update(text).digest('base64url')}"`;
+    head['Cache-Control'] = 'private, no-cache';
+    if (String(asked['if-none-match'] || '').split(',').some((t) => t.trim() === head.ETag)) { res.writeHead(304, { ...head, Vary: 'Accept-Encoding' }); return void res.end(); }
+  }
+  if (text.length < 8192) { res.writeHead(status, head); return void res.end(text); }
+  head.Vary = 'Accept-Encoding';
+  if (!/\bgzip\b/.test(asked['accept-encoding'] || '')) { res.writeHead(status, head); return void res.end(text); }
+  res.writeHead(status, { ...head, 'Content-Encoding': 'gzip' }); // sent now, so nothing else answers while it is being zipped
+  zlib.gzip(text, { level: 4 }, (e, z) => (e ? res.destroy() : res.end(z)));
 };
 
 /** Batch 43: what History / the batch keep of the device that made something: a hash of its cookie id, so the id itself
  *  (which IS the device's key) is never stored next to the results or sent to another device. */
 export const deviceTag = (id) => (id ? crypto.createHash('sha256').update(`cdev|${id}`).digest('base64url').slice(0, 16) : undefined);
 
-/** Batch 43: Kid mode: text a kid device may see only for its own results (Jesse, 2026-12-20). An entry made by
+/** A download's name in a header: headers hold Latin letters only (Node throws on the rest), so a plain copy plus the real name (RFC 5987). */
+export const attachmentNamed = (name) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`;
+
+/** Batch 43: Kid mode: text a kid device may see only for its own results (the owner's rule, 2026-12-20). An entry made by
  *  another device (or by none: older entries, desktop runs) keeps only what is not text written for or about it. */
 const KID_KEEP = ['id', 'sessionId', 'createdAt', 'promptId', 'workflow', 'seed', 'width', 'height', 'steps', 'strength', 'action', 'images', 'files', 'favorite', 'status', 'project', 'folder', 'source', 'origin', 'preview', 'clip'];
 export function kidEntry(e, tag) {
@@ -134,15 +152,35 @@ export function kidEntry(e, tag) {
 }
 /** Batch 43: every string in body with a listed word (hit(s) -> the word or null) -> a placeholder; lists of names drop it.
  *  Graphs are left as they are (a preset's negative prompt often lists such words on purpose; renders are checked anyway). */
+const HIDDEN_TEXT = 'Hidden by Kid mode';
 const GRAPH_KEYS = new Set(['workflow', 'graph', 'claudeGraph', 'controls', 'defaults', 'inputs', 'prompt_graph']);
 export function scrubText(body, hit, depth = 0) {
-  if (typeof body === 'string') return body.length > 2 && hit(body) ? 'Hidden by Kid mode' : body;
+  if (typeof body === 'string') return body.length > 2 && hit(body) ? HIDDEN_TEXT : body;
   if (!body || typeof body !== 'object' || depth > 40) return body;
   if (Array.isArray(body)) {
     if (body.length && body.every((x) => typeof x === 'string')) return body.filter((x) => !(x.length > 2 && hit(x)));
     return body.map((x) => scrubText(x, hit, depth + 1));
   }
   return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, GRAPH_KEYS.has(k) && v && typeof v === 'object' ? v : scrubText(v, hit, depth + 1)]));
+}
+/** Kid mode: ComfyUI's node list without the dropdown choices the word list hides (/models leaves them out too). Only the
+ *  choices change: old style [["a", "b"], {...}], new style ["COMBO", { options: ["a", "b"] }], and choices with their own inputs. */
+export function scrubObjectInfo(info, hit) {
+  const bad = (x) => typeof x === 'string' && x.length > 2 && !!hit(x);
+  const inputs = (groups) => Object.fromEntries(Object.entries(groups || {}).map(([g, set]) => [g, set && typeof set === 'object' && !Array.isArray(set) ? Object.fromEntries(Object.entries(set).map(([k, s]) => [k, spec(s)])) : set]));
+  function spec(s) {
+    if (!Array.isArray(s)) return s;
+    const [type, o, ...rest] = s;
+    if (s.length < 2) return Array.isArray(type) ? [type.filter((x) => !bad(x))] : s;
+    const out = o && typeof o === 'object' && !Array.isArray(o) ? { ...o } : o;
+    if (Array.isArray(out?.options)) out.options = out.options.filter((x) => !bad(x) && !bad(x?.key)).map((x) => (x?.inputs ? { ...x, inputs: inputs(x.inputs) } : x));
+    if ((Array.isArray(type) || Array.isArray(out?.options)) && bad(out?.default)) delete out.default; // it names a choice that is gone
+    return [Array.isArray(type) ? type.filter((x) => !bad(x)) : type, out, ...rest];
+  }
+  return Object.fromEntries(Object.entries(info || {}).map(([name, n]) => [name, n && typeof n === 'object' ? {
+    ...n, ...(n.input ? { input: inputs(n.input) } : {}),
+    ...(Array.isArray(n.output) ? { output: n.output.map((x) => (Array.isArray(x) ? x.filter((y) => !bad(y)) : x)) } : {}),
+  } : n]));
 }
 /** Batch 43: every string in a value (Qwen's answer), for the Kid mode text check. */
 export function stringsOf(v, out = [], depth = 0) {
@@ -154,12 +192,7 @@ export function stringsOf(v, out = [], depth = 0) {
 const KID_COMFY_GET = /^\/(?:api\/)?(?:view|history(?:\/[\w-]+)?|queue|prompt|object_info(?:\/[\w-]+)?|models(?:\/[\w-]+)?|system_stats|concept\/progress|ws|index\.html)?$/;
 const KID_COMFY_POST = /^\/(?:api\/)?(?:prompt|queue|interrupt|upload\/(?:image|mask))$/;
 
-/** Batch 42: JSON request body -> an object. `null`, numbers, strings ("null" etc.) are a 400, not a 500 later on body.x. */
-export function parseJsonBody(text) {
-  const b = JSON.parse(text);
-  if (b === null || typeof b !== 'object') throw Object.assign(new Error('Bad JSON: the body must be an object'), { status: 400 });
-  return b;
-}
+export { parseJsonBody };
 
 /**
  * Batch 42: is this request from another web page (CSRF / DNS-rebinding style)? True when the browser says
@@ -171,6 +204,20 @@ export function crossOriginRequest(req) {
   const o = req.headers.origin;
   if (o === undefined || o === '') return false;
   try { return new URL(o).host.toLowerCase() !== String(req.headers.host || '').toLowerCase(); } catch { return true; }
+}
+
+/**
+ * Is the app opened under one of its own names? A web page whose domain is re-pointed at this PC (DNS rebinding) sends
+ * its own name as Host AND Origin, so crossOriginRequest lets it through. Such a page needs a public domain name, so
+ * these are fine: localhost, any IP address (LAN, Tailscale 100.x), a bare PC name, *.ts.net, the endings no public
+ * domain can have, and cfg.allowedHosts. No Host at all (not a browser) is fine too.
+ */
+export function hostAllowed(req, allowed = []) {
+  const h = String(req.headers.host || '').trim();
+  if (!h) return true;
+  let name; try { name = new URL(`http://${h}`).hostname.toLowerCase().replace(/\.$/, ''); } catch { return false; }
+  if (net.isIP(name.replace(/^\[|\]$/g, '')) || !name.includes('.') || /\.(ts\.net|localhost|local|lan|home|internal|home\.arpa)$/.test(name)) return true;
+  return Array.isArray(allowed) && allowed.some((a) => String(a).trim().toLowerCase().replace(/\.$/, '') === name);
 }
 
 export function createApp(cfg, opts = {}) {
@@ -217,7 +264,7 @@ export function createApp(cfg, opts = {}) {
   const sseClients = new Set();
   // ComfyUI's output folder (delete, "From Comfy UI"): last good value cached in data/.
   const outDirCache = createOutputDirCache(cfg.dataDir);
-  const outputDirOf = () => comfyOutputDir(cfg, { cache: outDirCache, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  const outputDirOf = createOutputDirMemo(cfg, { cache: outDirCache, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.outputDirMemo || {}) });
   // Kid mode: content blocks on the kids' devices (server/kidsafe.js).
   kidsafe = opts.kidsafe || createKidSafe({
     cfg, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, qwen, log, outputDirOf,
@@ -228,7 +275,7 @@ export function createApp(cfg, opts = {}) {
 
   // Batch 12: desktop ComfyUI jobs into History (+ their workflows), and batches run by the PC.
   const sam = createSam({ getComfyUrl: () => cfg.comfyUrl, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.sam || {}) }); // batch 14: Select in the mask editor
-  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
+  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id, params) => memory.beforeQueue(id, id.startsWith('ai:') && isLightRun(presets.get(id)?.manifest, params || {}) ? { light: true } : await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
   // Premade thumbnails: made when a result is recorded, backfilled for everything else.
   const posters = opts.posters || createPosters({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.postersOptions || {}) });
   // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
@@ -238,7 +285,7 @@ export function createApp(cfg, opts = {}) {
   history.onChange = () => { posters.kick(); modelLite.kick(); covers.kick(); };
   // The video editor: edit projects, preview copies, export.
   const editor = createEditor({ cfg, ffmpeg: findFfmpeg(cfg, env || process.env), history, filer, projects, outputDirOf, kidsafe, log });
-  const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
+  const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id, mark) => scheduler.has(id, mark), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
   // availability), presets saved from the node view and workflows
@@ -334,7 +381,7 @@ export function createApp(cfg, opts = {}) {
     if (await editor.handle(req, res, url, json)) return;
     if (p === '/api/config' && req.method === 'GET') {
       const probe = await probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500);
-      return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes });
+      return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes, ...(cfg.configError && !req.kid ? { configError: cfg.configError } : {}) });
     }
     if (p === '/api/comfy/launch' && req.method === 'GET') return json(res, 200, await launcher.status());
     if (p === '/api/comfy/launch' && req.method === 'POST') { try { return json(res, 200, await launcher.launch()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
@@ -391,7 +438,7 @@ export function createApp(cfg, opts = {}) {
       // Batch 43: no device tags out; kid devices get the text of their own results only.
       const tag = deviceTag(req.deviceId);
       for (const s of sessions) s.entries = s.entries.map((e) => (req.kid ? kidEntry(e, tag) : (({ device, ...x }) => x)(e)));
-      return json(res, 200, { sessions });
+      return json(res, 200, { sessions }, { etag: !req.kid });
     }
     // ---- Batch 44: cover art for audio ----
     if (p === '/api/cover' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -407,17 +454,17 @@ export function createApp(cfg, opts = {}) {
       let t = null; try { t = await covers.tagged(ref, { kidDevice: !!req.kid }); } catch (e) { log(`covers: tagging ${ref.filename}: ${String(e.stderr || e.message).split('\n')[0]}`); }
       if (!t) { res.writeHead(302, { Location: `/comfy/view?${new URLSearchParams(ref)}`, 'Cache-Control': 'no-store' }); return res.end(); }
       const st = fs.statSync(t.path);
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': `attachment; filename="${t.name.replace(/"/g, '')}"`, 'Cache-Control': 'no-store' });
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': st.size, 'Content-Disposition': attachmentNamed(t.name), 'Cache-Control': 'no-store' });
       return req.method === 'HEAD' ? res.end() : fs.createReadStream(t.path).pipe(res);
     }
     if (p === '/api/cover/settings' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
-      let body; try { body = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      let body; try { body = parseJsonBody((await readBody(req, 4096)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       return json(res, 200, covers.setAuto(body.auto !== false));
     }
     if (p === '/api/cover' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
-      let body; try { body = JSON.parse((await readBody(req, 8192)).toString('utf8')); } catch { return json(res, 400, { error: 'Bad JSON' }); }
+      let body; try { body = parseJsonBody((await readBody(req, 8192)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
         if (body.action === 'remove') return json(res, 200, await covers.remove(body));
         if (body.action === 'use') return json(res, 200, await covers.use(body, body.from));
@@ -478,7 +525,7 @@ export function createApp(cfg, opts = {}) {
       try { body = parseJsonBody((await readBody(req, 256 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
       if (!ids.length) return json(res, 400, { error: 'Nothing to delete' });
-      const outputDir = await outputDirOf();
+      const outputDir = await outputDirOf({ fresh: true });
       if (!outputDir) return json(res, 409, { error: 'ComfyUI output folder is unknown, nothing was deleted. Set "comfyOutputDir" in config.local.json (see README).' });
       const { deleted, refused } = await deleteEntries(ids, outputDir);
       if (refused.length) log(`delete: ${refused.length} not deleted (${refused.slice(0, 3).map((x) => `${x.file || x.id}: ${x.reason}`).join('; ')})`);
@@ -512,6 +559,8 @@ export function createApp(cfg, opts = {}) {
       let body;
       try { body = parseJsonBody((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       delete body.origin; // Batch 42: server-only (pc-sync / scheduler); a client must not mark its entry "desktop" (that lifts the delete folder limit)
+      // A kid device sees the text of the jobs its History names, so it may only name jobs it queued itself.
+      if (req.kid && !ownJob(body.promptId, req.deviceId)) delete body.promptId;
       // Batch 11: the project of the picture it was made from (upscale / 3D / Use as
       // reference), else the current project, else Unsorted. Never what the client says.
       const from = history.get(body?.parent?.historyId) || history.get(body?.source);
@@ -542,10 +591,14 @@ export function createApp(cfg, opts = {}) {
       return json(res, 200, req.kid ? kidEntry(migrateHistoryEntry(e), deviceTag(req.deviceId)) : out);
     }
     // ---- Batch 12: desktop ComfyUI + batches ----
-    if (p === '/api/pc/now' && req.method === 'GET') return json(res, 200, await pcSync.now());
+    if (p === '/api/pc/now' && req.method === 'GET') {
+      const st = await pcSync.now();
+      // Kid devices: the prompt of their own jobs only (here and in the job's workflow below).
+      return json(res, 200, req.kid && st.running && !ownJob(st.running.promptId, req.deviceId) ? { ...st, running: { ...st.running, prompt: '' } } : st);
+    }
     {
       const jm = /^\/api\/pc\/job\/([\w-]+)$/.exec(p);
-      if (jm && req.method === 'GET') { const j = await pcSync.job(jm[1]); return j ? json(res, 200, j) : json(res, 404, { error: 'That workflow is no longer available' }); }
+      if (jm && req.method === 'GET') { const j = req.kid && !ownJob(jm[1], req.deviceId) ? null : await pcSync.job(jm[1]); return j ? json(res, 200, j) : json(res, 404, { error: 'That workflow is no longer available' }); }
     }
     // Batch 14: "Select" in the mask editor -> SAM 2 mask (PNG) for one or more taps.
     if (p === '/api/sam/select' && req.method === 'POST') {
@@ -626,7 +679,7 @@ export function createApp(cfg, opts = {}) {
           if (body.dry) return json(res, 200, { ...sc, entries: ids.length, edits: sc.kind === 'folder' ? 0 : editor.store.countIn(sc.ids) });
           let r = { deleted: [], refused: [] };
           if (ids.length) {
-            const outputDir = await outputDirOf();
+            const outputDir = await outputDirOf({ fresh: true });
             if (!outputDir) return json(res, 409, { error: 'ComfyUI output folder is unknown, nothing was deleted. Set "comfyOutputDir" in config.local.json (see README).' });
             r = await deleteEntries(ids, outputDir);
           }
@@ -670,8 +723,8 @@ export function createApp(cfg, opts = {}) {
       try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       try {
         if (p === '/api/kidsafe/pin') return json(res, 200, kidsafe.setPin(body, req.deviceId, req.kid)); // Batch 43: req.kid
-        if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body));
-        if (p === '/api/kidsafe/parent') { const { pin, ...action } = body; return json(res, 200, kidsafe.parent(pin, action, req.deviceId)); }
+        if (p === '/api/kidsafe/device') return json(res, 200, kidsafe.setThisDevice(req.deviceId, body, req.headers['user-agent']));
+        if (p === '/api/kidsafe/parent') { const { pin, ...action } = body; return json(res, 200, kidsafe.parent(pin, action, req.deviceId, req.headers['user-agent'])); }
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
@@ -730,19 +783,30 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/lora-builds' || p.startsWith('/api/lora-builds/')) {
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') { try { const t = (await readBody(req, 3 * 1024 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
+      const tag = deviceTag(req.deviceId);
+      // Builds from before the tag was kept: whoever made their first picture (History knows).
+      const madeBy = (b) => b.device || b.vars.map((v) => v.historyId && history.get(v.historyId)?.device).find(Boolean);
+      const bv = ({ device, ...b }) => (req.kid && madeBy({ ...b, device }) !== tag ? kidBuild(b) : b); // the tag never leaves the server
       const bm = /^\/api\/lora-builds\/([\w-]+)$/.exec(p);
       try {
         if (p === '/api/lora-builds' && req.method === 'GET') return json(res, 200, loraBuilds.list());
-        if (p === '/api/lora-builds' && req.method === 'POST') return json(res, 201, loraBuilds.create(body));
-        if (bm && req.method === 'GET') return json(res, 200, loraBuilds.get(bm[1]));
-        if (bm && req.method === 'PUT') return json(res, 200, loraBuilds.put(bm[1], body));
+        if (p === '/api/lora-builds' && req.method === 'POST') return json(res, 201, bv(loraBuilds.create(body, tag)));
+        if (bm && req.method === 'GET') return json(res, 200, bv(loraBuilds.get(bm[1])));
+        if (bm && req.method === 'PUT') {
+          const was = loraBuilds.get(bm[1]), sent = body.project ?? body;
+          if (req.kid && sent && typeof sent === 'object') body = { project: keepBuildText(sent, was, { own: madeBy(was) === tag, hidden: HIDDEN_TEXT }) };
+          return json(res, 200, bv(loraBuilds.put(bm[1], body, madeBy(was))));
+        }
         if (bm && req.method === 'DELETE') return json(res, 200, loraBuilds.remove(bm[1]));
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 30: LoRA training (AI Toolkit); batch 31: a queue with a start time ----
-    if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, trainer.status());
-    if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, trainer.view());
+    // Kid devices: the preview prompts of the LoRAs they queued themselves only.
+    const ownText = (o, device) => (req.kid && o?.samplePrompts && device !== deviceTag(req.deviceId) ? { ...o, samplePrompts: [] } : o);
+    const tv = (v) => { const one = (x) => ownText(x, trainer.deviceOf?.(x?.id)); return { ...one(v), ...(v?.jobs ? { jobs: v.jobs.map(one) } : {}) }; };
+    if (p === '/api/train/status' && req.method === 'GET') return json(res, 200, tv(trainer.status()));
+    if (p === '/api/train/queue' && req.method === 'GET') return json(res, 200, tv(trainer.view()));
     if (p.startsWith('/api/train') && req.method === 'POST') {
       let body = {};
       try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
@@ -753,19 +817,23 @@ export function createApp(cfg, opts = {}) {
         if (text.trim()) { const v = await kidsafe.checkText(text, req.deviceId, 'prompt'); if (!v.ok) return json(res, 403, { error: v.message, kidMode: true }); }
       }
       try {
-        if (p === '/api/train') return json(res, 202, await trainer.start(body)); // batch 30: start one now
-        if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body));
-        if (p === '/api/train/stop') return json(res, 200, trainer.stop());
-        if (p === '/api/train/remove') return json(res, 200, await trainer.remove(String(body.id || '')));
-        if (p === '/api/train/order') return json(res, 200, trainer.order(body.ids));
-        if (p === '/api/train/schedule') return json(res, 200, trainer.schedule(body.at ?? null));
-        if (p === '/api/train/start') return json(res, 200, await trainer.startNow());
-        if (p === '/api/train/clear') return json(res, 200, trainer.clearFinished());
+        if (p === '/api/train') return json(res, 202, tv(await trainer.start(body, deviceTag(req.deviceId)))); // batch 30: start one now
+        if (p === '/api/train/jobs') return json(res, 201, await trainer.add(body, deviceTag(req.deviceId)));
+        if (p === '/api/train/stop') return json(res, 200, tv(trainer.stop()));
+        if (p === '/api/train/remove') return json(res, 200, tv(await trainer.remove(String(body.id || ''))));
+        if (p === '/api/train/order') return json(res, 200, tv(trainer.order(body.ids)));
+        if (p === '/api/train/schedule') return json(res, 200, tv(trainer.schedule(body.at ?? null)));
+        if (p === '/api/train/start') return json(res, 200, tv(await trainer.startNow()));
+        if (p === '/api/train/clear') return json(res, 200, tv(trainer.clearFinished()));
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 31: the LoRA Manager's Library ----
-    if (p === '/api/loras' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.list()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
+    if (p === '/api/loras' && req.method === 'GET') { try {
+      const l = await loraLibrary.list();
+      const meta = (m) => { if (!m) return m; const { device, ...x } = m; return ownText(x, device); };
+      return json(res, 200, { ...l, loras: l.loras.map((e) => ({ ...e, meta: meta(e.meta) })) });
+    } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/loras/check' && req.method === 'GET') { try { return json(res, 200, await loraLibrary.check(url.searchParams.get('slug'), url.searchParams.get('family'))); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
     if (p === '/api/loras/import' && req.method === 'POST') {
       try { return json(res, 201, await loraLibrary.importFile(req, { family: url.searchParams.get('family'), name: url.searchParams.get('name'), replace: url.searchParams.get('replace') === '1' })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
@@ -794,7 +862,7 @@ export function createApp(cfg, opts = {}) {
     if (req.method === 'POST' && p.startsWith('/api/memory/')) {
       let body = {};
       try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
-      if (p === '/api/memory/before-queue') { const id = String(body.workflow || 'default'); return json(res, 200, await memory.beforeQueue(id, await memoryFor(id))); }
+      if (p === '/api/memory/before-queue') { const id = String(body.workflow || 'default'); return json(res, 200, await memory.beforeQueue(id, body.light === true ? { light: true } : await memoryFor(id))); }
       if (p === '/api/memory/settings') return json(res, 200, memory.setSettings(body));
     }
     // ---- the app's results: "From Comfy UI" grid + Save to Drive ----
@@ -922,10 +990,13 @@ export function createApp(cfg, opts = {}) {
     return copy ? serveCopy(req, res, copy) : false;
   }
   /** Entries whose files are gone from ComfyUI and Drive leave History (checked every 10 min). */
+  const pruneGuard = createPruneGuard({ dataDir: cfg.dataDir, history, log });
   async function pruneVanished() {
-    const outputDir = await outputDirOf().catch(() => null);
-    const ids = vanishedEntries({ history, filer, projects, outputDir, holds: (e) => !!kidsafe?.holds(e.promptId) });
+    if (history.locked) return [];
+    const outputDir = await outputDirOf({ fresh: true }).catch(() => null);
+    const ids = pruneGuard(vanishedEntries({ history, filer, projects, outputDir, holds: (e) => !!kidsafe?.holds(e.promptId) }), outputDir);
     if (!ids.length) return [];
+    pruneGuard.note(ids); // what they were stays in data/history-removed.jsonl
     pcSync.forget(ids.map((id) => history.get(id)?.promptId)); // never re-recorded from ComfyUI's history
     await history.remove(ids);
     await tagger.dropPreviews(ids);
@@ -954,6 +1025,7 @@ export function createApp(cfg, opts = {}) {
     const v = await kidsafe.checkGraph(body?.prompt, devId);
     if (!v.ok) return json(res, 403, { error: { type: 'kid_mode', message: v.message, details: '' }, node_errors: {}, kidMode: true });
     body.prompt = v.graph;
+    delete body.prompt_id; // ComfyUI picks the id: a chosen one could be another device's job
     let r;
     try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); } catch (e) { return json(res, 502, { error: { message: `ComfyUI unreachable: ${e.message}` }, node_errors: {} }); }
     const text = await r.text();
@@ -989,6 +1061,7 @@ export function createApp(cfg, opts = {}) {
     // metadata, is closed); ComfyUI's history and queue show this device's own jobs only, model lists pass the word list.
     const get = req.method === 'GET' || req.method === 'HEAD';
     if (!(get ? KID_COMFY_GET : req.method === 'POST' ? KID_COMFY_POST : /^$/).test(sub)) { json(res, 403, { error: 'Closed in Kid mode' }); return true; }
+    if (get && /^\/(api\/)?object_info(\/[\w-]+)?$/.test(sub)) { await kidObjectInfo(req, res, sub); return true; }
     if (get && /^\/(api\/)?(history(\/[\w-]+)?|queue|models(\/[\w-]+)?)$/.test(sub)) { await kidComfyJson(req, res, url, devId, sub); return true; }
     return false;
   }
@@ -1009,6 +1082,32 @@ export function createApp(cfg, opts = {}) {
     const tag = deviceTag(devId);
     return history.data.entries.some((e) => e.promptId === promptId && e.device === tag);
   }
+  /** ComfyUI's node list for a kid device: the file names the word list hides are left out of its dropdowns.
+   *  Megabytes, so the whole list is filtered and zipped once and kept until ComfyUI's answer or the word list changes. */
+  let kidInfo = { key: '', etag: '', gz: null };
+  async function kidObjectInfo(req, res, sub) {
+    const route = sub.replace(/^\/api\//, '/');
+    let r, raw;
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${route}`, { signal: AbortSignal.timeout(30000) }); raw = Buffer.from(await r.arrayBuffer()); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    if (!r.ok) return json(res, r.status, { error: `ComfyUI answered ${r.status}` });
+    const rules = kidsafe.wordRules().list.join('\n');
+    const key = crypto.createHash('sha256').update(raw).update(`|${route}|${rules}`).digest('base64url');
+    let hit = kidInfo.key === key ? kidInfo : null;
+    if (!hit) {
+      let d; try { d = JSON.parse(raw.toString('utf8')); } catch { return json(res, 502, { error: 'ComfyUI sent no JSON' }); }
+      const seen = new Map(); // the same choices stand in many nodes
+      const bad = (t) => { if (!seen.has(t)) seen.set(t, !!kidsafe.textHit(t)); return seen.get(t); };
+      const text = JSON.stringify(scrubObjectInfo(d, bad));
+      hit = { key, etag: `"kid-${key.slice(0, 24)}"`, gz: await new Promise((ok, no) => zlib.gzip(text, (e, z) => (e ? no(e) : ok(z)))) };
+      if (route === '/object_info') kidInfo = hit;
+    }
+    const head = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache', ETag: hit.etag, Vary: 'Accept-Encoding' };
+    if (String(req.headers['if-none-match'] || '').includes(hit.etag)) { res.writeHead(304, head); return res.end(); }
+    const zip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const out = zip ? hit.gz : zlib.gunzipSync(hit.gz);
+    res.writeHead(200, { ...head, 'Content-Length': out.length, ...(zip ? { 'Content-Encoding': 'gzip' } : {}) });
+    res.end(req.method === 'HEAD' ? undefined : out);
+  }
   /** Batch 43: ComfyUI's history / queue / model lists for a kid device, filtered. */
   async function kidComfyJson(req, res, url, devId, sub) {
     const route = sub.replace(/^\/api\//, '/');
@@ -1024,8 +1123,20 @@ export function createApp(cfg, opts = {}) {
     return json(res, 200, d);
   }
 
+  const refusedHosts = new Set();
+  function hostOk(req) {
+    if (hostAllowed(req, cfg.allowedHosts)) return true;
+    const h = String(req.headers.host).slice(0, 100);
+    if (refusedHosts.size < 20 && !refusedHosts.has(h)) { refusedHosts.add(h); log(`refused: the app was opened as "${h}" (not in allowedHosts)`); }
+    return false;
+  }
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    // On every answer: no other site may show the app in a frame (the node view is a frame of our own), no guessing of file types.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    if (!hostOk(req)) { json(res, 403, { error: 'This address is not one of the app\'s own. Add it to "allowedHosts" in config.local.json on the PC to use it.' }); return; }
+    // One "/" and a path: "//x/..." or "http://..." would be read as another host here but passed on to ComfyUI as it is.
+    let url; try { if (!/^\/(?![/\\])/.test(req.url)) throw new Error(); url = new URL(req.url, 'http://localhost'); } catch { json(res, 400, { error: 'Bad URL' }); return; }
     try {
       // Batch 42: another web page (any site open on the PC / a tailnet device) must not drive the API.
       if (req.method !== 'GET' && req.method !== 'HEAD' && crossOriginRequest(req)) { json(res, 403, { error: 'Cross-origin request refused' }); return; }
@@ -1071,7 +1182,7 @@ export function createApp(cfg, opts = {}) {
   server.on('upgrade', (req, socket, head) => {
     // Batch 42: first thing: a client reset before ComfyUI answers 101 was an unhandled 'error' that killed node.
     socket.on('error', () => socket.destroy());
-    if (crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+    if (!hostOk(req) || crossOriginRequest(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
     upgraded.add(socket); socket.on('close', () => upgraded.delete(socket));
     if (req.url.startsWith('/comfy/')) {
       // Kid devices get no live preview frames (unchecked pictures); the app ignores them anyway.
@@ -1109,10 +1220,28 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // Batch 42: one stray error (a dropped socket, a rejected promise in a timer) must not take the whole server down.
   process.on('uncaughtException', (e) => log('uncaughtException (kept running):', e?.stack || e));
   process.on('unhandledRejection', (e) => log('unhandledRejection (kept running):', e?.stack || e));
+  /** Log the reason, then end (exit code 1): a server without its port, or without its data, must not live on. */
+  const quit = (why) => new Promise(() => process.stderr.write(`${new Date().toISOString()} ${why}\n`, () => process.exit(1)));
   const cfg = loadConfig();
+  // The port first, before any of data/ is read: a second copy of the app would work on the same History, batch and
+  // training queue. Requests that come in while the app loads wait for it. After a restart the port can take a moment.
+  let app = null;
+  const early = [];
+  const gate = http.createServer((...a) => (app ? app.server.emit('request', ...a) : early.push(['request', ...a])));
+  gate.on('upgrade', (...a) => {
+    if (app) return void app.server.emit('upgrade', ...a);
+    a[1].on('error', () => a[1].destroy());
+    early.push(['upgrade', ...a]);
+  });
+  const claim = () => new Promise((ok) => { gate.once('error', ok); gate.listen(cfg.port, cfg.host, () => { gate.off('error', ok); ok(null); }); });
+  let taken = await claim();
+  for (let i = 0; i < 3 && taken?.code === 'EADDRINUSE'; i++) { await new Promise((ok) => setTimeout(ok, 400)); taken = await claim(); }
+  if (taken) await quit(taken.code === 'EADDRINUSE' ? `Already running on port ${cfg.port} (or another program uses that port). This second start stops here.` : `Could not open port ${cfg.port}: ${taken.message}`);
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;
-  const { server, memory, tagger, filer, scheduler, startPc, startPrune, posters, modelLite } = createApp(cfg);
+  let made;
+  try { made = createApp(cfg); } catch (e) { await quit(`The app could not start: ${e.stack || e.message}`); }
+  const { memory, tagger, filer, scheduler, startPc, startPrune, posters, modelLite } = made;
   tagger.start(); // only in the real server (tests drive tagger.tick() themselves)
   filer.start();  // batch 11: files every output on Drive (tests drive filer.tick())
   scheduler.start_(); // batch 12: runs saved batches (tests drive scheduler.tick())
@@ -1120,12 +1249,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   posters.scan({ full: true }).catch(() => {}); // premade thumbnails for everything in History (once, then only new results)
   modelLite.scan({ full: true }).catch(() => {}); // light copies of every 3D result (once, then only new ones)
   startPrune();       // results gone from ComfyUI and Drive leave History (tests call pruneVanished())
-  server.listen(cfg.port, cfg.host, () => {
+  app = made;
+  for (const [event, ...a] of early.splice(0)) app.server.emit(event, ...a);
+  {
     console.log(`Comfy UI app:       http://${cfg.host}:${cfg.port}/`);
     console.log(`ComfyUI target:     ${cfg.comfyUrl}  (${probe.ok ? 'reachable' : 'NOT reachable yet - start Comfy Desktop'})`);
     console.log(`Workflows folder:   ${cfg.workflowsDir}`);
     console.log(`Projects folder:    ${cfg.projectsDir}`);
     memory.status({ fresh: true }).then((s) => console.log(`GPU / RAM:          ${s.hardware.gpu ? `${s.hardware.gpu.name} ${s.hardware.gpu.totalMB} MiB (${s.hardware.gpu.source})` : 'no GPU detected'} / ${s.hardware.ram.totalMB} MiB RAM -> memory profile "${s.profile.id}" (${s.profile.source})`)).catch(() => {});
     console.log(`Remote access:      tailscale serve --bg ${cfg.port}`);
-  });
+  }
 }
