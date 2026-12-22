@@ -74,6 +74,7 @@ test('the app is closed while the form is borrowed (batch Edit, a LoRA build): t
       await page.locator('.bs-more').first().click();
       await page.click('[data-act="edit"]:visible');
       await page.waitForSelector('#edit-bar:not([hidden])');
+      await page.evaluate(() => window.conceptApp.selectPreset('ai:qwen-2512-t2i')); // another preset for that job
     } else {
       await page.route('**/api/memory/before-queue', () => {}); // hangs
       page.evaluate(() => window.conceptApp.loraManager.builder.generate({ preset: 'ai:flux3-klein-t2i', prompt: 'job words', lora: { file: 'flux3/rough.safetensors' } })).catch(() => {});

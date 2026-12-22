@@ -679,7 +679,7 @@ function selectPreset(id, { remember = true } = {}) {
   current = workflows.find((w) => w.id === id) || null;
   carryInputs(prev, current);
   picker.setCurrent(current);
-  if (id && current && remember) localStorage.setItem('preset', id);
+  if (id && current && remember && !panel.held?.()) localStorage.setItem('preset', id);
   panel.setWorkflow(current);
   loraRow.setWorkflow(current); // batch 29
   // Optional slots (Wan start frame, Chatterbox voice sample) can stay empty.
