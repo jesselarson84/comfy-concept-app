@@ -38,7 +38,7 @@
      "true": "On"
     },
     "span2": true,
-    "info": "Off (the default): one pass at the size you pick, a few seconds. On: a second pass at 1.5x the size with a light redraw (sharper faces, hands and textures), then a 2x tiled upscale with Ultimate SD Upscale, so 1024 x 1024 comes out 3072 x 3072. About 50 s per picture on the PC."
+    "info": "Off (the default): one pass at the size you pick, a few seconds. On: a second pass at 1.5x the size with a light redraw (sharper faces, hands and textures), then a 2x tiled upscale with Ultimate SD Upscale, so 1024 x 1024 comes out 3072 x 3072. About 50 s per picture on the PC at 1K, about 9 minutes at 4K (6144 x 6144)."
    },
    "refineDenoise": {
     "node": "57:44",
