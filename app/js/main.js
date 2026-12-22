@@ -823,6 +823,9 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
     if (prompts?.length) { batch = prompts.length; r.notes = r.notes.filter((x) => !/batch/i.test(x)); }
     if (r.notes.length) toast(r.notes.join('; '), 6000);
   }
+  // A tiling picture (Grunge Map) is upscaled with wrapped edges; an add-on from before that gets the plain upscale.
+  let tiling = upscaleModel && ['both', 'x', 'y'].includes(params.tiling) ? params.tiling : null;
+  if (tiling && !(await comfyHasNode('ConceptWrapPad'))) { tiling = null; toast('4K edges may not tile cleanly: update the app\'s ComfyUI add-on, then restart ComfyUI', 8000); }
   if (reroll) batch = 1;
   // Batch 42: no seed node = every job would be the same graph: one run (variants by prompt still make one each).
   if (!c.seed.length && !prompts?.length) batch = 1;
@@ -843,7 +846,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
       if (ai.lora && loraRow.picks.length) workflow = injectLoras(workflow, ai.lora, loraRow.picks); // batch 29
       dropEmptyOptional(ai, workflow, filled);
     }
-    if (upscaleModel) workflow = withUpscale(workflow, upscaleModel, upscale);
+    if (upscaleModel) workflow = withUpscale(workflow, upscaleModel, upscale, tiling);
     return {
       workflow,
       meta: {
@@ -891,6 +894,11 @@ queue.addEventListener('change', (e) => {
 // (data/memory.json) is still honoured.
 async function loadMemorySettings() {
   try { memSettings = await api.getMemorySettings(); } catch {}
+}
+
+/** Does the PC's ComfyUI have this node? */
+async function comfyHasNode(name) {
+  try { return !!(await (await fetch(`/comfy/object_info/${name}`)).json())?.[name]; } catch { return false; }
 }
 
 /** Upscale models ComfyUI has installed (for 4K), from /object_info. */

@@ -392,7 +392,7 @@ export function checkInstalled(workflow, info, files = []) {
     if (!list.includes(norm(f.file))) missingModels.push({ file: f.file, where: `models/${f.folder}` });
   }
   const reasons = [];
-  if (missingNodes.length) reasons.push(`missing custom node${missingNodes.length > 1 ? 's' : ''}: ${missingNodes.join(', ')}`);
+  if (missingNodes.length) reasons.push(`missing custom node${missingNodes.length > 1 ? 's' : ''}: ${missingNodes.join(', ')}${missingNodes.some((n) => /^Concept[A-Z]/.test(n)) ? ' (update the app\'s ComfyUI add-on, then restart ComfyUI)' : ''}`);
   const unverified = missingModels.filter((m) => m.unverified), absent = missingModels.filter((m) => !m.unverified);
   if (absent.length) reasons.push(`needs download: ${[...new Set(absent.map((m) => m.file.split(/[\\/]/).pop()))].join(', ')}`);
   if (unverified.length) reasons.push(`cannot check ${unverified.length} model file(s) on a remote ComfyUI: ${unverified.map((m) => m.file).join(', ')}`);
