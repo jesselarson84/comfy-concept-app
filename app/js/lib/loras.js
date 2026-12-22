@@ -440,6 +440,16 @@ export function displayName(e) {
   return clean || String(e?.name || '');
 }
 
+/**
+ * lora-24: the name of a LoRA file in the picker and on its chip: the same one the Library shows. prefs: Library key -> { label }.
+ * A step checkpoint shares its LoRA's typed name, so it says which step it is.
+ */
+export function pickerName(file, prefs = {}) {
+  const p = parseLoraFile(file), key = `${p.dir ? `${p.dir}/` : ''}${p.base}`, own = Object.hasOwn(prefs, key) ? prefs[key] : null;
+  const name = displayName({ files: [file], name: loraName(file), prefs: own });
+  return own?.label && p.step !== null ? `${name} (step ${p.step})` : name;
+}
+
 /** A small type label: what the LoRA is for. From what the app knows, else from the name. '' when unsure. */
 export function loraType(e) {
   const k = e?.meta?.kind;

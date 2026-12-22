@@ -8,7 +8,7 @@
 import { h, toast } from './dom.js';
 import { openLayer } from './layers.js';
 import { loraInfoButton } from './lora-info-card.js';
-import { lorasFor, otherCount, loraName, FAMILIES, fmtStrength } from '../lib/loras.js';
+import { lorasFor, otherCount, pickerName, FAMILIES, fmtStrength } from '../lib/loras.js';
 
 const STORE = 'loraPicks.v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
@@ -22,6 +22,12 @@ export async function installedLoras() {
     if (!r.ok) throw new Error(String(r.status));
     return Array.isArray(j) ? j : [];
   } catch { const none = []; none.offline = true; return none; } // item 201 (2): the picker can say ComfyUI is unreachable
+}
+
+/** The names typed in the Library, by its keys ({} until the PC answered once). */
+let libPrefs = {};
+async function loadPrefs() {
+  try { const r = await fetch('/api/loras'); if (r.ok) libPrefs = Object.fromEntries(((await r.json()).loras || []).filter((e) => e.prefs).map((e) => [e.key, e.prefs])); } catch { /* the file names do */ }
 }
 
 class Sheet {
@@ -40,7 +46,7 @@ class Sheet {
 export class LoraSheet extends Sheet {
   /** open({ family, files, picks, onDone(picks), onTrain() }) */
   open({ family, files, picks, onDone, onTrain }) {
-    const list = lorasFor(files, family);
+    const list = lorasFor(files, family).map((l) => ({ ...l, name: pickerName(l.file, libPrefs) }));
     const chosen = new Map((picks || []).map((p) => [p.file, p.strength]));
     const items = h('div.lr-list');
     const paint = () => items.replaceChildren(...(list.length ? list.map((l) => {
@@ -66,7 +72,7 @@ export class LoraSheet extends Sheet {
       others ? h('p.muted.lr-sub', {}, `Only LoRAs made for this model are listed (${others} for other models hidden).`) : null,
       h('button.btn.primary.lr-done', { type: 'button', dataset: { act: 'lora-done' }, onclick: () => {
         const out = list.filter((l) => chosen.has(l.file)).map((l) => ({ file: l.file, strength: chosen.get(l.file) }));
-        this.close(); onDone(out);
+        this.close(); onDone(files?.offline ? picks || [] : out); // ComfyUI off: nothing was listed, so nothing was unpicked
       } }, 'Done')));
   }
 }
@@ -93,6 +99,7 @@ export class LoraRow {
     const all = load();
     if (all[this.family]?.length && this.files.length) { all[this.family] = all[this.family].filter((p) => this.files.includes(p.file)); save(all); }
     this.paint();
+    if (this.picks.length) loadPrefs().then(() => this.paint());
   }
 
   /** Item 201 (9): picks from a History item / a restored job: only LoRAs that still exist are set (ComfyUI off: kept as they are). */
@@ -109,14 +116,16 @@ export class LoraRow {
   set picks(list) { if (!this.family) return; const all = load(); all[this.family] = list || []; save(all); this.paint(); }
 
   paint() {
-    const chips = this.picks.map((p) => h('span.lr-chip', { dataset: { file: p.file } }, h('span.lr-chip-name', {}, loraName(p.file)), h('b', {}, fmtStrength(p.strength)),
-      h('button.lr-x', { type: 'button', 'aria-label': `Remove ${loraName(p.file)}`, onclick: () => { this.picks = this.picks.filter((x) => x.file !== p.file); } }, h('i.i.i-x'))));
+    const chips = this.picks.map((p) => h('span.lr-chip', { dataset: { file: p.file } }, h('span.lr-chip-name', {}, pickerName(p.file, libPrefs)), h('b', {}, fmtStrength(p.strength)),
+      h('button.lr-x', { type: 'button', 'aria-label': `Remove ${pickerName(p.file, libPrefs)}`, onclick: () => { this.picks = this.picks.filter((x) => x.file !== p.file); } }, h('i.i.i-x'))));
     this.root.replaceChildren(h('button.lr-btn', { type: 'button', dataset: { act: 'lora' }, onclick: () => this.open() }, h('i.i.i-plus'), 'LoRA'), ...chips);
   }
 
   async open() {
     if (!this.family) return;
-    this.files = await installedLoras();
+    // the typed names are nice to have: a slow answer does not hold up the list
+    [this.files] = await Promise.all([installedLoras(), Promise.race([loadPrefs(), new Promise((res) => setTimeout(res, 1500))])]);
+    this.paint();
     this.sheet.open({ family: this.family, files: this.files, picks: this.picks, onDone: (list) => { this.picks = list; }, onTrain: this.onTrain });
   }
 }
