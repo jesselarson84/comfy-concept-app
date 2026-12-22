@@ -196,3 +196,11 @@ test('ⓘ card times name the size they were measured at', () => {
     assert.match(load(id).manifest.params.upscale.info, /960x544/);
   }
 });
+
+test('Z-Image Refine and Camera Angles Sharpen use an upscale model that is free for commercial work', () => {
+  for (const id of ['z-image-turbo', 'wf-camera-angles']) {
+    const s = fs.readFileSync(new URL(`../../workflows/ai/${id}.json`, import.meta.url), 'utf8');
+    assert.match(s, /"model_name": "RealESRGAN_x4plus\.safetensors"/, id);
+    assert.doesNotMatch(s, /"model_name": "4x-UltraSharp/, id);
+  }
+});

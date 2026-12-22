@@ -246,13 +246,11 @@
    "url": "https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors",
    "presets": [
     "upscale-4x-model",
-    "wf-camera-angles",
-    "wf-photo-texture",
-    "z-image-turbo"
+    "wf-photo-texture"
    ],
    "required": false,
    "group": "Image",
-   "note": "Also used by the 4K resolution option and Z-Image Turbo Refine + upscale.",
+   "note": "Also used by the 4K resolution option.",
    "license": "CC BY-NC-SA 4.0 (non-commercial)"
   },
   {
@@ -260,11 +258,14 @@
    "folder": "upscale_models",
    "url": "https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors",
    "presets": [
-    "upscale-4x-model"
+    "upscale-4x-model",
+    "wf-camera-angles",
+    "z-image-turbo"
    ],
    "required": false,
    "group": "Image",
-   "note": "One of the upscale model choices (batch 29: the Real-ESRGAN video preset is retired)."
+   "note": "One of the upscale model choices; also used by Z-Image Turbo Refine + upscale and the Sharpen option of Camera Angles.",
+   "license": "BSD 3-Clause (the Real-ESRGAN project)"
   },
   {
    "file": "4x-ClearRealityV1.safetensors",

@@ -178,7 +178,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | CHORD | PBR Maps (CHORD) | research only |
 | FLUX.1 Dev / Fill, FLUX.1 ControlNet Union Pro 2.0 | Concept Looks (with FLUX.1 Dev), FLUX.1 Fill (inpaint, outpaint) | non-commercial |
 | FLUX.2 Klein base 9B + UltraTex | Texture a Model | non-commercial |
-| 4x-UltraSharp, Remacri | Model Upscale, Photo to Texture, Z-Image *Refine + upscale*, Camera Angles (*Sharpen*), the 4K size | CC BY-NC-SA 4.0, non-commercial |
+| 4x-UltraSharp, Remacri | Model Upscale, Photo to Texture, the 4K size | CC BY-NC-SA 4.0, non-commercial |
 | Hunyuan3D 2.1, HunyuanVideo 1.5 | Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model, HunyuanVideo 1.5 | not licensed in the EU, the UK or South Korea, results included |
 | Stable Audio 3 (its text encoder: Gemma terms) | Stable Audio 3 (SFX, Music), Smooth Edit Seams, Music Variation | commercial use under $1M yearly revenue, after registering |
 | DINOv3 encoders, BiRefNet v2 | Pixal3D, Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model, Texture a Model | DINOv3 License: check the terms for commercial use |
@@ -221,7 +221,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `qwen_image_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors) | every Qwen preset |
 | Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B (image upscale), SeedVR2 7B Video Upscale |
 | Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 (image and video) |
-| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | Model Upscale, Photo to Texture, the 4K resolution option, Z-Image Turbo *Refine + upscale* (batch 34), Camera Angles *Sharpen* (CC BY-NC-SA 4.0, non-commercial) |
+| Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | Model Upscale, Photo to Texture, the 4K resolution option (CC BY-NC-SA 4.0, non-commercial) |
 | Optional | `4x-ClearRealityV1.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/ClearRealityV1/resolve/main/4x-ClearRealityV1.safetensors) | Model Upscale (one of the model choices; Apache-2.0 on its model page, CC BY-NC-SA 4.0 on OpenModelDB: check the terms) |
 | Optional | `4x_NMKD-Siax_200k.pth` | `upscale_models` | [link](https://huggingface.co/LS110824/upscale/resolve/main/4x_NMKD-Siax_200k.pth) | Model Upscale (one of the model choices; WTFPL) |
 | Optional | `4x_foolhardy_Remacri.pth` | `upscale_models` | [link](https://huggingface.co/FacehugmanIII/4x_foolhardy_Remacri/resolve/main/4x_foolhardy_Remacri.pth) | Model Upscale (one of the model choices; CC BY-NC-SA 4.0, non-commercial) |
@@ -300,7 +300,7 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `byt5_small_glyphxl_fp16.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors) | HunyuanVideo 1.5 (with `qwen_2.5_vl_7b_fp8_scaled.safetensors` above) |
 | Optional | `hunyuanvideo15_vae_fp16.safetensors` (2.5 GB) | `vae` | [link](https://huggingface.co/Comfy-Org/HunyuanVideo_1.5_repackaged/resolve/main/split_files/vae/hunyuanvideo15_vae_fp16.safetensors) | HunyuanVideo 1.5 |
 | Optional | `sigclip_vision_patch14_384.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/sigclip_vision_384/resolve/main/sigclip_vision_patch14_384.safetensors) | HunyuanVideo 1.5 Image to Video |
-| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | Model Upscale (one of the model choices) |
+| Optional | `RealESRGAN_x4plus.safetensors` | `upscale_models` | [link](https://huggingface.co/Comfy-Org/Real-ESRGAN_repackaged/resolve/main/RealESRGAN_x4plus.safetensors) | Model Upscale (one of the model choices), Z-Image Turbo *Refine + upscale*, Camera Angles *Sharpen* (BSD 3-Clause) |
 
 ### Optional: Audio
 
