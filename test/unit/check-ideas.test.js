@@ -40,7 +40,7 @@ test('LTX Text to Video and Stable Audio 3 Music set their sound level right bef
   for (const id of ['sa3-small-music', 'sa3-medium-music']) {
     const wf = load(id), save = Object.values(wf).find((n) => /^SaveAudio/.test(n.class_type)), fin = wf[save.inputs.audio[0]];
     assert.equal(fin.class_type, 'ConceptAudioFinish', id);
-    assert.deepEqual([fin.inputs.level, fin.inputs.peak_db, fin.inputs.fade_in_ms, fin.inputs.fade_out_ms], ['peak', -1, 0, 0], id);
+    assert.deepEqual([fin.inputs.level, fin.inputs.peak_db, fin.inputs.fade_in_ms, fin.inputs.fade_out_ms], ['peak', -1.5, 0, 0], id); // MP3 encoding adds up to 0.5 dB: -1 in the file
   }
 });
 
