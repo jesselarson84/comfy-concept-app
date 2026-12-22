@@ -55,7 +55,8 @@ export async function startStack({ stepMs = 20, comfyDown = false, ollamaDown = 
   const projectsDir = path.join(driveRoot, 'My Drive', 'Creative', 'PROJECTS', 'ACTIVE');
   if (drive && projects) fs.mkdirSync(projectsDir, { recursive: true });
   // outputDir: a temp ComfyUI output folder for "From Comfy UI" (else none: history only).
-  const cfg = loadConfig({ comfyUrl, workflowsDir: wfDir, dataDir, ollamaUrl, driveDir, projectsDir, comfyOutputDir: outputDir || '', ...(memoryFile ? { memoryProfilesFile: memoryFile } : {}) });
+  // aiToolkitDir '': the PC's own config.local.json must not give a test the real AI Toolkit (tests that need one pass theirs).
+  const cfg = loadConfig({ aiToolkitDir: '', comfyUrl, workflowsDir: wfDir, dataDir, ollamaUrl, driveDir, projectsDir, comfyOutputDir: outputDir || '', ...(memoryFile ? { memoryProfilesFile: memoryFile } : {}) });
   const hw = { gpu, ram };
   const runSmi = async () => { if (!hw.gpu) throw Object.assign(new Error('not found'), { code: 'ENOENT' }); return `${hw.gpu.name}, ${hw.gpu.totalMB}, ${hw.gpu.freeMB}\n`; };
   const fakeOs = { totalmem: () => hw.ram.totalMB * 1048576, freemem: () => hw.ram.freeMB * 1048576 };

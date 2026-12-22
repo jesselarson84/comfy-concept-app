@@ -121,7 +121,8 @@ test('killed between writing the new file and the rename: the old file is whole,
     import { HistoryStore } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'server/history.js')).href)};
     fs.promises.rename = async () => { process.kill(process.pid, 'SIGKILL'); await new Promise(() => {}); };
     await new HistoryStore(${JSON.stringify(dir)}).add({ prompt: 'three' });`]);
-  assert.equal(child.signal, 'SIGKILL', String(child.stderr));
+  // Windows ends the process at once too, but reports an exit code and no signal
+  if (process.platform === 'win32') assert.notEqual(child.status, 0, String(child.stderr)); else assert.equal(child.signal, 'SIGKILL', String(child.stderr));
   assert.ok(fs.existsSync(f + '.tmp'), 'it did stop in between');
   assert.deepEqual(read(f), HIST);
   // half a .tmp (killed while writing it) does not matter either

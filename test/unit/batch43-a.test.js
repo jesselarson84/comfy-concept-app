@@ -31,9 +31,9 @@ function glb(png = PNG) {
 test('nsfw_check.py: long animations are sampled over the whole clip, last frame included', (t) => {
   let out;
   try {
-    out = execFileSync('python3', ['-I', '-c', `import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'server'))}); import nsfw_check as n; print(n.frame_indexes(5)); print(n.frame_indexes(100)); print(n.MAX_FRAMES)`], { encoding: 'utf8' });
+    out = execFileSync(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), ['-I', '-c', `import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, 'server'))}); import nsfw_check as n; print(n.frame_indexes(5)); print(n.frame_indexes(100)); print(n.MAX_FRAMES)`], { encoding: 'utf8' });
   } catch { t.skip('python3 not available'); return; }
-  const [short, long, max] = out.trim().split('\n');
+  const [short, long, max] = out.trim().split(/\r?\n/);
   assert.equal(short, '[0, 1, 2, 3, 4]');
   const idx = JSON.parse(long);
   assert.equal(idx[0], 0); assert.equal(idx.at(-1), 99, 'the last frame is checked');
