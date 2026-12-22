@@ -93,11 +93,11 @@ const loraRow = new LoraRow({ root: $('#lora-row'), onTrain: () => openLoras({ t
 const refs = new ReferenceSlots($('#refs'), comfy);
 const fileInputs = new FileInputs($('#file-inputs'), comfy, {
   onChange: () => saveSlots(),
-  // Batch 44: a 3D slot's "From Comfy UI": a model the app made (or any in Files) is copied into ComfyUI's input/3d
-  fromComfy: (slot, upload) => outputPicker.open({ kind: '3d', onPick: async (m) => {
+  // Batch 44: a slot's "From Comfy UI": a 3D model, video or sound from Files is copied into ComfyUI's input folder
+  fromComfy: (slot, upload) => outputPicker.open({ kind: slot.kind, onPick: async (m) => {
     try {
       const r = await fetch(viewUrl(m)); if (!r.ok) throw new Error(`Could not load ${m.filename} (${r.status})`);
-      await upload(new File([await r.blob()], m.filename, { type: 'model/gltf-binary' }));
+      await upload(new File([await r.blob()], m.filename, { type: slot.kind === '3d' ? 'model/gltf-binary' : r.headers.get('content-type') || '' }));
     } catch (e) { toast(e.message, 6000); }
   } }),
 });
@@ -231,6 +231,14 @@ async function leaveHistory() {
   historyView.close(true);
 }
 
+/** After Reuse on a phone: Files covers the form, so close it and show what was loaded. On a tablet Files stays. */
+async function formAfterReuse() {
+  if (!historyView.on || matchMedia('(min-width: 700px)').matches) return;
+  await afterBack(); // the picture's own Back entry goes first
+  if (historyView.on) { historyView.close(); await afterBack(); }
+  $('#prompt').scrollIntoView({ block: 'center' });
+}
+
 /** Made in desktop ComfyUI (the PC still has its workflow). */
 const isPcJob = (meta) => String(meta?.workflow || '').startsWith('desktop:') && !!meta?.promptId;
 /** The preset that made a result, by today's id. */
@@ -250,6 +258,7 @@ const viewer = new Viewer({
     if (presetGone(it.meta)) {
       panel.reuse({ prompt: it.meta.prompt, negative: it.meta.negative, seed: it.meta.seed }, opts);
       toast('The preset that made this is gone; only its prompt and seed were loaded', 6000);
+      if (!opts.keepRandom) await formAfterReuse();
       return false;
     }
     const wid = presetOf(it.meta);
@@ -259,6 +268,7 @@ const viewer = new Viewer({
     // batch 29; batch 40 (item 201): missing LoRA files are dropped. [] = made without one; not recorded (older results) = the picks stay
     if (Array.isArray(it.meta?.loras)) loraRow.restore(it.meta.loras);
       // Batch 43: a re-roll does not keep the old seed, so it does not name it.
+    if (!opts.keepRandom) await formAfterReuse();
     if (!opts.keepRandom) toast(it.meta?.seed !== undefined && it.meta?.seed !== null ? `Prompt + seed ${it.meta.seed} loaded` : 'Prompt loaded');
     return true;
   },
@@ -992,6 +1002,18 @@ $('#btn-clear').addEventListener('click', () => queue.clearFinished());
 
 // ---- thumbnails ------------------------------------------------------------
 let wasLocked = false;
+/** A session item and its other pictures. Those are views of the same item with another picture, so favorite, Keep and delete act on the result itself. */
+const otherPictures = new WeakMap();
+function picturesOf(x) {
+  if (!x.extraImages?.length) return [x];
+  let views = otherPictures.get(x);
+  if (!views) otherPictures.set(x, (views = new Map()));
+  return [x, ...x.extraImages.map((image, i) => {
+    const key = `${x.key}:${image.subfolder || ''}/${image.filename}`;
+    if (!views.has(key)) { const own = { key, image, imgNo: i + 2 }; views.set(key, new Proxy(x, { get: (t, k) => (Object.hasOwn(own, k) ? own[k] : t[k]) })); }
+    return views.get(key);
+  })];
+}
 function paintThumbs() {
   const live = () => queue.items.filter((x) => !x.deleted); // deleted from the viewer's trash
   renderThumbs($('#thumbs'), live(), (it) => {
@@ -1005,8 +1027,9 @@ function paintThumbs() {
       return;
     }
     if (!it.image) { if (it.error) toast(it.error, 8000); return; }
-    const done = live().filter((x) => x.image);
-    viewer.open(live, done.indexOf(it));
+    // every picture of a result, like Files (a result with several showed only its first one)
+    const pics = () => live().filter((x) => x.image).flatMap(picturesOf);
+    viewer.open(pics, pics().indexOf(it));
   }, modelThumbs);
   const locked = isLocked();
   // Batch 17: Claude's orange marks stay until the run finishes.

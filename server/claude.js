@@ -42,7 +42,7 @@
 // "pictures per message" setting (default 12; 1-200, all in one request: the API
 // takes up to 600 a request). Chat may also load pictures, add variations to the
 // batch (not started) and, on the LoRA Train tab only, write the job's preview
-// prompts (set_sample_prompts). Haiku is gone: Opus 5.5 (default) or Sonnet 5.5.
+// prompts (set_sample_prompts). Haiku is gone: Opus 5.6 (default) or Sonnet 5.6.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,13 +52,15 @@ import { matches, entryTags } from '../app/js/lib/history-filter.js';
 import { RATIOS, ASPECT_GRID } from '../app/js/lib/aspect.js';
 import { cleanPrompts } from '../app/js/lib/loras.js';
 
-export const MODELS = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5' };
-const NAMES = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-opus-5-5': 'Opus 5.5' };
+export const MODELS = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6' };
+const NAMES = { 'claude-sonnet-5-6': 'Sonnet 5.6', 'claude-opus-5-6': 'Opus 5.6' };
 /** $ per million tokens: input, output, cache write (5 min), cache read. */
 export const PRICES = {
+  'claude-sonnet-5-6': { in: 2, out: 10, write: 2.5, read: 0.10 },
+  'claude-opus-5-6': { in: 4, out: 20, write: 5, read: 0.20 },
+  // Not to choose: what the API itself may step down to when a model declines (fallbacks: 'default').
   'claude-sonnet-5-5': { in: 2, out: 10, write: 2.5, read: 0.10 },
   'claude-opus-5-5': { in: 4, out: 20, write: 5, read: 0.20 },
-  // Not to choose: what the API itself may step down to when a model declines (fallbacks: 'default').
   'claude-opus-5': { in: 5, out: 25, write: 6.25, read: 0.50 },
   'claude-opus-4-8': { in: 5, out: 25, write: 6.25, read: 0.50 },
   'claude-sonnet-5': { in: 2, out: 10, write: 2.5, read: 0.20 },
@@ -75,7 +77,7 @@ const err = (status, message, extra = {}) => Object.assign(new Error(message), {
 
 /** Dollars for one reply's usage (unknown models are priced as Opus, never as free). */
 export function costOf(model, usage = {}) {
-  const p = PRICES[model] || PRICES[Object.keys(PRICES).find((k) => String(model || '').startsWith(`${k}-2`))] || PRICES['claude-opus-5-5']; // -2…: a dated id
+  const p = PRICES[model] || PRICES[Object.keys(PRICES).find((k) => String(model || '').startsWith(`${k}-2`))] || PRICES['claude-opus-5-6']; // -2…: a dated id
   const n = (x) => (Number.isFinite(x) ? x : 0);
   return (n(usage.input_tokens) * p.in + n(usage.output_tokens) * p.out + n(usage.cache_creation_input_tokens) * p.write + n(usage.cache_read_input_tokens) * p.read) / 1e6;
 }
@@ -401,7 +403,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
   /**
    * One request from the phone. -> { reply, actions, model, costUsd, spentUsd, limitUsd, steps }
    * mode: prompt / question / chat / fix / files / variations; the model comes from the
-   * chat's switch or the Settings default (batch 31: Opus 5.5 or Sonnet 5.5, no Haiku).
+   * chat's switch or the Settings default (batch 31: Opus 5.6 or Sonnet 5.6, no Haiku).
    * question: answers only, with the look-only tools; the form is never changed.
    */
   async function ask(body = {}, ctx = {}) {
@@ -672,7 +674,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     // Batch 43: Kid mode: an answer with a word from the Kid mode list is not shown (nor what it would have changed).
     let shown = reply || 'Done.';
     if (ctx.textOk && !ctx.textOk([shown, ...variations.map((v) => `${v.label} ${v.changes?.prompt || ''}`), formChanges.prompt || '', ...(samplePrompts || []), buildEdit?.instruction || ''].join('\n'))) { formChangesClear(); actions.length = 0; shown = 'Kid mode hid this answer. Try asking a different way!'; }
-    return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.5' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
+    return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.6' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 
   return { status, ask, keys, spend, settings };

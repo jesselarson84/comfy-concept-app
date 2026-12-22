@@ -498,8 +498,8 @@ It uses the **Anthropic API**, which is billed separately from a Claude.ai subsc
   - The key is stored only on the PC, in `data\claude-key.json` (git-ignored). The phone never sees it.
   - Alternatively, set the `ANTHROPIC_API_KEY` environment variable on the PC before starting the app.
 - [ ] Set the app's **Monthly limit** in the same card (default **$50**). The app adds up the real cost of each request and pauses Claude for the rest of the month once the limit is reached.
-- [ ] *(Optional)* The **Model**: Opus 5.5 (default, strongest) or Sonnet 5.5 (about half the price). Building a workflow always uses Opus 5.5.
-- [ ] *(Optional)* **Pictures per message** (default 12, up to 200): how many selected pictures go with each message. The card shows what they add to each message (about $0.0055 a picture on Opus 5.5); raise it for a one-off job, then lower it again.
+- [ ] *(Optional)* The **Model**: Opus 5.6 (default, strongest) or Sonnet 5.6 (about half the price). Building a workflow always uses Opus 5.6.
+- [ ] *(Optional)* **Pictures per message** (default 12, up to 200): how many selected pictures go with each message. The card shows what they add to each message (about $0.0055 a picture on Opus 5.6); raise it for a one-off job, then lower it again.
 
 **Done when:** the Claude button shows in the top bar, and asking it a question gets an answer.
 

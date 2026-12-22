@@ -23,8 +23,8 @@ after(async () => { await s?.close(); });
 
 test('cost: input, output, cache write and cache read at each model\'s price', () => {
   const u = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 };
-  assert.equal(costOf('claude-opus-5-5', u), 4 + 20 + 5 + 0.2);
-  assert.equal(costOf('claude-sonnet-5-5', u), 2 + 10 + 2.5 + 0.1);
+  assert.equal(costOf('claude-opus-5-6', u), 4 + 20 + 5 + 0.2);
+  assert.equal(costOf('claude-sonnet-5-6', u), 2 + 10 + 2.5 + 0.1);
   assert.equal(costOf('claude-mystery', { output_tokens: 1e6 }), 20, 'unknown model priced like Opus, never free');
 });
 
@@ -63,7 +63,7 @@ test('key: saved on the PC with no way to read it back; env var works too', asyn
   assert.match(gi, /^data\/$/m); assert.match(gi, /claude-key\.json/); assert.match(gi, /claude-spend\.json/);
 });
 
-test('settings (batch 31): off by default, $50, Opus 5.5, 12 pictures; limits checked; no Haiku', async () => {
+test('settings (batch 31): off by default, $50, Opus 5.6, 12 pictures; limits checked; no Haiku', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-set-'));
   const st = new ClaudeSettings(dir);
   assert.deepEqual(st.get(), { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 });
@@ -75,7 +75,7 @@ test('settings (batch 31): off by default, $50, Opus 5.5, 12 pictures; limits ch
   assert.throws(() => st.set({ maxPictures: 201 }), /1 to 200/);
   assert.throws(() => st.set({ maxPictures: 2.5 }), /1 to 200/);
   assert.equal(st.set({ maxPictures: 100 }).maxPictures, 100);
-  // a Haiku saved before batch 31 becomes Opus 5.5
+  // a Haiku saved before batch 31 becomes Opus 5.6
   fs.writeFileSync(path.join(dir, 'claude-settings.json'), JSON.stringify({ enabled: true, limitUsd: 20, defaultModel: 'haiku' }));
   assert.deepEqual(st.get(), { enabled: true, limitUsd: 20, defaultModel: 'opus', maxPictures: 12 });
 });
@@ -124,7 +124,7 @@ test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached
   const reqs = await requests();
   assert.equal(reqs.length, 3);
   const b = reqs[0].body;
-  assert.equal(b.model, 'claude-sonnet-5-5');
+  assert.equal(b.model, 'claude-sonnet-5-6');
   assert.deepEqual(b.thinking, { type: 'adaptive' });
   assert.equal(b.output_config.effort, 'medium');
   assert.ok(b.max_tokens <= 16000);
@@ -162,9 +162,9 @@ test('Opus: effort high for fix / files, server-side fallback on, workflow tools
   await reset();
   const r = await ask({ mode: 'fix', text: 'The hands look melted', pictures: [{ media: 'image/jpeg', data: Buffer.from('fakejpeg').toString('base64'), image: { filename: 'a.png', subfolder: 'concept-app', type: 'output' }, meta: { prompt: 'a mech', seed: 48213, workflow: 'ai:klein-4b-t2i', width: 1152, height: 2048, steps: 4 } }] });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.model, 'opus', 'the default model (Opus 5.5)');
+  assert.equal(r.body.model, 'opus', 'the default model (Opus 5.6)');
   const b = (await requests())[0].body;
-  assert.equal(b.model, 'claude-opus-5-5');
+  assert.equal(b.model, 'claude-opus-5-6');
   assert.equal(b.output_config.effort, 'high');
   assert.equal(b.fallbacks, 'default');
   assert.ok(b.tools.some((t) => t.name === 'propose_graph'));
@@ -285,10 +285,10 @@ test('batch 19: a Sonnet chat hands building to Opus (build_workflow); the graph
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const g = r.body.actions.find((a) => a.type === 'graph');
   assert.equal(g?.name, 'Chat build');
-  assert.match(r.body.modelName, /Sonnet 5\.5 \+ Opus 5\.5/);
+  assert.match(r.body.modelName, /Sonnet 5\.6 \+ Opus 5\.6/);
   const reqs = await requests();
-  assert.equal(reqs[0].body.model, 'claude-sonnet-5-5');
-  const opus = reqs.filter((x) => x.body.model === 'claude-opus-5-5');
+  assert.equal(reqs[0].body.model, 'claude-sonnet-5-6');
+  const opus = reqs.filter((x) => x.body.model === 'claude-opus-5-6');
   assert.ok(opus.length >= 2, 'the build ran on Opus');
   assert.ok(opus[0].body.tools.some((t) => t.name === 'propose_graph'));
   assert.ok(!opus[0].body.tools.some((t) => t.name === 'build_workflow'), 'the hand-off does not hand off again');

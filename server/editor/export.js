@@ -11,22 +11,24 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { sanitize, layout, transAfter, prevOnTrack, frameSize, heard } from '../../app/js/lib/edit-model.js';
-import { probeOf, probe, OVER_BLACK } from './media.js';
+import { probeOf, probe, seeThrough, scaleAlpha, OVER_BLACK } from './media.js';
 
 const FPS = 30;
-const SEGMENT_V = 2; // part of a clip copy's cache key: raise it when segmentArgs makes them differently
+const SEGMENT_V = 3; // part of a clip copy's cache key: raise it when segmentArgs makes them differently
 // Players read a HD file without colour tags as BT.709, so everything is made that way and says so.
 const BT709 = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
 const err = (status, message) => Object.assign(new Error(message), { status });
 const f3 = (x) => Number(x).toFixed(3);
 
-/** ffmpeg arguments for one clip's uniform copy (exported for the tests). */
+/** ffmpeg arguments for one clip's uniform copy (exported for the tests). meta.alpha: a picture with see-through parts keeps them (a .mov). */
 export function segmentArgs(clip, src, meta, [W, H], out, nvenc) {
+  if (meta.alpha) return alphaArgs(clip, src, [W, H], out);
   const image = clip.kind === 'image';
   const len = f3(clip.len);
-  // A video that says it is of another kind (BT.601, BT.2020, RGB) is converted; one that says nothing stays as it is.
+  // A video that says it is of another kind (BT.601, BT.2020, RGB) is converted; so is a small one that says nothing (probe: players read it as BT.601).
+  const guess = meta.guessed ? ':in_color_matrix=bt601:in_range=tv' : '';
   const convert = image || (meta.matrix && meta.matrix !== 'bt709');
-  const fit = [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv${convert ? ':out_color_matrix=bt709' : ''}`, 'format=yuv420p', `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`, 'setsar=1'];
+  const fit = [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2${guess}:out_range=tv${convert ? ':out_color_matrix=bt709' : ''}`, 'format=yuv420p', `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`, 'setsar=1'];
   // A picture is read and scaled once and that one frame repeated; a video's last frame is held while its sound goes on.
   const vf = (image ? [OVER_BLACK, ...fit, 'loop=loop=-1:size=1:start=0', `fps=${FPS}`, `setpts=N/${FPS}/TB`, `trim=duration=${len}`]
     : [...fit, `fps=${FPS}`, `tpad=stop_mode=clone:stop_duration=${len}`]).join(',');
@@ -39,6 +41,15 @@ export function segmentArgs(clip, src, meta, [W, H], out, nvenc) {
     '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a:0', '-vf', vf, '-af', af, '-r', String(FPS), '-t', len,
     ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '18', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17']),
     '-pix_fmt', 'yuv420p', ...BT709, '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '256k', '-movflags', '+faststart', out];
+}
+
+/** A see-through picture's copy: lossless with alpha. One picture repeated takes next to no room. */
+function alphaArgs(clip, src, [W, H], out) {
+  const len = f3(clip.len);
+  const vf = [scaleAlpha(`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`), `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black@0`, 'setsar=1', 'format=argb',
+    'loop=loop=-1:size=1:start=0', `fps=${FPS}`, `setpts=N/${FPS}/TB`, `trim=duration=${len}`].join(',');
+  return ['-v', 'error', '-y', '-i', src, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-map', '0:v:0', '-map', '1:a:0', '-vf', vf, '-r', String(FPS), '-t', len,
+    '-c:v', 'qtrle', '-c:a', 'pcm_s16le', out];
 }
 
 /**
@@ -63,7 +74,9 @@ export function joinGraph(doc, segments, titles, music) {
       tIn ? (tIn.type === 'black' ? fade(name, 'in', tIn.d / 2, tIn.d / 2, alpha) : fade(name, 'in', 0, tIn.d, alpha)) : null,
       tOut && tOut.type === 'black' ? fade(name, 'out', c.len - tOut.d, tOut.d / 2, alpha) : null,
     ].filter(Boolean);
-    graph.push(`[${i}:v]${['format=yuva420p', `trim=0:${f3(c.len)}`, 'setpts=PTS-STARTPTS', ...shape('fade', true), `setpts=PTS+${f3(c.start)}/TB`].join(',')}[v${i}]`);
+    // a see-through copy is RGB: to the video's own colours first
+    const rgb = /\.mov$/.test(segments[i]) ? ['scale=out_color_matrix=bt709:out_range=tv'] : [];
+    graph.push(`[${i}:v]${[...rgb, 'format=yuva420p', `trim=0:${f3(c.len)}`, 'setpts=PTS-STARTPTS', ...shape('fade', true), `setpts=PTS+${f3(c.start)}/TB`].join(',')}[v${i}]`);
     graph.push(`[${v}][v${i}]overlay=eof_action=pass:enable='gte(t,${f3(c.start)})*lt(t,${f3(c.start + c.len)})'[o${i}]`);
     v = `o${i}`;
     // the sound: the clip's own fades are already in its copy
@@ -164,11 +177,13 @@ export function createExporter({ dataDir, ffmpeg = 'ffmpeg', media, store, histo
       const s = await media.source(c.src);
       if (!s) throw err(409, `Clip ${i + 1} is missing: its file is gone from the PC. Delete it from the timeline and export again.`);
       const key = crypto.createHash('sha1').update(JSON.stringify([SEGMENT_V, s.key, c.kind, c.in, c.len, c.vol, c.fi, c.fo, size])).digest('hex');
-      const out = path.join(cache, `${key}.mp4`);
+      const alpha = c.kind === 'image' && await seeThrough(ffmpeg, s.src).catch(() => false);
+      const ext = alpha ? 'mov' : 'mp4';
+      const out = path.join(cache, `${key}.${ext}`);
       if (!fs.existsSync(out)) {
-        const tmp = path.join(cache, `${key}.tmp.mp4`);
+        const tmp = path.join(cache, `${key}.tmp.${ext}`);
         try {
-          const meta = await probe(ffprobe, s.src);
+          const meta = { ...await probe(ffprobe, s.src), alpha };
           await encode(job, (nv) => segmentArgs(c, s.src, meta, size, tmp, nv));
         } catch (e) {
           fs.rmSync(tmp, { force: true });

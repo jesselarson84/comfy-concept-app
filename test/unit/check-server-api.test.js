@@ -164,6 +164,7 @@ test('started twice: the second copy says so, ends with code 1 and touches nothi
     // a training as the running copy would have it: a second copy used to mark it "interrupted"
     const q = path.join(dataDir, 'training', 'queue.json'); fs.mkdirSync(path.dirname(q), { recursive: true });
     fs.writeFileSync(q, '{"jobs":[{"id":"t_1","slug":"a","state":"training"}],"active":true}');
+    await until(() => fs.existsSync(path.join(dataDir, 'tagger.json'))); // the running copy's own start-up write
     const snap = () => fs.readdirSync(dataDir, { recursive: true }).sort().map((f) => { const st = fs.statSync(path.join(dataDir, f)); return st.isFile() ? `${f} ${fs.readFileSync(path.join(dataDir, f), 'hex')}` : f; });
     const was = snap(), t = Date.now(), two = go();
     assert.equal(await two.ended, 1); assert.ok(Date.now() - t < 10000);

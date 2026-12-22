@@ -143,7 +143,7 @@ export class Stage {
     if (c.kind === 'image') {
       let img = this.images.get(c.id);
       if (!img) { img = h('img.ed-layer', { alt: '', draggable: false }); this.images.set(c.id, img); this.layers.append(img); }
-      if (m?.state === 'ready' && img.getAttribute('src') !== m.url) img.src = m.url;
+      if (m?.state === 'ready' && img.getAttribute('src') !== m.url) { img.src = m.url; img.classList.toggle('see-through', !!m.alpha); }
       return { el: img, image: true, c };
     }
     const p = this.#player(c, busy);
@@ -230,6 +230,7 @@ export class Stage {
     const m = this.media.get(c.src);
     const w = this.frame.clientWidth, ht = this.frame.clientHeight;
     const base = { opacity: opacityAt(this.doc, c, t) };
+    el.classList.toggle('see-through', !!m.alpha);
     if (c.kind === 'image') { Object.assign(el.style, base, { backgroundImage: `url(${m.url})`, backgroundSize: 'contain', backgroundPosition: 'center', width: `${w}px`, height: `${ht}px`, left: '0', top: '0' }); return; }
     // one filmstrip cell is a 16:9 centre crop of the picture: drawn where that crop sits
     const aspect = m.width / m.height || 16 / 9, fit = Math.min(w / aspect, ht), pw = fit * aspect, ph = fit;

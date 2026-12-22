@@ -5,7 +5,7 @@
 //   turning it on with no key asks for the key first) · this month's spend bar ·
 //   Monthly limit ($) · API key (entered once, kept on the PC; the phone only ever
 //   sees "Saved on your PC").
-// Batch 31: Claude is its own card: Use Claude · Model (Opus 5.5 or Sonnet 5.5,
+// Batch 31: Claude is its own card: Use Claude · Model (Opus 5.6 or Sonnet 5.6,
 //   default Opus) · Pictures per message (default 12, with what it costs) · this
 //   month's spend · Monthly limit (default $50) · API key.
 import { h, toast, slideSwitch } from './dom.js';
@@ -20,15 +20,15 @@ export const resetOnClose = () => localStorage.getItem(RESET_KEY) === '1';
 const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 /**
  * Batch 31: what one picture adds to a message. A 1024 px picture is about 1,370
- * input tokens (28 px tiles); Opus 5.5 $4 / Sonnet 5.5 $2 per million input tokens.
+ * input tokens (28 px tiles); Opus 5.6 $4 / Sonnet 5.6 $2 per million input tokens.
  */
 export const PICTURE_USD = { opus: 1370 * 4 / 1e6, sonnet: 1370 * 2 / 1e6 };
 export const MAX_PICTURES = 200;
-/** "12 pictures add up to about $0.07 to each message with Opus 5.5" (+ a warning when high). */
+/** "12 pictures add up to about $0.07 to each message with Opus 5.6" (+ a warning when high). */
 export function picturesCost(n, model = 'opus') {
   const each = PICTURE_USD[model] || PICTURE_USD.opus;
   const usd = n * each;
-  const line = `${n} ${n === 1 ? 'picture adds' : 'pictures add'} up to about ${usd < 0.01 ? '$0.01' : money(usd)} to each message with ${MODEL_NAMES[model] || 'Opus 5.5'} (they are sent again with every message).`;
+  const line = `${n} ${n === 1 ? 'picture adds' : 'pictures add'} up to about ${usd < 0.01 ? '$0.01' : money(usd)} to each message with ${MODEL_NAMES[model] || 'Opus 5.6'} (they are sent again with every message).`;
   return n > 24 ? `${line} That is high: lower it again after the job.` : line;
 }
 /** "2026-12-01" -> "Dec 1" */
@@ -162,7 +162,7 @@ export class SettingsSheet {
         st.limitReached ? h('p.st-ask', {}, 'The limit is reached: Claude is paused until then.') : null),
       h('div.st-row', {}, h('label.st-lbl', { for: 'st-limit' }, 'Monthly limit'),
         h('div.st-limit', {}, h('span.muted', {}, '$'), limit, h('small.muted', {}, 'Claude stops answering until next month once this is reached.'))),
-      h('div.st-row', {}, h('span.st-lbl', {}, 'Model'), seg, h('small.muted', {}, 'Used for everything Claude does in the app. The chat can switch for one conversation. Building a workflow always uses Opus 5.5.')),
+      h('div.st-row', {}, h('span.st-lbl', {}, 'Model'), seg, h('small.muted', {}, 'Used for everything Claude does in the app. The chat can switch for one conversation. Building a workflow always uses Opus 5.6.')),
       h('div.st-row', {}, h('label.st-lbl', { for: 'st-pics' }, 'Pictures per message'),
         h('div.st-limit', {}, pics, h('small.muted', { id: 'st-pics-cost' }, `${picturesCost(st.maxPictures ?? 12, st.defaultModel)} Up to ${MAX_PICTURES}, all in one request. More picked than this: Claude gets the first ones in the order you tapped them.`))),
       h('div.st-row', {}, h('span.st-lbl', {}, 'API key'), keyRow,

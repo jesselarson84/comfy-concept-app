@@ -245,20 +245,29 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
    * A LoRA training caption for one picture. Batch 36: one style for the whole set.
    * Character / object: "photo of <trigger>, " then only what changes (pose, angle, light,
    * background) as short comma-separated phrases, never the subject's own features.
-   * Style: what is shown, ending with "in <trigger> style". hold: more pictures follow.
+   * Style: what is shown, ending with "in <trigger> style". about 'place' (Environment build): "the <trigger> place, "
+   * then only viewpoint, light and weather. about 'concept': who and where, ending with "doing the <trigger> pose or
+   * effect", never the pose itself: what a caption describes does not bind to the trigger word. hold: more pictures follow.
    */
-  async function caption({ image, trigger = '', classWord = '', kind = 'character', hold = false }) {
+  async function caption({ image, trigger = '', classWord = '', kind = 'character', about = '', hold = false }) {
     const img = await picture(image);
     const word = String(trigger || '').replace(/[^\w -]/g, '').trim().slice(0, 40) || 'subject';
     // Batch 41: the trigger is always used with its class word ("pimbo7x robot"): a bare made-up word does not bind (Klein test)
     const cw = kind === 'style' ? '' : String(classWord || '').toLowerCase().replace(/[^a-z\s-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
     const t = cw ? `${word} ${cw}` : word;
     const style = kind === 'style';
-    const system = style
+    const place = style && about === 'place', concept = style && about === 'concept';
+    const system = place
+      ? `Write a training caption for a LoRA of one place, always in the same form: "the ${t} place, <viewpoint>, <light or time of day>, <weather>". Short comma-separated phrases, lower case, under 25 words. Leave out the weather indoors. Never describe the place itself (its buildings, objects, layout, materials or colours) and never say what kind of place it is. Answer with JSON {"prompt": "..."} only.`
+      : concept
+      ? `Write a training caption for a LoRA of one pose, action or visual effect, always in the same form: "<who or what>, <setting>, <light>, doing the ${t} pose or effect". Short comma-separated phrases, lower case, under 25 words. Never describe the pose, the action, the gesture or the effect itself: the last words stand for it. Answer with JSON {"prompt": "..."} only.`
+      : style
       ? `Write a training caption for a style LoRA. Describe what the picture shows (subjects, setting, composition) as short comma-separated phrases, but NOT its art style, colours or technique, and end with "in ${t} style". Under 30 words. Answer with JSON {"prompt": "..."} only.`
       : `Write a training caption for a LoRA of one character or object, always in the same form: "photo of ${t}, <pose or framing>, <view angle and facing>, <light>, <background>". Short comma-separated phrases, lower case, under 30 words. Describe only what changes between pictures. Never describe the ${t} itself (its face, body, fur, colours, shape or clothes that always appear). Answer with JSON {"prompt": "..."} only.`;
     const p = cleanPrompt((await ask({ system, user: 'Caption this picture.', images: [img], format: SCHEMA_PROMPT, temperature: 0.2, think: THINK.caption, hold: !!hold })).prompt);
     if (!p) throw err(502, 'Qwen could not caption the picture. Try again.');
+    if (place) return { caption: p.toLowerCase().startsWith(`the ${t.toLowerCase()} place`) ? p : `the ${t} place, ${p}` };
+    if (concept) return { caption: p.toLowerCase().includes(t.toLowerCase()) ? p : `${p.replace(/[\s,.]+$/, '')}, doing the ${t} pose or effect` };
     return { caption: style || p.toLowerCase().startsWith(`photo of ${t.toLowerCase()}`) ? p : `photo of ${t}, ${p.replace(/^photo of\s+/i, '')}` };
   }
 

@@ -31,7 +31,7 @@ export class OutputPicker {
   /** session: () => [{ filename, subfolder, type }] newest first; onPick(img).
    *  Batch 32: multi: true -> tap to select up to max, then Add calls onPickMany([img, ...]). */
   open({ session = () => [], onPick, multi = false, max = 100, onPickMany, kind = 'image' }) {
-    this.onPick = onPick; this.kind = kind; // batch 44: kind '3d' lists 3D models (tiles are their premade stills)
+    this.onPick = onPick; this.kind = kind; // batch 44: kind '3d' lists 3D models; 'video' and 'audio' too (tiles are their premade stills)
     Object.assign(this, { multi, max, onPickMany, picked: new Map() });
     this.bar.hidden = !multi;
     this.#count();
@@ -78,7 +78,7 @@ export class OutputPicker {
         tile.classList.toggle('picked', this.picked.has(k)); tile.setAttribute('aria-pressed', String(this.picked.has(k)));
         this.#count();
       } },
-        h('img', { src: this.kind === '3d' ? posterUrl(img, { v: f.v }) : viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' }), this.kind === '3d' ? h('span.thumb-label', {}, f.filename.replace(/\.[^.]+$/, '').slice(-14)) : null);
+        h('img', { src: this.kind !== 'image' ? posterUrl(img, { v: f.v }) : viewUrl(img, { thumb: true }), loading: 'lazy', decoding: 'async', alt: '' }), this.kind !== 'image' ? h('span.thumb-label', {}, f.filename.replace(/\.[^.]+$/, '').slice(-14)) : null);
       const g = this.#group(f.project || '', f.folder || '');
       g.grid.append(tile); g.n++; g.count.textContent = String(g.n);
     }

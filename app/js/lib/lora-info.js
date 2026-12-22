@@ -98,7 +98,7 @@ export function loraInfo(e) {
     const trained = [m.captions ? `${m.captions} pictures` : null, (s.steps || m.steps) ? `${s.steps || m.steps} steps` : null, day(e.date)].filter(Boolean).join(', ');
     return { known: true, sections: [
       { head: 'What it does', text: `A LoRA you trained in the app. It teaches ${model} ${kind}.` },
-      e.trigger ? { head: 'How to use it', text: `Put the trigger word "${e.trigger}" in the prompt. ${m.kind ? useLine(e.trigger, m.classWord, m.kind) : ''}`.trim() } : { head: 'How to use it', text: 'Its trigger word is not recorded.' },
+      e.trigger ? { head: 'How to use it', text: `Put the trigger word "${e.trigger}" in the prompt. ${m.kind ? useLine(e.trigger, m.classWord, m.kind, m.about) : ''}`.trim() } : { head: 'How to use it', text: 'Its trigger word is not recorded.' },
       { head: 'Works with', text: `${model} presets that take LoRAs (the + LoRA button).` },
       trained ? { head: 'Trained with', text: trained } : null, note,
     ].filter(Boolean) };

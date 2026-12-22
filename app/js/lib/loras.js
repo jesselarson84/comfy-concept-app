@@ -60,6 +60,11 @@ export function lorasFor(list, family) {
     .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
 }
 
+/** The LoRA files a preset's own workflow loads (Camera Angles, Render to Photo ...): not offered again on top. */
+export const ownLoras = (graph) => Object.values(graph || {}).map((n) => n?.inputs?.lora_name).filter((f) => typeof f === 'string');
+const baseName = (f) => String(f).replace(/\\/g, '/').split('/').pop().toLowerCase();
+export const isOwn = (file, own) => (own || []).some((f) => baseName(f) === baseName(file));
+
 /** How many installed LoRAs are for other models (the picker says so). */
 export function otherCount(list, family) {
   return (Array.isArray(list) ? list : []).filter((f) => typeof f === 'string' && !isHelper(f) && loraFamily(f) !== family).length;
@@ -160,9 +165,17 @@ export function triggerAdvice(trigger, slug = '') {
   if (!/\d/.test(low)) return { level: 'note', text: `"${t}" is an ordinary-looking word, so the model may read it as something it already knows. A made-up word with a number binds better, like "${suggestion}".`, suggestion };
   return { level: 'ok', text: '', suggestion };
 }
+/**
+ * What a style-kind LoRA really learns, by the build it comes from: a place (Environment) or a pose / action / effect
+ * (Concept). Those captions name the trigger word instead of describing the thing itself. '' = a look.
+ */
+export const ABOUT = { environment: 'place', concept: 'concept' };
+export const aboutOf = (v) => (v === 'place' || v === 'concept' ? v : '');
 /** Batch 41: how to use a trained LoRA in a prompt (shown on the Train tab, the captions step and the LoRA's page). */
-export function useLine(trigger, classWord = '', kind = 'character') {
+export function useLine(trigger, classWord = '', kind = 'character', about = '') {
   const t = cleanTrigger(trigger) || 'trigger', c = cleanClassWord(classWord);
+  if (about === 'place') return `Use it like: the ${t} place, <seen from where>, <time of day or weather>`;
+  if (about === 'concept') return `Use it like: <who or what>, <where>, doing the ${t} pose or effect`;
   if (kind === 'style') return `Use it like: <what you want>, in ${t} style`;
   return `Use it like: ${t} ${c || '<class word, e.g. robot or woman>'}, <what it is doing and where>`;
 }
@@ -319,8 +332,10 @@ export function trainingChecklist({ kind = 'character', family = 'zimage', pictu
 }
 
 /** Simple sample prompts from the trigger word (used when Claude is off; editable). */
-export function samplePromptTemplates(trigger, kind = 'character', classWord = '') {
+export function samplePromptTemplates(trigger, kind = 'character', classWord = '', about = '') {
   const base = String(trigger || 'subject').trim() || 'subject';
+  if (about === 'place') return [`the ${base} place, a wide view at midday`, `the ${base} place, seen from ground level, at night`, `the ${base} place in heavy rain`];
+  if (about === 'concept') return [`an old man in a street, doing the ${base} pose or effect`, `a dog in a park, doing the ${base} pose or effect`, `a robot in a workshop, doing the ${base} pose or effect`];
   const t = kind === 'style' ? base : `${base} ${cleanClassWord(classWord)}`.trim();
   return kind === 'style'
     ? [`a city street at dusk, in ${t} style`, `a portrait of an old fisherman, in ${t} style`, `a bowl of fruit on a table, in ${t} style`]

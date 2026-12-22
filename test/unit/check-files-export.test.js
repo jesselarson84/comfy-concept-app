@@ -66,17 +66,48 @@ test('a still picture is decoded once and gives every frame', real, async () => 
   assert.equal(frames, 120);
 });
 
-test('pictures keep their colour, and see-through parts are black', real, async () => {
+test('pictures keep their colour, and see-through parts are black with nothing below', real, async () => {
   png('red.png', [[200, 60, 40, 255], [0, 169, 0, 0]]);
   await add('red.png');
   const s = await status('red.png');
-  const copy = ed.media.file(s.key, 'image.jpg');
-  near(pixel(copy, 0, 0.2), [200, 60, 40], 4, 'preview');
-  near(pixel(copy, 0, 0.8), [0, 0, 0], 3, 'preview, see-through part');
+  assert.equal(s.alpha, true);
+  const alphaAt = (x) => execFileSync(ffmpeg, ['-v', 'error', '-i', ed.media.file(s.key, 'image.png'), '-vf', `crop=4:4:(iw-4)*${x}:ih/2,format=rgba`, '-f', 'rawvideo', '-']).subarray(0, 4);
+  near([...alphaAt(0.2)], [200, 60, 40, 255], 3, 'preview');
+  assert.equal(alphaAt(0.8)[3], 0, 'preview, see-through part');
   const r = await exported({ video: [{ ...M.videoClip({ ...src('red.png'), kind: 'image' }), len: 1 }] });
   assert.equal(r.state, 'done', r.error);
   near(pixel(r.file, 0.5, 0.2), [200, 60, 40], 3, 'export');
   near(pixel(r.file, 0.5, 0.8), [0, 0, 0], 3, 'export, see-through part');
+});
+
+test('a cut-out picture on an upper track lies over the video below; a solid one covers it', real, async () => {
+  ff('-f', 'lavfi', '-i', 'color=c=0x2040c0:s=1280x720:r=30:d=2', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', at('blue.mp4'));
+  png('cut.png', [[200, 60, 40, 255], [0, 169, 0, 0]], 400, 400); // square: the space beside it is see-through too
+  png('solid.png', [[200, 60, 40, 255], [0, 169, 0, 255]], 400, 400);
+  for (const f of ['blue.mp4', 'cut.png', 'solid.png']) await add(f);
+  assert.equal((await status('solid.png')).alpha, false, 'an alpha channel that is solid everywhere is no cut-out');
+  const over = async (f, more = {}) => {
+    const r = await exported({ video: [{ ...M.videoClip({ ...src('blue.mp4'), dur: 2 }), track: 0 }, { ...M.videoClip({ ...src(f), kind: 'image' }), len: 2, track: 1, ...more }] });
+    assert.equal(r.state, 'done', r.error); return r.file;
+  };
+  const cut = await over('cut.png');
+  near(pixel(cut, 1, 0.35), [200, 60, 40], 4, 'the picture');
+  near(pixel(cut, 1, 0.65), [32, 64, 192], 4, 'its see-through part');
+  near(pixel(cut, 1, 0.05), [32, 64, 192], 4, 'beside it');
+  const half = pixel(await over('cut.png', { fi: 2 }), 1, 0.35);
+  near(half, [116, 62, 116], 10, 'halfway its fade');
+  near(pixel(await over('solid.png'), 1, 0.05), [0, 0, 0], 3, 'beside a solid picture');
+});
+
+test('a small video without a colour tag looks as in Files (BT.601), in the preview and the export', real, async () => {
+  ff('-i', at('red.png'), '-vf', 'format=rgb24,scale=640:360:out_color_matrix=bt601:out_range=tv,format=yuv420p,loop=-1:1:0,fps=24,setpts=N/24/TB,trim=duration=1', at('small.mp4'));
+  await add('small.mp4');
+  const s = await status('small.mp4');
+  near(pixel(ed.media.file(s.key, 'proxy.mp4'), 0.8, 0.2), [200, 60, 40], 5, 'preview');
+  near(pixel(ed.media.file(s.key, 'strip.jpg'), 0, 0.05), [200, 60, 40], 8, 'filmstrip');
+  const r = await exported({ video: [{ ...M.videoClip({ ...src('small.mp4'), dur: 1 }) }] });
+  assert.equal(r.state, 'done', r.error);
+  near(pixel(r.file, 0.5, 0.2), [200, 60, 40], 4, 'export');
 });
 
 test('a video keeps its colours as a player shows them, tagged or not', real, async () => {
