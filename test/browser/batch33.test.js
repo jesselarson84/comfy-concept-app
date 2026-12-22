@@ -84,8 +84,8 @@ test('drag and drop: long-press a tile, drag it onto a folder (a closed one open
   await page.mouse.move(bb.x + 40, bb.y + bb.height / 2, { steps: 5 });
   await page.mouse.up();
   await page.waitForFunction(async (id) => { const r = await (await fetch('/api/history')).json(); const e = r.sessions.flatMap((x) => x.entries).find((x) => x.id === id); return e?.folder === 'Rockets/Boosters'; }, id);
+  await page.waitForSelector('.history .sel-bar', { state: 'hidden' }); // the page follows the server's answer
   assert.equal(await page.locator('.drag-ghost').count(), 0);
-  assert.equal(await page.isVisible('.history .sel-bar'), false);
   assert.ok(fs.existsSync(path.join(s.projectsDir, 'T-Minus Tequila', '__comfy outputs', 'Rockets', 'Boosters')));
 });
 
