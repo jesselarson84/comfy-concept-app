@@ -86,6 +86,10 @@ export class LoraRow {
     this.files = [];
   }
 
+  /** The picks of every model. While the form is lent out (held(), set by main.js) they live in memory only. */
+  #load() { if (!this.held?.()) { this.lent = null; return load(); } return (this.lent ||= load()); }
+  #save(all) { if (this.held?.()) this.lent = all; else save(all); }
+
   /** Show the row for a preset (hidden when it takes no LoRAs). */
   async setWorkflow(w) {
     const spec = w?.ok ? w.ai?.lora : null;
@@ -96,8 +100,8 @@ export class LoraRow {
     this.files = await installedLoras();
     if (this.files.offline) { this.paint(); return; } // ComfyUI off: keep the picks as they are
     // a picked LoRA that is no longer installed is dropped
-    const all = load();
-    if (all[this.family]?.length && this.files.length) { all[this.family] = all[this.family].filter((p) => this.files.includes(p.file)); save(all); }
+    const all = this.#load();
+    if (all[this.family]?.length && this.files.length) { all[this.family] = all[this.family].filter((p) => this.files.includes(p.file)); this.#save(all); }
     this.paint();
     if (this.picks.length) loadPrefs().then(() => this.paint());
   }
@@ -112,8 +116,8 @@ export class LoraRow {
   }
 
   /** The picks for the current preset: [{ file, strength }]. */
-  get picks() { return this.family ? (load()[this.family] || []) : []; }
-  set picks(list) { if (!this.family) return; const all = load(); all[this.family] = list || []; save(all); this.paint(); }
+  get picks() { return this.family ? (this.#load()[this.family] || []) : []; }
+  set picks(list) { if (!this.family) return; const all = this.#load(); all[this.family] = list || []; this.#save(all); this.paint(); }
 
   paint() {
     const chips = this.picks.map((p) => h('span.lr-chip', { dataset: { file: p.file } }, h('span.lr-chip-name', {}, pickerName(p.file, libPrefs)), h('b', {}, fmtStrength(p.strength)),

@@ -622,20 +622,21 @@ const usable = isUsable;
 const PRESETS_BANNER = 'App server not reachable - tap to retry';
 let presetsRetry = 0;
 async function loadWorkflows(keepId, { fresh = false, remember = false } = {}) {
+  const stay = keepId === current?.id; // "stay where I am": where that is may change while the list is on its way
   // Batch 16: one-off presets Claude built stay until the app closes.
   try { workflows = [...(await api.getWorkflows({ fresh })), ...workflows.filter((w) => w.claude || w.pc)]; } catch (e) {
     // Batch 40: the app opened while the server was unreachable -> say so, and keep retrying until it answers.
     if (!presetsRetry) toast('Could not load presets: ' + e.message);
     banner(PRESETS_BANNER);
     clearTimeout(presetsRetry);
-    presetsRetry = setTimeout(() => { presetsRetry = 0; loadWorkflows(keepId, { fresh, remember }); }, 5000);
+    presetsRetry = setTimeout(() => { presetsRetry = 0; loadWorkflows(stay ? current?.id : keepId, { fresh, remember }); }, 5000);
     return;
   }
   clearTimeout(presetsRetry); presetsRetry = 0;
   if ($('#banner')?.textContent === PRESETS_BANNER) banner('');
   picker.setItems(workflows);
   // Last pick (old "fast-concept" etc. map to Klein) -> else Klein 4B T2I -> else first available AI Workflow entry.
-  const pick = choosePreset(workflows, { keep: keepId, saved: localStorage.getItem('preset') });
+  const pick = choosePreset(workflows, { keep: stay ? current?.id : keepId, saved: localStorage.getItem('preset') });
   selectPreset(pick.id, { remember: remember && pick.source === 'keep' });
   if (!slotsReady) restoreSaved();
   recover();
@@ -1752,6 +1753,9 @@ const keepSlots = () => ({ refs: { ...refs.values }, inputs: { ...fileInputs.val
 const SLOTS_STORE = 'conceptSlots.v1';
 let slotsReady = false; // nothing is written before the saved ones were read
 let borrowed = 0;       // the builder / variations are using the form
+// While the form shows something else (borrowed, or a batch job being edited) nothing of it is written down: the app
+// closed right then would open with that text and those LoRAs instead of the own ones.
+panel.held = loraRow.held = () => borrowed > 0 || !!editing;
 function saveSlots() {
   if (!slotsReady || borrowed || editing || !current) return;
   const { maskPreview, cornersPreview, ...keep } = keepSlots();
