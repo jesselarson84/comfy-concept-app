@@ -269,7 +269,21 @@ export function planTurnaround({ have = [], round = 1, identity = '', classWord 
   return turnViews(TURNAROUND, { round, identity, classWord });
 }
 function turnViews(views, { round, identity, classWord }) {
-  return views.map((a) => ({ id: `v${rid()}`, cat: 'angles', label: a.label, preset: CAMERA_ANGLES, prompt: identityPrompt(identity, thingOf(classWord)), settings: { ...a.settings, ...TURNAROUND_QUALITY }, from: 0, lap: 0, status: 'waiting', pick: null, round }));
+  const thing = thingOf(classWord);
+  return views.map((a) => ({ id: `v${rid()}`, cat: 'angles', label: a.label, preset: CAMERA_ANGLES, prompt: identityPrompt(identity, thing), settings: { ...a.settings, ...TURNAROUND_QUALITY }, from: 0, lap: 0, status: 'waiting', pick: null, round, ...(thing && a.label === 'Left side' ? { after: 'Back view' } : {}) }));
+}
+/**
+ * COMFY-615: the left side of an animal or object is made from the finished back view. From a clean start whose body trails to one side Camera
+ * Angles drew the side it could already see for left and right alike (dog, cat); from behind it was right every time (dog 4, cat 2, teapot 3). Seen from behind, the left side is
+ * asked for as the right one. Only this view: a front quarter made from behind has a made-up face.
+ * -> { wait } the back view is still coming, { image, settings } make it from there, or {} (no usable back view: from the clean start, as before).
+ */
+export function turnSource(vars, v) {
+  if (!v?.after || v.src) return {};
+  const backs = (vars || []).filter((x) => x.cat === 'angles' && x.label === v.after && x.pick !== 'reject');
+  const done = backs.findLast((x) => x.status === 'done' && x.image);
+  if (done) return { image: done.image, settings: { ...v.settings, azimuth: AZ.right } };
+  return backs.some((x) => x.status === 'waiting' || x.status === 'making') ? { wait: true } : {};
 }
 
 /**
