@@ -18,6 +18,12 @@ import { posterKey } from '../posters.js';
 export const STRIP_W = 160, STRIP_H = 90, STRIP_MAX = 240, PEAKS_PER_S = 20;
 const FILES = { 'proxy.mp4': 1, 'strip.jpg': 1, 'audio.m4a': 1, 'image.jpg': 1 };
 
+/** ffmpeg filters that lay a picture over black: the colour under see-through parts never shows. */
+export const OVER_BLACK = 'format=rgba,premultiply=inplace=1,format=rgb24';
+const UNREADABLE = 'The PC cannot read this file. It may be damaged or of a kind the editor cannot use.';
+/** An error whose text is for the user (others hold command lines and paths: only for the log). */
+const friendly = (message) => Object.assign(new Error(message), { friendly: true });
+
 export const run = (cmd, args, timeout = 15 * 60e3) => new Promise((resolve, reject) => execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 8 << 20 }, (e, out, se) => (e ? reject(Object.assign(e, { stderr: String(se || '') })) : resolve(String(out)))));
 export const probeOf = (ffmpeg) => (/ffmpeg(\.exe)?$/i.test(ffmpeg) ? ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace('ffmpeg', 'ffprobe')) : 'ffprobe');
 
@@ -28,16 +34,16 @@ export async function encodeH264(ffmpeg, before, after, { gop, bitrate, runner =
     try {
       await runner(ffmpeg, [...before, '-c:v', 'h264_nvenc', '-preset', 'p5', '-b:v', bitrate, '-forced-idr', '1', ...common, ...after]);
       return;
-    } catch (e) { if (/nvenc|No capable devices|Unknown encoder|CUDA/i.test(e.stderr || '')) state.nvenc = false; else throw e; }
+    } catch (e) { if (/nvenc|No capable devices|Unknown encoder|Unrecognized option|CUDA/i.test(e.stderr || '')) state.nvenc = false; else throw e; }
   }
   await runner(ffmpeg, [...before, '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', bitrate, '-sc_threshold', '0', ...common, ...after]);
 }
 
 export async function probe(ffprobe, file) {
-  const out = JSON.parse(await run(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,avg_frame_rate,duration:format=duration', '-of', 'json', file], 60e3));
+  const out = JSON.parse(await run(ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,avg_frame_rate,duration,color_space:format=duration', '-of', 'json', file], 60e3));
   const v = out.streams?.find((s) => s.codec_type === 'video'), a = out.streams?.find((s) => s.codec_type === 'audio');
   const [n, d] = String(v?.avg_frame_rate || '0/1').split('/').map(Number);
-  return { dur: Number(out.format?.duration) || Number(v?.duration) || 0, w: v?.width || 0, h: v?.height || 0, fps: d ? n / d : 0, audio: !!a, video: !!v };
+  return { dur: Number(out.format?.duration) || Number(v?.duration) || 0, w: v?.width || 0, h: v?.height || 0, fps: d ? n / d : 0, audio: !!a, video: !!v, matrix: v?.color_space && v.color_space !== 'unknown' ? v.color_space : '' };
 }
 
 /** Loudest sample in every 1/20 s, 0..100. */
@@ -85,7 +91,7 @@ export function createEditorMedia({ dataDir, ffmpeg = 'ffmpeg', history, filer, 
       const k = fileKind(ref);
       const kind = k === 'video' && !/\.gif$/i.test(ref.filename) ? 'video' : k === 'audio' ? 'audio' : /\.(png|jpe?g|webp|bmp)$/i.test(ref.filename) ? 'image' : null;
       if (!kind) return null;
-      const key = posterKey(ref, st.mtimeMs);
+      const key = posterKey(ref, st.mtimeMs) + (kind === 'image' ? 'v2' : ''); // v2: pictures laid over black
       refs.set(key, ref); if (refs.size > 5000) refs.delete(refs.keys().next().value);
       return { ref, src, kind, key };
     }
@@ -104,16 +110,17 @@ export function createEditorMedia({ dataDir, ffmpeg = 'ffmpeg', history, filer, 
     const meta = await probe(ffprobe, src);
     const info = { kind, width: meta.w, height: meta.h, dur: Math.round(meta.dur * 1000) / 1000 };
     if (kind === 'image') {
-      await run(ffmpeg, ['-v', 'error', '-y', '-i', src, '-vf', "scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2", '-frames:v', '1', '-q:v', '3', tmp('image.jpg')]);
+      fs.rmSync(path.join(root, key.replace(/v2$/, '')), { recursive: true, force: true }); // the copy from before v2
+      await run(ffmpeg, ['-v', 'error', '-y', '-i', src, '-vf', `${OVER_BLACK},scale=1280:1280:force_original_aspect_ratio=decrease:force_divisible_by=2`, '-frames:v', '1', '-q:v', '3', tmp('image.jpg')]);
       done('image.jpg');
       info.dur = 0;
     } else if (kind === 'audio') {
-      if (!meta.audio || !meta.dur) throw new Error('that file has no sound');
+      if (!meta.audio || !meta.dur) throw friendly('This file has no sound.');
       await run(ffmpeg, ['-v', 'error', '-y', '-i', src, '-vn', '-c:a', 'aac', '-ar', '48000', '-b:a', '160k', '-movflags', '+faststart', tmp('audio.m4a')]);
       done('audio.m4a');
       info.peaks = await peaksOf(ffmpeg, src);
     } else {
-      if (!meta.video || !meta.dur) throw new Error('that file has no picture');
+      if (!meta.video || !meta.dur) throw friendly('This file has no picture.');
       const fps = Math.round(Math.min(30, meta.fps || 30) * 1000) / 1000;
       const vf = `scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=${fps},tpad=start_duration=${PAD}:start_mode=clone,format=yuv420p`;
       const audio = meta.audio ? ['-af', `adelay=${PAD * 1000}:all=1,apad`, '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '128k', '-shortest'] : ['-an'];
@@ -136,7 +143,7 @@ export function createEditorMedia({ dataDir, ffmpeg = 'ffmpeg', history, filer, 
     j = chain.then(() => readInfo(s.key) || make(s));
     chain = j.catch(() => {});
     jobs.set(s.key, j);
-    j.catch((e) => { failed.set(s.key, e.message); log(`editor: ${s.ref.filename}: ${e.message} ${(e.stderr || '').slice(-400)}`); }).finally(() => jobs.delete(s.key));
+    j.catch((e) => { failed.set(s.key, e.friendly ? e.message : e.code === 'ENOENT' ? 'ffmpeg is not installed on the PC, and the editor needs it.' : UNREADABLE); log(`editor: ${s.ref.filename}: ${e.message} ${(e.stderr || '').slice(-400)}`); }).finally(() => jobs.delete(s.key));
     return j;
   }
 
