@@ -56,6 +56,7 @@
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import http from 'node:http';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, probeComfy, ROOT } from './config.js';
@@ -85,12 +86,12 @@ import { isHeavy } from '../app/js/lib/memory-options.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 import { isLegacyPreset, migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
 import { defaultPreset } from '../app/js/lib/preset-choice.js';
-import { historyOutputs, comfyOutputDir, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
+import { historyOutputs, createOutputDirMemo, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
 import { FolderStore } from './folders.js';
 import { saveToDrive, listDriveFolders, makeDriveFolder } from './drive.js';
 import { ProjectStore, KIND_DIRS, cleanFolder } from './projects.js';
 import { createFiler } from './filer.js';
-import { localPath, driveCopyOf, vanishedEntries, serveCopy } from './vanished.js';
+import { localPath, driveCopyOf, vanishedEntries, createPruneGuard, serveCopy } from './vanished.js';
 import { createPcSync } from './pc-sync.js';
 import { createScheduler } from './scheduler.js';
 import { createSam } from './sam.js';
@@ -106,13 +107,25 @@ const COMFY_SNIPPET = '<link rel="stylesheet" href="/comfy-tweaks.css" data-conc
 // Written to stdout/stderr, which start-background.vbs sends to data\server.log.
 const log = (...a) => console.error(new Date().toISOString(), ...a);
 
-const json = (res, status, body) => {
+const json = (res, status, body, { etag = false } = {}) => {
   if (status === 409 || status >= 500) log(`answered ${status}:`, body?.error || '', body?.detail || '');
   // Batch 43: Kid mode: any listed word in what a kid device is sent (another device's titles, names, prompts) is hidden.
   if (res.kidScrub) body = res.kidScrub(body);
   // Batch 43: a 413 keeps the connection (readBody drains the rest of the oversize body): "Connection: close" with
   // the body still coming reset the connection on Windows, so the client saw a network error, not the 413.
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body));
+  const text = JSON.stringify(body), head = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  const asked = res.req?.headers || {};
+  // etag: true (the History list): the phone keeps its copy and is told "304, not changed" instead of getting it all again.
+  if (etag) {
+    head.ETag = `W/"${crypto.createHash('sha1').update(text).digest('base64url')}"`;
+    head['Cache-Control'] = 'private, no-cache';
+    if (String(asked['if-none-match'] || '').split(',').some((t) => t.trim() === head.ETag)) { res.writeHead(304, { ...head, Vary: 'Accept-Encoding' }); return void res.end(); }
+  }
+  if (text.length < 8192) { res.writeHead(status, head); return void res.end(text); }
+  head.Vary = 'Accept-Encoding';
+  if (!/\bgzip\b/.test(asked['accept-encoding'] || '')) { res.writeHead(status, head); return void res.end(text); }
+  res.writeHead(status, { ...head, 'Content-Encoding': 'gzip' }); // sent now, so nothing else answers while it is being zipped
+  zlib.gzip(text, { level: 4 }, (e, z) => (e ? res.destroy() : res.end(z)));
 };
 
 /** Batch 43: what History / the batch keep of the device that made something: a hash of its cookie id, so the id itself
@@ -217,7 +230,7 @@ export function createApp(cfg, opts = {}) {
   const sseClients = new Set();
   // ComfyUI's output folder (delete, "From Comfy UI"): last good value cached in data/.
   const outDirCache = createOutputDirCache(cfg.dataDir);
-  const outputDirOf = () => comfyOutputDir(cfg, { cache: outDirCache, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}) });
+  const outputDirOf = createOutputDirMemo(cfg, { cache: outDirCache, log, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.outputDirMemo || {}) });
   // Kid mode: content blocks on the kids' devices (server/kidsafe.js).
   kidsafe = opts.kidsafe || createKidSafe({
     cfg, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, qwen, log, outputDirOf,
@@ -334,7 +347,7 @@ export function createApp(cfg, opts = {}) {
     if (await editor.handle(req, res, url, json)) return;
     if (p === '/api/config' && req.method === 'GET') {
       const probe = await probeComfy({ ...cfg, comfyUrlExplicit: true }, 1500);
-      return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes });
+      return json(res, 200, { comfyUrl: cfg.comfyUrl, comfyReachable: probe.ok, comfyStats: probe.stats || null, outputSubfolder: cfg.outputSubfolder, sessionGapMinutes: cfg.sessionGapMinutes, ...(cfg.configError && !req.kid ? { configError: cfg.configError } : {}) });
     }
     if (p === '/api/comfy/launch' && req.method === 'GET') return json(res, 200, await launcher.status());
     if (p === '/api/comfy/launch' && req.method === 'POST') { try { return json(res, 200, await launcher.launch()); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
@@ -391,7 +404,7 @@ export function createApp(cfg, opts = {}) {
       // Batch 43: no device tags out; kid devices get the text of their own results only.
       const tag = deviceTag(req.deviceId);
       for (const s of sessions) s.entries = s.entries.map((e) => (req.kid ? kidEntry(e, tag) : (({ device, ...x }) => x)(e)));
-      return json(res, 200, { sessions });
+      return json(res, 200, { sessions }, { etag: !req.kid });
     }
     // ---- Batch 44: cover art for audio ----
     if (p === '/api/cover' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -478,7 +491,7 @@ export function createApp(cfg, opts = {}) {
       try { body = parseJsonBody((await readBody(req, 256 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
       const ids = Array.isArray(body?.ids) ? body.ids.filter((x) => typeof x === 'string').slice(0, 2000) : [];
       if (!ids.length) return json(res, 400, { error: 'Nothing to delete' });
-      const outputDir = await outputDirOf();
+      const outputDir = await outputDirOf({ fresh: true });
       if (!outputDir) return json(res, 409, { error: 'ComfyUI output folder is unknown, nothing was deleted. Set "comfyOutputDir" in config.local.json (see README).' });
       const { deleted, refused } = await deleteEntries(ids, outputDir);
       if (refused.length) log(`delete: ${refused.length} not deleted (${refused.slice(0, 3).map((x) => `${x.file || x.id}: ${x.reason}`).join('; ')})`);
@@ -626,7 +639,7 @@ export function createApp(cfg, opts = {}) {
           if (body.dry) return json(res, 200, { ...sc, entries: ids.length, edits: sc.kind === 'folder' ? 0 : editor.store.countIn(sc.ids) });
           let r = { deleted: [], refused: [] };
           if (ids.length) {
-            const outputDir = await outputDirOf();
+            const outputDir = await outputDirOf({ fresh: true });
             if (!outputDir) return json(res, 409, { error: 'ComfyUI output folder is unknown, nothing was deleted. Set "comfyOutputDir" in config.local.json (see README).' });
             r = await deleteEntries(ids, outputDir);
           }
@@ -922,10 +935,13 @@ export function createApp(cfg, opts = {}) {
     return copy ? serveCopy(req, res, copy) : false;
   }
   /** Entries whose files are gone from ComfyUI and Drive leave History (checked every 10 min). */
+  const pruneGuard = createPruneGuard({ dataDir: cfg.dataDir, history, log });
   async function pruneVanished() {
-    const outputDir = await outputDirOf().catch(() => null);
-    const ids = vanishedEntries({ history, filer, projects, outputDir, holds: (e) => !!kidsafe?.holds(e.promptId) });
+    if (history.locked) return [];
+    const outputDir = await outputDirOf({ fresh: true }).catch(() => null);
+    const ids = pruneGuard(vanishedEntries({ history, filer, projects, outputDir, holds: (e) => !!kidsafe?.holds(e.promptId) }), outputDir);
     if (!ids.length) return [];
+    pruneGuard.note(ids); // what they were stays in data/history-removed.jsonl
     pcSync.forget(ids.map((id) => history.get(id)?.promptId)); // never re-recorded from ComfyUI's history
     await history.remove(ids);
     await tagger.dropPreviews(ids);
@@ -1109,10 +1125,28 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // Batch 42: one stray error (a dropped socket, a rejected promise in a timer) must not take the whole server down.
   process.on('uncaughtException', (e) => log('uncaughtException (kept running):', e?.stack || e));
   process.on('unhandledRejection', (e) => log('unhandledRejection (kept running):', e?.stack || e));
+  /** Log the reason, then end (exit code 1): a server without its port, or without its data, must not live on. */
+  const quit = (why) => new Promise(() => process.stderr.write(`${new Date().toISOString()} ${why}\n`, () => process.exit(1)));
   const cfg = loadConfig();
+  // The port first, before any of data/ is read: a second copy of the app would work on the same History, batch and
+  // training queue. Requests that come in while the app loads wait for it. After a restart the port can take a moment.
+  let app = null;
+  const early = [];
+  const gate = http.createServer((...a) => (app ? app.server.emit('request', ...a) : early.push(['request', ...a])));
+  gate.on('upgrade', (...a) => {
+    if (app) return void app.server.emit('upgrade', ...a);
+    a[1].on('error', () => a[1].destroy());
+    early.push(['upgrade', ...a]);
+  });
+  const claim = () => new Promise((ok) => { gate.once('error', ok); gate.listen(cfg.port, cfg.host, () => { gate.off('error', ok); ok(null); }); });
+  let taken = await claim();
+  for (let i = 0; i < 3 && taken?.code === 'EADDRINUSE'; i++) { await new Promise((ok) => setTimeout(ok, 400)); taken = await claim(); }
+  if (taken) await quit(taken.code === 'EADDRINUSE' ? `Already running on port ${cfg.port} (or another program uses that port). This second start stops here.` : `Could not open port ${cfg.port}: ${taken.message}`);
   const probe = await probeComfy(cfg);
   if (probe.ok) cfg.comfyUrl = probe.url;
-  const { server, memory, tagger, filer, scheduler, startPc, startPrune, posters, modelLite } = createApp(cfg);
+  let made;
+  try { made = createApp(cfg); } catch (e) { await quit(`The app could not start: ${e.stack || e.message}`); }
+  const { memory, tagger, filer, scheduler, startPc, startPrune, posters, modelLite } = made;
   tagger.start(); // only in the real server (tests drive tagger.tick() themselves)
   filer.start();  // batch 11: files every output on Drive (tests drive filer.tick())
   scheduler.start_(); // batch 12: runs saved batches (tests drive scheduler.tick())
@@ -1120,12 +1154,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   posters.scan({ full: true }).catch(() => {}); // premade thumbnails for everything in History (once, then only new results)
   modelLite.scan({ full: true }).catch(() => {}); // light copies of every 3D result (once, then only new ones)
   startPrune();       // results gone from ComfyUI and Drive leave History (tests call pruneVanished())
-  server.listen(cfg.port, cfg.host, () => {
+  app = made;
+  for (const [event, ...a] of early.splice(0)) app.server.emit(event, ...a);
+  {
     console.log(`Comfy UI app:       http://${cfg.host}:${cfg.port}/`);
     console.log(`ComfyUI target:     ${cfg.comfyUrl}  (${probe.ok ? 'reachable' : 'NOT reachable yet - start Comfy Desktop'})`);
     console.log(`Workflows folder:   ${cfg.workflowsDir}`);
     console.log(`Projects folder:    ${cfg.projectsDir}`);
     memory.status({ fresh: true }).then((s) => console.log(`GPU / RAM:          ${s.hardware.gpu ? `${s.hardware.gpu.name} ${s.hardware.gpu.totalMB} MiB (${s.hardware.gpu.source})` : 'no GPU detected'} / ${s.hardware.ram.totalMB} MiB RAM -> memory profile "${s.profile.id}" (${s.profile.source})`)).catch(() => {});
     console.log(`Remote access:      tailscale serve --bg ${cfg.port}`);
-  });
+  }
 }
