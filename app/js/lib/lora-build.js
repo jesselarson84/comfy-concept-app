@@ -134,9 +134,10 @@ export const OUTFITS = OUTFIT_LIST.map((o, i) => mix(short(o.replace(/^(a|an) /,
 export const LIGHT = LIGHT_LIST.map((l, i) => mix(short(l, 3), `They are ${at(POSE_LIST, i * 7)}, in ${at(PLACE_LIST, i * 3 + 2)}, wearing ${at(OUTFIT_LIST, i * 2 + 1)}. Lit by ${l}.`));
 /** Head-and-shoulders close-ups of the clean start's face with another expression each (the face at a higher resolution). */
 const CLOSEUPS = EXPRESSIONS.map((x, i) => ({ label: `Close-up, ${EXPR_LABEL[i].toLowerCase()}`, prompt: `${KEEP} Head-and-shoulders close-up of their face, filling the frame, looking toward the camera, expression: ${x}. Keep the plain ${GREY_BG}.`, settings: { change: 1 } }));
-/** The close-ups of something that is not a person: parts of it instead of expressions. */
-const THING_CLOSEUPS = [['front', 'its front'], ['left', 'its left side'], ['right', 'its right side'], ['from above', 'its top, seen from above']];
-const closeupIdeas = (t) => (t ? THING_CLOSEUPS.map(([l, x]) => ({ label: `Close-up, ${l}`, prompt: `${keepThing(t)} Close-up of ${x}, filling the frame, every detail and marking sharp. Keep the plain ${GREY_BG}.` })) : CLOSEUPS);
+/** The close-ups of something that is not a person: other sides of it instead of expressions. Camera Angles makes the ones from another side: Klein kept the front view whatever it was asked for (2026-12-22). */
+const THING_CLOSEUPS = [['front'], ['left', 'left', 'eye'], ['right', 'right', 'eye'], ['from above', 'front', 'high']];
+const closeupIdeas = (t) => (t ? THING_CLOSEUPS.map(([l, az, el]) => (az ? { ...angle(`Close-up, ${l}`, az, el, 'close'), preset: CAMERA_ANGLES, prompt: identityPrompt('', t) }
+  : { label: `Close-up, ${l}`, prompt: `${keepThing(t)} Close-up of its front, filling the frame, every detail and marking sharp. Keep the plain ${GREY_BG}.` })) : CLOSEUPS);
 
 // r2(trigger, type): what round 2 asks the rough LoRA for (lora-14). Without one it is "<label>, in <trigger> style".
 const subjectsFor = (list, tail, r2) => list.map((s) => ({ label: s, prompt: `Make a new picture of ${s}. ${tail}`, settings: { change: 1 }, ...(r2 ? { r2: (trig) => r2(s, trig) } : {}) }));
@@ -252,7 +253,7 @@ export const CLOSEUP_COUNT = 4;
 /** n close-ups (the face with another expression each; parts of something that is not a person), going on from the ones in `have`. */
 function planCloseups(n, { have = [], round = 1, classWord = '' } = {}) {
   const list = closeupIdeas(thingOf(classWord)), used = have.filter((v) => v.cat === 'closeups').length;
-  return Array.from({ length: n }, (_, i) => { const idea = list[(used + i) % list.length]; return { id: `v${rid()}`, cat: 'closeups', label: idea.label, preset: KLEIN_EDIT, prompt: idea.prompt, settings: { change: 1 }, from: 0, lap: Math.floor((used + i) / list.length), status: 'waiting', pick: null, round }; });
+  return Array.from({ length: n }, (_, i) => { const idea = list[(used + i) % list.length]; return { id: `v${rid()}`, cat: 'closeups', label: idea.label, preset: idea.preset || KLEIN_EDIT, prompt: idea.prompt, settings: idea.preset ? { ...idea.settings, ...TURNAROUND_QUALITY } : { change: 1 }, from: 0, lap: Math.floor((used + i) / list.length), status: 'waiting', pick: null, round }; });
 }
 
 /**

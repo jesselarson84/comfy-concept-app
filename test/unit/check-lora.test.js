@@ -11,6 +11,7 @@ import { EventEmitter } from 'node:events';
 import {
   BUILD_TYPES, CLOSEUP_COUNT, TURNAROUND_QUALITY, categoriesFor, coverage, defaultChanges, identityPrompt, keptSet, newProject, planBase, planCharacter,
   planClaudeEdit, planMore, planRound2, planTurnaround, progressOf, summary, thingOf,
+  CAMERA_ANGLES, KLEIN_EDIT,
 } from '../../app/js/lib/lora-build.js';
 import { groupLoras, lorasFor, pickerName, pairFor } from '../../app/js/lib/loras.js';
 import { cleanProject, createLoraBuilds } from '../../server/lora-builds.js';
@@ -192,4 +193,16 @@ test('Qwen is told what it looks at: a dog is not checked as a person (lora-15)'
   assert.equal(dog.eyes_ok, true, 'never judged by its eyes'); assert.match(sent.at(-1), /same dog/); assert.doesNotMatch(sent.at(-1), /person made|hair/);
   const who = await q.check({ image: img('a.png'), other: img('b.png'), classWord: 'woman' });
   assert.equal(who.eyes_ok, false); assert.match(sent.at(-1), /pictures of a person/);
+});
+
+test('close-ups of an animal or an object: the other sides are made with Camera Angles (Klein kept the front view)', () => {
+  const close = (classWord) => planCharacter({ total: 1, changes: ['expression'], classWord }).vars.filter((v) => v.cat === 'closeups');
+  const [front, left, right, top] = close('teapot');
+  assert.equal(front.preset, KLEIN_EDIT);
+  for (const [v, view, height] of [[left, 'left side view', 'eye-level'], [right, 'right side view', 'eye-level'], [top, 'front view', 'high-angle']]) {
+    assert.equal(v.preset, CAMERA_ANGLES, v.label);
+    assert.ok(v.settings.azimuth.includes(view) && v.settings.elevation.includes(height) && v.settings.distance === 'close-up' && v.settings.sharp === 'on', JSON.stringify(v.settings));
+    assert.match(v.prompt, /^The same teapot\. .*Only the camera angle changes\.$/);
+  }
+  assert.ok(close('woman').every((v) => v.preset === KLEIN_EDIT), 'a person keeps the face close-ups with an expression each');
 });
