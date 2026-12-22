@@ -22,6 +22,12 @@
 //   BUILDIT      chat on Sonnet: build_workflow -> text; the Opus hand-off:
 //                get_preset_graph z-image-turbo -> propose_graph "Chat build" -> text
 //
+// Answers like the real API: as a stream of events when the request says stream: true.
+// Failures and slow answers (check-server-claude tests):
+//   SLOWLY       the answer drips in over about 1.5 s; STALLED: it starts and never ends; CUTOFF: the line drops halfway
+//   HTTP 402     (any status) that error; OVERLOADED: an error event in the middle of the answer
+//   STEPDOWN     another model steps in halfway (blocks from before the switch, usage.iterations)
+//
 // GET /mock/requests -> every request body (+ headers); POST /mock/reset.
 // key (x-api-key or Authorization: Bearer) "sk-ant-bad-…" -> 401 authentication_error.
 import http from 'node:http';
@@ -79,6 +85,21 @@ function script(body) {
     if (step === 1) return { content: [tool('write_prompt', { text: /NEGATIVE/.test(t) ? 'blurry, low detail, watermark' : 'Cinematic low-angle shot of a weathered scout mech in a pine forest at night, heavy rain, sodium streetlight' })] };
     return { content: [text('Wrote it.')] };
   }
+  const http_ = /HTTP (\d{3})/.exec(t);
+  if (http_) return { status: Number(http_[1]) };
+  if (/SLOWLY|STALLED|CUTOFF|OVERLOADED/.test(t)) return { content: [text('A long answer that takes its time and arrives in many small pieces.')], how: /SLOWLY|STALLED|CUTOFF|OVERLOADED/.exec(t)[0] };
+  if (/STEPDOWN/.test(t)) {
+    if (step) return { content: [text('Done after the switch.')] };
+    return {
+      model: 'claude-opus-4-8',
+      content: [{ type: 'thinking', thinking: '', signature: 'old' }, text('First half.'), tool('set_form', { prompt: 'from before the switch' }),
+        { type: 'fallback', from: { model: body.model }, to: { model: 'claude-opus-4-8' }, trigger: { type: 'refusal', category: 'cyber' } },
+        tool('set_form', { prompt: 'from after the switch' })],
+      usage: { ...USAGE, input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, iterations: [
+        { type: 'message', model: body.model, input_tokens: 2000, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+        { type: 'fallback_message', model: 'claude-opus-4-8', input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
+    };
+  }
   if (/REFUSE/.test(t)) return { content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber', explanation: 'test' } };
   if (/QUESTION/.test(t)) return { content: [text(`A higher guidance makes it follow the prompt more closely. (I can see ${images} picture(s).)`)] };
   if (/LOOP/.test(t)) return { content: [tool('get_form', {})] };
@@ -120,6 +141,34 @@ function script(body) {
   return { content: [text('Made it night with heavy rain, tall 9:16 for a wallpaper, at 2K.')] };
 }
 
+/** The Messages API's event stream for one finished message (platform.claude.com, "Streaming messages"). */
+async function streamReply(res, msg, how) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const send = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'request-id': 'req_mock' });
+  send('message_start', { message: { ...msg, content: [], stop_reason: null, stop_details: null, usage: { ...msg.usage, output_tokens: 1, iterations: undefined } } });
+  res.write('event: ping\ndata: {"type": "ping"}\n\n');
+  for (const [index, b] of msg.content.entries()) {
+    const start = b.type === 'tool_use' ? { ...b, input: {} } : b.type === 'text' ? { ...b, text: '' } : b.type === 'thinking' ? { ...b, signature: '' } : b;
+    send('content_block_start', { index, content_block: start });
+    const full = b.type === 'tool_use' ? JSON.stringify(b.input) : b.type === 'text' ? b.text : '';
+    const size = Math.max(1, Math.ceil(full.length / 7)); // in pieces, so a client must put them together
+    for (let i = 0; i < full.length; i += size) {
+      const piece = full.slice(i, i + size);
+      send('content_block_delta', { index, delta: b.type === 'text' ? { type: 'text_delta', text: piece } : { type: 'input_json_delta', partial_json: piece } });
+      if (how === 'SLOWLY') await sleep(200);
+      else if (how === 'STALLED') return;
+      else if (how === 'CUTOFF') { await sleep(100); return void res.destroy(); }
+      else if (how === 'OVERLOADED') { send('error', { error: { type: 'overloaded_error', message: 'Overloaded' } }); return void res.end(); }
+    }
+    if (b.type === 'thinking') send('content_block_delta', { index, delta: { type: 'signature_delta', signature: b.signature } });
+    send('content_block_stop', { index });
+  }
+  send('message_delta', { delta: { stop_reason: msg.stop_reason, stop_sequence: null, stop_details: msg.stop_details }, usage: msg.usage });
+  send('message_stop', {});
+  res.end();
+}
+
 export function createMockClaude() {
   const requests = [];
   const server = http.createServer(async (req, res) => {
@@ -137,24 +186,27 @@ export function createMockClaude() {
     if (/^sk-ant-bad/.test(key)) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
     if (!body.model || !Array.isArray(body.messages) || !body.max_tokens) return json(400, { type: 'error', error: { type: 'invalid_request_error', message: 'model, messages and max_tokens are required' } });
     const s = script(body);
+    if (s.status) return json(s.status, { type: 'error', error: { type: 'test_error', message: 'raw API text' } });
     const stop = s.stop_reason || (s.content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn');
-    json(200, { id: `msg_${Math.random().toString(36).slice(2, 12)}`, type: 'message', role: 'assistant', model: body.model, content: s.content, stop_reason: stop, stop_sequence: null, stop_details: s.stop_details || null, usage: USAGE });
+    const msg = { id: `msg_${Math.random().toString(36).slice(2, 12)}`, type: 'message', role: 'assistant', model: s.model || body.model, content: s.content, stop_reason: stop, stop_sequence: null, stop_details: s.stop_details || null, usage: s.usage || USAGE };
+    if (body.stream) await streamReply(res, msg, s.how); else json(200, msg);
   });
   return { server, requests };
 }
 
 /**
  * Tests only, when @anthropic-ai/sdk is not installed in node_modules: a tiny
- * stand-in with the same call the server makes (client.beta.messages.create),
+ * stand-in with the same call the server makes (client.beta.messages.stream),
  * sent to the fake server above. Production code always uses the real SDK.
  */
 export function fetchClient({ apiKey, baseURL }) {
-  return { beta: { messages: { async create({ betas, ...body }) {
-    const r = await fetch(`${baseURL}/v1/messages?beta=true`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', ...(betas?.length ? { 'anthropic-beta': betas.join(',') } : {}) }, body: JSON.stringify(body) });
+  const ask = async ({ betas, ...body }, signal) => {
+    const r = await fetch(`${baseURL}/v1/messages?beta=true`, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', ...(betas?.length ? { 'anthropic-beta': betas.join(',') } : {}) }, body: JSON.stringify(body) });
     const j = await r.json();
     if (!r.ok) throw Object.assign(new Error(j?.error?.message || `HTTP ${r.status}`), { status: r.status });
     return j;
-  } } } };
+  };
+  return { beta: { messages: { stream(req) { const c = new AbortController(); return { abort: () => c.abort(), finalMessage: () => ask(req, c.signal) }; } } } };
 }
 
 /** Use the real SDK when it is installed (pointed at baseURL), else fetchClient. */
