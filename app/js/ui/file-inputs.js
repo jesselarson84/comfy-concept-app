@@ -8,9 +8,11 @@ import { startRecording } from '../lib/recorder.js';
 
 const ACCEPT = { video: 'video/*', audio: 'audio/*', '3d': '.glb,.gltf,.obj,.stl,.ply,.fbx,.usdz' };
 const NAME = { '3d': '3D model' };
+/** What a slot's kind is called in a message. */
+export const FILE_NAME = { video: 'video', audio: 'sound', '3d': '3D model' };
 
 export class FileInputs {
-  constructor(container, comfy, { fromComfy = null } = {}) { this.container = container; this.comfy = comfy; this.fromComfy = fromComfy; this.values = {}; this.slots = []; }
+  constructor(container, comfy, { fromComfy = null, onChange = null } = {}) { this.container = container; this.comfy = comfy; this.fromComfy = fromComfy; this.onChange = onChange; this.values = {}; this.slots = []; }
 
   key(s) { return `${s.node}.${s.input}`; }
 
@@ -24,7 +26,7 @@ export class FileInputs {
       // Batch 8: video slots can record straight from the camera too (the system camera app).
       const camIn = s.kind === 'video' ? h('input', { type: 'file', accept: 'video/*', capture: 'environment', hidden: true, onchange: (e) => e.target.files[0] && this.upload(s, e.target.files[0]) }) : null;
       this.container.append(h('div.ref-slot', { dataset: { input: k } },
-        h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, s.label || s.kind), infoButton(s.label || s.kind, s.info)), set ? h('button.link', { onclick: () => { delete this.values[k]; this.render(this.slots); } }, 'clear') : null),
+        h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, s.label || s.kind), infoButton(s.label || s.kind, s.info)), set ? h('button.link', { onclick: () => { delete this.values[k]; this.render(this.slots); this.onChange?.(); } }, 'clear') : null),
         h('div.ref-body', {}, h('span.ref-empty', {}, set ? set : s.defaultAvailable ? `Using ${s.default}` : '')),
         // audio slots (batch 7, voice swap): record straight from the microphone too
         h(`div.ref-buttons${s.kind === 'audio' || s.kind === '3d' || camIn ? '' : '.one'}`, {}, h('button.btn', { onclick: () => fileIn.click() }, `Pick ${NAME[s.kind] || s.kind}`),
@@ -38,7 +40,14 @@ export class FileInputs {
   async upload(slot, file) {
     const box = this.container.querySelector(`[data-input="${this.key(slot)}"]`);
     box?.classList.add('busy');
-    try { this.values[this.key(slot)] = (await this.comfy.uploadImage(file, undefined, slot.kind === '3d' ? { subfolder: '3d' } : {})).ref; this.render(this.slots); } catch (e) { toast(e.message); } finally { box?.classList.remove('busy'); }
+    const same = (list) => list.filter((s) => s.kind === slot.kind);
+    const at = same(this.slots).findIndex((s) => this.key(s) === this.key(slot));
+    try {
+      const { ref } = await this.comfy.uploadImage(file, undefined, slot.kind === '3d' ? { subfolder: '3d' } : {});
+      // the preset may have been switched meanwhile: its slot of the same kind gets the file
+      const now = same(this.slots), to = now.find((s) => this.key(s) === this.key(slot)) || now[at] || (now.length === 1 ? now[0] : null);
+      if (to) this.set(to, ref); else toast(`This preset takes no ${FILE_NAME[slot.kind] || slot.kind}`);
+    } catch (e) { toast(e.message); } finally { box?.classList.remove('busy'); }
   }
 
   /** Record into an audio slot: first tap starts, second tap stops and uploads. */
@@ -51,7 +60,9 @@ export class FileInputs {
     try { this.recording = { slot: this.key(slot), rec: await startRecording() }; btn.textContent = 'Stop ●'; btn.classList.add('on'); toast('Recording… tap Stop when done'); } catch (e) { toast(e.message, 7000); }
   }
 
-  set(slot, ref) { this.values[this.key(slot)] = ref; this.render(this.slots); }
+  set(slot, ref) { this.values[this.key(slot)] = ref; this.render(this.slots); this.onChange?.(); }
+  /** A result's files ("node.input" -> name) into the slots; the ones it left empty are emptied. */
+  load(values = {}) { this.values = Object.fromEntries(this.slots.map((s) => this.key(s)).filter((k) => values[k]).map((k) => [k, values[k]])); this.render(this.slots); }
   missing() { return this.slots.filter((s) => !this.values[this.key(s)] && !s.defaultAvailable && !s.optional); }
   /** Nodes of the slots that have a file (optional slots left empty are dropped from the graph). */
   filled() { return this.slots.filter((s) => this.values[this.key(s)]).map((s) => s.node); }

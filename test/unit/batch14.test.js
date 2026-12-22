@@ -105,6 +105,6 @@ test('SAM 2 Select: graph, server route, mask editor tool', async () => {
   const me = read('app/js/ui/mask-editor.js');
   assert.match(me, /tool\('select', 'Select'\)/);
   assert.match(me, /await samSelect\(this\.source, \[\{ x: p\.x, y: p\.y \}\]\)/);
-  assert.match(me, /this\.pushUndo\(\);\n\s+this\.ctx\.globalCompositeOperation = 'source-over';\n\s+this\.ctx\.drawImage\(tmp, 0, 0\);/, 'a selection can be undone');
+  assert.match(me, /this\.pushUndo\(\);\n\s+this\.ctx\.globalCompositeOperation = 'source-over';\n\s+this\.ctx\.drawImage\(canvas, 0, 0\);/, 'a selection can be undone');
 });
 

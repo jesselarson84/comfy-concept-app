@@ -11,12 +11,12 @@
 import { h, $ } from './dom.js';
 import { randomSeed, clampSeed } from '../lib/seed.js';
 import { realTap, mouseOnly } from '../lib/real-tap.js';
-import { parseAspect, aspectKey, sizeFor, aspectShape, aspectLabel, ASPECT_GRID } from '../lib/aspect.js';
-import { resolutionApplies, renderSize, finalSize, normRes } from '../lib/resolution.js';
-import { controlFor, formatParam, paramRange, paramActive } from '../lib/presets.js';
+import { parseAspect, aspectKey, sizeFor, aspectShape, aspectLabel, aspectOf, ASPECT_GRID } from '../lib/aspect.js';
+import { resolutionApplies, renderSize, normRes, resOf, RESOLUTIONS } from '../lib/resolution.js';
+import { controlFor, formatParam, paramRange, paramActive, manifestWhen, outputFactor } from '../lib/presets.js';
 import { infoFor } from '../lib/setting-info.js';
 import { infoButton } from './info-tip.js';
-import { dropdown, tapOutScrim } from './dropdown.js';
+import { dropdown, tapOutScrim, closeDropdownIn } from './dropdown.js';
 import { openLayer } from './layers.js';
 import { onViewport } from './viewport.js';
 
@@ -104,7 +104,7 @@ export class PromptPanel {
     const e = this.el, s = this.state;
     e.seedLock.checked = s.seedMode === 'locked';
     e.seedLock.closest('.toggle')?.classList.toggle('on', s.seedMode === 'locked');
-    e.seed.disabled = s.seedMode !== 'locked';
+    e.seed.disabled = s.seedMode !== 'locked' || !this.seedMatters();
     e.seed.value = s.seed;
   }
 
@@ -132,7 +132,7 @@ export class PromptPanel {
       const [rw, rh] = aspectShape(key), k = 64 / Math.max(rw, rh);
       shape.style.width = `${Math.round(rw * k)}px`; shape.style.height = `${Math.round(rh * k)}px`;
       name.textContent = aspectLabel(key);
-      const s = this.usesResolution() ? finalSize(key, this.state.res, this.wf?.ai?.size?.multiple || 16) : this.renderSizeFor(key);
+      const s = this.outputSizeFor(key);
       size.textContent = `${s.width} × ${s.height}`;
     };
     const grid = h('div.ar-grid', { role: 'radiogroup', 'aria-label': 'Aspect ratio' }, ...this.aspectChoices().map(([key, label]) => {
@@ -181,9 +181,12 @@ export class PromptPanel {
     e.aspectBtn.dataset.aspect = key;
     const res = this.usesResolution();
     e.resSelect.hidden = !res;
-    e.res.value = this.state.res;
-    const sz = this.renderSize();
-    const shown = res ? finalSize(this.state.aspect, this.state.res, this.wf?.ai?.size?.multiple || 16) : sz;
+    if (res) {
+      const can = this.resChoices();
+      if (String(can) !== this.resShown) { this.resShown = String(can); e.res.setOptions(can.map((k) => [k, RESOLUTIONS[k].label])); }
+      e.res.value = this.res();
+    }
+    const shown = this.outputSizeFor(this.state.aspect);
     e.aspectSize.textContent = `${shown.width} × ${shown.height}`;
   }
 
@@ -193,9 +196,34 @@ export class PromptPanel {
   /** The size the sampler renders at (before a 4K upscale). */
   renderSize() { return this.renderSizeFor(this.state.aspect); }
 
+  /** The resolutions that make a different size: the preset's own limits can turn 2K into 1K (Flipbook). */
+  resChoices(aspect = this.state.aspect) {
+    const seen = new Set();
+    return Object.keys(RESOLUTIONS).filter((k) => {
+      const s = this.clampSize(renderSize(aspect, k, this.wf?.ai?.size?.multiple || 16)), id = `${s.width * RESOLUTIONS[k].upscale}x${s.height * RESOLUTIONS[k].upscale}`;
+      return !seen.has(id) && seen.add(id);
+    });
+  }
+  /** The resolution in use: the picked one, or the next lower one when the preset cannot make it (the pick is kept). */
+  res(aspect = this.state.aspect) {
+    const all = Object.keys(RESOLUTIONS), can = this.resChoices(aspect);
+    return can.filter((k) => all.indexOf(k) <= all.indexOf(this.state.res)).at(-1) || '1k';
+  }
+
+  /** How many times bigger than the render the saved picture is: the preset's own upscale (Refine), else 4K's. */
+  upscaleBy(aspect = this.state.aspect) {
+    const own = this.wf?.ai ? outputFactor(this.wf.ai, this.paramValues()) : 1;
+    return own > 1 ? own : this.usesResolution() ? RESOLUTIONS[this.res(aspect)].upscale : 1;
+  }
+  /** The size of the saved picture, as buildRun (main.js) makes it. */
+  outputSizeFor(aspect) {
+    const s = this.renderSizeFor(aspect), k = this.upscaleBy(aspect);
+    return { width: s.width * k, height: s.height * k };
+  }
+
   renderSizeFor(aspect) {
     const m = this.wf?.ai?.size?.multiple || 16;
-    if (this.usesResolution()) return this.clampSize(renderSize(aspect, this.state.res, m));
+    if (this.usesResolution()) return this.clampSize(renderSize(aspect, this.res(aspect), m));
     const [bw, bh] = this.baseSize();
     return this.clampSize(sizeFor(aspect, bw, bh, m));
   }
@@ -212,7 +240,7 @@ export class PromptPanel {
   #paint() {
     const e = this.el, s = this.state;
     e.prompt.value = s.prompt; e.negative.value = s.negative;
-    e.batch.value = Math.min(s.batch, this.maxBatch()); // Batch 43: the count that will really run
+    this.#paintBatch(); // Batch 43: the count that will really run
     this.fitAll();
     this.#paintAspect();
     this.#paintSeed();
@@ -225,7 +253,11 @@ export class PromptPanel {
     { const a = document.activeElement, pe = this.el;
       if (wf && this.wf && wf.id === this.wf.id && a && (pe.params.contains(a) || pe.paramsOpen.contains(a)) && /^(INPUT|TEXTAREA)$/.test(a.tagName)) { this.wf = wf; return; } }
     // a reload of the same preset (the list refreshing in the background) must not shut an open aspect menu
-    if (wf?.id !== this.wf?.id) this.closeAspect();
+    const switched = wf?.id !== this.wf?.id;
+    if (switched) this.closeAspect();
+    // The last preset's own negative list (filled in by "+ Negative prompt") does not follow to another preset.
+    const own = this.#ownNegative();
+    if (switched && own && this.state.negative === own && wf?.controls?.defaults?.negative !== own) { this.state.negative = this.el.negative.value = ''; this.state.negOn = false; this.save(); }
     this.wf = wf;
     const e = this.el, s = this.state, c = wf?.ok ? wf.controls : null;
     const show = (el, on) => { el.hidden = !on; };
@@ -245,7 +277,7 @@ export class PromptPanel {
     this.#staticInfo();
     show(e.prompt.closest('.field'), !!c?.prompt.length || !c);
     // Workflows with a built-in instruction: shown as the placeholder; an empty prompt uses it.
-    e.prompt.placeholder = wf?.ai?.promptDefault ? `${wf.ai.promptDefault} (or type your own)` : 'Describe the concept…';
+    e.prompt.placeholder = wf?.ai?.promptDefault ? `${wf.ai.promptDefault} (or type your own)` : this.promptHint();
     this.#paintNeg();
     show(e.strengthField, !!c?.strength.length);
     if (c?.strength.length) {
@@ -256,16 +288,30 @@ export class PromptPanel {
     this.#paintAspect();
     show(e.seedField, !!c?.seed.length);
     // Batch 42: only what is shown/sent is clamped (values() does); the saved batch is kept when switching presets.
-    e.batch.value = Math.min(s.batch, this.maxBatch());
     e.batch.max = this.maxBatch();
-    // Batch stays visible but grayed for presets that make one result per run.
-    const one = this.maxBatch() <= 1;
-    e.batchField.classList.toggle('is-off', one);
-    e.batchField.querySelector('.stepper').classList.toggle('is-off', one);
-    for (const el of [e.batch, e.batchMinus, e.batchPlus]) el.disabled = one;
     this.renderSettings();
     this.fitAll();
   }
+
+  /** The grey text of an empty Prompt box. */
+  promptHint() { return this.wf?.ai?.promptHint || 'Describe the concept…'; }
+
+  /** Does the seed change anything with the settings as they are? (Make Seamless: only for AI redraw) */
+  seedMatters() { return !this.wf?.ai || manifestWhen(this.wf.ai, this.wf.ai.seedWhen, this.paramValues()); }
+
+  /** Batch stays visible but grayed when a run makes one result; so does Seed when it changes nothing. */
+  #paintRuns() {
+    const e = this.el, seed = this.seedMatters(), one = this.maxBatch() <= 1 || !seed;
+    e.batchField.classList.toggle('is-off', one);
+    e.batchField.querySelector('.stepper').classList.toggle('is-off', one);
+    for (const el of [e.batch, e.batchMinus, e.batchPlus]) el.disabled = one;
+    e.seedField.classList.toggle('is-off', !seed);
+    for (const el of [e.seedLock, e.seedDice]) el.disabled = !seed;
+    e.seed.disabled = !seed || this.state.seedMode !== 'locked';
+    this.#paintBatch();
+  }
+  /** The count that will really run (the saved one is kept). */
+  #paintBatch() { this.el.batch.value = this.seedMatters() ? Math.min(this.state.batch, this.maxBatch()) : 1; }
 
   /** Batch 17: off = the "+ Negative prompt" line; on = its title row and box (presets with a negative only). */
   #paintNeg() {
@@ -274,7 +320,14 @@ export class PromptPanel {
     e.negRow.hidden = !has || !this.state.negOn;
   }
 
-  setNegOn(on) { this.state.negOn = !!on; this.#paintNeg(); this.fitAll(); this.save(); }
+  /** The preset's own negative prompt (Wan and LTX come with a list). */
+  #ownNegative() { return this.wf?.ok ? this.wf.controls?.defaults?.negative || '' : ''; }
+
+  setNegOn(on) {
+    this.state.negOn = !!on;
+    if (on && !this.state.negative.trim()) this.el.negative.value = this.state.negative = this.#ownNegative(); // start from the preset's list
+    this.#paintNeg(); this.fitAll(); this.save();
+  }
 
   /**
    * Batch 17: the boxes size themselves to their text: the prompt is 3 lines when
@@ -351,6 +404,9 @@ export class PromptPanel {
       if (p.when?.param === key) rerender = true;
     }
     this.save();
+    const m = wf.ai;
+    if (m.outputScale?.param === key) this.#paintAspect();
+    if (m.seedWhen?.param === key) this.#paintRuns();
     if (!rerender) return;
     // Keyboard sweep: typing the first digit of a setting that others depend on rebuilt the whole grid (focus and keyboard lost).
     // While a box in the grid is focused the rebuild waits until the person leaves it.
@@ -372,7 +428,7 @@ export class PromptPanel {
     const c = wf?.ok ? wf.controls : null;
     const ps = wf?.ok ? wf.ai?.params || {} : {};
     const vals = this.paramValues();
-    e.params.replaceChildren(); e.paramsOpen.replaceChildren();
+    for (const el of [e.params, e.paramsOpen]) { closeDropdownIn(el); el.replaceChildren(); } // an open list would write to a button that is gone
     let group = null;
     const add = (el, p) => {
       if (p?.group && p.group !== group) { group = p.group; e.params.append(h('div.sg-h', {}, p.group)); }
@@ -404,6 +460,7 @@ export class PromptPanel {
       else el = h('label.ctl.span2', {}, this.#label(x.label, undefined, info), h('input', { type: 'text', value: val, 'aria-label': x.label, oninput: (ev) => set(ev.target.value) }));
       add(el);
     }
+    this.#paintRuns();
     e.settings.hidden = !e.params.children.length;
     e.paramsOpen.hidden = !e.paramsOpen.children.length;
   }
@@ -490,7 +547,7 @@ export class PromptPanel {
     const s = this.state, c = this.wf?.controls;
     return {
       prompt: s.prompt, negative: c?.negative.length && s.negOn ? s.negative : (c?.negative.length ? '' : undefined),
-      batch: Math.min(s.batch, this.maxBatch()), aspect: s.aspect, res: this.usesResolution() ? s.res : undefined, seedMode: s.seedMode, seed: s.seed,
+      batch: this.seedMatters() ? Math.min(s.batch, this.maxBatch()) : 1, aspect: s.aspect, res: this.usesResolution() ? this.res() : undefined, seedMode: s.seedMode, seed: s.seed,
       strength: c?.strength.length ? Number(this.el.strength.value) : undefined,
       steps: c?.steps.length && !this.wf?.ai?.params?.steps ? Number(this.state.steps[this.wf.id] ?? c.defaults.steps ?? 4) : undefined,
       expose: s.expose[this.wf?.id] || {},
@@ -505,8 +562,10 @@ export class PromptPanel {
     // Batch 42: no negative in the old picture -> no negative now (it used to keep the current one).
     if (meta.negative) { s.negative = meta.negative; s.negOn = true; } else { s.negative = ''; s.negOn = false; }
     if (meta.seed !== undefined && meta.seed !== null && !opts.keepRandom && Number.isFinite(Number(meta.seed))) { s.seed = clampSeed(meta.seed); s.seedMode = 'locked'; }
-    if (meta.aspect) s.aspect = aspectKey(parseAspect(meta.aspect));
-    if (meta.res) s.res = normRes(meta.res);
+    // Results from before these were kept: worked out from the size.
+    const sized = !meta.aspect && meta.width > 0 && meta.height > 0, res = meta.res || (sized && resOf(meta.width, meta.height));
+    if (meta.aspect || sized) s.aspect = meta.aspect ? aspectKey(parseAspect(meta.aspect)) : aspectOf(meta.width, meta.height);
+    if (res) s.res = normRes(res);
     if (meta.strength !== undefined && meta.strength !== null) s.strength = meta.strength;
     if (meta.params && this.wf && meta.workflow === this.wf.id) s.params[this.wf.id] = { ...meta.params };
     // Batch 43: the steps it was made with (imported / PC presets keep steps outside params).
