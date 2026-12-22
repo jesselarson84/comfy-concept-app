@@ -226,8 +226,18 @@
    }
   },
   "maxBatch": 4,
+  "seedWhen": {
+   "param": "method",
+   "is": "redraw"
+  },
   "vram": {
    "estMB": 13800,
+   "lightWhen": {
+    "param": "method",
+    "notIn": [
+     "redraw"
+    ]
+   },
    "basis": "batch 28: Z-Image Turbo bf16 img2img at the working size (no ControlNet any more)"
   },
   "info": {

@@ -8,6 +8,7 @@
   "source": "COMFY-169: ACE Music V1 Flash (Comfy-Org/ACE-Music-V1-Flash int8), graph as ComfyUI's template audio_ace_music_flash. ACE Music v1 Flash Community License: where others use the app, show the text \"ACE Music\" linked to acemusic.ai on the screen where music is made or played.",
   "output": "audio",
   "description": "A full song, 48 kHz stereo, from a style caption and lyrics (ACE Music V1 Flash): 30 languages or instrumental. Leave Lyrics empty for no vocals. About 15 s of work for 30 s of music.",
+  "promptHint": "Describe the music…",
   "params": {
    "lyrics": {
     "node": "3",

@@ -15,6 +15,12 @@ export function createIsFront(doc = globalThis.document) {
   return ![...doc.querySelectorAll(sel)].some((el) => !el.hidden && el.getClientRects().length > 0);
 }
 
+/** A slot's name as the preset gives it, without the #tags; ComfyUI's own "Load Image" says nothing. */
+export function slotName(title, fallback = 'Reference image') {
+  const t = String(title || '').replace(/#\w+/g, '').trim();
+  return t && !/^load image$/i.test(t) ? t : fallback;
+}
+
 export class ReferenceSlots {
   constructor(container, comfy, onChange) {
     this.container = container; this.comfy = comfy; this.onChange = onChange;
@@ -44,7 +50,7 @@ export class ReferenceSlots {
       if (set) { preview.src = inputViewUrl(set); empty.hidden = true; } else preview.hidden = true;
       const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => e.target.files[0] && this.upload(slot.node, e.target.files[0]) });
       const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: (e) => e.target.files[0] && this.upload(slot.node, e.target.files[0]) });
-      const label = slots.length > 1 || slot.optional ? (slot.title || `Image ${slot.node}`).replace(/#\w+/g, '').trim() : 'Reference image';
+      const label = slotName(slot.title, slots.length > 1 ? `Image ${slot.node}` : undefined);
       const box = h('div.ref-slot', { dataset: { node: slot.node }, onpointerdown: () => { this.active = slot.node; } },
         h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, label), infoButton(label, slot.info)), set ? h('button.link', { onclick: () => { delete this.values[slot.node]; this.render(this.slots); this.onChange?.(); } }, 'clear') : null),
         h('div.ref-body', {}, preview, empty),
@@ -87,31 +93,33 @@ export class ReferenceSlots {
     } catch { toast('Clipboard not available'); }
   }
 
-  async upload(node, file) {
+  /** at = the slot's place: the preset may be switched while the file is on its way. -> the ref, or null. */
+  async upload(node, file, at = this.slots.findIndex((s) => s.node === node)) {
     const box = this.container.querySelector(`[data-node="${node}"]`);
     box?.classList.add('busy');
     try {
-      const r = await this.comfy.uploadImage(file);
-      this.values[node] = r.ref;
-      this.render(this.slots);
-      this.onChange?.();
-    } catch (e) { toast(e.message); } finally { box?.classList.remove('busy'); }
+      const { ref } = await this.comfy.uploadImage(file);
+      const slot = this.slots.find((s) => s.node === node) || this.slots[at] || (this.slots.length === 1 ? this.slots[0] : null);
+      if (!slot) { toast('This preset takes no picture'); return null; }
+      this.set(slot.node, ref);
+      return ref;
+    } catch (e) { toast(e.message); return null; } finally { box?.classList.remove('busy'); }
   }
 
-  set(node, ref) { this.values[node] = ref; this.render(this.slots); }
+  set(node, ref) { this.values[node] = ref; this.render(this.slots); this.onChange?.(); }
 
   /** One of ComfyUI's results ({ filename, subfolder, type }) -> this slot, at full
    *  resolution: the original file is fetched (no preview/thumbnail) and uploaded
    *  to ComfyUI's input folder like a picked file. */
   async useImage(node, img) {
+    const at = this.slots.findIndex((s) => s.node === node);
     const box = this.container.querySelector(`[data-node="${node}"]`);
     box?.classList.add('busy');
     try {
       const r = await fetch(viewUrl(img));
       if (!r.ok) throw new Error(`Could not load ${img.filename} (${r.status})`);
       const blob = await r.blob();
-      await this.upload(node, new File([blob], img.filename, { type: blob.type || 'image/png' }));
-      return this.values[node];
+      return await this.upload(node, new File([blob], img.filename, { type: blob.type || 'image/png' }), at);
     } catch (e) { toast(e.message, 6000); return null; } finally { box?.classList.remove('busy'); }
   }
 

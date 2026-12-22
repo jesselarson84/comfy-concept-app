@@ -205,7 +205,7 @@ test('viewer: ⋮ Ask Claude about this opens the same chat with the picture; a 
   await page.click('.amenu [data-act="ask-claude"]');
   await page.waitForSelector('.claude-sheet[data-mode="chat"][data-screen="viewer"]');
   assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Viewer');
-  assert.equal(await page.locator('.claude-sheet .cl-attach-strip .cl-pick').count(), 1, 'the picture is attached');
+  assert.equal(await page.locator('.claude-sheet .cl-attach-strip .cl-bigpic img').count(), 1, 'the picture is attached (batch 54: one picture shows big, without a thumbnail row)');
   assert.match(await page.textContent('.claude-sheet .cl-attach-strip'), /1 picture sent with each message/);
   await shot('viewer-chat');
   await resetClaude();

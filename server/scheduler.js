@@ -7,11 +7,11 @@
 //   - it waits until the PC is free: nothing in ComfyUI's queue (desktop or app
 //     jobs) and the GPU not busy (a game) - checked before every job;
 //   - a job that fails is skipped and the rest carry on;
-//   - "random seed" jobs get a new seed when they run; locked seeds stay;
+//   - "random seed" jobs get a new seed when they run (jobs with one seedGroup share it); locked seeds stay;
 //   - each job lands in History (its project from when it was saved) and is
 //     filed on Drive like any other run.
 // data/schedule.json: { start: null | { at }, jobs: [{ id, label, graph, meta,
-//   seeds: [{node, input}], randomSeed, status, promptId, historyId, error }] }
+//   seeds: [{node, input}], randomSeed, seedGroup, status, promptId, historyId, error }] }
 //   status: waiting | running | done | failed
 // -----------------------------------------------------------------------------
 import path from 'node:path';
@@ -69,6 +69,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
         meta: j.meta && typeof j.meta === 'object' ? j.meta : {}, seeds: Array.isArray(j.seeds) ? j.seeds.filter((s) => s && typeof s.node === 'string' && typeof s.input === 'string') : [],
         randomSeed: !!j.randomSeed, status: 'waiting', addedAt: now(),
         group: typeof j.group === 'string' && j.group ? j.group.slice(0, 40) : undefined, // the jobs of one "Save to batch" (Batch 4 = 4 jobs)
+        seedGroup: typeof j.seedGroup === 'string' && j.seedGroup ? j.seedGroup.slice(0, 60) : undefined, // random seed, but one for all of these (Turntable's views)
         kid: typeof j.kid === 'string' && j.kid ? j.kid : undefined, // Kid mode: added on a kid device (its output is checked)
         device: typeof j.device === 'string' && j.device ? j.device : undefined, // Batch 43: the device that added it (set by the server, never the client)
       });
@@ -202,14 +203,16 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     const graph = JSON.parse(JSON.stringify(j.graph));
     let seed;
     if (j.randomSeed && j.seeds.length) {
-      seed = Math.floor(Math.random() * MAX_SEED);
+      seed = Number.isFinite(j.groupSeed) ? j.groupSeed : Math.floor(Math.random() * MAX_SEED);
       // Batch 43: only a number is replaced (a seed); a crafted target can never overwrite a text such as the safety negative.
       for (const t of j.seeds) if (graph[t.node]?.inputs && typeof graph[t.node].inputs[t.input] === 'number') graph[t.node].inputs[t.input] = seed;
     }
     let mem = null;
-    try { mem = await beforeQueue(j.meta?.workflow || 'default'); } catch { /* memory step is best-effort */ }
+    try { mem = await beforeQueue(j.meta?.workflow || 'default', j.meta?.params); } catch { /* memory step is best-effort */ }
     if (!stillDue(j)) return; // Batch 43: removed / replaced / stopped while the memory step ran
     if (seed !== undefined) j.meta = { ...j.meta, seed };
+    // The other views of a Turntable get the same seed (kept on the jobs, so clearing or deleting this one changes nothing).
+    if (seed !== undefined && j.seedGroup) for (const x of data.jobs) if (x.seedGroup === j.seedGroup) x.groupSeed = seed;
     if (mem?.ramShort) return finish(j, 'failed', mem.ramShort.message);
     j.status = 'running'; j.startedAt = j.sentAt = now(); save();
     let r;

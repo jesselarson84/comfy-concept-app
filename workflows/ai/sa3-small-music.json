@@ -8,6 +8,7 @@
   "source": "Batch 35: Stability AI Stable Audio 3 (Small) (Comfy-Org/stable-audio-3 repackage, ungated), the same graph as the Stable Audio 3 SFX preset (8 steps, cfg 1, lcm). Smoke-tested in ComfyUI 0.47.1. Stability AI Community License.",
   "output": "audio",
   "description": "Instrumental music from a description (Stable Audio 3 Small Music): beds, loops and cues up to 2 minutes, fast. No vocals or lyrics; use ACE-Step 1.5 for songs.",
+  "promptHint": "Describe the music…",
   "params": {
    "seconds": {
     "node": "5",

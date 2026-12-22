@@ -240,12 +240,14 @@ test('10: mask / corner editors set source only after the picture loaded; mask C
   assert.ok(c.indexOf("this.source = sourceRef;") > c.indexOf('this.img.src = inputViewUrl(sourceRef)'));
   assert.match(m, /this\.editor\?\.forget\(\)/); assert.match(m, /this\.source !== sourceRef \|\| this\.cleared/);
 });
-test('6/10: Edit remembers the LoRA picks, builder / variations put slots back, LoRA restore is unconditional', () => {
+test('6/10: Edit remembers the LoRA picks, builder / variations put slots back, LoRA restore: [] clears, not recorded keeps', () => {
   const src = read('app/js/main.js');
   assert.match(src, /loras: loraRow\.family \? \[\.\.\.loraRow\.picks\] : null/);
   assert.match(src, /loraRow\.picks = e\.prev\.loras/);
-  assert.equal((src.match(/loraRow\.restore\([a-z.?]*loras \|\| \[\]\)/g) || []).length, 2);
-  assert.ok(!src.includes('if (Array.isArray(it.meta?.loras)) loraRow.restore'));
+  // a run without LoRAs records [], so Reuse can tell "none used" (clears the picks) from an older result that never recorded them
+  assert.match(src, /loras: ai\?\.lora \? loraRow\.picks : undefined/);
+  assert.ok(src.includes('if (Array.isArray(it.meta?.loras)) loraRow.restore'));
+  assert.ok(src.includes('loraRow.restore(meta.loras || [])'), 'batch Edit');
   assert.equal((src.match(/^\s+restoreSlots\(keep\);/gm) || []).length, 2);
   assert.match(src, /onReuse\(it, \{ keepRandom: true \}\)/);
 });

@@ -35,6 +35,8 @@ export function tapOutScrim(onClose, cls = 'dd-scrim') {
 }
 
 function closeOpen() { openDd?.close(); }
+/** Close the open list when its button is inside el (el is about to be rebuilt: the list would keep a removed button). */
+export function closeDropdownIn(el) { if (openDd && el.contains(openDd)) closeOpen(); }
 
 let wired = false;
 function wireGlobal() {

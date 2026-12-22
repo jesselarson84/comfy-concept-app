@@ -296,7 +296,15 @@ export class ChatSheet extends Sheet {
     let sel = 0;
     // batch 54: the newest picture edit of this screen (kept in the chat); it takes the big slot at the top
     const slotMsg = () => { for (let i = chat.length - 1; i >= 0; i--) { const r = chat[i].result; if (r && !r.dismissed && r.screenId === this.screen.id) return chat[i]; } return null; };
-    const full = (p, label) => openFullPicture(viewUrl(p.image || p.thumb), label);
+    // a result on the PC, a ready address, or a file still on this device (LoRA training pictures: only a blob)
+    const urls = new Map();
+    const srcOf = (p) => {
+      if (p.image) return viewUrl(p.image);
+      if (!p.blob) return p.thumb || '';
+      if (!urls.has(p.blob)) urls.set(p.blob, URL.createObjectURL(p.blob));
+      return urls.get(p.blob);
+    };
+    const full = (p, label) => openFullPicture(srcOf(p), label);
     const paintScreen = () => {
       const sc = this.screen;
       label.textContent = sc.label;
@@ -309,8 +317,8 @@ export class ChatSheet extends Sheet {
       attach.replaceChildren(...[
         sm ? resultSlot(sm.result) : null,
         !sm && cur ? h('div.cl-bigpic', { dataset: { act: 'chat-bigpic' }, onclick: () => full(cur, `Picture ${sel + 1}`) },
-          h('img', { src: viewUrl(cur.image || cur.thumb), alt: `Picture ${sel + 1}` }), h('span.cl-bigtag', {}, pics.length > 1 ? `Picture ${sel + 1} of ${pics.length}` : 'Picture'), h('span.cl-bigfull', {}, h('i.i.i-maximize-2'), 'Full screen')) : null,
-        !sm && pics.length > 1 ? h('div.cl-thumbs', {}, ...sent.slice(0, 24).map((p, i) => h(`button.cl-pick${i === sel ? '.on' : ''}`, { type: 'button', 'aria-label': `Show picture ${i + 1}`, onclick: () => { sel = i; paintScreen(); } }, p.thumb ? h('img', { src: p.thumb, alt: `Picture ${i + 1}` }) : null, h('b', {}, String(i + 1))))) : null,
+          h('img', { src: srcOf(cur), alt: `Picture ${sel + 1}` }), h('span.cl-bigtag', {}, pics.length > 1 ? `Picture ${sel + 1} of ${pics.length}` : 'Picture'), h('span.cl-bigfull', {}, h('i.i.i-maximize-2'), 'Full screen')) : null,
+        !sm && pics.length > 1 ? h('div.cl-thumbs', {}, ...sent.slice(0, 24).map((p, i) => h(`button.cl-pick${i === sel ? '.on' : ''}`, { type: 'button', 'aria-label': `Show picture ${i + 1}`, onclick: () => { sel = i; paintScreen(); } }, h('img', { src: p.thumb || srcOf(p), alt: `Picture ${i + 1}` }), h('b', {}, String(i + 1))))) : null,
         h('small.cl-attach-note.muted', {}, [
           pics.length ? `${sent.length} ${sent.length === 1 ? 'picture' : 'pictures'} sent with each message` : null,
           pics.length > maxPictures ? `${pics.length - maxPictures} more not sent (limit ${maxPictures} in Settings)` : null,
@@ -426,6 +434,7 @@ export class ChatSheet extends Sheet {
       attach, log, talk.root,
       h('span.cl-hint', {}, 'ComfyUI and this app only. Never runs, queues or deletes anything. Closing the app or tapping New chat clears this chat.'));
     this.show(el);
+    this.onClose = () => { for (const u of urls.values()) URL.revokeObjectURL(u); };
     this.talk = talk;
     paintScreen();
     if (this.pending) { talk.busy = true; paint([waitEl()]); } else paint();

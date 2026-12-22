@@ -16,6 +16,11 @@
    "max": 2048,
    "multiple": 16
   },
+  "outputScale": {
+   "param": "refine",
+   "is": true,
+   "factor": 3
+  },
   "params": {
    "refine": {
     "node": "57:47",

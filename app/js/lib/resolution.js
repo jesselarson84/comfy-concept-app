@@ -35,11 +35,8 @@ export function renderSize(aspect, res, multiple = 16) {
   return orient === 'portrait' ? { width: short, height: long } : { width: long, height: short };
 }
 
-/** Final size after the optional upscale. */
-export function finalSize(aspect, res, multiple = 16) {
-  const s = renderSize(aspect, res, multiple), k = RESOLUTIONS[normRes(res)].upscale;
-  return { width: s.width * k, height: s.height * k };
-}
+/** The resolution of a result by its long side (older results kept only width and height), null = none of them. */
+export const resOf = (width, height) => Object.keys(RESOLUTIONS).find((k) => RESOLUTIONS[k].long * RESOLUTIONS[k].upscale === Math.max(width, height)) || null;
 
 /**
  * Insert "4x model -> resize to factor" in front of every SaveImage, so the

@@ -84,6 +84,7 @@ import { PresetStore } from './presets.js';
 import { GraphPresetStore, outputKind } from './graph-presets.js';
 import { detectControls } from '../app/js/lib/workflow-detect.js';
 import { isHeavy } from '../app/js/lib/memory-options.js';
+import { isLightRun } from '../app/js/lib/presets.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 import { isLegacyPreset, migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
 import { defaultPreset } from '../app/js/lib/preset-choice.js';
@@ -274,7 +275,7 @@ export function createApp(cfg, opts = {}) {
 
   // Batch 12: desktop ComfyUI jobs into History (+ their workflows), and batches run by the PC.
   const sam = createSam({ getComfyUrl: () => cfg.comfyUrl, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.sam || {}) }); // batch 14: Select in the mask editor
-  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id) => memory.beforeQueue(id, await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
+  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id, params) => memory.beforeQueue(id, id.startsWith('ai:') && isLightRun(presets.get(id)?.manifest, params || {}) ? { light: true } : await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
   // Premade thumbnails: made when a result is recorded, backfilled for everything else.
   const posters = opts.posters || createPosters({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.postersOptions || {}) });
   // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
@@ -861,7 +862,7 @@ export function createApp(cfg, opts = {}) {
     if (req.method === 'POST' && p.startsWith('/api/memory/')) {
       let body = {};
       try { const t = (await readBody(req, 64 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
-      if (p === '/api/memory/before-queue') { const id = String(body.workflow || 'default'); return json(res, 200, await memory.beforeQueue(id, await memoryFor(id))); }
+      if (p === '/api/memory/before-queue') { const id = String(body.workflow || 'default'); return json(res, 200, await memory.beforeQueue(id, body.light === true ? { light: true } : await memoryFor(id))); }
       if (p === '/api/memory/settings') return json(res, 200, memory.setSettings(body));
     }
     // ---- the app's results: "From Comfy UI" grid + Save to Drive ----

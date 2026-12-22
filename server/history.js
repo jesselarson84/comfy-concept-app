@@ -63,6 +63,9 @@ export class HistoryStore {
       seed: pick('seed'),
       width: pick('width'), height: pick('height'), steps: pick('steps'), strength: pick('strength'),
       reference: pick('reference'),
+      // What else the form needs to make it again (Reuse settings from Files): shape, resolution, LoRAs, painted mask,
+      // marked corners ('' = none), video / sound / 3D files. Absent = not recorded (older entries, other sources).
+      ...reuseFields(input),
       // Workflow actions (upscale, 3D...): which action, its params, and the
       // image it was run on, so results link back to their parent.
       action: pick('action'), params: pick('params'), parent: pick('parent'),
@@ -208,6 +211,18 @@ export function withViewVersion(e) {
   if (!v) return e;
   const s = (list) => (Array.isArray(list) ? list.map((i) => (i && i.v == null ? { ...i, v: String(v) } : i)) : list);
   return { ...e, images: s(e.images), files: s(e.files) };
+}
+
+function reuseFields(x) {
+  const str = (v, re, max = 300) => (typeof v === 'string' && v.length <= max && re.test(v) ? v : undefined);
+  return {
+    aspect: str(x.aspect, /^\d+:\d+(-portrait|-landscape)?$/, 24),
+    res: str(x.res, /^[124]k$/),
+    loras: Array.isArray(x.loras) ? x.loras.filter((l) => l && str(l.file, /\S/) && Number.isFinite(l.strength)).slice(0, 20).map((l) => ({ file: l.file, strength: l.strength })) : undefined,
+    mask: str(x.mask, /\S/),
+    corners: str(x.corners, /^([\d.]+,[\d.]+(;[\d.]+,[\d.]+){3})?$/),
+    inputs: x.inputs && typeof x.inputs === 'object' && !Array.isArray(x.inputs) ? Object.fromEntries(Object.entries(x.inputs).filter(([k, v]) => k.length <= 80 && str(v, /\S/)).slice(0, 8)) : undefined,
+  };
 }
 
 function sanitizeImages(list) {

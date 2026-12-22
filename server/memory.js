@@ -98,7 +98,9 @@ export function createMemory({ cfg, hardware, ollama, getComfyUrl, ramHolders = 
     return { needMB: ramMB, freeMB: free1, ok: false, holders, comfyFreed: freed.ok, message: `Not enough free RAM: this needs about ${gb(ramMB + reserve)} GB free and ${gb(free1)} GB is free.${who} Close it or wait, then run again.` };
   }
 
-  async function beforeQueue(workflowId = 'default', { estMB, ramMB, heavy = false } = {}) {
+  async function beforeQueue(workflowId = 'default', { estMB, ramMB, heavy = false, light = false } = {}) {
+    // no AI model in this run (Make Seamless without AI redraw): nothing has to make room for it
+    if (light) return { workflow: workflowId, unload: false, reason: 'no model in this run' };
     const ram = await ramCheck(ramMB);
     if (ram && !ram.ok) return { workflow: workflowId, ramShort: ram };
     const { c, hw, sel } = await active({ fresh: true });

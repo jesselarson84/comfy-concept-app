@@ -23,6 +23,8 @@ export function persistable(items) {
     .map((i) => ({ key: i.key, promptId: i.promptId, historyId: i.historyId || null, meta: i.meta, run: i.run || null, at: i.at || null }));
 }
 
+const errorText = (d) => `${d?.node_type || 'node'}: ${d?.exception_message || 'error'}`;
+
 export class JobQueue extends EventTarget {
   constructor(comfy) {
     super();
@@ -89,7 +91,7 @@ export class JobQueue extends EventTarget {
     c.addEventListener('execution_error', (e) => {
       const it = job(e.detail); if (!it) return;
       it.status = 'error';
-      it.error = `${e.detail.node_type || 'node'}: ${e.detail.exception_message || 'error'}`;
+      it.error = errorText(e.detail);
       this.#record(it);
       this.#changed(it);
     });
@@ -127,17 +129,21 @@ export class JobQueue extends EventTarget {
     } catch { /* history is best-effort; the server also resolves via /history later */ }
   }
 
+  /** /history says the job failed or was stopped: the same text the live message gives. */
+  #failed(it, h) {
+    const msg = (type) => (h.status.messages || []).find((m) => m?.[0] === type);
+    if (msg('execution_interrupted')) it.status = 'cancelled';
+    else { const m = msg('execution_error'); it.status = 'error'; it.error = m ? errorText(m[1]) : 'Failed (see ComfyUI)'; }
+    this.#record(it); this.#changed(it);
+  }
+
   /** Batch 42: one look in /history for a job whose websocket messages may have been missed. */
   async #checkNow(it) {
     try {
       const h = await this.comfy.history(it.promptId).catch(() => null);
       if (!['queued', 'running'].includes(it.status)) return;
       if (h?.status?.completed || Object.keys(h?.outputs || {}).length) await this.#finish(it);
-      else if (h?.status?.status_str === 'error') {
-        const interrupted = (h.status.messages || []).some((m) => m?.[0] === 'execution_interrupted');
-        it.status = interrupted ? 'cancelled' : 'error'; if (!interrupted) it.error = 'Failed (see ComfyUI)';
-        this.#record(it); this.#changed(it);
-      }
+      else if (h?.status?.status_str === 'error') this.#failed(it, h);
     } catch { /* the periodic resync tries again */ }
   }
 
@@ -152,11 +158,8 @@ export class JobQueue extends EventTarget {
         if (!['queued', 'running'].includes(it.status) || !it.promptId) continue;
         const h = await this.comfy.history(it.promptId).catch(() => null);
         if (h?.status?.completed || Object.keys(h?.outputs || {}).length) await this.#finish(it);
-        else if (h?.status?.status_str === 'error') {
-          const interrupted = (h.status.messages || []).some((m) => m?.[0] === 'execution_interrupted');
-          it.status = interrupted ? 'cancelled' : 'error'; if (!interrupted) it.error = 'Failed (see ComfyUI)';
-          this.#record(it); this.#changed(it);
-        } else if (!h && (it.restored || Date.now() - (it.at || 0) > 10000)) { // Batch 43: any job that vanished (ComfyUI restarted)
+        else if (h?.status?.status_str === 'error') this.#failed(it, h);
+        else if (!h && (it.restored || Date.now() - (it.at || 0) > 10000)) { // Batch 43: any job that vanished (ComfyUI restarted)
           queue ||= await this.comfy.queueState?.().catch(() => null);
           if (queue && !queue.has(it.promptId)) {
             // not queued: look once more (it may have finished in between)

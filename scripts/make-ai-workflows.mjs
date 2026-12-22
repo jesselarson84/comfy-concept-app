@@ -299,7 +299,8 @@ const files = {};
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, info: 'Removes large-scale light and shadow (one side lighter than the other) first, so the colour is the same across the whole texture. Small detail is kept.' },
       steps: { node: red.ks, input: 'steps', type: 'int', min: 4, max: 12, default: 8, label: 'Steps', control: 'stepper', when: { param: 'method', is: 'redraw' }, info: 'Refinement passes for the redraw. Z-Image Turbo is made for about 8.' },
     },
-    maxBatch: 4, vram: { estMB: 13800, basis: 'batch 28: Z-Image Turbo bf16 img2img at the working size (no ControlNet any more)' },
+    maxBatch: 4, seedWhen: { param: 'method', is: 'redraw' }, // the other methods use no AI: every run would be the same picture
+    vram: { estMB: 13800, lightWhen: { param: 'method', notIn: ['redraw'] }, basis: 'batch 28: Z-Image Turbo bf16 img2img at the working size (no ControlNet any more)' },
     info: { image: 'The texture to make tileable. Square power-of-two textures work best; other shapes are kept.', prompt: 'Optional: what the material is ("mossy cobblestones", "grey wall tiles with white grout"). Helps the redraw stay true to it. Leave empty to keep it as the picture shows.' },
   }, workflow: g };
 }
@@ -644,6 +645,7 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
     kind: 'model', group: 'Audio', label: 'Stable Audio 3 SFX', menuPath: 'Audio/Sound Effects/Stable Audio 3', menuOrder: 1, // batch 27: Audio sub sections
     source: 'Stability AI Stable Audio 3 Small SFX (Comfy-Org/stable-audio-3 repackage), graph as ComfyUI\'s Stable Audio 3 template; settings from the upstream small-sfx example (8 steps, cfg 1). Stability AI Community License.', output: 'audio',
     description: 'Sound effects and short ambiences from a description (Stable Audio 3 Small SFX): impacts, whooshes, doors, machines, room tone. Up to 2 minutes. Weaker on music and very specific sounds.',
+    promptHint: 'Describe the sound…',
     params: {
       seconds: { node: lat, input: 'seconds', type: 'number', min: 1, max: 120, step: 0.5, default: 6, label: 'Length', control: 'slider', format: 's', info: 'Length of the sound in seconds (up to 2 minutes). Short one-shots: 1-5 s; ambiences: 20 s or more. The last quarter second fades out.' },
       // batch 38: moved here from Sound FX from Prompt (retired)
@@ -921,6 +923,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     kind: 'model', group: 'Audio', label: 'ACE Music V1 Flash', menuPath: 'Audio/Music/ACE Music V1 Flash', menuOrder: 2,
     source: 'COMFY-169: ACE Music V1 Flash (Comfy-Org/ACE-Music-V1-Flash int8), graph as ComfyUI\'s template audio_ace_music_flash. ACE Music v1 Flash Community License: where others use the app, show the text "ACE Music" linked to acemusic.ai on the screen where music is made or played.', output: 'audio',
     description: 'A full song, 48 kHz stereo, from a style caption and lyrics (ACE Music V1 Flash): 30 languages or instrumental. Leave Lyrics empty for no vocals. About 15 s of work for 30 s of music.',
+    promptHint: 'Describe the music…',
     params: {
       lyrics: { node: lyr, input: 'value', type: 'text', default: '', label: 'Lyrics', open: true, control: 'text', info: 'The words to sing, with [Verse] and [Chorus] on their own lines. Leave it empty for an instrumental. Name the language in the style caption if the lyrics are not English. Caption and lyrics together: up to 4096 characters.' },
       seconds: { node: dur, input: 'value', type: 'number', min: 10, max: 300, step: 5, default: 60, label: 'Maximum length', control: 'slider', format: 's', info: 'A ceiling, not an exact length: the model plans the song (verses, chorus) and its real length comes out at or under this. Long lyrics need more time.' },
@@ -949,7 +952,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
       variation: { node: sv, input: 'temperature', type: 'number', min: 0, max: 1, step: 0.1, default: 0, label: 'Variation', control: 'slider', info: '0 gives the same drawing every time for the same picture. Higher lets the model take different choices on each run.' },
     },
     files: [{ folder: 'text_encoders', file: 'unlimited_svg.safetensors' }],
-    maxBatch: 4, vram: { estMB: 9000, basis: 'COMFY-169: unlimited_svg.safetensors 6.7 GB bf16 language model, autoregressive (tested: icon in 28 s on the RTX 5080)' },
+    maxBatch: 4, seedWhen: { param: 'variation', notIn: [0] }, vram: { estMB: 9000, basis: 'COMFY-169: unlimited_svg.safetensors 6.7 GB bf16 language model, autoregressive (tested: icon in 28 s on the RTX 5080)' },
     info: { image: 'A simple picture on a plain background: an icon, logo, symbol or sketch. The result is an .svg file; it opens in a browser, Illustrator, Inkscape or Figma.' },
   }, workflow: g };
 }

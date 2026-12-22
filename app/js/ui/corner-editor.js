@@ -132,14 +132,15 @@ export class CornerEditor {
 
 /** The block under the picture: preview with the marked shape, Mark corners, clear. */
 export class CornerSlot {
-  constructor(container) {
-    this.container = container;
+  constructor(container, onChange) {
+    this.container = container; this.onChange = onChange;
     this.editor = null;
     this.spec = null; this.source = undefined; this.value = null; this.preview = null;
   }
 
   /** spec = preset manifest.corners (or null), source = the picture's LoadImage ref. */
   render(spec, source, info) {
+    this.info = info;
     if (source !== this.source && this.source !== undefined) { this.value = null; this.preview = null; } // corners belong to one picture
     this.spec = spec; this.source = source || null;
     this.container.replaceChildren();
@@ -149,10 +150,13 @@ export class CornerSlot {
     if (this.preview) pv.src = this.preview;
     const empty = h('span.ref-empty.ce-empty', { hidden: !!this.preview }, this.value ? 'Corners marked' : 'Optional: for photos taken at an angle');
     this.container.append(h('div.ref-slot.corner-slot', { dataset: { corners: spec.node } },
-      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Corners'), infoButton('Corners', info || infoFor('corners'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.render(this.spec, this.source, info); } }, 'clear') : null),
+      h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, 'Corners'), infoButton('Corners', info || infoFor('corners'))), this.value ? h('button.link', { type: 'button', onclick: () => { this.value = null; this.preview = null; this.render(this.spec, this.source, info); this.onChange?.(); } }, 'clear') : null),
       h('div.ref-body', {}, pv, empty),
       h('div.ref-buttons.one', {}, h('button.btn', { type: 'button', dataset: { act: 'corners' }, disabled: !this.source, onclick: () => this.mark(info) }, 'Mark corners'))));
   }
+
+  /** Corners marked before (a result's, or the form's own put back): call after render() knows its picture. */
+  restore(value, preview = null) { this.value = value || null; this.preview = preview; this.render(this.spec, this.source, this.info); this.onChange?.(); }
 
   async mark(info) {
     if (!this.source) return;
@@ -162,6 +166,7 @@ export class CornerSlot {
       if (this.source !== source) return;
       this.value = r.value; this.preview = r.preview;
       this.render(this.spec, this.source, info);
+      this.onChange?.();
     }).catch(() => {});
   }
 

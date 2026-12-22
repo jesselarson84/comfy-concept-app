@@ -51,7 +51,7 @@ test('upload: a normal file uploads once; a server error is not retried; a Blob 
   assert.equal(calls, 1);
   calls = 0;
   await withFetch(async () => { calls++; throw new TypeError('Failed to fetch'); }, async () => {
-    await assert.rejects(new ComfyClient().uploadImage(new Blob(['a']), 'b.png'), /Failed to fetch/);
+    await assert.rejects(new ComfyClient().uploadImage(new Blob(['a']), 'b.png'), /Could not reach the PC/);
   });
   assert.equal(calls, 1);
 });

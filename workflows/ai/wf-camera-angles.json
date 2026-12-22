@@ -8,6 +8,8 @@
   "source": "Batch 35: Qwen Image Edit 2511 preset + fal Qwen-Image-Edit-2511-Multiple-Angles-LoRA (Apache 2.0, huggingface.co/fal). Prompt format \"<sks> [view] [height] [distance]\" from its model card. Tested on the RTX 5080 against the same seed at strength 0: the LoRA follows the asked view, height and distance where the plain model often does not.; 2026-12-21: Sharpen option (4x-UltraSharp then back to ~1.5 MP) used by the LoRA Build turnaround",
   "output": "image",
   "description": "The same subject from another camera position: pick the side, the camera height and the distance (Qwen Image Edit 2511 + the Multiple-Angles LoRA, 96 positions). Works best on one clear subject. Pick View from: Turntable to get every angle of one picture as a batch.",
+  "promptOptional": true,
+  "promptHint": "Optional: what must stay the same",
   "params": {
    "azimuth": {
     "node": "31",

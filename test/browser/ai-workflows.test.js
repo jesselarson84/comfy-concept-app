@@ -42,8 +42,8 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   assert.deepEqual(await sections(), ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
   const rows = await page.$$eval('#picker .ent .nm', (n) => n.map((x) => x.textContent));
   // the test stack also puts the retired presets back (helpers.js), hence the extra Concept Looks rows
-  assert.deepEqual(rows, ['Photo to Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Camera Angles', 'Concept Looks (Qwen-Image)', 'Render to Photo', 'VFX Flipbook Sheet', 'Photo to 3D Model', 'Change My Voice', 'Fix Pops and Clicks', 'Smooth Edit Seams', 'Change Key and Tempo', 'Split into Stems', 'Music Variation']);
-  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '21');
+  assert.deepEqual(rows, ['Photo to Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Camera Angles', 'Concept Looks (Qwen-Image)', 'Render to Photo', 'VFX Flipbook Sheet', 'Photo to 3D Model', 'Texture a Model', 'Change My Voice', 'Fix Pops and Clicks', 'Smooth Edit Seams', 'Change Key and Tempo', 'Split into Stems', 'Music Variation']);
+  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '22');
   await shot('workflows');
   // tabs stay put while the list scrolls
   assert.equal(await page.$eval('#picker .picker-tabs', (t) => getComputedStyle(t).position), 'sticky');

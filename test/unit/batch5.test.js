@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { renderSize, finalSize, withUpscale, pickUpscaleModel, resolutionApplies, normRes } from '../../app/js/lib/resolution.js';
+import { renderSize, withUpscale, pickUpscaleModel, resolutionApplies, normRes } from '../../app/js/lib/resolution.js';
 import { validatePreset } from '../../app/js/lib/presets.js';
 import { presetFile } from './helpers.js';
 
@@ -17,8 +17,6 @@ test('the long side follows the resolution; the ratio only sets the short side',
   assert.deepEqual(renderSize('3:2-portrait', '1k'), { width: 688, height: 1024 }, 'rounded to a multiple of 16');
   // 4K renders at 2K, the final picture is twice that
   assert.deepEqual(renderSize('16:9-landscape', '4k'), { width: 2048, height: 1152 });
-  assert.deepEqual(finalSize('16:9-landscape', '4k'), { width: 4096, height: 2304 });
-  assert.deepEqual(finalSize('1:1', '2k'), { width: 2048, height: 2048 });
   assert.equal(normRes('8k'), '1k');
 });
 

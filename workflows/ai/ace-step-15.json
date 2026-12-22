@@ -7,16 +7,18 @@
   "source": "ComfyUI template audio_ace_step1_5_xl_sft (batch 29: XL SFT bf16 + Qwen 4B, was the 1.5 turbo with Qwen 1.7B) Batch 38: Length grows to fit the lyrics; peak at -1 dB and a 1.5 s fade out at the end (no clipped drums, no click). Batch 39: KSampler CFG 3 (was 7) and 60 steps (was 50): crisp, clear vocals instead of tinny ones (picked by ear over a mix EQ and a vocal-only EQ).",
   "output": "audio",
   "description": "A song from style tags and lyrics. Type the words in Lyrics; leave [instrumental] there for no vocals.",
+  "promptHint": "Describe the music…",
   "params": {
    "lyrics": {
     "node": "108",
     "input": "value",
     "type": "text",
     "default": "[instrumental]",
+    "whenEmpty": "[instrumental]",
     "label": "Lyrics",
     "open": true,
     "control": "text",
-    "info": "The words to sing, with [verse] and [chorus] on their own lines. Put [instrumental] for no vocals. Long lyrics make the song longer than Length (about 8 letters a second plus 20 s), so the last chorus is not cut off."
+    "info": "The words to sing, with [verse] and [chorus] on their own lines. Leave it empty or put [instrumental] for no vocals. Long lyrics make the song longer than Length (about 8 letters a second plus 20 s), so the last chorus is not cut off."
    },
    "seconds": {
     "node": "111",

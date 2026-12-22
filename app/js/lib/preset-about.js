@@ -78,7 +78,7 @@ export function presetNeeds(w) {
   for (const s of c.images || []) out.push(s.title || 'A picture');
   for (const s of ai.inputs || []) out.push(s.label || s.kind);
   if (ai.mask) out.push('The area to change, painted on the picture');
-  if (c.prompt?.length) out.push(ai.promptDefault ? 'A prompt (optional: it has a built-in one)' : 'A prompt');
+  if (c.prompt?.length) out.push(ai.promptDefault ? 'A prompt (optional: it has a built-in one)' : ai.promptOptional ? 'A prompt (optional)' : 'A prompt');
   return [...new Set(out)];
 }
 
