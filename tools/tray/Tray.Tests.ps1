@@ -44,6 +44,8 @@ try {
 
     Check 'status: stopped before start' ((Get-ServerState -Config $cfg).Status -eq 'Stopped')
 
+    New-Item -ItemType Directory -Path (Split-Path -Parent $cfg.LogPath) -Force | Out-Null
+    [IO.File]::WriteAllBytes($cfg.LogPath, (New-Object byte[] (6MB)))
     $r = Start-Server -Config $cfg
     [void]$mine.Add($r.Pid)
     Check 'start: comes up on the port' ($r.Ok -and (Get-ServerState -Config $cfg).Status -eq 'Running')
@@ -51,6 +53,7 @@ try {
     Check 'start: working directory' ($cwd -eq $wd) "$cwd"
     Start-Sleep -Milliseconds 500
     Check 'start: output goes to the log' ((Get-Content $cfg.LogPath -Raw -ErrorAction SilentlyContinue) -match "dummy listening on $Port")
+    Check 'start: a log over 5 MB is kept aside, a new one begins' (((Get-Item "$($cfg.LogPath).1").Length -eq 6MB) -and ((Get-Item $cfg.LogPath).Length -lt 1MB))
     Check 'start: PID file written' (Test-Path $cfg.PidFile)
     $s = Get-ServerState -Config $cfg
     $tree = @(Get-ProcessTree -RootPid $s.RootPid)
