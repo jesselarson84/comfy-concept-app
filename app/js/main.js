@@ -56,7 +56,7 @@ import { ActionMenu } from './ui/action-menu.js';
 import { speechSupport } from './lib/speech.js';
 import { SettingsSheet, resetOnClose } from './ui/settings-sheet.js';
 import { aspectLabel } from './lib/aspect.js';
-import { LoraRow } from './ui/lora-picker.js';
+import { LoraRow, installedLoras } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
 import { TopMenu } from './ui/top-menu.js';
@@ -1750,10 +1750,16 @@ function builderGenerate(job) {
   return run;
 }
 async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
-  if (lock.locked() || queue.active.some((i) => !builderKeys.has(i.key))) throw new Error('A run is going on the Run screen. Wait until it is done.');
+  if (lock.locked() || queue.active.some((i) => !builderKeys.has(i.key))) throw Object.assign(new Error('A run is going on the Run screen. Wait until it is done.'), { code: 'busy' });
   const wf = workflows.find((w) => w.id === preset);
   if (!wf) throw new Error('The preset for this picture is not available.');
   if (wf.availability?.status === 'unavailable') throw new Error(`${wf.short || wf.label} is unavailable: ${wf.availability.reason}`);
+  if (lora) { // lora-01: ComfyUI takes a LoRA only by the exact name it lists (backslashes on Windows)
+    const files = await installedLoras(), norm = (f) => String(f).replace(/\\/g, '/');
+    const listed = files.find((f) => norm(f) === norm(lora.file));
+    if (!listed && !files.offline) throw new Error('Your rough LoRA is not in ComfyUI (was it deleted or renamed?)');
+    if (listed) lora = { ...lora, file: listed };
+  }
   const keep = { preset: current?.id, panel: panel.snapshot(), family: loraRow.family, picks: loraRow.family ? loraRow.picks : null, refs: { ...refs.values }, mask: maskSlot.value, corners: cornerSlot.value }; // Batch 42: + pictures, mask, corners
   let fam = null, prevPicks = null;
   try {

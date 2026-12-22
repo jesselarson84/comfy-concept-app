@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { LoraBuilder } from '../../app/js/ui/lora-builder.js';
-import { keptSet, trainSet, planVariations, TRAIN_MAX } from '../../app/js/lib/lora-build.js';
+import { keptSet, trainSet, planVariations, planMore, TRAIN_MAX } from '../../app/js/lib/lora-build.js';
 import { editLength } from '../../app/js/ui/editor/edits-view.js';
 import { OUTPUT_NODES } from '../../app/js/lib/workflow-detect.js';
 
@@ -114,8 +114,9 @@ test('lora build: a variation "making" without a promptId is queued again after 
 test('lora build: round-2 extras are made as round 2', () => {
   const add = planVariations('character', { angles: 2 }, { starts: 1, have: [], round: 2 });
   assert.ok(add.length && add.every((x) => x.round === 2));
-  const src = read('app/js/ui/lora-builder.js');
-  assert.match(src, /planVariations\(p\.type, cn, \{[^}]*round: p\.round \|\| 1/);
+  const more = planMore({ type: 'character', starts: [{}], vars: [] }, [{ id: 'angles', missing: 2 }, { id: 'poses', missing: 2 }], { changes: ['pose'], round: 2 });
+  assert.ok(more.length && more.every((x) => x.round === 2));
+  assert.match(read('app/js/ui/lora-builder.js'), /planMore\(p, missing, \{[^}]*round: p\.round \|\| 1/);
 });
 
 test('lora build: over the training limit the starting pictures and round-2 keeps stay, round-1 keeps are cut', () => {
