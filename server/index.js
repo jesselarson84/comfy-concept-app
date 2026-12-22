@@ -285,7 +285,7 @@ export function createApp(cfg, opts = {}) {
   history.onChange = () => { posters.kick(); modelLite.kick(); covers.kick(); };
   // The video editor: edit projects, preview copies, export.
   const editor = createEditor({ cfg, ffmpeg: findFfmpeg(cfg, env || process.env), history, filer, projects, outputDirOf, kidsafe, log });
-  const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id) => scheduler.has(id), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
+  const pcSync = createPcSync({ history, dataDir: cfg.dataDir, getComfyUrl: () => cfg.comfyUrl, outputDirOf, log, isScheduled: (id, mark) => scheduler.has(id, mark), onRecorded: () => filer.kick(), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.pcSync || {}) });
 
   // Everything the preset picker shows: AI Workflow presets (live
   // availability), presets saved from the node view and workflows

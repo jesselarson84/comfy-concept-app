@@ -38,6 +38,7 @@ import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { detectControls } from '../app/js/lib/workflow-detect.js';
+import { JsonStore } from './json-store.js';
 
 export const COOKIE = 'cdev';
 /** Added to every negative prompt on a kid device. */
@@ -338,13 +339,16 @@ export function graphFiles(graph) {
 }
 
 // ---- Kid mode itself ----------------------------------------------------------------------------
-export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, outputDirOf = async () => null, deleteFile = async () => ({ ok: false }), fetchImpl = fetch, log = () => {}, now = Date.now, ffmpeg = 'ffmpeg', pollMs = 2000, threshold = NSFW_THRESHOLD } = {}) {
+export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, outputDirOf = async () => null, deleteFile = async () => ({ ok: false }), fetchImpl = fetch, log = () => {}, now = Date.now, ffmpeg = 'ffmpeg', pollMs = 2000, threshold = NSFW_THRESHOLD, storeOptions = {} } = {}) {
   const file = path.join(dataDir, 'kid-safe.json');
   const logFile = path.join(dataDir, 'kid-safe-log.jsonl');
   const scansFile = path.join(dataDir, 'kid-safe-scans.json');
   const wordsFile = path.join(dataDir, 'kid-safe-words.txt');
-  let data = { pin: null, newDevicesKid: false, devices: {} };
-  try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && typeof d === 'object') data = { pin: d.pin || null, newDevicesKid: !!d.newDevicesKid, devices: d.devices || {} }; } catch {}
+  // Locked by another program at the start (store.locked): every device counts as a kid one until it can be read, and nothing is written over it.
+  const store = new JsonStore(file, { space: 2, onLoad: () => { take(); warm(); }, ...storeOptions });
+  let data;
+  function take() { const d = store.data; data = store.data = { pin: d.pin || null, newDevicesKid: !!d.newDevicesKid, devices: d.devices || {} }; }
+  store.load(); take();
   let scans = {};
   try { scans = JSON.parse(fs.readFileSync(scansFile, 'utf8')) || {}; } catch {}
   let saveTimer = null, scanTimer = null;
@@ -368,7 +372,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     } catch (e) { log(`kidsafe: could not save the kid jobs: ${e.message}`); }
   }
 
-  function saveNow() { clearTimeout(saveTimer); saveTimer = null; fs.mkdirSync(dataDir, { recursive: true }); const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data, null, 2)); fs.renameSync(tmp, file); }
+  function saveNow() { clearTimeout(saveTimer); saveTimer = null; store.saveSync(); }
   function saveSoon() { if (!saveTimer) saveTimer = setTimeout(() => { try { saveNow(); } catch (e) { log(`kidsafe: save failed: ${e.message}`); } }, 30000); saveTimer.unref?.(); }
   function saveScansSoon() {
     if (scanTimer) return;
@@ -401,6 +405,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   /** The device record for a request (made on first sight; a new device is a kid one when the parent said so). */
   function device(id, ua) {
     if (!id) return null;
+    if (store.locked) return { name: deviceName(ua), kid: true, firstSeen: now(), lastSeen: now(), unknown: true };
     let d = data.devices[id];
     if (!d && isFull()) {
       // Batch 42: forged cookie ids must not each get a record + a disk write: past the cap they share one transient "unknown" device.
@@ -413,7 +418,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     } else if (now() - (d.lastSeen || 0) > 60000) { d.lastSeen = now(); saveSoon(); }
     return d;
   }
-  const isKid = (id) => !!(id && data.devices[id]?.kid);
+  const isKid = (id) => !!(id && (store.locked || data.devices[id]?.kid));
 
   // ---- PIN ----
   const hashPin = (pin, salt) => crypto.scryptSync(String(pin), salt, 32).toString('hex');
@@ -443,6 +448,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   }
   // Batch 43: kid = the request's own Kid mode (a device with no cookie yet counts as kid when new devices start in Kid mode).
   function setPin({ pin, oldPin }, devId, kid = isKid(devId)) {
+    store.ensureWritable();
     if (data.pin) { if (kid || isKid(devId)) throw err(403, 'Ask a parent to change the PIN'); checkPin(oldPin, devId); }
     if (!PIN_RE.test(String(pin || ''))) throw err(400, 'The PIN is 4 to 8 numbers');
     const salt = crypto.randomBytes(16).toString('hex');
@@ -452,11 +458,12 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   }
 
   function status(devId) {
-    const d = devId ? data.devices[devId] : null;
-    return { pinSet: !!data.pin, device: d ? { name: d.name, kid: !!d.kid } : null, kidDevices: kidCount(), check: classifier?.status?.() || { state: 'missing' } };
+    const d = !devId ? null : store.locked ? { name: 'This device', kid: true } : data.devices[devId];
+    return { pinSet: store.locked || !!data.pin, device: d ? { name: d.name, kid: !!d.kid } : null, kidDevices: kidCount(), check: classifier?.status?.() || { state: 'missing' } };
   }
   /** This device on (no PIN needed) or off (parent PIN). */
   function setThisDevice(devId, { on, pin }, ua) {
+    store.ensureWritable();
     if (!data.devices[devId] && (!on || pin) && isFull()) { checkPin(pin, devId); admit(devId, ua); }
     const d = data.devices[devId];
     if (!d) throw err(400, isFull() ? 'The device list is full. Open Parent controls here once (with the PIN), then try again.' : 'This device is not known yet. Reload the app.');
@@ -483,6 +490,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
     return { devices, newDevicesKid: data.newDevicesKid, log: readLog(200), words: wordRules().list, wordsDefault: !fs.existsSync(wordsFile) };
   }
   function parent(pin, action = {}, devId, ua) {
+    store.ensureWritable();
     checkPin(pin, devId);
     admit(devId, ua);
     if (action.device) {
@@ -712,7 +720,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   return {
     device, isKid, status,
     /** A device with no id yet (first request): a kid one when the parent said new devices are. */
-    kidForNew: () => !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
+    kidForNew: () => store.locked || !!(data.newDevicesKid && data.pin), setPin, setThisDevice, parent, checkGraph, checkText, scanFile, viewAllowed, sourceAllowed, scanPath, scanBuffer, track, watch,
     /** Batch 43: the word list alone (instant): the first listed word in text, or null. */
     textHit: (text) => wordHit(text, wordRules()),
     /** The word list in use (the same object until the list changes). */

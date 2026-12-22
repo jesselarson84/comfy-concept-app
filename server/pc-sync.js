@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 import { JsonStore } from './json-store.js';
+import { MARK } from './scheduler.js';
 
 const GRACE_MS = 20000;
 const TEXT_KEYS = ['text', 'prompt', 'text_g', 'positive_prompt'];
@@ -93,7 +94,7 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
       const outDir = await outputDirOf().catch(() => null);
       const items = Object.entries(all || {}).map(([id, h]) => ({ id, h, at: msgTime(h, 'execution_start') || msgTime(h, 'execution_success') || 0 })).sort((a, b) => a.at - b.at);
       for (const { id, h, at } of items) {
-        if (have.has(id) || skip.has(id) || isScheduled(id)) continue;
+        if (have.has(id) || skip.has(id) || isScheduled(id, h?.prompt?.[3]?.[MARK])) continue;
         const status = h?.status || {};
         if (status.status_str === 'error') { skip.add(id); continue; }
         if (!status.completed) continue; // still going (or unknown): look again later
