@@ -449,7 +449,7 @@ test('History selection bar and folders use no blue (Run stays the only blue ele
   await toggleFiles(page);
   await page.waitForSelector(tile(ids[0]));
   await longPress(tile(ids[0]));
-  const blue = await page.$$eval('.history *, .history', (els) => els.filter((e) => {
+  const blue = await page.$$eval('.history *, .history', (els) => els.filter((e) => !e.closest('.hstats')).filter((e) => { // not the numbers: their bar has a color per type
     const cs = getComputedStyle(e);
     return [cs.color, cs.backgroundColor, cs.borderTopColor, cs.outlineColor].some((c) => { const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?/.exec(c); if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return false; const [r, g, b] = m.slice(1, 4).map(Number); return b > 150 && b - r > 80 && b - g > 30; });
   }).map((e) => e.className));

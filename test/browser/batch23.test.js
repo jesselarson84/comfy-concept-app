@@ -68,7 +68,7 @@ test('Vary per picture: Qwen writes one prompt per picture; Run makes that many 
   await page.waitForFunction(() => !window.conceptApp.lock.locked());
 });
 
-test('batch 36: after the run Qwen checks every picture by itself: "Qwen checked 3" and teal best badges', async () => {
+test('batch 36: after the run Qwen checks every picture by itself: "Qwen checked 3" and blue best badges', async () => {
   await page.waitForSelector('#qwen-checked:not([hidden])', { timeout: 10000 });
   assert.match(await page.textContent('#qwen-checked'), /Qwen checked 3/);
   assert.ok(await page.locator('#thumbs .thumb.rank-best').count() >= 1);

@@ -105,7 +105,7 @@ test('6. Files stats: type colors, key with no numbers, today/this month toggle,
   await page.click('.hstats');
   await page.waitForSelector('.hstats.open .hperiod');
   assert.deepEqual(await page.$$eval('.hlegend span', (x) => x.map((s) => s.textContent)), ['Images', '3D', 'Video', 'Audio']);
-  assert.deepEqual(await page.$$eval('.hlegend .hsw', (x) => x.map((s) => getComputedStyle(s).backgroundColor)), ['rgb(18, 194, 170)', 'rgb(143, 147, 156)', 'rgb(155, 124, 240)', 'rgb(230, 163, 58)']);
+  assert.deepEqual(await page.$$eval('.hlegend .hsw', (x) => x.map((s) => getComputedStyle(s).backgroundColor)), ['rgb(11, 140, 233)', 'rgb(143, 147, 156)', 'rgb(155, 124, 240)', 'rgb(230, 163, 58)']);
   assert.equal(await page.$eval('.hperiod.on', (b) => b.dataset.period), 'month', 'This month by default');
   // last month's entry is out of "this month": 3 images + 1 3D model this month
   assert.equal(await page.$$eval('.hstats.open .htbar i', (x) => x.length), 2);
