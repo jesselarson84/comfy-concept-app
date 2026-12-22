@@ -35,7 +35,7 @@
     "default": 4,
     "label": "Sensitivity",
     "control": "slider",
-    "info": "Higher catches quieter clicks. Very high can also soften sharp drum hits, so give the times instead if a loud pop is missed."
+    "info": "Higher catches quieter clicks. Very high can also soften sharp drum hits, so give the times instead if a loud pop is missed. Very short percussion that starts from total silence can look like a pop: use Only near for that."
    },
    "length": {
     "node": "2",

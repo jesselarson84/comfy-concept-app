@@ -7,7 +7,7 @@
   "menuOrder": 12,
   "source": "Batch 35: our ComfyUI add-on node ConceptAudioPitchTempo (phase vocoder with phase locking, then resampling). No AI model.",
   "output": "audio",
-  "description": "Moves a track to another key (semitones) and/or speeds it up or slows it down (percent), each without changing the other. Small changes (a step or two, ±10 %) sound cleanest.",
+  "description": "Moves a track to another key (semitones) and/or speeds it up or slows it down (percent), each without changing the other. Small changes (a step or two, ±10 %) sound cleanest. A loud track can come out slightly quieter, so nothing distorts.",
   "inputs": [
    {
     "kind": "audio",

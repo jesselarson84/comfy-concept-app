@@ -85,6 +85,34 @@ void main() {
 }
 `;
 
+// Blur that carries on at the other side of the picture (ComfyUI's Blur mirrors at the edges, which left a
+// seam in every map of a tiling texture). One direction per pass (u_int1: 0 across, 1 down), the same
+// weights as Blur: distance as a share of the radius (u_int0), sigma u_float0.
+const WRAP_BLUR_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D u_image0;
+uniform int u_int0;
+uniform int u_int1;
+uniform float u_float0;
+layout(location = 0) out vec4 fragColor0;
+void main() {
+  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);
+  vec3 sum = vec3(0.0);
+  float total = 0.0;
+  for (int i = -u_int0; i <= u_int0; i++) {
+    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);
+    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));
+    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;
+    total += w;
+  }
+  fragColor0 = vec4(sum / total, 1.0);
+}
+`;
+function wrapBlur(n, image, radius, sigma, title) {
+  const pass = (img, axis, t) => n('GLSLShader', { fragment_shader: WRAP_BLUR_SHADER, size_mode: 'from_input', 'images.image0': img, 'floats.u_float0': sigma, 'ints.u_int0': radius, 'ints.u_int1': axis }, `${title}: ${t}`);
+  return n('SplitImageWithAlpha', { image: L(pass(L(pass(image, 0, 'blur across')), 1, 'blur down')) }, title);
+}
+
 // Core GLSL Shader node; it always returns RGBA, so the alpha channel is split off (outputs stay RGB)
 function glsl(n, shader, image, title) {
   const sh = n('GLSLShader', { fragment_shader: shader, size_mode: 'from_input', 'images.image0': image }, title);
@@ -116,10 +144,11 @@ const INT = 1; // ComfyMathExpression outputs: FLOAT, INT, BOOL
  * the preset has one). The value itself goes into an unconnected text node; each
  * choice sets the seam step's two on/off values (and the preset's own tile switch).
  */
-function tilingParam(n, { dirs = [], off = null } = {}) {
+function tilingParam(n, { dirs = [], wraps = [], off = null } = {}) {
   const choice = n('PrimitiveString', { value: 'both' }, 'Tiling choice');
   const set = (dir, x, y, tile) => [
     ...dirs.map((d) => ({ node: d, input: 'direction', value: dir })),
+    ...wraps.map((d) => ({ node: d, input: 'direction', value: tile ? dir : 'off' })),
     ...(off ? [{ node: off, input: 'switch', value: tile }] : []),
   ];
   const options = [...(off ? ['off'] : []), 'both', 'x', 'y'];
@@ -254,7 +283,7 @@ const files = {};
     description: 'Removes baked-in shadows and highlights from a photo texture so it works as albedo under Unreal lighting (Qwen Image Edit 2511 + PBR LoRA). Keeps the surface detail; compare with the original.',
     promptDefault: 'Turn this photo into its albedo map: the base colour of every surface, with all lighting, shadows and reflections removed.',
     params, maxBatch: 4, vram: q.preset.vram, optional: q.preset.optional, files: [...(q.preset.files || []), { folder: 'loras', file: 'qwen-image-edit-2511-pbr-v2.safetensors' }], gguf: q.preset.gguf,
-    info: { image: 'A photo texture with lighting baked in (shadows, hot spots, reflections).', prompt: 'Leave empty to use the built-in instruction (shown in the box). Type your own to change what is removed, e.g. "remove the shadow in the top left only".' },
+    info: { negative: 'Only used with Lightning off.', image: 'A photo texture with lighting baked in (shadows, hot spots, reflections).', prompt: 'Leave empty to use the built-in instruction (shown in the box). Type your own to change what is removed, e.g. "remove the shadow in the top left only".' },
   }, workflow: wf };
 }
 
@@ -361,7 +390,10 @@ const files = {};
     params: {
       grid: { node: '70', input: 'num_frames', also: [{ node: '72', input: 'values.a' }], type: 'enum', options: [16, 36, 64], default: 16, label: 'Sheet', control: 'seg', labels: { 16: '4×4', 36: '6×6', 64: '8×8' }, info: 'How many frames go into the sheet (a square grid). More frames play smoother but each one is smaller in the texture.' },
       cell: { node: '73', input: 'cell_width', also: [{ node: '73', input: 'cell_height' }], type: 'enum', options: [128, 256, 512], default: 256, label: 'Frame size', control: 'seg', labels: { 128: '128', 256: '256', 512: '512' }, format: 'px', info: 'Size of each frame in the sheet. 4×4 at 256 gives a 1024 sheet; 8×8 at 256 a 2048 sheet.' },
-      frames: { ...p.frames, min: 33, default: 81, info: 'Length of the clip the frames are picked from. Longer clips show more of the motion (a whole puff of smoke) but take longer to make.' },
+      frames: { ...p.frames, min: 33, default: 81,
+        // a clip shorter than the sheet left rows out (Pick evenly spaced frames never repeats one)
+        modes: { param: 'grid', values: { 16: { min: 33 }, 36: { min: 37 }, 64: { min: 65 } } },
+        info: 'Length of the clip the frames are picked from. Longer clips show more of the motion (a whole puff of smoke) but take longer to make. The 6×6 sheet needs at least 37 frames, the 8×8 sheet at least 65.' },
       steps: p.steps, cfg: p.cfg, shift: p.shift,
     },
     maxBatch: 1, vram: { ...w.preset.vram, ramMB: 20000, measuredMB: 15050, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '285 s for 121 frames at 1024x1024, 64-cell 512 px sheet (4096x4096)' }, optional: w.preset.optional,
@@ -403,7 +435,7 @@ for (const mode of ['edges', 'depth']) {
     params.source = { node: source, input: 'switch', type: 'enum', options: [false, true], default: false, label: 'Depth from', control: 'seg', labels: { false: 'Depth pass', true: 'Estimate (MoGe)' }, span2: true, info: 'Depth pass: the picture already is a depth pass (white near, black far) rendered out of Cinema 4D or Redshift; most exact. Estimate: the picture is a normal render (greybox or rough lighting) and MoGe works out the depth from it; no extra render needed.' };
   }
   if (canny) {
-    params.detail = { node: canny, input: 'low_threshold', type: 'number', min: 0.05, max: 0.6, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', info: 'Which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.' };
+    params.detail = { node: canny, input: 'low_threshold', type: 'number', min: 0.05, max: 0.5, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', info: 'Which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.' };
   }
   concept[mode] = { preset: {
     kind: 'workflow', group: 'Concept', label: mode === 'edges' ? 'Concept Looks (Edges)' : 'Concept Looks (Depth)', menuPath: `Concept/Concept Looks (${mode === 'edges' ? 'Edges' : 'Depth'})`, menuOrder: mode === 'edges' ? 1 : 2,
@@ -454,7 +486,7 @@ function packRGB(n, s, r, g, b, t) {
 }
 /** Cavity AO from a height map: crevices (below their surroundings) darken, flat stays white. */
 function cavityAO(n, height, s, t = 'AO') {
-  const cav = signedDiff(n, height, L(n('ImageBlur', { image: height, blur_radius: 8, sigma: 4 }, `${t}: local average`)), `${t}: cavity`);
+  const cav = signedDiff(n, height, L(wrapBlur(n, height, 8, 4, `${t}: local average`)), `${t}: cavity`);
   const ao = n('AdjustBrightness', { images: L(contrast(n, L(cav), 2, `${t}: deepen`)), factor: 2 }, `${t}: flat = white`);
   const white = solid(n, s, 0xFFFFFF, `${t}: white`);
   return n('ImageBlend', { image1: L(white), image2: L(ao), blend_factor: 0.8, blend_mode: 'normal' }, `${t}: strength`);
@@ -469,7 +501,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const s = sizeOf(n, L(fit));
   const lum = n('ImageRGBToYUV', { image: L(fit) }, 'Brightness (luma)');
   // height = the picture's own detail: brightness minus its wide average (drops lighting gradients)
-  const wide = n('ImageBlur', { image: L(lum, 0), blur_radius: 31, sigma: 10 }, 'Height: wide average');
+  const wide = wrapBlur(n, L(lum, 0), 31, 10, 'Height: wide average');
   const hp0 = signedDiff(n, L(lum, 0), L(wide), 'Height: detail');
   // batch 38: which way is up. Gaps (mortar, grout, cracks) are thin, so they are the minority tone: a few light
   // outliers mean light gaps (sink them), a few dark ones mean dark crevices. Auto reads that from the picture.
@@ -478,7 +510,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const hpS = n('GLSLShader', { fragment_shader: RAISED_SHADER, size_mode: 'from_input', 'images.image0': L(hp0), 'images.image1': L(skew), 'ints.u_int0': L(raised) }, 'Height: raised parts up');
   const hp = n('SplitImageWithAlpha', { image: L(hpS) }, 'Height: RGB');
   const heightC = contrast(n, L(hp), 2, 'Height: depth');
-  const height = n('ImageBlur', { image: L(heightC), blur_radius: 1, sigma: 0.6 }, 'Height');
+  const height = wrapBlur(n, L(heightC), 1, 0.6, 'Height');
   // normal: slopes of the height (wrap-around, so a tiling texture stays tiling)
   const dx = signedDiff(n, L(wrapShift(n, L(height), s, -2, 0, 'Normal x-2')), L(wrapShift(n, L(height), s, 2, 0, 'Normal x+2')), 'Normal: slope x');
   const dy = signedDiff(n, L(wrapShift(n, L(height), s, 0, -2, 'Normal y-2')), L(wrapShift(n, L(height), s, 0, 2, 'Normal y+2')), 'Normal: slope y');
@@ -500,7 +532,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const strength = [gx, gy].map((id) => ({ node: String(id), input: 'factor' }));
   files['wf-pbr-maps'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'PBR Maps', menuPath: 'Textures/PBR Maps', menuOrder: 5,
-    source: 'Comfy UI Ideas doc, PBR textures: single-image material extraction. Classic image-based method (like Materialize / CrazyBump), core nodes only.', output: 'image',
+    source: 'Comfy UI Ideas doc, PBR textures: single-image material extraction. Classic image-based method (like Materialize / CrazyBump), core nodes only (shader blurs that wrap round, so a tiling texture gives tiling maps).', output: 'image',
     description: 'Normal, height, roughness and AO maps from one texture or albedo, plus an RMA map packed for Unreal (R = roughness, G = metallic, B = AO). Worked out from the picture itself, no AI: instant, local, fine for client work. Gaps such as mortar and grout are found and sunk. Normal and height follow the detail in the picture; roughness and AO are a starting point to refine.',
     params: {
       size: { node: fit, input: 'longer_edge', type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Map size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the long side of every map (the base colour is resized to match).' },
@@ -594,11 +626,15 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
   // planks) is straightened and cropped to whole repeats; anything else is joined along the best
   // cut. The fade (Blend) doubled the mortar and bent the rows; the AI redraw smeared: both gone.
   const even = evenLight(n, L(edited));
-  const pat = n('ConceptPatternTile', { image: L(even), direction: 'both', mode: 'auto' }, 'Tile: whole repeats (or a cut join when there is no clear repeat)');
+  const pat = n('ConceptPatternTile', { image: L(even), direction: 'both', mode: 'auto', square: true }, 'Tile: whole repeats (or a cut join when there is no clear repeat)');
   const tile = n('ComfySwitchNode', { switch: true, on_false: L(edited), on_true: L(pat) }, 'Make it tile (on / off)');
   const um = n('UpscaleModelLoader', { model_name: '4x-UltraSharp.safetensors' }, 'Load Upscale Model');
-  const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(tile) }, 'Upscale 4x (model)');
-  const fit = n('ImageScale', { image: L(up), upscale_method: 'lanczos', width: 2048, height: 2048, crop: 'disabled' }, 'Texture size (square)');
+  // The upscale model sees nothing past the border, so the sides that must meet came out different: give it
+  // a border from the other side of the tile and cut that off again (Tiling Off: no border).
+  const pad = n('ConceptWrapPad', { image: L(tile), direction: 'both', pixels: 32 }, 'Border from the other side');
+  const up = n('ImageUpscaleWithModel', { upscale_model: L(um), image: L(pad) }, 'Upscale 4x (model)');
+  const crop = n('ConceptWrapCrop', { image: L(up), original: L(tile), direction: 'both', pixels: 32 }, 'Border off again');
+  const fit = n('ImageScale', { image: L(crop), upscale_method: 'lanczos', width: 2048, height: 2048, crop: 'disabled' }, 'Texture size (square)');
   n('SaveImage', { filename_prefix: 'concept-app/photo_texture', images: L(fit) }, 'Save Image');
   const p = q.preset.params;
   files['wf-photo-texture'] = { preset: {
@@ -615,14 +651,14 @@ const geo = n('MoGeInference', { moge_model: L(n('LoadMoGeModel', { model_name: 
     // "filling the whole image edge to edge" keep it in.
     promptFormat: { template: '{text}. Show only that surface as a flat texture swatch: a straight-on, orthographic close-up of it alone, filling the whole image edge to edge, with nothing else visible (crop out anything that is not that surface). Pattern lines such as grout, joints, planks or bricks run perfectly horizontal and vertical, with no perspective. Same size, colours, pattern and detail as in the photo. Even, diffuse lighting: no shadows, highlights or reflections.' },
     params: {
-      tiling: tilingParam(n, { dirs: [pat], off: tile }),
+      tiling: tilingParam(n, { dirs: [pat], wraps: [pad, crop], off: tile }),
       even: { node: even, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Even out lighting', control: 'seg', labels: { false: 'Off', true: 'On' }, when: { param: 'tiling', notIn: ['off'] }, info: 'Removes large-scale light and shadow left in the photo (one side lighter than the other), so the colour is the same across the whole texture. Small detail is kept.' },
       size: { node: fit, input: 'width', also: [{ node: fit, input: 'height' }], type: 'enum', options: [1024, 2048, 4096], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K', 4096: '4K' }, info: 'Size of the finished square texture. It is enlarged with an upscale model (4x-UltraSharp), then fitted to this size.' },
-      lightning: p.lightning, steps: p.steps,
+      lightning: p.lightning, steps: p.steps, cfg: p.cfg,
     },
     corners: { node: persp, input: 'corners', image: '6' },
     maxBatch: 2, vram: { estMB: 15000, basis: 'qwen_image_edit_2511_fp8mixed (fp8) for the edit; the old 22 GB figure was a guess from before the 5080 tests', measuredMB: 15070, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '35 s for a 4096 px tile with Lightning 4' }, files: q.preset.files, gguf: q.preset.gguf,
-    info: { corners: 'Optional, for photos taken at an angle: drag the four dots onto the corners of the surface (any rectangle on it, such as a group of whole bricks). The photo is straightened to look straight-on before the texture is made, so the rows come out level instead of tilted or fanning. Skip it for straight-on photos: the lines are levelled after the edit anyway.', image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
+    info: { negative: 'Only used with Lightning off.', corners: 'Optional, for photos taken at an angle: drag the four dots onto the corners of the surface (any rectangle on it, such as a group of whole bricks). The photo is straightened to look straight-on before the texture is made, so the rows come out level instead of tilted or fanning. Skip it for straight-on photos: the lines are levelled after the edit anyway.', image: 'A photo of the surface. It does not have to be straight-on: the surface should fill most of the picture (about 80%), and the rest (ceiling, edges, other things) is cropped away. Take it with the Import button or the Camera button.', prompt: 'Name the surface and say what to keep and what to lose, in plain words: "the grey wall tiles", "flatten the dented panel underneath, keep the chipped paint and every chip", "remove the screws", "make the planks run horizontally". Lighting is removed anyway. Leave empty to keep everything. The prompt assistant can help word it.' },
   }, workflow: wf };
 }
 
@@ -733,6 +769,13 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     d3dStrength: { node: 'd4', input: 'denoise', type: 'number', min: 0.2, max: 1, step: 0.05, default: 0.6, label: 'Refine strength', control: 'slider', when: { param: 'd3dRefine', is: true }, info: 'How far the refine may move away from the Hunyuan3D shape. Low keeps it and only sharpens; 1 redraws it from the picture alone.' },
   };
   const hp = moveParams(hy.preset.params, id);
+  // Steps and Guidance on this form are Hunyuan3D's, so Lightning also sets the clean-up's own
+  const ql = q.preset.params.lightning, STEPS = { 4: [4, 1], 8: [8, 1], off: [40, 4] };
+  const cleanLightning = {
+    ...ql, when: { param: 'cleanup', is: true },
+    set: Object.fromEntries(Object.entries(ql.set).map(([o, list]) => [o, [...list, { node: '10', input: 'steps', value: STEPS[o][0] }, { node: '10', input: 'cfg', value: STEPS[o][1] }]])),
+    info: 'Speed of the photo clean-up. 4-step (the default): a few seconds. 8-step: about twice as long, with a little more fine detail. Off: the full model at 40 steps, much slower; the negative prompt only takes effect then.',
+  };
   files['wf-photo-to-3d'] = { preset: {
     kind: 'workflow', group: '3D Assets', label: 'Photo to 3D Model', menuPath: '3D Assets/Photo to 3D Model', menuOrder: 1,
     source: 'Batch 8 (1123 Change List): Qwen Image Edit 2511 clean-up (as Remove Lighting) feeding the Hunyuan3D 2.1 preset.', output: '3d',
@@ -741,15 +784,14 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     promptFormat: { template: '{text}. Show only this one object, whole and centered, on a plain white background. Remove the background, other objects, shadows, highlights and reflections: even, diffuse lighting from every side. Keep exactly the same shape, proportions, colours and details.' },
     params: {
       cleanup: { node: '30', input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Clean up photo', control: 'seg', labels: { false: 'Off', true: 'On' }, span2: true, info: 'On: the photo is cleaned up first (lighting removed, the object alone on a plain background) with Qwen Image Edit 2511, which gives Hunyuan3D a clearer shape. Off: the photo goes straight in (faster; fine for renders or studio shots).' },
-      lightning: q.preset.params.lightning ? { ...q.preset.params.lightning, when: { param: 'cleanup', is: true } } : undefined,
+      lightning: cleanLightning,
       ...hp,
       ...refineParams,
     },
     pruneSwitches: true,
     maxBatch: 1, vram: { estMB: 16000, basis: 'Qwen Image Edit 2511 (as its preset), offloaded before Hunyuan3D 2.1 (~9 GB)', ramMB: 18000, measuredMB: 14900, measuredOn: 'RTX 5080 16 GB + 96 GB RAM, ComfyUI 0.48.2 --fast (Dec 2026): peak at the largest settings', measuredMax: '70 s at detail 384, 520k faces' }, gguf: q.preset.gguf,
-    info: { image: 'A photo of one object, as much of it in view as possible (a three-quarter view shows the most shape). Take it with the + button or the Camera button.', prompt: 'Optional notes for the clean-up: what to keep or fix, e.g. "remove the hand holding it", "keep the sticker on the side". Leave empty to keep the object as it is.' },
+    info: { negative: 'Only used with Lightning off.', image: 'A photo of one object, as much of it in view as possible (a three-quarter view shows the most shape). Take it with the + button or the Camera button.', prompt: 'Optional notes for the clean-up: what to keep or fix, e.g. "remove the hand holding it", "keep the sticker on the side". Leave empty to keep the object as it is.' },
   }, workflow: wf };
-  if (!files['wf-photo-to-3d'].preset.params.lightning) delete files['wf-photo-to-3d'].preset.params.lightning;
 }
 
 // 2026-12-07: Voice from Prompt (wf-voice-line-swap) removed: it gave the same output as
@@ -842,7 +884,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     },
     detail: {
       node: ids.ze(P.ze.detail.node), input: 'low_threshold', also: [mv('fx', { node: P.fx.detail.node, input: 'low_threshold' })],
-      type: 'number', min: 0.05, max: 0.6, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', when: { param: 'guide', is: 'edges' },
+      type: 'number', min: 0.05, max: 0.5, step: 0.05, default: 0.2, label: 'Edge detail', control: 'slider', when: { param: 'guide', is: 'edges' },
       info: 'Edges only: which edges count. Lower picks up fine panel lines and texture edges; higher keeps only the strong silhouettes.',
     },
     pose: { ...mv('zp', P.zp.source), label: 'Pose from', when: { all: [zOnly, { param: 'guide', is: 'pose' }] } },
@@ -938,7 +980,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Picture to vectorize #image');
   const ld = n('UnlimitedSVGLoader', { model_name: 'unlimited_svg.safetensors' }, 'Load Unlimited SVG');
-  const sv = n('UnlimitedSVGImageToSVG', { image: L(img), clip: L(ld), max_length: 30000, temperature: 0, seed: 0, on_max_length: 'close' }, 'Image to SVG');
+  const sv = n('UnlimitedSVGImageToSVG', { image: L(img), mask: L(img, 1), clip: L(ld), max_length: 30000, temperature: 0, seed: 0, on_max_length: 'close' }, 'Image to SVG');
   n('SaveSVGNode', { svg: L(sv), filename_prefix: 'concept-app/svg' }, 'Save SVG');
   files['unlimited-svg'] = { preset: {
     kind: 'model', group: 'Image', label: 'Image to SVG', menuPath: 'Image/Image Edit/Image to SVG', menuOrder: 20,
@@ -1073,6 +1115,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   add('s3', 'SaveImage', { images: L('ao'), filename_prefix: 'concept-app/texture_model_occlusion' }, 'Save occlusion map');
   add('s4', 'SaveImage', { images: L('split', 1), filename_prefix: 'concept-app/texture_model_roughness' }, 'Save roughness map');
   add('s5', 'SaveImage', { images: L('split', 2), filename_prefix: 'concept-app/texture_model_metallic' }, 'Save metallic map');
+  add('mapset', 'PrimitiveString', { value: 'off' }, 'Also save maps (setting)');
   const SAVES = ['s1', 's2', 's3', 's4', 's5'];
   files['wf-texture-model'] = { preset: {
     kind: 'workflow', group: '3D Assets', label: 'Texture a Model', menuPath: '3D Assets/Texture a Model', menuOrder: 2,
@@ -1087,7 +1130,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
     params: {
       texture: { node: 'ba', input: 'resolution', also: [{ node: 'bm', input: 'resolution' }, { node: 'nm2', input: 'resolution' }, { node: 'ao', input: 'resolution' }, { node: 'uvm', input: 'resolution' }], type: 'enum', options: [1024, 2048], default: 2048, label: 'Texture size', control: 'seg', labels: { 1024: '1K', 2048: '2K' }, span2: true, info: 'Size of every map (base colour, roughness, metallic, occlusion, normal) in pixels. 2K (2048) is the tested default; 1K is quicker and uses less memory.' },
       faces: { node: 'dec', input: 'target_face_count', type: 'int', min: 10000, max: 100000, step: 5000, default: 40000, label: 'Faces when unwrapping', control: 'stepper', info: 'Only used when the model has no UVs the paint can go on: it is simplified to about this many faces and unwrapped. The original stays as the high-detail copy for the normal map and occlusion. A model with its own good UVs keeps its mesh as it is.' },
-      maps: { node: 's1', input: 'filename_prefix', type: 'enum', options: ['off', 'on'], default: 'off', label: 'Also save maps as pictures', control: 'seg', labels: { off: 'Off', on: 'On' }, span2: true, set: { off: SAVES.map((n) => ({ node: n, remove: true })) }, info: 'On: base colour, normal, occlusion, roughness and metallic are also saved as separate pictures, next to the GLB. Off: they stay inside the GLB only.' },
+      maps: { node: 'mapset', input: 'value', type: 'enum', options: ['off', 'on'], default: 'off', label: 'Also save maps as pictures', control: 'seg', labels: { off: 'Off', on: 'On' }, span2: true, set: { off: SAVES.map((n) => ({ node: n, remove: true })) }, info: 'On: base colour, normal, occlusion, roughness and metallic are also saved as separate pictures, next to the GLB. Off: they stay inside the GLB only.' },
     },
     files: [
       { folder: 'diffusion_models', file: 'flux-2-klein-base-9b_int8_convrot.safetensors' }, { folder: 'loras', file: 'flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors' },

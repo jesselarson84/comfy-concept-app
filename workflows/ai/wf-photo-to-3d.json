@@ -60,6 +60,16 @@
        "node": "2",
        "input": "lora_name",
        "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      },
+      {
+       "node": "10",
+       "input": "steps",
+       "value": 4
+      },
+      {
+       "node": "10",
+       "input": "cfg",
+       "value": 1
       }
      ],
      "8": [
@@ -72,6 +82,16 @@
        "node": "2",
        "input": "lora_name",
        "value": "Qwen-Image-Edit-2511-Lightning-8steps-V1.0-bf16.safetensors"
+      },
+      {
+       "node": "10",
+       "input": "steps",
+       "value": 8
+      },
+      {
+       "node": "10",
+       "input": "cfg",
+       "value": 1
       }
      ],
      "off": [
@@ -84,10 +104,20 @@
        "node": "2",
        "input": "lora_name",
        "value": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"
+      },
+      {
+       "node": "10",
+       "input": "steps",
+       "value": 40
+      },
+      {
+       "node": "10",
+       "input": "cfg",
+       "value": 4
       }
      ]
     },
-    "info": "Lightning is a speed-up add-on (a LoRA). 4-step (the default): a few seconds per edit. 8-step: its 8-step version, about twice as long with a little more fine detail. Off: the full model, 20-50 steps; Guidance and the negative prompt only take effect when it is off.",
+    "info": "Speed of the photo clean-up. 4-step (the default): a few seconds. 8-step: about twice as long, with a little more fine detail. Off: the full model at 40 steps, much slower; the negative prompt only takes effect then.",
     "when": {
      "param": "cleanup",
      "is": true
@@ -303,6 +333,7 @@
    "basis": "GGUF (UnetLoaderGGUF): used on GPUs under 12 GB or when the fp8 file is not installed"
   },
   "info": {
+   "negative": "Only used with Lightning off.",
    "image": "A photo of one object, as much of it in view as possible (a three-quarter view shows the most shape). Take it with the + button or the Camera button.",
    "prompt": "Optional notes for the clean-up: what to keep or fix, e.g. \"remove the hand holding it\", \"keep the sticker on the side\". Leave empty to keep the object as it is."
   }

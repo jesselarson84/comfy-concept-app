@@ -80,8 +80,8 @@
     "info": "Only used when the model has no UVs the paint can go on: it is simplified to about this many faces and unwrapped. The original stays as the high-detail copy for the normal map and occlusion. A model with its own good UVs keeps its mesh as it is."
    },
    "maps": {
-    "node": "s1",
-    "input": "filename_prefix",
+    "node": "mapset",
+    "input": "value",
     "type": "enum",
     "options": [
      "off",
@@ -1118,6 +1118,15 @@
    "class_type": "SaveImage",
    "_meta": {
     "title": "Save metallic map"
+   }
+  },
+  "mapset": {
+   "inputs": {
+    "value": "off"
+   },
+   "class_type": "PrimitiveString",
+   "_meta": {
+    "title": "Also save maps (setting)"
    }
   }
  }

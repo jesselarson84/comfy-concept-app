@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { validatePreset, presetAvailability, comboOptions, applyPresetParams, checkInstalled } from '../app/js/lib/presets.js';
-import { detectControls } from '../app/js/lib/workflow-detect.js';
+import { detectControls, isLink } from '../app/js/lib/workflow-detect.js';
 import { checkFsFiles, fsDirHasModel } from './comfy-info.js';
 import { ggufPath, isHeavy } from '../app/js/lib/memory-options.js';
 
@@ -76,9 +76,20 @@ export function presetControls(workflow, manifest) {
   if (!c.ok) return c;
   const owned = new Set(Object.values(manifest.params).flatMap((p) => [p, ...(p.also || [])]).map((t) => `${t.node}.${t.input}`));
   c.steps = []; c.strength = []; c.batch = [];
+  // no size block: the graph's size is fixed (Texture a Model's six views), so no Aspect and nothing written over it
+  if (!manifest.size) { c.width = []; c.height = []; c.defaults.width = undefined; c.defaults.height = undefined; }
+  if (negativeUnused(workflow, manifest)) c.negative = [];
   c.expose = c.expose.filter((e) => !owned.has(`${e.node}.${e.input}`));
   c.defaults.steps = undefined; c.defaults.strength = undefined;
   return c;
+}
+
+/** At guidance 1 ComfyUI skips the negative prompt: true when every sampler / guider is fixed at 1 and no setting writes it. */
+function negativeUnused(workflow, manifest) {
+  const CFG = /(^|_)cfg$/;
+  const users = Object.entries(workflow).filter(([, n]) => isLink(n?.inputs?.negative) && Object.keys(n.inputs).some((k) => CFG.test(k)));
+  const set = new Set(Object.values(manifest.params).flatMap((p) => [p, ...(p.also || []), ...Object.values(p.set || {}).flat()]).map((t) => `${t.node}.${t.input}`));
+  return users.length > 0 && users.every(([id, n]) => Object.entries(n.inputs).every(([k, v]) => !CFG.test(k) || (v === 1 && !set.has(`${id}.${k}`))));
 }
 
 /** Enum params that pick a model: keep only the options ComfyUI has installed.

@@ -132,7 +132,7 @@
    "frames_number": 121,
    "frame_rate": [
     "87",
-    1
+    0
    ],
    "batch_size": 1,
    "audio_vae": [
@@ -659,19 +659,26 @@
  },
  "86": {
   "inputs": {
-   "audio1": [
-    "71",
-    1
-   ],
-   "audio2": [
+   "new_audio": [
     "85",
     0
    ],
-   "direction": "after"
+   "frames": [
+    "71",
+    0
+   ],
+   "fps": [
+    "71",
+    2
+   ],
+   "clip_audio": [
+    "71",
+    1
+   ]
   },
-  "class_type": "AudioConcat",
+  "class_type": "ConceptAudioJoin",
   "_meta": {
-   "title": "Clip sound + new sound"
+   "title": "Clip sound (silence if none) + new sound"
   }
  },
  "87": {
