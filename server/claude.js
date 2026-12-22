@@ -405,7 +405,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
           prompt: !!c.prompt.length, negative: !!c.negative.length, seed: !!c.seed.length, aspect: !!(c.width.length && c.height.length), resolution: !!m?.size && m?.subgroup === 'Text to Image',
           pictureSlots: (c.images || []).map((x, i) => ({ slot: i + 1, title: String(x.title || '').replace(/#\w+/g, '').trim() || `Picture ${i + 1}` })),
           maxBatch: m?.maxBatch || 20, size: m?.size,
-          settings: Object.fromEntries(Object.entries(m?.params || {}).map(([k, p]) => [k, { label: p.label, type: p.type, ...(p.options ? { options: p.options } : { min: p.min, max: p.max }), default: p.default }])),
+          settings: Object.fromEntries(Object.entries(m?.params || {}).map(([k, p]) => [k, { label: p.label, type: p.type, ...(p.options ? { options: p.options } : { min: p.min, max: p.max, ...(p.step > 1 ? { step: p.step } : {}) }), default: p.default }])),
         };
       },
       search_history: ({ query = '', tags = [] }) => {
