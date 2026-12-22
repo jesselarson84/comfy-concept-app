@@ -18,6 +18,9 @@ understand the geometry either. This node makes the crop fit the pattern instead
 The tile is then scaled back to the picture's long side. Mode "auto" uses the pattern tile
 only when a clear repeat is found and otherwise passes on the fallback (the Blend result);
 "pattern" also accepts a weaker repeat.
+
+"square" (Photo to Texture, whose result is resized to a square): the tile itself is made about
+square, so that resize does not stretch the bricks. Off, the tile keeps the shape it comes out in.
 """
 import math
 
@@ -172,16 +175,40 @@ def _valid_rect(ok):
     return None if not len(rows) or not len(cols) else (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
 
 
-def _place(gray, lo, hi, period, axis, other):
+def _repeats(span, period):
+    """How many whole repeats fit in span with room left for the join."""
+    return max(1, int((span - max(4, round(0.05 * period))) // period)) if span >= period + 4 else 1
+
+
+def square_plan(span_x, span_y, Lx, Ly):
+    """Repeats to crop (nx, ny) and copies of that crop to lay side by side (a, b) for a tile that is
+    about square (within 5 %, else as near as it gets), from at least half of the usable photo."""
+    mx, my = _repeats(span_x, Lx), _repeats(span_y, Ly)
+    c = [(abs(math.log(nx * a * Lx / (ny * b * Ly))), a * b, -nx * ny, (nx, ny, a, b))
+         for nx in range(1, mx + 1) for ny in range(1, my + 1) if 2 * nx * ny >= mx * my for a in (1, 2, 3) for b in (1, 2, 3)]
+    near = [x for x in c if x[0] <= 0.05]
+    return min(near, key=lambda x: (x[1], x[2], x[0]))[3] if near else min(c)[3]
+
+
+def _centre_crop(tile, w, h):
+    """[C, H, W] cut to at most w x h around its middle."""
+    H, W = tile.shape[1:]
+    w, h = min(w, W), min(h, H)
+    y, x = (H - h) // 2, (W - w) // 2
+    return tile[:, y:y + h, x:x + w]
+
+
+def _place(gray, lo, hi, period, axis, other, most=None):
     """Crop along one axis: (start, length, band) of whole repeats, placed where the edge matches best.
 
     The length may differ from n repeats by a few pixels: a photo is never perfectly flat, so the
     repeat is a little longer on one side than the other, and the join only has to match locally.
+    most: use at most this many repeats.
     """
     span = hi - lo
     if span < period:
         return None
-    n = max(1, int((span - max(4, round(0.05 * period))) // period)) if span >= period + 4 else 1
+    n = min(_repeats(span, period), most or 10 ** 6)
     slack = max(2, round(0.03 * period))
     o0, o1 = other
     best = None
@@ -263,7 +290,7 @@ def _rescale_tiling(tile, long_side, tx, ty):
     return big[:, (ry // 2) * H:(ry // 2) * H + H, (rx // 2) * W:(rx // 2) * W + W]
 
 
-def pattern_tile(img, direction="both", mode="auto"):
+def pattern_tile(img, direction="both", mode="auto", square=False):
     """[H, W, C] tensor (0-1) -> ([h, w, C] tile, report) or (None, report) when no repeat is found."""
     tx, ty = direction in ("both", "x"), direction in ("both", "y")
     H, W, C = img.shape
@@ -307,16 +334,23 @@ def pattern_tile(img, direction="both", mode="auto"):
         return None, report + " -> nothing left after straightening"
     x0, y0, x1, y1 = rect
     gw = _highpass(_gray(warped.permute(1, 2, 0)))
+    nx, ny, ca, cb = None, None, 1, 1
+    if square and tx and ty:
+        nx, ny, ca, cb = square_plan(x1 - x0, y1 - y0, Lx, Ly)
+    elif square and tx:      # the side that does not tile is cut to match, so the other may not be longer
+        nx = max(1, (y1 - y0) // Lx)
+    elif square and ty:
+        ny = max(1, (x1 - x0) // Ly)
 
     if ty:
-        py = _place(gw, y0, y1, Ly, "y", (x0, x1))
+        py = _place(gw, y0, y1, Ly, "y", (x0, x1), ny)
         if py is None:
             return None, report + f" -> picture shorter than one repeat ({y1 - y0} < {Ly})"
         cy, ch, by = py
     else:
         cy, ch, by = y0, y1 - y0, 0
     if tx:
-        px = _place(gw, x0, x1, Lx, "x", (cy, cy + ch))
+        px = _place(gw, x0, x1, Lx, "x", (cy, cy + ch), nx)
         if px is None:
             return None, report + f" -> picture narrower than one repeat ({x1 - x0} < {Lx})"
         cx, cw, bx = px
@@ -361,6 +395,11 @@ def pattern_tile(img, direction="both", mode="auto"):
         reg[:, :, :bx] = reg[:, :, cw:cw + bx] * (1 - t) + reg[:, :, :bx] * t
     tile = reg[:, :, :cw]
     report += f" -> straightened {out_w}x{out_h}, tile {cw}x{ch} ({round(cw / Lx) if tx else '-'} x {round(ch / Ly) if ty else '-'} repeats), edge bands {bx}/{by} px"
+    if square and tx and ty:
+        tile = tile.repeat(1, cb, ca)
+        report += f", {ca} x {cb} copies"
+    elif square:
+        tile = _centre_crop(tile, cw if tx else ch, cw if tx else ch)
     tile = _rescale_tiling(tile, max(H, W), tx, ty)
     return tile.permute(1, 2, 0), report
 
@@ -406,16 +445,20 @@ def _cut_wrap_x(img, band, feather=6):
     return out
 
 
-def cut_tile(img, direction="both"):
+def cut_tile(img, direction="both", square=False):
     """[H, W, C] tensor -> [H', W', C] tile for a texture with no repeat (concrete, gravel, fabric):
     cropped a little and joined along the best cuts, then scaled back to the long side."""
     tx, ty = direction in ("both", "x"), direction in ("both", "y")
     H, W, C = img.shape
     t = img.permute(2, 0, 1).float()
+    if square:
+        t = _centre_crop(t, min(H, W), min(H, W))
     if tx:
-        t = _cut_wrap_x(t, max(8, round(0.12 * W)))
+        t = _cut_wrap_x(t, max(8, round(0.12 * t.shape[2])))
     if ty:
-        t = _cut_wrap_x(t.transpose(1, 2), max(8, round(0.12 * H))).transpose(1, 2)
+        t = _cut_wrap_x(t.transpose(1, 2), max(8, round(0.12 * t.shape[1]))).transpose(1, 2)
+    if square:   # one direction only: the other side is still as long as before
+        t = _centre_crop(t, min(t.shape[1:]), min(t.shape[1:]))
     return _rescale_tiling(t, max(H, W), tx, ty).permute(1, 2, 0)
 
 
@@ -443,6 +486,7 @@ class ConceptPatternTile:
             "mode": (["auto", "pattern", "cut"], {"default": "auto", "tooltip": "auto: the pattern tile for a clear repeat, else the cut join. pattern: also a weaker repeat. cut: always the cut join (no repeat search)."}),
         }, "optional": {
             "fallback": ("IMAGE", {"tooltip": "Older graphs: used when no clear repeat is found. Without it the cut join is used."}),
+            "square": ("BOOLEAN", {"default": False, "tooltip": "Make the tile about square (fewer repeats, or copies side by side), for a result that is resized to a square."}),
         }}
 
     RETURN_TYPES = ("IMAGE",)
@@ -450,17 +494,17 @@ class ConceptPatternTile:
     CATEGORY = "concept/seamless"
     DESCRIPTION = "Makes a texture tile: a geometric pattern is straightened and cropped to whole repeats; anything else is cropped a little and joined along the best cut."
 
-    def tile(self, image, direction, mode, fallback=None):
+    def tile(self, image, direction, mode, fallback=None, square=False):
         outs = []
         for i in range(image.shape[0]):
-            t, report = (None, "cut join") if mode == "cut" else pattern_tile(image[i], direction, mode)
+            t, report = (None, "cut join") if mode == "cut" else pattern_tile(image[i], direction, mode, square)
             if t is None:
                 if fallback is not None and fallback.shape[0] > 0:
                     # batch 43: only this picture takes the fallback (it used to replace the whole batch)
                     t = fallback[min(i, fallback.shape[0] - 1)]
                     report += " -> fallback"
                 else:
-                    t = cut_tile(image[i], direction)
+                    t = cut_tile(image[i], direction, square)
                     report += " -> cut join"
             print(f"[Pattern tile] {report}")
             outs.append(t)
