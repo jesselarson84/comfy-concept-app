@@ -171,7 +171,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 
 **If it fails:** see [A preset says "needs download" or "missing node"](#a-preset-says-needs-download-or-missing-node).
 
-> **Licenses.** Some models have their own terms. Check the model's page before using results commercially. The ⓘ card of a preset with limits has a *Licence* section.
+> **Licenses.** Some models have their own terms. Check the model's page before using results commercially. The ⓘ card of a preset with limits has a *License* section.
 
 | Model | Presets | Limit |
 |---|---|---|
@@ -243,7 +243,7 @@ PBR Maps (not CHORD) needs no model.
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `ace_music_v1_flash_int8_convrot.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music V1 Flash (community licence: commercial use under US$500K a year; show "ACE Music" linking to acemusic.ai in any product others use) |
+| Optional | `ace_music_v1_flash_int8_convrot.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music V1 Flash (community license: commercial use under US$500K a year; show "ACE Music" linking to acemusic.ai in any product others use) |
 | Optional | `unlimited_svg.safetensors` | `text_encoders` | [link](https://huggingface.co/jtydhr88/Unlimited-SVG-ComfyUI/resolve/main/unlimited_svg.safetensors) | Image to SVG (also needs the ComfyUI-UnlimitedSVG node pack in custom_nodes) |
 
 ### Optional: 3D
@@ -251,7 +251,7 @@ PBR Maps (not CHORD) needs no model.
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
 | Optional | `hunyuan_3d_v2.1.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model |
-| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine, Texture a Model (DINOv3 licence: check the terms for commercial use) |
+| Optional | `birefnet_v2_dis5k_bf16.safetensors` | `background_removal` | [link](https://huggingface.co/Comfy-Org/BiRefNet-v2/resolve/main/background_removal/birefnet_v2_dis5k_bf16.safetensors) | Hunyuan3D 2.1, Pixal3D, Photo to 3D Model, Hunyuan3D 2.1 + Direct3D Refine, Texture a Model (DINOv3 license: check the terms for commercial use) |
 | Optional | `dino_v3_vit_h_bf16.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/clip_vision/dino_v3_vit_h_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (DINOv3 License: check the terms for commercial use) |
 | Optional | `direct3d_v3_1.1_512_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_512_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (MIT) |
 | Optional | `direct3d_v3_1.1_1024_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Direct3D-v3/resolve/main/diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors) | Hunyuan3D 2.1 + Direct3D Refine, Pixal3D, Photo to 3D Model (MIT) |
@@ -262,18 +262,18 @@ PBR Maps (not CHORD) needs no model.
 | Optional | `trellis_2_shape_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors) | Pixal3D |
 | Optional | `trellis_2_texture_vae_bf16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors) | Pixal3D |
 | Optional | `dino_v3_L_naf_fp32.safetensors` | `clip_vision` | [link](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors) | Pixal3D (DINOv3 License: check the terms for commercial use) |
-| Optional | `flux-2-klein-base-9b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `flux-2-klein-9b_empty_prompt.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
-| Optional | `ultratex_flux2_vae_fp32.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors) | Texture a Model (FLUX Non-Commercial licence: personal use only) |
+| Optional | `flux-2-klein-base-9b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors` | `loras` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `flux-2-klein-9b_empty_prompt.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
+| Optional | `ultratex_flux2_vae_fp32.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors) | Texture a Model (FLUX Non-Commercial license: personal use only) |
 
 ### Optional: Video
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.5 GB) | `diffusion_models` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) | LTX-2.5 Text to Video, Image to Video, First + Last Frame, Extend and Video Control (batch 34; free for commercial use under $10M yearly revenue). The Lightricks page asks you to accept the licence while logged in to Hugging Face; the same file is also on huggingface.co/comfyicu/LTX-2.5 |
+| Optional | `ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors` (21.5 GB) | `diffusion_models` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors) | LTX-2.5 Text to Video, Image to Video, First + Last Frame, Extend and Video Control (batch 34; free for commercial use under $10M yearly revenue). The Lightricks page asks you to accept the license while logged in to Hugging Face; the same file is also on huggingface.co/comfyicu/LTX-2.5 |
 | Optional | `gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors` (15.4 GB) | `text_encoders` | [link](https://huggingface.co/Lightricks/LTX-2.5/resolve/main/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors) | LTX-2.5 (the prompt encoder, int8) |
 | Optional | `ltx-2.5-video-vae-conv-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-video-vae-conv-bf16.safetensors) | LTX-2.5 |
 | Optional | `ltx-2.5-audio-vae-bf16.safetensors` | `vae` | [link](https://huggingface.co/unsloth/LTX-2.5-GGUF/resolve/main/vae/ltx-2.5-audio-vae-bf16.safetensors) | LTX-2.5 (the sound) |
