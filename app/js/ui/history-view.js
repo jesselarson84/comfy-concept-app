@@ -741,7 +741,8 @@ export class HistoryView {
       // Turn history entries into the same item shape the viewer uses.
       const items = s.entries.filter((e) => e.images.length).map((e) => ({
         key: e.id, historyId: e.id, image: e.images[0], lqip: e.lqip, favorite: e.favorite, count: e.images.length, status: 'done', tags: [...new Set(entryTags(e))], at: e.createdAt,
-        meta: { prompt: e.prompt, negative: e.negative, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, width: e.width, height: e.height, steps: e.steps, strength: e.strength, reference: e.reference, action: e.action, parent: e.parent, promptId: e.promptId, claudeGraph: e.claudeGraph },
+        meta: { prompt: e.prompt, negative: e.negative, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, width: e.width, height: e.height, steps: e.steps, strength: e.strength, reference: e.reference, action: e.action, parent: e.parent, promptId: e.promptId, claudeGraph: e.claudeGraph,
+          params: e.action ? undefined : e.params, aspect: e.aspect, res: e.res, loras: e.loras, mask: e.mask, corners: e.corners, inputs: e.inputs },
         project: e.project ?? null, folder: e.folder || '', drive: driveInfo(e, projectsCache()), tagsBy: e.tags || null,
       }));
       // Non-image results (3D .glb, audio, video) open the 3D viewer / audio player / file sheet.
