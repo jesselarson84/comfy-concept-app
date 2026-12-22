@@ -199,7 +199,7 @@ test('viewer: strip, drag moves the next picture in, flick, rubber band, strip t
   const cy = box.y + box.height / 2;
   // mid-drag: the whole track follows and the next slide is on screen
   await page.mouse.move(box.x + box.width * 0.8, cy); await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.6, cy); await page.mouse.move(box.x + box.width * 0.5, cy);
+  await page.mouse.move(box.x + box.width * 0.6, cy); await page.mouse.move(box.x + box.width * 0.4, cy); // over a third of the width: counts at any speed
   const mid = await app(() => { const s = [...document.querySelectorAll('.viewer-slide')].find((x) => x.getBoundingClientRect().left > 0 && x.getBoundingClientRect().left < innerWidth && !x.hidden); return { track: document.querySelector('.viewer-track').style.transform, next: !!s }; });
   assert.match(mid.track, /translate3d\(-\d+/); assert.equal(mid.next, true, 'next picture visible while dragging');
   await page.mouse.up();
