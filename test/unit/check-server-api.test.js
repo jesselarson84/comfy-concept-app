@@ -139,6 +139,10 @@ test('the settings problem reaches the app, not a kid device', async () => {
     assert.equal(await get(), undefined);
     s.app.cfg.configError = 'config.local.json has a typing mistake.';
     assert.match(await get(), /typing mistake/);
+    const cookie = 'cdev=kid-device-0123456789';
+    const post = (p, b) => fetch(s.base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify(b) });
+    await post('/api/kidsafe/pin', { pin: '4821' }); await post('/api/kidsafe/device', { on: true, pin: '4821' });
+    assert.equal((await (await fetch(`${s.base}/api/config`, { headers: { cookie } })).json()).configError, undefined);
   } finally { await s.close(); }
 });
 
