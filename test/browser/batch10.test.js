@@ -163,12 +163,12 @@ test('Delete from the menu (after a confirm): the next picture shows', async () 
   await page.waitForSelector('.viewer', { state: 'hidden' });
 });
 
-test('3D viewer: ✕ title … ⋮ on top; ⋮ = Save…, Share and Delete; no Download / Save to Drive buttons', async () => {
+test('3D viewer: ✕ title … ⋮ on top; ⋮ = Favorite, Save…, Share and Delete; no Download / Save to Drive buttons', async () => {
   await page.click('.history .thumb.is-file');
   await page.waitForSelector('.model-viewer:not([hidden])');
   assert.equal(await page.$('.model-viewer .ov-actions'), null);
   await page.click('.model-viewer [data-act="more"]');
-  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['save', 'share', 'delete']);
+  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['favorite', 'save', 'share', 'delete']);
   await page.keyboard.press('Escape');
   await page.waitForSelector('.amenu', { state: 'detached' });
   assert.equal(await page.isVisible('.model-viewer'), true, 'Escape closed only the menu');
