@@ -24,7 +24,7 @@ import { splitOutputs } from '../lib/outputs.js';
 import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, ABOUT, FAMILIES } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planMore, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
-  newProject, triggerOf, trainedTriggerOf, classOf, planBase, planCharacter, planTurnaround, changesFor, defaultChanges, planClaudeEdit, needsBase, CLOSEUP_COUNT, strongerFor, thingOf, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
+  newProject, triggerOf, trainedTriggerOf, classOf, planBase, planCharacter, planTurnaround, turnSource, changesFor, defaultChanges, planClaudeEdit, needsBase, CLOSEUP_COUNT, strongerFor, thingOf, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
 } from '../lib/lora-build.js';
 import { STEP_HELP, FIELD_HELP } from '../lib/lora-build-help.js';
 import { pixelsOf, cornerGrey, sharpness, isSoft } from '../lib/pic-check.js';
@@ -216,7 +216,12 @@ export class LoraBuilder {
       if (it.status === 'done' && it.image && v.status !== 'done') { v.status = 'done'; v.image = { filename: it.image.filename, subfolder: it.image.subfolder || '', type: it.image.type || 'output' }; this.byKey.delete(key); changed = true; }
       else if ((it.status === 'error' || it.status === 'cancelled') && v.status === 'making') { v.status = 'failed'; v.error = it.error || it.status; this.byKey.delete(key); changed = true; }
     }
-    if (changed) { this.saveSoon(); this.paintLater(); }
+    if (changed) { this.saveSoon(); this.paintLater(); this.#sendReady(); }
+  }
+  /** COMFY-615: a picture that waited for another one (the left side for the back view) goes to the PC as soon as that one is finished. */
+  #sendReady() {
+    const p = this.p;
+    if (p && SENDS.includes(p.step) && p.vars.some((v) => v.status === 'waiting' && v.after && !turnSource(p.vars, v).wait)) this.submitWaiting();
   }
 
   /** After a reload (or while away): ask ComfyUI's history for the pictures that were being made. */
@@ -239,7 +244,7 @@ export class LoraBuilder {
         if (q && !q.has(v.promptId)) { v.status = 'failed'; v.error = 'It was lost (ComfyUI restarted?)'; changed = true; }
       }
     }
-    if (changed) this.saveSoon();
+    if (changed) { this.saveSoon(); this.#sendReady(); }
   }
 
   /** Send every waiting variation to ComfyUI, one after another (the PC works through them). */
@@ -262,6 +267,8 @@ export class LoraBuilder {
           const lora = v.lora ? { file: v.lora, strength: 1 } : null;
           // batch 54: a turnaround picture is a Camera Angles job with its own identity line, so no 'Also keep' note is added to it
           const kt = lora || v.cat === 'base' || v.cat === 'angles' || v.cat === 'claude' ? '' : this.keepText(v); const keepNote = kt ? ` Also keep: ${kt}.` : '';
+          const turn = turnSource(p.vars, v); if (turn.wait) continue; // COMFY-615: sent by #sendReady once its back view is there
+          if (turn.image) { v.src = turn.image; v.settings = turn.settings; }
           const image = lora ? null : this.inputFor(v); // batch 54: throws 'Use this clean start first' when a character build has none
           if (image && !v.src) { v.src = image; }
           v.srcLabel = lora ? '' : this.srcLabelOf(v, image);
@@ -712,7 +719,7 @@ export class LoraBuilder {
     const p = this.p;
     if (sameImage(p.baseImg, img) || p.vars.some((x) => x.cat === 'base' && sameImage(x.image, img))) return 'clean start';
     if (p.starts.some((x) => sameImage(x, img))) return 'your picture';
-    return v.cat === 'claude' ? 'original' : 'earlier picture';
+    return v.cat === 'claude' ? 'original' : v.after ? v.after.toLowerCase() : 'earlier picture';
   }
   /** One short line about the person (hair, glasses, clothes) for the turnaround's "same person" line (best effort). */
   async fetchIdentity(img) {
