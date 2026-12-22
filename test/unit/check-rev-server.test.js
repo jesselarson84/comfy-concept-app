@@ -4,12 +4,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { startStack } from './helpers.js';
 import { HistoryStore } from '../../server/history.js';
 import { createScheduler } from '../../server/scheduler.js';
 import { createPcSync } from '../../server/pc-sync.js';
+import { createKidSafe } from '../../server/kidsafe.js';
 
 const alive = setInterval(() => {}, 1000); after(() => clearInterval(alive)); // the server's own waits do not keep a process open
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cc-rev-'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const reply = (b) => new Response(JSON.stringify(b));
 /** name in any folder cannot be read (an antivirus holds it) until .restore(). */
 function jam(name) {
@@ -78,4 +81,59 @@ test('batch: nothing is sent to ComfyUI while History cannot be read (its result
   r.history.store.load();
   await r.s.tick();
   assert.equal(env.sent, 1); assert.equal(r.history.data.entries.length, 1);
+});
+
+// ---- Kid mode settings ----
+const DEVICES = { version: 1, pin: { salt: 'aa', hash: 'bb', at: 1 }, newDevicesKid: false, devices: { kid1: { name: 'Tablet', kid: true, firstSeen: 1, lastSeen: 1 }, mum1: { name: 'Phone', kid: false, firstSeen: 1, lastSeen: 1 } } };
+const kidSafe = (dataDir) => createKidSafe({ cfg: {}, dataDir, getComfyUrl: () => 'http://127.0.0.1:9', classifier: { scores: async () => [], warm() {}, stop() {}, status: () => ({ state: 'ready' }) }, storeOptions: { waits: [1], healMs: 20, log() {} } });
+
+test('Kid mode settings that cannot be read at the start: nobody gets out of Kid mode, nothing is written over', async () => {
+  const dir = tmp(), f = path.join(dir, 'kid-safe.json'), text = JSON.stringify(DEVICES, null, 2);
+  fs.writeFileSync(f, text);
+  const j = jam('kid-safe.json');
+  let k;
+  try {
+    k = kidSafe(dir);
+    assert.equal(k.device('kid1', 'x').kid, true); assert.equal(k.isKid('kid1'), true); assert.equal(k.kidForNew(), true);
+    assert.equal(k.device('other', 'x').kid, true);
+    assert.throws(() => k.setPin({ pin: '1234' }, 'kid1', false));
+    assert.throws(() => k.setThisDevice('kid1', { on: false, pin: '1234' }));
+    assert.equal(fs.statSync(f).size, text.length);
+  } finally { j.restore(); }
+  for (let i = 0; i < 200 && k.isKid('mum1'); i++) await sleep(10);
+  assert.equal(k.isKid('kid1'), true); assert.equal(k.isKid('mum1'), false); assert.equal(k.device('mum1', 'x').kid, false);
+  assert.equal(k.status('kid1').pinSet, true);
+  k.close();
+});
+
+test('Kid mode settings damaged by a power cut: the kid devices and the PIN come back from the backup', () => {
+  const dir = tmp(), f = path.join(dir, 'kid-safe.json');
+  fs.writeFileSync(f, JSON.stringify(DEVICES, null, 2));
+  const a = kidSafe(dir); a.device('new1', 'x'); a.close(); // a save, which makes the backup
+  fs.writeFileSync(f, '\0\0\0');
+  const b = kidSafe(dir);
+  assert.equal(b.isKid('kid1'), true); assert.equal(b.status('kid1').pinSet, true);
+  b.close();
+});
+
+// ---- the History answer a device keeps ----
+test('a device keeps no answer from before Kid mode went on or off (304, zipped or not)', async () => {
+  const entries = Array.from({ length: 60 }, (_, i) => ({ id: `h_${i}`, sessionId: 's_1', createdAt: i, workflow: 'w', prompt: `secret prompt ${i} `.repeat(8), images: [], files: [], favorite: false, status: 'done' }));
+  const s = await startStack({ data: { 'history.json': { version: 1, sessions: [{ id: 's_1', startedAt: 1, lastAt: 1 }], entries } } });
+  try {
+    const ask = (h = {}) => fetch(`${s.base}/api/history`, { headers: { cookie: 'cdev=device-000000000000000001', ...h } });
+    const adult = await ask(), etag = adult.headers.get('etag');
+    assert.match(await adult.text(), /secret prompt/);
+    assert.equal(adult.headers.get('content-encoding'), 'gzip');
+    assert.equal((await ask({ 'if-none-match': etag })).status, 304);
+    const post = (p, b) => fetch(`${s.base}${p}`, { method: 'POST', headers: { cookie: 'cdev=device-000000000000000001', 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    await post('/api/kidsafe/pin', { pin: '4321' }); assert.equal((await post('/api/kidsafe/device', { on: true })).status, 200);
+    for (const enc of ['gzip', 'identity']) {
+      const kid = await ask({ 'if-none-match': etag, 'accept-encoding': enc });
+      assert.equal(kid.status, 200); assert.equal(kid.headers.get('etag'), null); assert.equal(kid.headers.get('cache-control'), 'no-store');
+      assert.doesNotMatch(await kid.text(), /secret prompt/);
+    }
+    assert.equal((await post('/api/kidsafe/device', { on: false, pin: '4321' })).status, 200);
+    assert.match(await (await ask()).text(), /secret prompt/);
+  } finally { await s.close(); }
 });
