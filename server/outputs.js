@@ -98,10 +98,11 @@ export function outputDirFromArgv(argv) {
  * Without any of them, deleting refuses (409) and "From Comfy UI" lists history only.
  * opts.cache: { get(), set(dir) } (createOutputDirCache); opts.log for failures.
  */
-export async function comfyOutputDir(cfg, { fetchImpl = fetch, timeoutMs = 8000, cache = null, log = null } = {}) {
+export async function comfyOutputDir(cfg, { fetchImpl = fetch, timeoutMs = 8000, cache = null, log = null, onFail = null } = {}) {
   if (cfg.comfyOutputDir) return path.resolve(cfg.comfyOutputDir);
   if (!isLocal(cfg.comfyUrl)) return null;
   const fallback = (why) => {
+    onFail?.(why);
     const last = cache?.get();
     if (last && fs.existsSync(last)) { log?.(`ComfyUI output folder: ${why}; using the last known ${last}`); return last; }
     log?.(`ComfyUI output folder unknown: ${why}. Set "comfyOutputDir" in config.local.json.`);
@@ -118,6 +119,33 @@ export async function comfyOutputDir(cfg, { fetchImpl = fetch, timeoutMs = 8000,
   } catch (e) {
     return fallback(e?.name === 'TimeoutError' ? `/system_stats took longer than ${timeoutMs / 1000} s` : `ComfyUI not reachable (${e?.message || e})`);
   }
+}
+
+/**
+ * comfyOutputDir, asked at most once a minute: posters, covers and History want it for every single file, and
+ * ComfyUI can take seconds to answer while it loads a model. One question at a time. After a good answer the
+ * known folder is returned at once and a refresh runs behind it; a failure is remembered for failMs.
+ * -> outputDirOf({ fresh }): fresh = wait for an answer less than ttlMs old (delete, tidy-up).
+ */
+export function createOutputDirMemo(cfg, { ttlMs = 60000, failMs = 15000, log = null, now = Date.now, ...ask } = {}) {
+  let last = null, asking = null, trouble = ''; // last: { key, dir, at, failed }
+  const keyOf = () => `${cfg.comfyOutputDir || ''}|${cfg.comfyUrl}`;
+  function refresh() {
+    if (asking) return asking;
+    const key = keyOf();
+    let failed = false;
+    return (asking = comfyOutputDir(cfg, {
+      ...ask, onFail: () => { failed = true; },
+      log: (m) => { if (m !== trouble) { trouble = m; log?.(m); } }, // the same trouble is one line in the log, not one per file
+    }).then((dir) => { if (!failed) trouble = ''; last = { key, dir, at: now(), failed }; return dir; }).finally(() => { asking = null; }));
+  }
+  return async function outputDirOf({ fresh = false } = {}) {
+    if (!last || last.key !== keyOf()) return refresh();
+    const old = now() - last.at > (last.failed ? failMs : ttlMs);
+    if (fresh && (old || last.failed)) return refresh();
+    if (old) { const p = refresh(); if (!last.dir) return p; p.catch(() => {}); }
+    return last.dir;
+  };
 }
 
 /** Last good output folder, in memory and in <dataDir>/comfy-output-dir.json. */

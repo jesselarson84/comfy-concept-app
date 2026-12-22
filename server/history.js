@@ -166,6 +166,14 @@ export class HistoryStore {
     return e;
   }
 
+  /** Untagged entries that were given up on get another try (tagger.js, once). */
+  async clearTagFails() {
+    let n = 0;
+    for (const e of this.data.entries) if (!e.tags && e.tagFails) { delete e.tagFails; n++; }
+    if (n) await this.#save();
+    return n;
+  }
+
   /** Newest session first, entries newest first. Entries made with a retired
    *  preset id come back mapped (copies; the stored data is never rewritten). */
   list({ favoritesOnly = false, only = null } = {}) {
