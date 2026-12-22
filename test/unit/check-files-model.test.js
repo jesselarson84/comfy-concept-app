@@ -2,6 +2,7 @@
 // see the same edit as the screen, and only the clip that is worked on may move.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { splitOutputs } from '../../app/js/lib/outputs.js';
 import * as M from '../../app/js/lib/edit-model.js';
 
 const src = (n) => ({ h: 'h_1', name: n });
@@ -104,4 +105,12 @@ test('many random edits: the PC sees what the screen shows, and only the clip wo
     }
   }
   assert.ok(did > 5000, `${did} edits tried`);
+});
+
+test('a loaded video or picture (type input) is the source, not a result: it is never kept with the result', () => {
+  const src = { filename: 'me.mp4', subfolder: 'clips', type: 'input' }, out = { filename: 'new.mp4', subfolder: 'concept-app', type: 'output' };
+  const both = splitOutputs({ 70: { images: [src], animated: [true] }, 9: { images: [out], animated: [true] }, 6: { images: [{ filename: 'a.png', type: 'input' }] } });
+  assert.deepEqual(both.files.map((f) => f.filename), ['new.mp4']); assert.deepEqual(both.images, []);
+  assert.deepEqual(splitOutputs({ 70: { images: [src], animated: [true] } }), { images: [], files: [] }); // one live message of the load node
+  assert.deepEqual(splitOutputs({ 2: { images: [{ filename: 't.png', type: 'temp' }] } }).images.length, 1); // a preview alone still counts
 });

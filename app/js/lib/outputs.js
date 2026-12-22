@@ -20,6 +20,10 @@ export function splitOutputs(outputs = {}) {
     for (const f of o['3d'] || []) files.push({ ...f, kind: '3d' });
     for (const a of o.audio || []) files.push({ ...a, kind: 'audio' });
   }
+  // ComfyUI's Load Video / Load Image nodes report the file they loaded (type input). It is the user's own source, never a
+  // result: kept in History, Delete would refuse it and the result could never go.
+  const made = (x) => x.type !== 'input';
+  images.splice(0, images.length, ...images.filter(made)); files.splice(0, files.length, ...files.filter(made));
   // Pass-through previews (temp) of a graph that also saved a real result are noise:
   // preview pictures and (batch 36) preview audio/video, e.g. PreviewAudio beside SaveAudio.
   const real = (x) => x.type !== 'temp';
