@@ -88,6 +88,9 @@ test('the Claude button on LoRA Train: label, the job and its pictures; it write
   await page.click('.claude-fab');
   await page.waitForSelector('.claude-sheet[data-screen="lora-train"]');
   assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'LoRA Train');
+  // the training pictures are files on this device: the big slot shows them too (it stopped the panel from painting)
+  await page.waitForFunction(() => { const i = document.querySelector('.claude-sheet .cl-bigpic img'); return i?.src.startsWith('blob:') && i.naturalWidth === 16; });
+  assert.match(await page.textContent('.claude-sheet .cl-attach-note'), /12 pictures sent with each message/);
   await page.fill('.claude-sheet .cl-input', 'SAMPLES she should keep her red coat');
   await page.click('.claude-sheet [data-act="send"]');
   await page.waitForSelector('.claude-sheet .cl-changed');
