@@ -92,7 +92,7 @@ export class MaskEditor {
     // The slot's 'clear' sets forget(): Paint then starts a blank mask instead of the old strokes.
     const load = (mask || null) !== (this.mask || null);
     if (this.source !== sourceRef || this.cleared || load) {
-      this.cleared = false;
+      this.cleared = false; this.mask = null;
       this.undo = []; this.undoBtn.disabled = true; this.dirty = false;
       await new Promise((res, rej) => { this.img.onload = res; this.img.onerror = () => rej(new Error('Could not load the picture')); this.img.src = inputViewUrl(sourceRef); })
         .catch((e) => { toast(e.message); this.ov.close(); throw e; });
@@ -102,7 +102,6 @@ export class MaskEditor {
       this.layer.style.width = `${this.w}px`; this.layer.style.height = `${this.h}px`;
       this.ctx = this.canvas.getContext('2d', { desynchronized: true });
       this.userView = false;
-      this.mask = null;
       if (mask) {
         const img = new Image();
         try { await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = inputViewUrl(mask); }); this.ctx.drawImage(this.#asPaint(img).canvas, 0, 0); this.mask = mask; } catch { toast('Could not load the old mask'); }

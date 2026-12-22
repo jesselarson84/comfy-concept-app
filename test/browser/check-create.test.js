@@ -107,6 +107,14 @@ test('04/19 the painted mask survives Reuse, batch Edit and Cancel edit; Paint o
   await page.click('#mask-slot [data-act="paint"]');
   await page.waitForFunction(() => window.conceptApp.maskSlot.editor?.mask);
   assert.ok(Math.abs((await painted()) - n1) <= n1 * 0.15, `the old mask is there (${await painted()} of ${n1})`);
+  // strokes thrown away with X are gone when Paint opens again
+  await dab(60);
+  await page.click('.mask-editor [data-act="close"]');
+  await page.locator('button:visible', { hasText: /^Discard$/ }).click();
+  await page.waitForFunction(() => !window.conceptApp.maskSlot.editor.ov.isOpen);
+  await page.click('#mask-slot [data-act="paint"]');
+  await page.waitForFunction(() => window.conceptApp.maskSlot.editor.mask && !window.conceptApp.maskSlot.editor.cleared);
+  assert.ok(Math.abs((await painted()) - n1) <= n1 * 0.15, 'discarded');
   await dab(60);
   assert.ok((await painted()) > n1 * 1.4, 'both areas');
   await page.click('.mask-editor [data-act="done"]');
