@@ -20,7 +20,7 @@ import { splitOutputs } from '../app/js/lib/outputs.js';
 import { JsonStore } from './json-store.js';
 
 const MAX_SEED = 2 ** 50;
-const MARK = 'concept_job'; // in a job's extra_data: our own id, so a job is recognised in ComfyUI's queue and history
+export const MARK = 'concept_job'; // in a job's extra_data: our own id, so a job is recognised in ComfyUI's queue and history
 const ADOPT_MS = 60000;
 /** Batch 43: a job as another device's kid device sees it in the batch list (no prompt text, no label). */
 export function redactJob(j) {
@@ -194,7 +194,8 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   async function taken(j, promptId) {
     j.promptId = promptId; delete j.sentAt;
     try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
-    const e = await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule', device: j.device }, { trusted: true }); // Batch 42: origin is server-only
+    // found again after a restart: History may have it already
+    const e = history.data.entries.find((x) => x.promptId === promptId) || await history.add({ ...j.meta, promptId: j.promptId, status: 'queued', origin: 'schedule', device: j.device }, { trusted: true }); // Batch 42: origin is server-only
     j.historyId = e.id;
     save();
   }
@@ -226,7 +227,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   }
 
   async function tick() {
-    if (busy) return view();
+    if (busy || history.locked) return view(); // locked: a result would be recorded nowhere
     busy = true;
     try {
       const r = running();
@@ -245,8 +246,8 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
 
   return {
     view, kidView, add, replace, remove, order, start, stop, clearFinished, tick, kick,
-    /** Prompt ids the scheduler queued (they are not "desktop" jobs). */
-    has: (promptId) => data.jobs.some((j) => j.promptId === promptId),
+    /** Did the scheduler queue this prompt (not a "desktop" job)? mark: its MARK, for a job whose prompt id is not known yet (adopt). */
+    has: (promptId, mark) => data.jobs.some((j) => j.promptId === promptId || (mark && j.id === mark && j.status === 'running' && !j.promptId)),
     start_() { if (!timer) { timer = setInterval(() => tick().catch(() => {}), 10000); kick(); } },
     stopTimer() { clearInterval(timer); timer = null; },
   };
