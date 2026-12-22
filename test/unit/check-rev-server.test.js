@@ -85,7 +85,7 @@ test('batch: nothing is sent to ComfyUI while History cannot be read (its result
 
 // ---- Kid mode settings ----
 const DEVICES = { version: 1, pin: { salt: 'aa', hash: 'bb', at: 1 }, newDevicesKid: false, devices: { kid1: { name: 'Tablet', kid: true, firstSeen: 1, lastSeen: 1 }, mum1: { name: 'Phone', kid: false, firstSeen: 1, lastSeen: 1 } } };
-const kidSafe = (dataDir) => createKidSafe({ cfg: {}, dataDir, getComfyUrl: () => 'http://127.0.0.1:9', classifier: { scores: async () => [], warm() {}, stop() {}, status: () => ({ state: 'ready' }) }, storeOptions: { waits: [1], healMs: 20, log() {} } });
+const kidSafe = (dataDir) => createKidSafe({ cfg: {}, dataDir, getComfyUrl: () => 'http://127.0.0.1:9', classifier: { scores: async () => [], async start() {}, warm() {}, stop() {}, status: () => ({ state: 'ready' }) }, storeOptions: { waits: [1], healMs: 20, log() {} } });
 
 test('Kid mode settings that cannot be read at the start: nobody gets out of Kid mode, nothing is written over', async () => {
   const dir = tmp(), f = path.join(dir, 'kid-safe.json'), text = JSON.stringify(DEVICES, null, 2);
