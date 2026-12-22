@@ -137,7 +137,7 @@ export const deviceTag = (id) => (id ? crypto.createHash('sha256').update(`cdev|
 /** A download's name in a header: headers hold Latin letters only (Node throws on the rest), so a plain copy plus the real name (RFC 5987). */
 export const attachmentNamed = (name) => `attachment; filename="${name.replace(/[^\x20-\x7e]|["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`;
 
-/** Batch 43: Kid mode: text a kid device may see only for its own results (Jesse, 2026-12-20). An entry made by
+/** Batch 43: Kid mode: text a kid device may see only for its own results (the owner's rule, 2026-12-20). An entry made by
  *  another device (or by none: older entries, desktop runs) keeps only what is not text written for or about it. */
 const KID_KEEP = ['id', 'sessionId', 'createdAt', 'promptId', 'workflow', 'seed', 'width', 'height', 'steps', 'strength', 'action', 'images', 'files', 'favorite', 'status', 'project', 'folder', 'source', 'origin', 'preview', 'clip'];
 export function kidEntry(e, tag) {

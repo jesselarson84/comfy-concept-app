@@ -1,5 +1,7 @@
 # Comfy Concept App - build spec
 
+> Historic: the original build spec. [README.md](README.md) and [SETUP.md](SETUP.md) describe the app as it is.
+
 Owner: the project owner. Android phone + tablet front-end for a home PC's ComfyUI, for CONCEPTING (text prompt -> images, optional reference image). Not restore/upscale.
 
 ## Environment facts

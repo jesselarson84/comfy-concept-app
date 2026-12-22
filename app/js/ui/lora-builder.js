@@ -965,7 +965,7 @@ export class LoraBuilder {
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-make' }, disabled: !n, onclick: () => this.makeFromPlan() }, this.makeLabel(n))),
       h('button.link.lb-del', { type: 'button', dataset: { act: 'lb-plan-back' }, onclick: () => this.go('pictures') }, 'Back to my pictures'));
   }
-  /** Jesse's one-screen character plan: the clean start big, one count, what can change, and his own ideas. */
+  /** The one-screen character plan: the clean start big, one count, what can change, and your own ideas. */
   stepPlanCharacter(see, keep) {
     const p = this.p, on = this.changesOn(), total = Math.max(0, Math.min(40, Number(p.total ?? 14)));
     const big = h('div.lb-cleanbig.lb-tap', { onclick: () => this.openImages([p.baseImg || p.starts[0]], 0, [p.baseImg ? 'Clean start' : 'Your picture']) }, h('img', { src: viewUrl(p.baseImg || p.starts[0]), alt: 'Clean start' }), h('span.lb-badge', {}, p.baseImg ? 'Clean start' : 'Main'));

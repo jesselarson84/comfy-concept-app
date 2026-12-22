@@ -800,7 +800,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
 // VoxCPM2 Text to Speech with a voice sample.
 
 // Batch 32: "Voice Line with Sound" (wf-voice-line-sfx, a line mixed over a sound bed) is gone:
-// Jesse wants voice and sound effects kept separate.
+// The owner wants voice and sound effects kept separate.
 
 // 2026-12-07: Sound FX from Prompt (wf-sfx-set) removed; its Takes setting is on Stable Audio 3 SFX.
 

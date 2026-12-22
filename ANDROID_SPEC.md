@@ -1,5 +1,7 @@
 # Android wrapper - build spec
 
+> Historic: the original build spec. [README.md](README.md) and [SETUP.md](SETUP.md) describe the app as it is.
+
 Goal: a real, installable Android app ("Comfy Concept", package app.jesse.comfyconcept) for phone AND tablet that wraps the existing web app (this folder, served at https://my-pc.my-tailnet.ts.net over Tailscale). No browser bar. The owner wants a "legit app", not a bookmark.
 
 ## Hard constraints (read first)

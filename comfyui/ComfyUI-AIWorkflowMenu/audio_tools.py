@@ -523,7 +523,7 @@ class ConceptAudioFinish:
 
 def treble_shelf(w, sr, gain_db=8.0, freq=10000.0, slope=0.7):
     """w [C, N] float. High shelf the way ffmpeg's treble=g:f:t=s:w does it (RBJ cookbook
-    shelf with slope S, beta sqrt(2A)), so the result matches the clips Jesse picked by ear (batch 39).
+    shelf with slope S, beta sqrt(2A)), so the result matches the clips the owner picked by ear (batch 39).
     Peaks are turned down only if the lift would clip."""
     from scipy.signal import lfilter
     y = np.asarray(w, dtype=np.float64)
