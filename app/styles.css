@@ -1052,6 +1052,7 @@ body.node-view-on #btn-import-media { display: none; }
 .settings-sheet { gap: 18px; padding: 14px 16px calc(22px + var(--sab, 0px)); border-radius: 20px 20px 0 0; max-height: 90dvh; }
 .st-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 600; }
 .st-body { display: flex; flex-direction: column; gap: 18px; }
+.st-warn { background: #24324a; color: #d6e4ff; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.4; }
 .st-section { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; color: #f2f2f4; }
 .st-section .i { width: 18px; height: 18px; }
 /* Batch 19: General and Claude each sit in one slightly lighter grouped card */

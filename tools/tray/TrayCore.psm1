@@ -150,6 +150,11 @@ function Stop-Server {
     return [pscustomobject]@{ Ok = $ok; Killed = $killed }
 }
 
+# The log starts again at 5 MB; the one before is kept as <log>.1 (start-background.vbs does the same).
+function Limit-Log([string]$Path, [long]$MaxBytes = 5MB) {
+    try { if ($Path -and (Test-Path -LiteralPath $Path) -and (Get-Item -LiteralPath $Path).Length -gt $MaxBytes) { Move-Item -LiteralPath $Path -Destination "$Path.1" -Force -ErrorAction Stop } } catch { } # still open somewhere: next time
+}
+
 function Start-Server {
     param([Parameter(Mandatory)]$Config, [switch]$NoWait)
     $s = Get-ServerState -Config $Config
@@ -160,6 +165,7 @@ function Start-Server {
         $id = $null; $note = "started task '$($Config.Task)'"
     } else {
         if ($Config.LogPath) { $ld = Split-Path -Parent $Config.LogPath; if ($ld -and -not (Test-Path $ld)) { New-Item -ItemType Directory -Path $ld | Out-Null } }
+        Limit-Log $Config.LogPath
         $line = '"' + $Config.Exe + '" ' + $Config.Args
         if ($Config.LogPath) { $line += ' >> "' + $Config.LogPath + '" 2>&1' }
         # cmd /c "<line>": the outer quotes are stripped by cmd, the rest runs as typed.

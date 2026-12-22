@@ -20,7 +20,7 @@ test('add -> persists to disk -> reload sees it; favorite update persists', asyn
   assert.equal(all.length, 1);
   assert.equal(all[0].entries[0].prompt, 'fox');
   assert.equal(all[0].entries[0].favorite, true);
-  assert.deepEqual(fs.readdirSync(dir), ['history.json'], 'no .tmp left behind');
+  assert.deepEqual(fs.readdirSync(dir), ['history.json', 'history.json.bak'], 'no .tmp left behind; one backup');
 });
 
 test('sessions split on time gap; newest first; favorites filter', async () => {

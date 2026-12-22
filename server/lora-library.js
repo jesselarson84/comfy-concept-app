@@ -28,14 +28,15 @@ import path from 'node:path';
 import { groupLoras, FAMILIES, slugify, isHelper } from '../app/js/lib/loras.js';
 import { comfyFolders, listSamples, SLUG } from './trainer.js';
 import { unlinkWithRetry } from './outputs.js';
+import { JsonStore } from './json-store.js';
 
 const err = (status, message) => Object.assign(new Error(message), { status });
 
 /** data/loras.json: what the app knows about each LoRA, keyed "<family>/<slug>". */
 export class LoraMeta {
-  constructor(dataDir) { this.file = path.join(dataDir, 'loras.json'); }
-  all() { try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); return d && typeof d === 'object' ? d : {}; } catch { return {}; } }
-  #write(d) { fs.mkdirSync(path.dirname(this.file), { recursive: true }); const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d, null, 1)); fs.renameSync(tmp, this.file); }
+  constructor(dataDir) { this.store = new JsonStore(path.join(dataDir, 'loras.json')); this.store.load(); }
+  all() { return { ...this.store.data }; }
+  #write(d) { this.store.ensureWritable(); this.store.data = d; this.store.saveSync(); }
   get(family, slug) { return this.all()[`${family}/${slug}`] || null; }
   /** A new record (a queued training or an import) replaces an old one of the same name. */
   put(rec) { const d = this.all(); d[`${rec.family}/${rec.slug}`] = { ...rec, savedAt: Date.now() }; this.#write(d); }
@@ -45,9 +46,9 @@ export class LoraMeta {
 
 /** Batch 45: data/lora-prefs.json: a star, a display name and a note per Library key (any LoRA, also ones made elsewhere). */
 export class LoraPrefs {
-  constructor(dataDir) { this.file = path.join(dataDir, 'lora-prefs.json'); }
-  all() { try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); return d && typeof d === 'object' && !Array.isArray(d) ? d : {}; } catch { return {}; } }
-  #write(d) { fs.mkdirSync(path.dirname(this.file), { recursive: true }); const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(d, null, 1)); fs.renameSync(tmp, this.file); }
+  constructor(dataDir) { this.store = new JsonStore(path.join(dataDir, 'lora-prefs.json')); this.store.load(); }
+  all() { return { ...this.store.data }; }
+  #write(d) { this.store.ensureWritable(); this.store.data = d; this.store.saveSync(); }
   get(key) { return Object.hasOwn(this.all(), key) ? this.all()[key] : null; }
   /** patch: { fav?: boolean, label?: string (<= 60), note?: string (<= 200) }; an empty value removes it. */
   set(key, patch) {
@@ -211,8 +212,8 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, prefs = null, traine
     const dropDir = () => { if (madeDir) { try { fs.rmdirSync(dir); } catch { /* not empty */ } } };
     const tmp = `${to}.part`;
     let size = 0, head = Buffer.alloc(0), over = false;
+    const out = fs.createWriteStream(tmp);
     await new Promise((resolve, reject) => {
-      const out = fs.createWriteStream(tmp);
       req.on('data', (c) => {
         size += c.length;
         if (head.length < 16) head = Buffer.concat([head, c]).subarray(0, 16);
@@ -224,7 +225,10 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, prefs = null, traine
       out.on('error', reject);
       out.on('finish', resolve);
       req.pipe(out);
-    }).catch((e) => { fs.rmSync(tmp, { force: true }); dropDir(); throw e; });
+    }).catch(async (e) => { // the phone dropped out: close the half file first (Windows keeps an open one locked)
+      if (!out.closed) await new Promise((r) => { out.once('close', r); out.destroy(); });
+      fs.rmSync(tmp, { force: true }); dropDir(); throw e;
+    });
     if (!looksLikeSafetensors(head)) { fs.rmSync(tmp, { force: true }); dropDir(); throw err(400, 'That is not a .safetensors LoRA file'); }
     fs.renameSync(tmp, to);
     meta.put({ family, slug, name: slug.replace(/-/g, ' '), kind: null, trigger: null, steps: null, settings: null, source: 'imported', state: 'done', files: [`concept/${family}/${slug}.safetensors`] });

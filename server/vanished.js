@@ -64,6 +64,50 @@ export function vanishedEntries({ history, filer, projects, outputDir, now = Dat
   return out;
 }
 
+/**
+ * Guards the tidy-up above: a wrong output folder must never empty History. guard(ids, outputDir) -> the ids that may go.
+ *   - ComfyUI got another output folder: nothing goes now. If most results are not in it, everything made before the
+ *     change stays for good (its files are in the old folder); if they are (the folder was moved), all is as before.
+ *   - More than 20 results and over 30% of them gone at once is not somebody deleting a few files: nothing goes.
+ * guard.note(ids) keeps a copy of the entries that go in <dataDir>/history-removed.jsonl.
+ */
+export function createPruneGuard({ dataDir, history, log = () => {}, now = Date.now, maxBytes = 5 * 1024 * 1024 }) {
+  const file = path.join(dataDir, 'prune-state.json'), removed = path.join(dataDir, 'history-removed.jsonl');
+  let state = null, told = false; // state: { dir, since }: entries made before `since` are never removed
+  const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  const keep = (s) => { state = s; try { fs.writeFileSync(file, JSON.stringify(s)); } catch (e) { log(`history: prune-state.json: ${e.message}`); } };
+  function guard(ids, outputDir) {
+    if (!outputDir) return [];
+    const dir = path.resolve(outputDir);
+    if (!state) {
+      try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); if (typeof s?.dir === 'string') state = { dir: s.dir, since: Number(s.since) || 0 }; } catch (e) { if (e.code && e.code !== 'ENOENT') return []; } // busy: next time
+    }
+    const total = history.data.entries.filter((e) => e.images?.length || e.files?.length).length;
+    const many = ids.length > total * 0.3;
+    if (!state) keep({ dir, since: 0 });
+    else if (!same(state.dir, dir)) {
+      keep({ dir, since: many ? now() : 0 });
+      log(`history: ComfyUI's output folder changed to ${dir}; ${ids.length} of ${total} results are not in it. Nothing is removed from History for that.`);
+      return [];
+    }
+    const out = state.since ? ids.filter((id) => (history.get(id)?.createdAt || 0) >= state.since) : ids;
+    if (out.length > 20 && out.length > total * 0.3) {
+      if (!told) log(`history: the files of ${out.length} of ${total} results are gone. That many at once looks like a mistake, so they stay in History.`);
+      told = true;
+      return [];
+    }
+    told = false;
+    return out;
+  }
+  guard.note = (ids) => {
+    try {
+      try { if (fs.statSync(removed).size > maxBytes) fs.renameSync(removed, `${removed}.1`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      fs.appendFileSync(removed, ids.map((id) => JSON.stringify({ removedAt: new Date(now()).toISOString(), entry: history.get(id) }) + '\n').join(''));
+    } catch (e) { log(`history: history-removed.jsonl: ${e.message}`); }
+  };
+  return guard;
+}
+
 const TYPES = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.glb': 'model/gltf-binary' };
 
 /** Serves a file with byte ranges (iPhone Safari needs them to play a video). */

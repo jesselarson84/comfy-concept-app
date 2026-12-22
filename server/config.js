@@ -6,11 +6,23 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function readJson(p) {
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return {}; }
+/** A settings file. Not there: {}. Not usable (a typing slip): {} too, but said so in `errors` (Settings shows it) and the log. */
+export function readSettings(p, errors = []) {
+  const bad = (why) => { errors.push(`${path.basename(p)} ${why}, so none of its settings are used.`); console.error(new Date().toISOString(), errors.at(-1)); return {}; };
+  let text;
+  try { text = fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''); } catch (e) { return e.code === 'ENOENT' ? {} : bad(`could not be read (${e.code || e.message})`); } // Notepad's "UTF-8 with BOM" is fine
+  try {
+    const d = JSON.parse(text);
+    return d && typeof d === 'object' && !Array.isArray(d) ? d : bad('is not a list of settings in { }');
+  } catch (e) {
+    const at = Number(/position (\d+)/.exec(e.message)?.[1]); // where, not what: the file can hold private paths
+    const line = Number.isFinite(at) ? text.slice(0, at).split('\n').length : null;
+    return bad(`has a typing mistake${line ? ` near line ${line}` : ''} (a \\ in a path must be written as \\\\)`);
+  }
 }
 
-export function loadConfig(overrides = {}) {
+export function loadConfig(overrides = {}, { root = ROOT } = {}) {
+  const errors = [];
   const cfg = {
     comfyUrl: 'http://127.0.0.1:8188',
     comfyUrlFallbacks: ['http://127.0.0.1:8188', 'http://127.0.0.1:8000'],
@@ -35,8 +47,8 @@ export function loadConfig(overrides = {}) {
     // ComfyUI's output folder on disk ("From Comfy UI" grid). Empty = ask ComfyUI
     // (its --output-directory, when it runs on this PC); see server/outputs.js.
     comfyOutputDir: '',
-    ...readJson(path.join(ROOT, 'config.json')),
-    ...readJson(path.join(ROOT, 'config.local.json')),
+    ...readSettings(path.join(root, 'config.json'), errors),
+    ...readSettings(path.join(root, 'config.local.json'), errors),
   };
   const env = process.env;
   if (env.COMFY_URL) { cfg.comfyUrl = env.COMFY_URL; cfg.comfyUrlExplicit = true; }
@@ -52,6 +64,7 @@ export function loadConfig(overrides = {}) {
   // Kid mode's picture check: nsfw score at or above this is hidden (default 0.3, server/kidsafe.js).
   if (env.KIDSAFE_THRESHOLD) cfg.kidSafeThreshold = Number(env.KIDSAFE_THRESHOLD);
   Object.assign(cfg, overrides);
+  if (errors.length) cfg.configError = errors.join(' ');
   cfg.comfyUrl = String(cfg.comfyUrl).replace(/\/+$/, '');
   cfg.ollamaUrl = String(cfg.ollamaUrl).replace(/\/+$/, '');
   cfg.workflowsDir = path.resolve(ROOT, cfg.workflowsDir);

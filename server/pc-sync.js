@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { splitOutputs } from '../app/js/lib/outputs.js';
+import { JsonStore } from './json-store.js';
 
 const GRACE_MS = 20000;
 const TEXT_KEYS = ['text', 'prompt', 'text_g', 'positive_prompt'];
@@ -58,10 +59,17 @@ const msgTime = (h, name) => (h?.status?.messages || []).find((m) => m?.[0] === 
 export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = async () => null, fetchImpl = fetch, log = () => {}, now = Date.now, isScheduled = () => false, onRecorded = () => {} } = {}) {
   const file = path.join(dataDir, 'pc-sync.json');
   const graphDir = path.join(dataDir, 'pc-graphs');
-  let state = { imported: false, skip: [] };
-  try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); if (d && Array.isArray(d.skip)) state = { imported: !!d.imported, skip: d.skip }; } catch {}
-  const skip = new Set(state.skip);
-  const save = () => { try { fs.writeFileSync(file, JSON.stringify({ imported: state.imported, skip: [...skip].slice(-20000) })); } catch {} };
+  const store = new JsonStore(file, { empty: () => ({ imported: false, skip: [] }), valid: (d) => Array.isArray(d?.skip), space: 0, onLoad: () => take() });
+  let state, skip, saved; // saved: what the file holds, so it is written only when something changed
+  const text = () => JSON.stringify({ imported: state.imported, skip: [...skip].slice(-20000) });
+  function take() { state = { imported: !!store.data.imported }; skip = new Set(store.data.skip); saved = text(); }
+  store.load(); take();
+  const save = () => {
+    const t = text();
+    if (t === saved) return;
+    try { store.data = JSON.parse(t); store.saveSync(); saved = t; } catch (e) { log(`pc-sync: could not save: ${e.message}`); }
+  };
+  let trouble = ''; // the last failure in the log: ComfyUI being off is one line, not one every 15 s
   const seenRunning = new Map(); // promptId -> first time seen running (for "running for 3 min")
   let busy = false;
 
@@ -75,7 +83,7 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
 
   /** One pass over ComfyUI's /history: record what the app does not know yet. */
   async function tick() {
-    if (busy) return { added: 0 };
+    if (busy || store.locked || history.locked) return { added: 0 }; // locked: what is known already cannot be read yet
     busy = true;
     let added = 0;
     try {
@@ -112,8 +120,9 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
       if (!state.imported) { state.imported = true; log(`pc-sync: imported ${added} earlier ComfyUI run(s)`); }
       save();
       if (added) onRecorded(added);
+      if (trouble) { trouble = ''; log('pc-sync: ComfyUI answers again'); }
     } catch (e) {
-      log(`pc-sync: ${e.message}`);
+      if (e.message !== trouble) { trouble = e.message; log(`pc-sync: ${e.message}`); }
     } finally { busy = false; }
     return { added };
   }

@@ -61,6 +61,9 @@ export class SettingsSheet {
           h('div.st-head', {}, h('span', {}, 'Settings')), // batch 40: no X: the top bar buttons leave Settings
           this.body);
         this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); });
+        // A typing slip in config.local.json on the PC: say so here, or its settings are silently gone.
+        const { el, body } = this;
+        api.getConfig().then((c) => { if (c.configError && this.el === el) body.before(h('div.st-warn', { role: 'alert' }, `The settings file on the PC has a problem: ${c.configError} Fix it, then restart the app on the PC.`)); }).catch(() => {});
         this.host.append(this.el);
         this.host.hidden = false;
         document.body.classList.add('settings-on');
