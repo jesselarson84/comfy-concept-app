@@ -32,13 +32,16 @@ export function serveStatic(root, req, res) {
   let stat;
   try { stat = fs.statSync(file); } catch { return false; }
   if (!stat.isFile()) return false;
+  // Not changed since the phone got it: 304, so opening the app does not download it all again.
+  const etag = `W/"${stat.size.toString(36)}-${Math.round(stat.mtimeMs).toString(36)}"`;
+  const fresh = { ETag: etag, 'Cache-Control': 'no-cache', ...(ZIP.test(file) ? { Vary: 'Accept-Encoding' } : {}) }; // sw.js handles offline shell caching
+  if (String(req.headers['if-none-match'] || '').split(',').some((t) => t.trim() === etag)) { res.writeHead(304, fresh).end(); return true; }
   const gz = ZIP.test(file) && stat.size > 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '') ? gzipOf(file, stat) : null;
   res.writeHead(200, {
     'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
     'Content-Length': gz ? gz.length : stat.size,
     ...(gz ? { 'Content-Encoding': 'gzip' } : {}),
-    ...(ZIP.test(file) ? { Vary: 'Accept-Encoding' } : {}),
-    'Cache-Control': rel === '/sw.js' ? 'no-cache' : 'no-cache', // SW handles offline shell caching
+    ...fresh,
     // The Android app (app/download/*.apk, git-ignored): a named file download.
     ...(path.extname(file) === '.apk' ? { 'Content-Disposition': `attachment; filename="${path.basename(file)}"` } : {}),
   });

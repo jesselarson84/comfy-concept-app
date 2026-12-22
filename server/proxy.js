@@ -73,6 +73,9 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
     if (clientEnc) options.headers['accept-encoding'] = 'identity';
     const up = lib.request(options, (r) => {
       upRes = r;
+      // ComfyUI went away half way through a file: cut the phone's answer too (pipe() leaves it open for good).
+      upRes.on('error', () => res.destroy());
+      upRes.on('close', () => { if (!upRes.complete) res.destroy(); });
       const headers = {};
       for (const [k, v] of Object.entries(upRes.headers)) if (!HOP.has(k)) headers[k] = v;
       // A redirect to "/x" from ComfyUI must become "/comfy/x" for the browser.
@@ -217,7 +220,6 @@ function sendInjected(upRes, res, headers, snippet) {
       for (const x of chunks.splice(0)) res.write(x);
     }
   });
-  upRes.on('error', () => res.destroy());
   upRes.on('end', () => {
     if (res.destroyed) return;
     if (passthrough) return res.end();
@@ -300,7 +302,6 @@ function sendCompressed(req, res, upRes, headers, enc, path, cache) {
     chunks.push(c); size += c.length;
     if (size > MAX_COMPRESS) { passthrough = true; res.writeHead(upRes.statusCode, headers); for (const x of chunks.splice(0)) res.write(x); }
   });
-  upRes.on('error', () => res.destroy());
   upRes.on('end', async () => {
     if (res.destroyed) return;
     if (passthrough) return res.end();
