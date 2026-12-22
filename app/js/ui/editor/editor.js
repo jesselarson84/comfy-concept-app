@@ -24,6 +24,11 @@ const icon = (n) => h(`i.i.i-${n}`, { 'aria-hidden': 'true' });
 const fmt = (s) => { const t = Math.max(0, Math.round((Number(s) || 0) * 10)); return `${Math.floor(t / 600)}:${((t % 600) / 10).toFixed(1).padStart(4, '0')}`; };
 const backupKey = (id) => `editBackup:${id}`;
 const readBackup = (id) => { try { return JSON.parse(localStorage.getItem(backupKey(id))); } catch { return null; } };
+/** The id of an export followed on this device whose end was not shown in its window yet ('' = none). */
+const unseenExport = {
+  get id() { try { return localStorage.getItem('editExport') || ''; } catch { return ''; } },
+  set id(v) { try { if (v) localStorage.setItem('editExport', v); else localStorage.removeItem('editExport'); } catch { /* then only the note tells */ } },
+};
 const LABELS = { trim: 'trim clip', move: 'move clip' };
 const PICK_KINDS = [['video', 'Video', 'film'], ['audio', 'Audio', 'music'], ['image', 'Images', 'images']];
 
@@ -38,7 +43,7 @@ export function editableFiles(e) {
 }
 
 export class Editor {
-  /** hooks: { onClose(), onPlayResult(file, meta) } */
+  /** hooks: { onClose(), onPlayResult(file, meta), onExported() } */
   constructor(host, hooks = {}) {
     this.host = host; this.hooks = hooks;
     this.doc = null; this.rev = 0; this.picked = [];
@@ -67,7 +72,11 @@ export class Editor {
     this.#build();
     this.#apply();
     if (dirty) this.#saveSoon();
-    api.exportStatus().then((s) => { if (this.doc && s.state === 'running' && s.edit === this.doc.id) this.openExport(); }).catch(() => {});
+    api.exportStatus().then((s) => {
+      if (!this.doc || s.edit !== this.doc.id) return;
+      if (s.state === 'running') this.openExport();
+      else if (unseenExport.id === s.id && this.told !== s.id) this.#exportEnded(s); // it ended while the app was closed
+    }).catch(() => {});
     return true;
   }
 
@@ -77,7 +86,6 @@ export class Editor {
     this.#save();
     this.orphan = { id: this.doc.id, doc: this.doc, snapshot: this.snapshot }; // a save still running must finish this edit's last change (batch 40)
     cancelAnimationFrame(this.raf);
-    clearInterval(this.exportTimer);
     this.stage.destroy(); this.timeline.stopFling(); this.media.close();
     this.mq.removeEventListener('change', this.onLayout);
     document.removeEventListener('keydown', this.onKey);
@@ -161,6 +169,7 @@ export class Editor {
   #mediaChanged() {
     if (!this.doc) return;
     this.timeline.render();
+    this.stage.mediaChanged();
     if (!this.stage.playing) this.stage.show(this.stage.T);
     this.#paintTools();
   }
@@ -634,12 +643,32 @@ export class Editor {
   }
 
   // ---------- export ----------
+  /** Ask the PC how the export is doing until it ends: also with its window, or the whole edit, closed.
+   *  paint(s): the open window; without one a note says how it ended. */
+  #followExport(id, paint) {
+    const f = (this.following = { paint });
+    unseenExport.id = id;
+    const next = () => setTimeout(async () => {
+      const s = await api.exportStatus().catch(() => null); // null: PC away for a moment
+      if (this.following !== f) return;
+      if (!s || (s.id === id && s.state === 'running')) { if (s) f.paint?.(s); next(); return; }
+      this.following = null;
+      if (s.id !== id) { unseenExport.id = ''; f.paint?.({ state: 'idle' }); return; } // another export took its place
+      if (f.paint) { unseenExport.id = ''; f.paint(s); } else this.#exportEnded(s);
+    }, f.paint ? 700 : 2500);
+    next();
+  }
+  #exportEnded(s) {
+    this.told = s.id;
+    if (s.state === 'done') { toast(`Video finished: ${s.name}`, 5000); this.hooks.onExported?.(); } else if (s.state === 'error') toast(s.error, 8000);
+    else unseenExport.id = '';
+  }
+
   openExport() {
-    clearInterval(this.exportTimer);
     const bar = h('i'), step = h('p.muted');
     const body = h('div.ed-export-body');
     const sheet = this.openSheet('Export video', [body], 'ed-export-sheet');
-    sheet.onClose = () => clearInterval(this.exportTimer);
+    sheet.onClose = () => { if (this.following) this.following.paint = null; };
     const setup = (error) => body.replaceChildren(...[
       error ? h('p.ed-error', {}, error) : null,
       h('div.hsec', {}, 'Shape'), this.#choice(Object.keys(M.ASPECTS).map((a) => [a, a]), this.doc.aspect, (v) => { this.doc.aspect = v; this.commit('frame shape'); }),
@@ -647,7 +676,11 @@ export class Editor {
       h('p.muted', {}, `${fmt(M.layout(this.doc).total)} · saved in Files, in ${projectLabel(this.doc.project, this.doc.folder)}`),
       h('div.sp-actions', {}, h('button.btn.primary', { type: 'button', disabled: !this.doc.video.length, dataset: { act: 'start-export' }, onclick: go }, 'Export'))].filter(Boolean));
     const running = () => body.replaceChildren(step, h('div.ed-progress', {}, bar), h('p.muted', {}, 'You can close this: the PC carries on.'),
-      h('div.sp-actions', {}, h('button.btn.danger', { type: 'button', dataset: { act: 'cancel-export' }, onclick: async () => { await api.exportCancel().catch((e) => toast(e.message, 6000)); clearInterval(this.exportTimer); setup(); } }, 'Cancel')));
+      h('div.sp-actions', {}, h('button.btn.danger', { type: 'button', dataset: { act: 'cancel-export' }, onclick: async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true; // the PC answers when it has stopped
+        try { const s = await api.exportCancel(); this.following = null; unseenExport.id = ''; if (this.sheet === sheet) paint(s); } catch (x) { b.disabled = false; toast(x.message, 6000); }
+      } }, 'Cancel')));
     const done = (s) => body.replaceChildren(h('p', {}, `Done: ${s.result.file.filename}`), h('div.sp-actions', {},
       h('button.btn', { type: 'button', onclick: () => this.closeSheet() }, 'Close'),
       h('button.btn.primary', { type: 'button', dataset: { act: 'play-export' }, onclick: () => {
@@ -658,19 +691,20 @@ export class Editor {
       } }, 'Play')));
     const paint = (s) => {
       if (s.state === 'running') { step.textContent = `${s.step} · ${Math.round(s.progress * 100)}%`; bar.style.width = `${s.progress * 100}%`; return; }
-      clearInterval(this.exportTimer);
       if (s.state === 'done') done(s); else setup(s.state === 'error' ? s.error : '');
     };
-    const poll = () => { clearInterval(this.exportTimer); this.exportTimer = setInterval(async () => { try { paint(await api.exportStatus()); } catch { /* PC away for a moment */ } }, 700); };
     const go = async () => {
       try {
         const size = M.frameSize(this.doc);
         const titles = this.doc.text.map((t) => ({ id: t.id, png: titlePng(t, size) }));
         const s = await api.exportStart(this.doc, titles);
-        running(); paint(s); poll();
-      } catch (e) { setup(e.message); }
+        running(); paint(s); this.#followExport(s.id, this.sheet === sheet ? paint : null);
+      } catch (e) { if (this.sheet === sheet) setup(e.message); else toast(e.message, 8000); }
     };
     setup();
-    api.exportStatus().then((s) => { if (this.sheet === sheet && s.state === 'running' && s.edit === this.doc.id) { running(); paint(s); poll(); } }).catch(() => {});
+    api.exportStatus().then((s) => {
+      if (this.sheet !== sheet || s.edit !== this.doc.id) return;
+      if (s.state === 'running') { running(); paint(s); this.#followExport(s.id, paint); } else if (unseenExport.id === s.id) { unseenExport.id = ''; paint(s); } // ended after the window was closed: shown once
+    }).catch(() => {});
   }
 }

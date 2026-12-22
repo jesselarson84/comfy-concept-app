@@ -32,8 +32,8 @@ export const refIndex = (entries) => {
 };
 
 export class EditsView {
-  /** hooks: { host, button, onChange(on), openResult(file, meta) } */
-  constructor({ host, button, onChange, openResult } = {}) {
+  /** hooks: { host, button, onChange(on), openResult(file, meta), onExported() } */
+  constructor({ host, button, onChange, openResult, onExported } = {}) {
     this.host = host; this.button = button; this.onChange = onChange;
     this.list = h('div.ed-list');
     this.query = '';
@@ -43,7 +43,7 @@ export class EditsView {
       h('div.history-tools', {}, h('div.hsearch-row', {}, icon('search'), this.search)),
       this.list);
     this.host.append(this.home);
-    this.editor = new Editor(this.host, { onClose: () => this.backToList(), onPlayResult: openResult });
+    this.editor = new Editor(this.host, { onClose: () => this.backToList(), onPlayResult: openResult, onExported });
     this.menu = new ActionMenu();
     this.edits = [];
     window.addEventListener('popstate', () => {

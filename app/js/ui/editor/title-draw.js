@@ -5,11 +5,9 @@ export function drawTitles(canvas, titles, [W, H]) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, W, H);
   for (const t of titles) {
-    const size = Math.round(Math.min(W, H) * 0.085);
-    g.font = `800 ${size}px Inter, system-ui, "Segoe UI", Roboto, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const lines = wrap(g, t.text, W * 0.88), step = size * 1.18, block = step * lines.length;
+    const { lines, size } = fit(g, t.text, W * 0.88, Math.min(W, H) * 0.085), step = size * 1.18, block = step * lines.length;
     const top = t.pos === 'top' ? H * 0.08 : t.pos === 'center' ? (H - block) / 2 : H * 0.92 - block;
     lines.forEach((line, i) => {
       const y = top + step * (i + 0.5);
@@ -23,6 +21,21 @@ export function drawTitles(canvas, titles, [W, H]) {
   }
 }
 
+const LINES = 5;
+/** The text in at most five lines: a long one gets smaller (down to half) before anything is cut. */
+export function fit(g, text, max, full) {
+  let size, lines;
+  for (let k = 10; k >= 5; k--) {
+    size = Math.round((full * k) / 10);
+    g.font = `800 ${size}px Inter, system-ui, "Segoe UI", Roboto, sans-serif`;
+    lines = wrap(g, text, max);
+    if (lines.length <= LINES) return { lines, size };
+  }
+  lines = lines.slice(0, LINES);
+  lines[LINES - 1] += '…';
+  return { lines, size };
+}
+
 function wrap(g, text, max) {
   const out = [];
   for (const para of String(text).split('\n')) {
@@ -33,7 +46,7 @@ function wrap(g, text, max) {
     }
     out.push(line);
   }
-  return out.slice(0, 5);
+  return out;
 }
 
 /** A full-frame transparent PNG of one title, for the export. */
