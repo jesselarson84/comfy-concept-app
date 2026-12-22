@@ -498,7 +498,7 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
 {
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Texture / albedo #image');
-  const fit = n('ResizeImagesByLongerEdge', { images: L(img), longer_edge: 2048 }, 'Working size');
+  const fit = n('ConceptTileResize', { image: L(img), longer_edge: 2048 }, 'Working size (a tile stays a tile)');
   const s = sizeOf(n, L(fit));
   const lum = n('ImageRGBToYUV', { image: L(fit) }, 'Brightness (luma)');
   // height = the picture's own detail: brightness minus its wide average (drops lighting gradients)
@@ -553,23 +553,29 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Texture / photo #image');
   const model = n('ChordLoadModel', { ckpt_name: 'chord_v1.safetensors' }, 'CHORD: load model');
-  const est = n('ChordMaterialEstimation', { chord_model: L(model), image: L(img) }, 'CHORD: material estimation');
-  const height = n('ChordNormalToHeight', { normal: L(est, 1) }, 'CHORD: normal to height');
   const s = sizeOf(n, L(img));
+  // CHORD draws a dark rim along the edges of its picture: a texture that tiles gets a border from its other side first
+  const rim = math(n, 'a // 16', { a: L(s.w, INT) }, 'Border: 1/16 of the width');
+  const pad = n('ConceptWrapPad', { image: L(img), direction: 'auto', pixels: L(rim, INT) }, 'Border from the other side (if it tiles)');
+  const estP = n('ChordMaterialEstimation', { chord_model: L(model), image: L(pad) }, 'CHORD: material estimation');
+  const heightP = n('ChordNormalToHeight', { normal: L(estP, 1) }, 'CHORD: normal to height');
+  const cut = (link, what) => L(n('ConceptWrapCrop', { image: link, original: L(img), direction: 'auto', pixels: L(rim, INT) }, `${what}: border off`));
+  const est = { base: cut(L(estP, 0), 'Base colour'), normal: cut(L(estP, 1), 'Normal'), rough: cut(L(estP, 2), 'Roughness'), metal: cut(L(estP, 3), 'Metalness') };
+  const height = cut(L(heightP), 'Height');
   // CHORD's normal comes out DirectX (a lit top edge reads dark green; checked on a brick wall), so OpenGL gets the green channel flipped
-  const ch = n('SplitImageChannels', { image: L(est, 1) }, 'Normal: channels');
+  const ch = n('SplitImageChannels', { image: est.normal }, 'Normal: channels');
   const gFlip = n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(gFlip), on_true: L(ch, 1) }, 'Normal convention (DirectX / OpenGL)');
   const normal = packRGB(n, s, L(ch, 0), L(green), L(ch, 2), 'Normal map');
   // CHORD's roughness, metalness and height come out mask-shaped ([b,h,w]); Image Blur and
   // Image Blend need [b,h,w,c], so they go through the app add-on's Grey Map to Image first
   const rgb = (link, what) => n('ConceptGreyToImage', { image: link }, `${what}: as image`);
-  const heightImg = rgb(L(height), 'Height'), rough = rgb(L(est, 2), 'Roughness'), metal = rgb(L(est, 3), 'Metalness');
+  const heightImg = rgb(height, 'Height'), rough = rgb(est.rough, 'Roughness'), metal = rgb(est.metal, 'Metalness');
   const ao = cavityAO(n, L(heightImg), s);
   const rma = packRGB(n, s, L(rough), L(metal), L(ao), 'RMA (roughness, metallic, AO)'); // batch 32: RMA, not ORM
-  save(n, L(est, 0), 'chord_basecolor', 'Save base colour'); save(n, L(normal), 'chord_normal', 'Save normal');
-  save(n, L(height), 'chord_height', 'Save height'); save(n, L(est, 2), 'chord_roughness', 'Save roughness');
-  save(n, L(est, 3), 'chord_metalness', 'Save metalness'); save(n, L(ao), 'chord_ao', 'Save AO'); save(n, L(rma), 'chord_rma', 'Save RMA');
+  save(n, est.base, 'chord_basecolor', 'Save base colour'); save(n, L(normal), 'chord_normal', 'Save normal');
+  save(n, height, 'chord_height', 'Save height'); save(n, est.rough, 'chord_roughness', 'Save roughness');
+  save(n, est.metal, 'chord_metalness', 'Save metalness'); save(n, L(ao), 'chord_ao', 'Save AO'); save(n, L(rma), 'chord_rma', 'Save RMA');
   files['wf-pbr-chord'] = { preset: {
     kind: 'workflow', group: 'Textures', label: 'PBR Maps (CHORD)', menuPath: 'Textures/PBR Maps (CHORD)', menuOrder: 6,
     source: 'Ubisoft La Forge CHORD (ComfyUI-Chord nodes, chord_v1.safetensors). Research-only license.', output: 'image',

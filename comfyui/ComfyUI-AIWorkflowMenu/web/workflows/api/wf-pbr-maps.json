@@ -10,15 +10,15 @@
  },
  "2": {
   "inputs": {
-   "images": [
+   "image": [
     "1",
     0
    ],
    "longer_edge": 2048
   },
-  "class_type": "ResizeImagesByLongerEdge",
+  "class_type": "ConceptTileResize",
   "_meta": {
-   "title": "Working size"
+   "title": "Working size (a tile stays a tile)"
   }
  },
  "3": {

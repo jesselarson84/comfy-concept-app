@@ -19,34 +19,6 @@
  },
  "3": {
   "inputs": {
-   "chord_model": [
-    "2",
-    0
-   ],
-   "image": [
-    "1",
-    0
-   ]
-  },
-  "class_type": "ChordMaterialEstimation",
-  "_meta": {
-   "title": "CHORD: material estimation"
-  }
- },
- "4": {
-  "inputs": {
-   "normal": [
-    "3",
-    1
-   ]
-  },
-  "class_type": "ChordNormalToHeight",
-  "_meta": {
-   "title": "CHORD: normal to height"
-  }
- },
- "5": {
-  "inputs": {
    "image": [
     "1",
     0
@@ -57,11 +29,11 @@
    "title": "Size"
   }
  },
- "6": {
+ "4": {
   "inputs": {
    "expression": "a",
    "values.a": [
-    "5",
+    "3",
     0
    ]
   },
@@ -70,11 +42,11 @@
    "title": "Size: width"
   }
  },
- "7": {
+ "5": {
   "inputs": {
    "expression": "a",
    "values.a": [
-    "5",
+    "3",
     1
    ]
   },
@@ -83,11 +55,174 @@
    "title": "Size: height"
   }
  },
- "8": {
+ "6": {
+  "inputs": {
+   "expression": "a // 16",
+   "values.a": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Border: 1/16 of the width"
+  }
+ },
+ "7": {
   "inputs": {
    "image": [
-    "3",
+    "1",
+    0
+   ],
+   "direction": "auto",
+   "pixels": [
+    "6",
     1
+   ]
+  },
+  "class_type": "ConceptWrapPad",
+  "_meta": {
+   "title": "Border from the other side (if it tiles)"
+  }
+ },
+ "8": {
+  "inputs": {
+   "chord_model": [
+    "2",
+    0
+   ],
+   "image": [
+    "7",
+    0
+   ]
+  },
+  "class_type": "ChordMaterialEstimation",
+  "_meta": {
+   "title": "CHORD: material estimation"
+  }
+ },
+ "9": {
+  "inputs": {
+   "normal": [
+    "8",
+    1
+   ]
+  },
+  "class_type": "ChordNormalToHeight",
+  "_meta": {
+   "title": "CHORD: normal to height"
+  }
+ },
+ "10": {
+  "inputs": {
+   "image": [
+    "8",
+    0
+   ],
+   "original": [
+    "1",
+    0
+   ],
+   "direction": "auto",
+   "pixels": [
+    "6",
+    1
+   ]
+  },
+  "class_type": "ConceptWrapCrop",
+  "_meta": {
+   "title": "Base colour: border off"
+  }
+ },
+ "11": {
+  "inputs": {
+   "image": [
+    "8",
+    1
+   ],
+   "original": [
+    "1",
+    0
+   ],
+   "direction": "auto",
+   "pixels": [
+    "6",
+    1
+   ]
+  },
+  "class_type": "ConceptWrapCrop",
+  "_meta": {
+   "title": "Normal: border off"
+  }
+ },
+ "12": {
+  "inputs": {
+   "image": [
+    "8",
+    2
+   ],
+   "original": [
+    "1",
+    0
+   ],
+   "direction": "auto",
+   "pixels": [
+    "6",
+    1
+   ]
+  },
+  "class_type": "ConceptWrapCrop",
+  "_meta": {
+   "title": "Roughness: border off"
+  }
+ },
+ "13": {
+  "inputs": {
+   "image": [
+    "8",
+    3
+   ],
+   "original": [
+    "1",
+    0
+   ],
+   "direction": "auto",
+   "pixels": [
+    "6",
+    1
+   ]
+  },
+  "class_type": "ConceptWrapCrop",
+  "_meta": {
+   "title": "Metalness: border off"
+  }
+ },
+ "14": {
+  "inputs": {
+   "image": [
+    "9",
+    0
+   ],
+   "original": [
+    "1",
+    0
+   ],
+   "direction": "auto",
+   "pixels": [
+    "6",
+    1
+   ]
+  },
+  "class_type": "ConceptWrapCrop",
+  "_meta": {
+   "title": "Height: border off"
+  }
+ },
+ "15": {
+  "inputs": {
+   "image": [
+    "11",
+    0
    ]
   },
   "class_type": "SplitImageChannels",
@@ -95,10 +230,10 @@
    "title": "Normal: channels"
   }
  },
- "9": {
+ "16": {
   "inputs": {
    "image": [
-    "8",
+    "15",
     1
    ]
   },
@@ -107,15 +242,15 @@
    "title": "Normal: green flipped"
   }
  },
- "10": {
+ "17": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "9",
+    "16",
     0
    ],
    "on_true": [
-    "8",
+    "15",
     1
    ]
   },
@@ -124,14 +259,14 @@
    "title": "Normal convention (DirectX / OpenGL)"
   }
  },
- "11": {
+ "18": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -142,14 +277,14 @@
    "title": "Normal map: red: colour"
   }
  },
- "12": {
+ "19": {
   "inputs": {
    "image1": [
-    "8",
+    "15",
     0
    ],
    "image2": [
-    "11",
+    "18",
     0
    ],
    "blend_factor": 1,
@@ -160,14 +295,14 @@
    "title": "Normal map: red"
   }
  },
- "13": {
+ "20": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -178,14 +313,14 @@
    "title": "Normal map: green: colour"
   }
  },
- "14": {
+ "21": {
   "inputs": {
    "image1": [
-    "10",
+    "17",
     0
    ],
    "image2": [
-    "13",
+    "20",
     0
    ],
    "blend_factor": 1,
@@ -196,14 +331,14 @@
    "title": "Normal map: green"
   }
  },
- "15": {
+ "22": {
   "inputs": {
    "image1": [
-    "12",
+    "19",
     0
    ],
    "image2": [
-    "14",
+    "21",
     0
    ],
    "blend_factor": 1,
@@ -214,14 +349,14 @@
    "title": "Normal map: R+G"
   }
  },
- "16": {
+ "23": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -232,14 +367,14 @@
    "title": "Normal map: blue: colour"
   }
  },
- "17": {
+ "24": {
   "inputs": {
    "image1": [
-    "8",
+    "15",
     2
    ],
    "image2": [
-    "16",
+    "23",
     0
    ],
    "blend_factor": 1,
@@ -250,14 +385,14 @@
    "title": "Normal map: blue"
   }
  },
- "18": {
+ "25": {
   "inputs": {
    "image1": [
-    "15",
+    "22",
     0
    ],
    "image2": [
-    "17",
+    "24",
     0
    ],
    "blend_factor": 1,
@@ -268,10 +403,10 @@
    "title": "Normal map: R+G+B"
   }
  },
- "19": {
+ "26": {
   "inputs": {
    "image": [
-    "4",
+    "14",
     0
    ]
   },
@@ -280,11 +415,11 @@
    "title": "Height: as image"
   }
  },
- "20": {
+ "27": {
   "inputs": {
    "image": [
-    "3",
-    2
+    "12",
+    0
    ]
   },
   "class_type": "ConceptGreyToImage",
@@ -292,11 +427,11 @@
    "title": "Roughness: as image"
   }
  },
- "21": {
+ "28": {
   "inputs": {
    "image": [
-    "3",
-    3
+    "13",
+    0
    ]
   },
   "class_type": "ConceptGreyToImage",
@@ -304,12 +439,12 @@
    "title": "Metalness: as image"
   }
  },
- "22": {
+ "29": {
   "inputs": {
    "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
    "size_mode": "from_input",
    "images.image0": [
-    "19",
+    "26",
     0
    ],
    "floats.u_float0": 4,
@@ -321,12 +456,12 @@
    "title": "AO: local average: blur across"
   }
  },
- "23": {
+ "30": {
   "inputs": {
    "fragment_shader": "#version 300 es\nprecision highp float;\nuniform sampler2D u_image0;\nuniform int u_int0;\nuniform int u_int1;\nuniform float u_float0;\nlayout(location = 0) out vec4 fragColor0;\nvoid main() {\n  ivec2 size = textureSize(u_image0, 0), at = ivec2(gl_FragCoord.xy);\n  vec3 sum = vec3(0.0);\n  float total = 0.0;\n  for (int i = -u_int0; i <= u_int0; i++) {\n    float d = float(i) / float(u_int0) / u_float0, w = exp(-0.5 * d * d);\n    ivec2 p = at + (u_int1 == 0 ? ivec2(i, 0) : ivec2(0, i));\n    sum += w * texelFetch(u_image0, ((p % size) + size) % size, 0).rgb;\n    total += w;\n  }\n  fragColor0 = vec4(sum / total, 1.0);\n}\n",
    "size_mode": "from_input",
    "images.image0": [
-    "22",
+    "29",
     0
    ],
    "floats.u_float0": 4,
@@ -338,10 +473,10 @@
    "title": "AO: local average: blur down"
   }
  },
- "24": {
+ "31": {
   "inputs": {
    "image": [
-    "23",
+    "30",
     0
    ]
   },
@@ -350,10 +485,10 @@
    "title": "AO: local average"
   }
  },
- "25": {
+ "32": {
   "inputs": {
    "image": [
-    "24",
+    "31",
     0
    ]
   },
@@ -362,14 +497,14 @@
    "title": "AO: cavity: invert"
   }
  },
- "26": {
+ "33": {
   "inputs": {
    "image1": [
-    "19",
+    "26",
     0
    ],
    "image2": [
-    "25",
+    "32",
     0
    ],
    "blend_factor": 0.5,
@@ -380,10 +515,10 @@
    "title": "AO: cavity"
   }
  },
- "27": {
+ "34": {
   "inputs": {
    "images": [
-    "26",
+    "33",
     0
    ],
    "factor": 2
@@ -393,10 +528,10 @@
    "title": "AO: deepen"
   }
  },
- "28": {
+ "35": {
   "inputs": {
    "images": [
-    "27",
+    "34",
     0
    ],
    "factor": 2
@@ -406,14 +541,14 @@
    "title": "AO: flat = white"
   }
  },
- "29": {
+ "36": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -424,14 +559,14 @@
    "title": "AO: white"
   }
  },
- "30": {
+ "37": {
   "inputs": {
    "image1": [
-    "29",
+    "36",
     0
    ],
    "image2": [
-    "28",
+    "35",
     0
    ],
    "blend_factor": 0.8,
@@ -442,14 +577,14 @@
    "title": "AO: strength"
   }
  },
- "31": {
+ "38": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -460,14 +595,14 @@
    "title": "RMA (roughness, metallic, AO): red: colour"
   }
  },
- "32": {
+ "39": {
   "inputs": {
    "image1": [
-    "20",
+    "27",
     0
    ],
    "image2": [
-    "31",
+    "38",
     0
    ],
    "blend_factor": 1,
@@ -478,14 +613,14 @@
    "title": "RMA (roughness, metallic, AO): red"
   }
  },
- "33": {
+ "40": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -496,14 +631,14 @@
    "title": "RMA (roughness, metallic, AO): green: colour"
   }
  },
- "34": {
+ "41": {
   "inputs": {
    "image1": [
-    "21",
+    "28",
     0
    ],
    "image2": [
-    "33",
+    "40",
     0
    ],
    "blend_factor": 1,
@@ -514,14 +649,14 @@
    "title": "RMA (roughness, metallic, AO): green"
   }
  },
- "35": {
+ "42": {
   "inputs": {
    "image1": [
-    "32",
+    "39",
     0
    ],
    "image2": [
-    "34",
+    "41",
     0
    ],
    "blend_factor": 1,
@@ -532,14 +667,14 @@
    "title": "RMA (roughness, metallic, AO): R+G"
   }
  },
- "36": {
+ "43": {
   "inputs": {
    "width": [
-    "6",
+    "4",
     1
    ],
    "height": [
-    "7",
+    "5",
     1
    ],
    "batch_size": 1,
@@ -550,14 +685,14 @@
    "title": "RMA (roughness, metallic, AO): blue: colour"
   }
  },
- "37": {
+ "44": {
   "inputs": {
    "image1": [
-    "30",
+    "37",
     0
    ],
    "image2": [
-    "36",
+    "43",
     0
    ],
    "blend_factor": 1,
@@ -568,14 +703,14 @@
    "title": "RMA (roughness, metallic, AO): blue"
   }
  },
- "38": {
+ "45": {
   "inputs": {
    "image1": [
-    "35",
+    "42",
     0
    ],
    "image2": [
-    "37",
+    "44",
     0
    ],
    "blend_factor": 1,
@@ -586,11 +721,11 @@
    "title": "RMA (roughness, metallic, AO): R+G+B"
   }
  },
- "39": {
+ "46": {
   "inputs": {
    "filename_prefix": "concept-app/chord_basecolor",
    "images": [
-    "3",
+    "10",
     0
    ]
   },
@@ -599,11 +734,11 @@
    "title": "Save base colour"
   }
  },
- "40": {
+ "47": {
   "inputs": {
    "filename_prefix": "concept-app/chord_normal",
    "images": [
-    "18",
+    "25",
     0
    ]
   },
@@ -612,11 +747,11 @@
    "title": "Save normal"
   }
  },
- "41": {
+ "48": {
   "inputs": {
    "filename_prefix": "concept-app/chord_height",
    "images": [
-    "4",
+    "14",
     0
    ]
   },
@@ -625,12 +760,12 @@
    "title": "Save height"
   }
  },
- "42": {
+ "49": {
   "inputs": {
    "filename_prefix": "concept-app/chord_roughness",
    "images": [
-    "3",
-    2
+    "12",
+    0
    ]
   },
   "class_type": "SaveImage",
@@ -638,12 +773,12 @@
    "title": "Save roughness"
   }
  },
- "43": {
+ "50": {
   "inputs": {
    "filename_prefix": "concept-app/chord_metalness",
    "images": [
-    "3",
-    3
+    "13",
+    0
    ]
   },
   "class_type": "SaveImage",
@@ -651,11 +786,11 @@
    "title": "Save metalness"
   }
  },
- "44": {
+ "51": {
   "inputs": {
    "filename_prefix": "concept-app/chord_ao",
    "images": [
-    "30",
+    "37",
     0
    ]
   },
@@ -664,11 +799,11 @@
    "title": "Save AO"
   }
  },
- "45": {
+ "52": {
   "inputs": {
    "filename_prefix": "concept-app/chord_rma",
    "images": [
-    "38",
+    "45",
     0
    ]
   },

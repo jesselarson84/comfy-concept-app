@@ -106,6 +106,12 @@ test('PBR maps: no blur that mirrors at the edges; the shader blur wraps round',
     assert.equal(nodes(g, 'ImageBlur').length, 0, id);
     assert.ok(nodes(g, 'GLSLShader').some(([, n]) => /% size/.test(n.inputs.fragment_shader)), id);
   }
+  // a tile stays a tile: resized with its other side as neighbour, and CHORD's dark rim falls on a border that is cut off
+  assert.equal(nodes(load('wf-pbr-maps').workflow, 'ConceptTileResize').length, 1);
+  const g = load('wf-pbr-chord').workflow, [pad] = nodes(g, 'ConceptWrapPad'), crops = nodes(g, 'ConceptWrapCrop');
+  assert.equal(nodes(g, 'ChordMaterialEstimation')[0][1].inputs.image[0], pad[0]);
+  assert.equal(crops.length, 5);
+  for (const [, c] of crops) assert.deepEqual([c.inputs.direction, c.inputs.pixels, c.inputs.original], [pad[1].inputs.direction, pad[1].inputs.pixels, pad[1].inputs.image]);
 });
 
 test('Photo to Texture: a square tile, upscaled with its other side round it; Tiling Off is plain', () => {

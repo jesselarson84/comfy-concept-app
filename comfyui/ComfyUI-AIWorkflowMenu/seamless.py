@@ -15,8 +15,12 @@ darker bands. These make the model draw a picture that tiles in the first place:
                                  with the pixels from the other side as their neighbours.
   Wrap Pad / Wrap Crop           around a step that knows nothing about tiling (an upscale model):
                                  the picture gets a border copied from its other side first, and the
-                                 (enlarged) border is cut off again afterwards.
+                                 (enlarged) border is cut off again afterwards. Direction "auto" looks
+                                 which sides of the picture tile and gives only those a border.
+  Resize (tiling kept)           a new size without a line at the join: the edge pixels are worked out
+                                 with the other side as their neighbours, on the sides that tile.
 """
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -109,7 +113,23 @@ class ConceptVAEDecodeSeamless:
         return (img,)
 
 
-DIRECTIONS = ["both", "x", "y", "off"]
+DIRECTIONS = ["both", "x", "y", "off", "auto"]
+
+
+def tiles(image):
+    """Which sides of a picture ([b,h,w,c]) go on at the other side: "both", "x", "y" or "off". The step across the
+    join is compared with the usual step between neighbouring rows: 1.0 to 1.1 times that in a tile, over 2 in a photo."""
+    a = image[..., :3].float()
+    ok = []
+    for d in (2, 1):
+        if a.shape[d] < 8:
+            ok.append(False)
+            continue
+        other = tuple(i for i in range(4) if i != d)
+        steps = a.diff(dim=d).abs().mean(dim=other)
+        join = (a.select(d, 0) - a.select(d, a.shape[d] - 1)).abs().mean()
+        ok.append(bool(join <= 1.5 * steps.median() + 1e-4))
+    return "both" if all(ok) else "x" if ok[0] else "y" if ok[1] else "off"
 
 
 def wrap_px(direction, pixels, w, h):
@@ -132,7 +152,7 @@ class ConceptWrapPad:
     DESCRIPTION = "Adds a border copied from the other side of a tiling picture, so the next step (an upscale) sees what comes after each edge. Wrap Crop cuts it off again."
 
     def pad(self, image, direction, pixels):
-        px, py = wrap_px(direction, pixels, image.shape[2], image.shape[1])
+        px, py = wrap_px(tiles(image) if direction == "auto" else direction, pixels, image.shape[2], image.shape[1])
         if not (px or py):
             return (image,)
         return (F.pad(image.movedim(-1, 1), (px, px, py, py), mode="circular").movedim(1, -1),)
@@ -155,10 +175,40 @@ class ConceptWrapCrop:
 
     def crop(self, image, original, direction, pixels):
         h, w = original.shape[1], original.shape[2]
-        px, py = wrap_px(direction, pixels, w, h)
+        px, py = wrap_px(tiles(original) if direction == "auto" else direction, pixels, w, h)
         H, W = image.shape[1], image.shape[2]
         x, y = round(px * W / (w + 2 * px)), round(py * H / (h + 2 * py))
-        return (image[:, y:H - y, x:W - x, :],)
+        return (image[:, y:H - y, x:W - x],)  # a mask-shaped map ([b,h,w]) too
+
+
+class ConceptTileResize:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE",),
+            "longer_edge": ("INT", {"default": 2048, "min": 16, "max": 16384}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "resize"
+    CATEGORY = "concept/seamless"
+    DESCRIPTION = "Resizes to a long side (Lanczos). A picture that tiles still does afterwards; any other is resized as usual."
+
+    def resize(self, image, longer_edge):
+        from PIL import Image
+        h, w = image.shape[1], image.shape[2]
+        k = longer_edge / max(h, w)
+        W, H = max(1, round(w * k)), max(1, round(h * k))
+        if (W, H) == (w, h):
+            return (image,)
+        reach = 4 * max(1, int(np.ceil(1 / k)))  # Lanczos looks 3 pixels far, more when it makes the picture smaller
+        px, py = wrap_px(tiles(image), reach, w, h)
+        src = F.pad(image.movedim(-1, 1), (px, px, py, py), mode="circular").movedim(1, -1) if (px or py) else image
+        out = []
+        for a in src[..., :3].cpu().numpy():
+            chans = [np.asarray(Image.fromarray(a[..., c].astype(np.float32), "F").resize((W, H), Image.LANCZOS, box=(px, py, px + w, py + h))) for c in range(a.shape[-1])]
+            out.append(np.stack(chans, -1))
+        return (torch.from_numpy(np.stack(out)).clamp(0, 1),)
 
 
 NODE_CLASS_MAPPINGS = {
@@ -166,10 +216,12 @@ NODE_CLASS_MAPPINGS = {
     "ConceptVAEDecodeSeamless": ConceptVAEDecodeSeamless,
     "ConceptWrapPad": ConceptWrapPad,
     "ConceptWrapCrop": ConceptWrapCrop,
+    "ConceptTileResize": ConceptTileResize,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptSeamlessModel": "Seamless Model (wrap-around)",
     "ConceptVAEDecodeSeamless": "VAE Decode (Seamless)",
     "ConceptWrapPad": "Wrap Pad (tiling border on)",
     "ConceptWrapCrop": "Wrap Crop (tiling border off)",
+    "ConceptTileResize": "Resize (tiling kept)",
 }

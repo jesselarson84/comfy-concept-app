@@ -122,7 +122,7 @@ for d in s.DIRECTIONS:
 q = s.ConceptWrapPad().pad(x, 'x', 32)[0]
 out.append(bool(torch.equal(q[:, :, :32], x[:, :, -32:])))
 print(json.dumps(out))`, { torch: true });
-  assert.deepEqual(o, [[[114, 134], true], [[50, 134], true], [[114, 70], true], [[50, 70], true], true]);
+  assert.deepEqual(o, [[[114, 134], true], [[50, 134], true], [[114, 70], true], [[50, 70], true], [[114, 134], true], true]); // auto: noise goes on at the other side like a tile
 });
 
 test('Pattern Tile "square": a 2:1 brick gives a square tile of whole repeats; off keeps the old shape', { skip: noTorch }, () => {
@@ -154,4 +154,32 @@ print(json.dumps([same, worst(24, 8), worst(30, 8), worst(60, 8), worst(60, 2), 
   for (const [n, off] of o.slice(1, 4)) { assert.equal(n, 121); assert.ok(off <= 0.017, `off by ${off} s`); }
   assert.ok(o[4][0] >= 47 && o[4][0] <= 49, `a 2 s clip gives about 48 frames, got ${o[4][0]}`);
   assert.equal(o[5][0], 1);
+});
+
+test('Wrap Pad / Crop "auto" and Resize (tiling kept): a tile keeps its join, a photo gets no border', { skip: noTorch || (!has('PIL') && 'Pillow not installed') }, () => {
+  const o = py(`
+import seamless as s
+g = torch.Generator().manual_seed(1)
+yy, xx = torch.meshgrid(torch.arange(128) / 128, torch.arange(128) / 128, indexing='ij')
+tile = (0.5 + 0.2 * torch.sin(xx * 2 * math.pi * 9) * torch.cos(yy * 2 * math.pi * 7))[None, ..., None].repeat(1, 1, 1, 3)
+photo = (0.1 + 0.8 * xx * yy)[None, ..., None].repeat(1, 1, 1, 3)
+one = tile * (0.4 + 0.6 * yy[None, ..., None])
+def ratio(t, d):
+    st = t.diff(dim=d).abs().mean(dim=[i for i in range(4) if i != d])
+    return float((t.select(d, 0) - t.select(d, t.shape[d] - 1)).abs().mean() / st.max())
+pad, crop = s.ConceptWrapPad(), s.ConceptWrapCrop()
+p = pad.pad(tile, 'auto', 16)[0]
+big = s.ConceptTileResize().resize(tile, 256)[0]
+small = s.ConceptTileResize().resize(tile, 48)[0]
+print(json.dumps({
+  'kinds': [s.tiles(x) for x in (tile, photo, one)], 'padded': [list(p.shape), list(pad.pad(photo, 'auto', 16)[0].shape)],
+  'back': bool(torch.equal(crop.crop(p, tile, 'auto', 16)[0], tile)), 'mask': list(crop.crop(p[..., 0], tile, 'auto', 16)[0].shape),
+  'big': [list(big.shape), ratio(big, 1), ratio(big, 2)], 'small': [list(small.shape), ratio(small, 1), ratio(small, 2)],
+  'photo': list(s.ConceptTileResize().resize(photo[:, :64], 256)[0].shape)}))`, { torch: true });
+  assert.deepEqual(o.kinds, ['both', 'off', 'x']);
+  assert.deepEqual(o.padded, [[1, 160, 160, 3], [1, 128, 128, 3]]);
+  assert.equal(o.back, true);
+  assert.deepEqual(o.mask, [1, 128, 128], 'a mask-shaped map (CHORD roughness) is cropped too');
+  assert.deepEqual([o.big[0], o.small[0], o.photo], [[1, 256, 256, 3], [1, 48, 48, 3], [1, 128, 256, 3]]);
+  for (const r of [o.big[1], o.big[2], o.small[1], o.small[2]]) assert.ok(r <= 1.05, `the join is no bigger than any other step: ${r}`);
 });

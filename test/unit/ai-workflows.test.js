@@ -159,9 +159,10 @@ test('API: /api/workflows says each preset\'s kind; saved presets can go into wo
 test('PBR Maps (CHORD): grey maps go through Grey Map to Image before Image Blur / Image Blend', () => {
   // ComfyUI-Chord returns roughness, metalness and height as [b,h,w]; the image nodes need [b,h,w,c]
   const wf = load('wf-pbr-chord').workflow;
-  const grey = (l) => Array.isArray(l) && ((wf[l[0]].class_type === 'ChordMaterialEstimation' && l[1] >= 2) || wf[l[0]].class_type === 'ChordNormalToHeight');
+  // Wrap Crop cuts a map of either shape and leaves the shape as it is
+  const grey = (l) => Array.isArray(l) && ((wf[l[0]].class_type === 'ChordMaterialEstimation' && l[1] >= 2) || wf[l[0]].class_type === 'ChordNormalToHeight' || (wf[l[0]].class_type === 'ConceptWrapCrop' && grey(wf[l[0]].inputs.image)));
   for (const [id, node] of Object.entries(wf)) {
-    if (node.class_type === 'SaveImage' || node.class_type === 'ConceptGreyToImage') continue;
+    if (['SaveImage', 'ConceptGreyToImage', 'ConceptWrapCrop'].includes(node.class_type)) continue;
     for (const [k, v] of Object.entries(node.inputs)) assert.ok(!grey(v), `node ${id} (${node.class_type}) input ${k} takes a raw CHORD grey map`);
   }
   assert.equal(Object.values(wf).filter((n) => n.class_type === 'ConceptGreyToImage').length, 3);
