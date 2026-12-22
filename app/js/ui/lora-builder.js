@@ -21,7 +21,7 @@ import { onViewport } from './viewport.js';
 import { viewUrl } from '../comfy-client.js';
 import { confirmDialog } from './history-view.js';
 import { splitOutputs } from '../lib/outputs.js';
-import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, FAMILIES } from '../lib/loras.js';
+import { slugify, defaultTrigger, cleanTrigger, cleanClassWord, triggerAdvice, useLine, ABOUT, FAMILIES } from '../lib/loras.js';
 import {
   BUILD_TYPES, typeOf, categoriesFor, planVariations, planMore, planRound2, makeMinutes, keptSet, trainSet, coverage, hasBackView, counts as countsOf, progressOf,
   newProject, triggerOf, trainedTriggerOf, classOf, planBase, planCharacter, planTurnaround, changesFor, defaultChanges, planClaudeEdit, needsBase, CLOSEUP_COUNT, strongerFor, thingOf, STEP_LABEL, TRAIN_MIN, TRAIN_MAX, ROUGH_STEPS, FINAL_STEPS, defaultCounts,
@@ -558,7 +558,7 @@ export class LoraBuilder {
       const t = cleanTrigger(p.trigger) || defaultTrigger(slugify(p.name || 'build'));
       const a = triggerAdvice(t, slugify(p.name || 'build'));
       trigAdv.hidden = a.level === 'ok'; trigAdv.className = `lt-${a.level === 'warn' ? 'warn' : 'note'} lt-trigadv`; trigAdv.textContent = a.text;
-      useEl.textContent = useLine(t, p.classWord, p.kind);
+      useEl.textContent = useLine(t, p.classWord, p.kind, ABOUT[p.type]);
       trig.placeholder = defaultTrigger(slugify(p.name || 'build'));
     };
     const trig = h('input.lt-input', { value: p.trigger || '', placeholder: defaultTrigger(slug), 'aria-label': 'Trigger word', dataset: { key: 'trigger' }, oninput: (e) => { p.trigger = e.target.value; upd(); this.saveSoon(); } });
@@ -1133,8 +1133,8 @@ export class LoraBuilder {
     const p = this.p, slug = slugify(p.name || 'build');
     const { use, dropped } = trainSet(p), set = keptSet(p); // Batch 42: round-2 keeps are not the ones cut
     const final = p.round === 2;
-    const useEl = h('p.lt-note', {}, h('b', {}, useLine(triggerOf(p, slug), classOf(p), p.kind)));
-    const upd = () => { useEl.firstChild.textContent = useLine(triggerOf(p, slugify(p.name || 'build')), classOf(p), p.kind); };
+    const useEl = h('p.lt-note', {}, h('b', {}, useLine(triggerOf(p, slug), classOf(p), p.kind, ABOUT[p.type])));
+    const upd = () => { useEl.firstChild.textContent = useLine(triggerOf(p, slugify(p.name || 'build')), classOf(p), p.kind, ABOUT[p.type]); };
     const name = h('input.lt-input', { value: p.name, 'aria-label': 'Name', dataset: { key: 'name' }, oninput: (e) => { p.name = e.target.value; upd(); this.saveSoon(); } });
     const trig = h('input.lt-input', { value: p.trigger || triggerOf(p, slug), 'aria-label': 'Trigger word', dataset: { key: 'trigger' }, oninput: (e) => { p.trigger = e.target.value; upd(); this.saveSoon(); } });
     const cw = h('input.lt-input', { value: p.classWord || '', placeholder: 'robot', 'aria-label': 'Class word', dataset: { key: 'classWord' }, oninput: (e) => { p.classWord = e.target.value; upd(); this.saveSoon(); } });
@@ -1177,7 +1177,7 @@ export class LoraBuilder {
     p.trainAfter = Math.max(0, ...(this.m.queue?.jobs || []).filter((x) => x.slug === slug).map((x) => Number(x.createdAt) || 0));
     p.trainedSlug = slug; p.trainedFamily = 'flux3'; p.trainedTrigger = ''; p.step = 'training';
     await this.save();
-    this.m.startTrainFrom({ files, name: p.name, trigger: cleanTrigger(p.trigger) || '', classWord: classOf(p), kind: p.kind, family: 'flux3', steps, buildId: p.id });
+    this.m.startTrainFrom({ files, name: p.name, trigger: cleanTrigger(p.trigger) || '', classWord: classOf(p), kind: p.kind, about: ABOUT[p.type] || '', family: 'flux3', steps, buildId: p.id });
   }
   /** The Train tab queued this build's LoRA: remember the name, model and trigger word it really got (all three can be changed there, lora-09). */
   async trainQueued(id, { slug, family, trigger, createdAt }) {
@@ -1248,7 +1248,7 @@ export class LoraBuilder {
     return h('div.lb-step', { dataset: { step: 'done' } },
       h('h2.lb-h', {}, `"${p.name}" is ready`),
       h('p.lb-lead', {}, `It is in the Library and in the LoRA picker for ${FAMILIES[p.trainedFamily] || FAMILIES.flux3}.`),
-      h('p.lt-note', {}, h('b', {}, useLine(trainedTriggerOf(p, slug), classOf(p), p.kind))),
+      h('p.lt-note', {}, h('b', {}, useLine(trainedTriggerOf(p, slug), classOf(p), p.kind, ABOUT[p.type]))),
       h('p.lb-lead.muted', {}, 'Use the step checkpoints in the Library (Keep this one) to pick the best step.'),
       this.cta(h('button.btn.primary', { type: 'button', dataset: { act: 'lb-to-library' }, onclick: () => this.m.setTab('library') }, 'Open the Library'),
         h('button.btn', { type: 'button', dataset: { act: 'lb-all-builds' }, onclick: () => this.closeProject() }, 'All builds')));

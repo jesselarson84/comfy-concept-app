@@ -79,7 +79,7 @@ export class MediaStore {
   async #download(k) {
     const m = this.items.get(k);
     try {
-      m.url = await this.#blobUrl(fileUrl(m.key, m.kind === 'video' ? 'proxy.mp4' : m.kind === 'audio' ? 'audio.m4a' : 'image.jpg'));
+      m.url = await this.#blobUrl(fileUrl(m.key, m.kind === 'video' ? 'proxy.mp4' : m.kind === 'audio' ? 'audio.m4a' : m.alpha ? 'image.png' : 'image.jpg'));
       if (m.kind === 'video') m.stripUrl = await this.#blobUrl(fileUrl(m.key, 'strip.jpg'));
       m.state = 'ready';
     } catch (e) { m.state = 'error'; m.error = e.message; }

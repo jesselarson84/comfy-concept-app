@@ -126,7 +126,7 @@ The Ollama chat under the prompt box (with its Undo / Versions), the chat's work
 
 Claude (Anthropic's API) can fill in the form for you. It is **off by default**.
 
-- **Settings › Claude card** (three-lines menu › Settings): *Use Claude* on/off, the **model** (Opus 5.5 or Sonnet 5.5, default **Opus 5.5**; Haiku is gone, a saved Haiku becomes Opus), **pictures per message** (default 12, 1-200, with what that adds to each message), this month's spend ("About $X of $Y used this month · resets Jan 1"), the **monthly limit** (default **$50**) and the **API key**. Off = no Claude button anywhere, nothing is sent.
+- **Settings › Claude card** (three-lines menu › Settings): *Use Claude* on/off, the **model** (Opus 5.6 or Sonnet 5.6, default **Opus 5.6**; Haiku is gone, a saved Haiku becomes Opus), **pictures per message** (default 12, 1-200, with what that adds to each message), this month's spend ("About $X of $Y used this month · resets Jan 1"), the **monthly limit** (default **$50**) and the **API key**. Off = no Claude button anywhere, nothing is sent.
 - **The key stays on the PC**: typed once on the phone, stored in `data/claude-key.json` (git-ignored) and never sent back (the phone only sees "Saved on your PC"). `ANTHROPIC_API_KEY` in the environment works too. Make the key at platform.claude.com in its **own Workspace** and give that Workspace a spend limit as a backstop.
 - **Monthly limit**: the server adds up every reply's real cost from its `usage` (input, output, cache write / read at each model's price) in `data/claude-spend.json` and refuses Claude requests once the limit is reached, until the 1st of next month.
 - **One Claude button** (batch 31): the button in the top bar of every screen is the only place for Claude. It opens one chat with memory (kept until the app closes) and a label that says which screen Claude sees. Claude **fills things in and stops**; you press Run. What it changed on the form gets an orange dot / outline until the run finishes.
@@ -136,12 +136,12 @@ Claude (Anthropic's API) can fill in the form for you. It is **off by default**.
   - **Viewer**: ⋮ *Ask Claude about this* (or the button) opens the chat with that picture and its settings attached: fix a result.
   - **LoRAs › Library**: your LoRAs (model, trigger, size, date, settings) to answer questions about. **LoRA Train**: the job being set up (pictures at 384 px with their captions, name, kind, model, trigger, settings, preview prompts); Claude can write the preview prompts into the job's fields (`set_sample_prompts`), never starts training. **LoRA Queue**: the queue.
   - **Settings**: it explains the settings; it cannot change them.
-- **Pictures per message**: more pictures selected than the setting: Claude gets the first ones in tap order and says so. The API takes up to 600 pictures in one request (over 20 must be at most 2000 px; the app sends 1024 px), so up to 200 always go in one request, no batches. A 1024 px picture is about 1,370 input tokens: about $0.0055 on Opus 5.5 and $0.0027 on Sonnet 5.5, **for every message** while those pictures are attached (12 pictures ≈ $0.07 a message on Opus; 100 ≈ $0.55). Settings shows this and warns above 24.
+- **Pictures per message**: more pictures selected than the setting: Claude gets the first ones in tap order and says so. The API takes up to 600 pictures in one request (over 20 must be at most 2000 px; the app sends 1024 px), so up to 200 always go in one request, no batches. A 1024 px picture is about 1,370 input tokens: about $0.0055 on Opus 5.6 and $0.0027 on Sonnet 5.6, **for every message** while those pictures are attached (12 pictures ≈ $0.07 a message on Opus; 100 ≈ $0.55). Settings shows this and warns above 24.
 - **Voice**: the chat's mic uses the phone's own speech recognition and sends by itself when you stop talking.
 - **Variations**: "6 takes, vary the light" adds jobs to the **batch, not started**, each one different in a real way.
 - **Building a workflow**: when no preset fits (e.g. 4 reference pictures), Opus builds a one-off graph (a Sonnet chat hands this part to Opus). The server checks it against ComfyUI's live `/object_info` and installed models (`app/js/lib/graph-validate.js`); Claude gets the errors and may try 3 times, else it says it can't. It loads as a one-off preset (grey line "Claude"); the node view's *Save preset* keeps it. Never queued.
 - **What Claude can do** is exactly the tools in `server/claude.js`: look (form, presets, a preset's settings, Files search, view a picture, and for Opus a preset's graph / node info) and change (form fields, preset settings, load pictures, add jobs unstarted, propose a graph, and on LoRA Train the preview prompts). Every call is checked and clamped on the PC. No deleting, no Drive, no queueing, no starting training, no other ComfyUI calls.
-- **Cost**: the chat's model switch (Opus 5.5 / Sonnet 5.5, starting on the Settings model); the system prompt and tools are cached; at most 8 tool steps (14 when building) and 8k / 16k output tokens per request; each reply shows its model and cost. Tagging Files stays with Qwen on Ollama (free, on the PC).
+- **Cost**: the chat's model switch (Opus 5.6 / Sonnet 5.6, starting on the Settings model); the system prompt and tools are cached; at most 8 tool steps (14 when building) and 8k / 16k output tokens per request; each reply shows its model and cost. Tagging Files stays with Qwen on Ollama (free, on the PC).
 - The prompt box has no Claude any more (batch 31): its ⋮ *Write prompt… / Talk prompt* are Qwen's (below; Gemma's until batch 36). The separate "Ask Claude about N pictures" sheet and the Claude button in the Files selection bar are gone.
 - Tests never call the real API: `test/mock-claude.js` is a fake Claude server the SDK is pointed at (`baseURL`). When the SDK is not installed, the tests use a small stand-in client from that file instead; the app itself always uses the SDK.
 - Batch 17 form changes: the preset button reads the model name in full with "Text to Image" under it (beside it on a tablet); the prompt box sizes itself (3 lines empty, up to 6 on a phone or 15 on a tablet, then it scrolls) with ⋮ *Expand* (full screen) and *Clear prompt* (with Undo); the + has its own strip; the negative prompt is a "+ Negative prompt" line until you turn it on; Z-Image Turbo is the default preset; Settings › *Reset to defaults when the app closes* (this device, off by default).
@@ -184,6 +184,9 @@ No new APK is needed.
 - A Turntable in the batch keeps one seed for all its views, and editing it keeps it a Turntable.
 - Plain messages when ComfyUI is closed, a run fails, an upload has no connection or a file is missing.
 - After opening the app while the PC was away, Nodes, Claude and Qwen come back by themselves.
+- Video and sound slots have **From Comfy UI** too. On a phone, *Reuse settings* closes Files and shows the form.
+- *This session* opens every picture of a result with several, with the count on its tile.
+- The LoRA picker no longer offers the LoRA a preset already loads itself (Camera Angles, Render to Photo).
 
 **Presets**
 
@@ -193,17 +196,20 @@ No new APK is needed.
 - **LTX-2.5 Control** keeps the real speed of a 30 or 60 fps video. **Extend** starts the new sound where the new part starts, also after a silent clip.
 - **Guidance** and **Steps** reach every pass, and Lightning *Off* has its own Guidance. Settings that did nothing are hidden or greyed out (negative prompt at fixed guidance, Batch and Seed where every run is the same).
 - **Textures**: PBR Maps, Photo to Texture and a 4K Grunge Map keep edges that tile, and Photo to Texture no longer stretches bricks.
+- **LTX-2.5 Text to Video** sets its sound to the same level as the other presets, and **Stable Audio 3 Music** (Small and Medium) no longer clips. Both now need the app's ComfyUI add-on.
 - **Image to SVG** puts a see-through logo on white. *+ Negative prompt* starts with the preset's own list. The ⓘ cards have a **License** section where a model has limits.
 
 **Files and the video editor**
 
 - A result with several files (stems, takes, a 3D model with its maps) opens all of them and shows how many. Videos, sound and 3D models show their star. Thousands of results stay fast.
+- Editor: a picture with see-through parts (a cut-out PNG or WebP) on an upper track lies over the video below, in the preview and the export. Small videos without a color tag look the same as in Files.
 - When the PC does not answer, Files keeps its list, or offers *Try again*.
 - Editor: trimming near a crossfade no longer moves other clips, still pictures export much faster and keep their colors, music is ready at the first Play, and the app tells you when an export is finished even if you closed it.
 
 **LoRAs**
 
 - A build keeps everything you set. Round 2 works on Windows. *Make N more for the gaps* makes exactly the missing views. Pictures you kept stay kept.
+- Place (*Environment*) and pose / effect (*Concept*) builds get captions, preview prompts and a *Use it like* line of their own: "the <trigger> place, ..." and "..., doing the <trigger> pose or effect".
 - Animals, robots and objects are described as what they are, not as a person (set the **Class word**).
 - Removing, stopping or failing a new training puts the old LoRA's record back. Wan 2.2 halves you add stay a pair (halves added before: add them again).
 
@@ -212,6 +218,7 @@ No new APK is needed.
 - History, folders, projects, presets, LoRA records, the batch and the training queue each have a daily `.bak`; a locked or damaged file no longer empties them. A changed ComfyUI output folder no longer removes results from History (what the tidy-up does remove is copied to `data/history-removed.jsonl`; deleting `data/prune-state.json` makes it forget the old folder). Edit `data/loras.json` or `data/lora-prefs.json` by hand only while the app is stopped.
 - Starting the app twice: the second one says *Already running* and stops. A typing mistake in `config.local.json` is shown in Settings. `data/server.log` starts again at 5 MB.
 - Batch jobs ComfyUI answered late are found again instead of marked failed. Training waits until ComfyUI and the last training are really done.
+- Claude is **Opus 5.6** and **Sonnet 5.6**, at the same prices as before. Anthropic keeps Opus 5.6 requests for 30 days.
 - Long Claude answers are no longer cut off after two minutes, and the spend counts a second model that steps in.
 - The app answers only under its own addresses (`allowedHosts` in SETUP.md section 6 for a domain of your own).
 - Kid devices do not see other devices' prompts in builds, training and running jobs; replaced covers are checked again, and a restart no longer forgets kid jobs.

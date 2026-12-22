@@ -29,10 +29,11 @@ export class FileInputs {
         h('div.ref-head', {}, h('span.ref-title', {}, h('span', {}, s.label || s.kind), infoButton(s.label || s.kind, s.info)), set ? h('button.link', { onclick: () => { delete this.values[k]; this.render(this.slots); this.onChange?.(); } }, 'Clear') : null),
         h('div.ref-body', {}, h('span.ref-empty', {}, set ? set : s.defaultAvailable ? `Using ${s.default}` : '')),
         // audio slots (batch 7, voice swap): record straight from the microphone too
-        h(`div.ref-buttons${s.kind === 'audio' || s.kind === '3d' || camIn ? '' : '.one'}`, {}, h('button.btn', { onclick: () => fileIn.click() }, `Pick ${NAME[s.kind] || s.kind}`),
-          s.kind === '3d' && this.fromComfy ? h('button.btn', { type: 'button', dataset: { act: 'from-comfy' }, onclick: () => this.fromComfy(s, (file) => this.upload(s, file)) }, 'From Comfy UI') : null,
+        h(`div.ref-buttons${s.kind === 'audio' || camIn || this.fromComfy ? '.files' : '.one'}`, {}, h('button.btn', { onclick: () => fileIn.click() }, `Pick ${NAME[s.kind] || s.kind}`),
           s.kind === 'audio' ? h('button.btn.rec-btn', { type: 'button', dataset: { act: 'record' }, onclick: (e) => this.toggleRecord(s, e.currentTarget) }, this.recording?.slot === k ? 'Stop ●' : 'Record') : null,
-          camIn ? h('button.btn', { type: 'button', dataset: { act: 'record-video' }, onclick: () => camIn.click() }, 'Record video') : null),
+          camIn ? h('button.btn', { type: 'button', dataset: { act: 'record-video' }, onclick: () => camIn.click() }, 'Record video') : null,
+          // a result from Files; on a row of its own under Pick and Record
+          this.fromComfy ? h(`button.btn${s.kind === 'audio' || camIn ? '.wide' : ''}`, { type: 'button', dataset: { act: 'from-comfy' }, onclick: () => this.fromComfy(s, (file) => this.upload(s, file)) }, 'From Comfy UI') : null),
         fileIn, camIn));
     }
   }

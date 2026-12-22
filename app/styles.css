@@ -260,6 +260,8 @@ input[type=range], .switch input { accent-color: var(--c-node-fg); }
 .ref-empty.i { width: 28px; height: 28px; color: var(--c-border); }
 .ref-slot { background: var(--c-bg); border-color: var(--c-border); }
 .ref-buttons.one { grid-template-columns: 1fr; }
+.ref-buttons.files { grid-template-columns: 1fr 1fr; }
+.ref-buttons.files > .wide { grid-column: 1 / -1; }
 
 /* results + action bar */
 .results { background: var(--c-bg); border-top-color: var(--c-border); }

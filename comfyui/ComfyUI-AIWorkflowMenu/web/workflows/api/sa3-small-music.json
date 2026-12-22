@@ -107,13 +107,30 @@
    "format": "mp3",
    "format.quality": "V0",
    "audio": [
-    "7",
+    "9",
     0
    ]
   },
   "class_type": "SaveAudioAdvanced",
   "_meta": {
    "title": "Save Audio"
+  }
+ },
+ "9": {
+  "inputs": {
+   "audio": [
+    "7",
+    0
+   ],
+   "level": "peak",
+   "peak_db": -1,
+   "fade_in_ms": 0,
+   "fade_out_ms": 0,
+   "sample_rate": 0
+  },
+  "class_type": "ConceptAudioFinish",
+  "_meta": {
+   "title": "Finish: level (no fades, so loops still loop)"
   }
  }
 }

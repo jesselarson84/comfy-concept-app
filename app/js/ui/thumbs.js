@@ -40,7 +40,7 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
       submitting: '…', queued: 'queued', running: `${Math.round((it.progress || 0) * 100)}%`,
       error: 'failed', cancelled: 'cancelled', done: doneLabel(it, flag),
     }[it.status] ?? '';
-    if (f && partCount(asEntry(it)) > 1 && !el.querySelector('.thumb-count')) el.append(h('span.thumb-count', {}, String(partCount(asEntry(it)))));
+    if (it.status === 'done' && partCount(asEntry(it)) > 1 && !el.querySelector('.thumb-count')) el.append(h('span.thumb-count', {}, String(partCount(asEntry(it)))));
     if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
   });
   for (const [k, el] of existing) if (!keep.has(k)) el.remove();

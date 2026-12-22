@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { JsonStore } from './json-store.js';
-import { TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts, cleanClassWord } from '../app/js/lib/loras.js';
+import { aboutOf, TRAINABLE, HF_ACCESS_HELP, KEEP_CHECKPOINTS, checkpointRel, cleanSettings, cleanPrompts, cleanClassWord } from '../app/js/lib/loras.js';
 
 /** "--flag X" or "--flag=X" from ComfyUI's command line (system_stats argv). */
 export function argvFlag(argv, name) {
@@ -284,13 +284,14 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     // item 173: pictures removed after they were uploaded must not be trained: keep only the files of the ones sent
     if (Array.isArray(body.images) && body.images.length) pruneDataset(path.join(d.input, 'concept-train', slug), body.images);
     const kind = body.kind === 'style' ? 'style' : 'character';
+    const about = kind === 'style' ? aboutOf(body.about) : '';
     const pictures = Math.max(0, Math.min(200, Math.round(Number(body.pictures) || 0)));
     const settings = body.settings
       ? cleanSettings(body.settings, { kind, family, pictures: pictures || 15 })
       : { steps: Math.max(10, Math.min(5000, Math.round(Number(body.steps) || 0))) };
     const job = {
       id: `t${now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-      family, slug, folder, name: String(body.name || slug).slice(0, 80), kind,
+      family, slug, folder, name: String(body.name || slug).slice(0, 80), kind, about,
       trigger: String(body.trigger || '').slice(0, 40), classWord: kind === 'style' ? '' : cleanClassWord(body.classWord), pictures, settings, steps: settings.steps,
       samplePrompts: cleanPrompts(body.samplePrompts), state: 'waiting', value: 0, createdAt: now(),
       startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [], device,
@@ -298,7 +299,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     // lora-10: training a name again: the finished LoRA's record comes back if this one is removed or ends without a new LoRA
     const before = meta?.get?.(family, slug);
     if (before?.state === 'done') job.prevMeta = before;
-    meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting', device });
+    meta?.put({ family, slug, name: job.name, kind, about: about || null, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting', device });
     if (body.startNow) {
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
       data.jobs.splice(first < 0 ? data.jobs.length : first, 0, job);

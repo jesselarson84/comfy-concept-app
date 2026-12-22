@@ -8,7 +8,7 @@
 import { h, toast, sheetHead } from './dom.js';
 import { openLayer } from './layers.js';
 import { loraInfoButton } from './lora-info-card.js';
-import { lorasFor, otherCount, pickerName, FAMILIES, fmtStrength } from '../lib/loras.js';
+import { lorasFor, otherCount, ownLoras, isOwn, pickerName, FAMILIES, fmtStrength } from '../lib/loras.js';
 
 const STORE = 'loraPicks.v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
@@ -44,9 +44,10 @@ class Sheet {
 }
 
 export class LoraSheet extends Sheet {
-  /** open({ family, files, picks, onDone(picks), onTrain() }) */
-  open({ family, files, picks, onDone, onTrain }) {
-    const list = lorasFor(files, family).map((l) => ({ ...l, name: pickerName(l.file, libPrefs) }));
+  /** open({ family, files, own (the preset's own LoRA files), picks, onDone(picks), onTrain() }) */
+  open({ family, files, own = [], picks, onDone, onTrain }) {
+    // the preset's own LoRA (Camera Angles, Render to Photo) is already in: not offered a second time
+    const list = lorasFor(files, family).filter((l) => !isOwn(l.file, own)).map((l) => ({ ...l, name: pickerName(l.file, libPrefs) }));
     const chosen = new Map((picks || []).map((p) => [p.file, p.strength]));
     const items = h('div.lr-list');
     const paint = () => items.replaceChildren(...(list.length ? list.map((l) => {
@@ -93,6 +94,7 @@ export class LoraRow {
   async setWorkflow(w) {
     const spec = w?.ok ? w.ai?.lora : null;
     this.family = spec?.family || null;
+    this.own = ownLoras(w?.workflow);
     this.root.hidden = !this.family;
     if (!this.family) return;
     this.paint();
@@ -132,6 +134,6 @@ export class LoraRow {
     // the typed names are nice to have: a slow answer does not hold up the list
     [this.files] = await Promise.all([installedLoras(), Promise.race([loadPrefs(), new Promise((res) => setTimeout(res, 1500))])]);
     this.paint();
-    this.sheet.open({ family: this.family, files: this.files, picks: this.picks, onDone: (list) => { this.picks = list; }, onTrain: this.onTrain });
+    this.sheet.open({ family: this.family, files: this.files, own: this.own, picks: this.picks, onDone: (list) => { this.picks = list; }, onTrain: this.onTrain });
   }
 }
