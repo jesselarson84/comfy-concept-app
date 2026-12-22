@@ -11,9 +11,9 @@ understand the geometry either. This node makes the crop fit the pattern instead
   2. straighten: one affine warp turns those two repeats into exactly horizontal and vertical
      steps of a whole number of pixels (rotation, skew and a slight scale; not perspective);
   3. crop to whole repeats, so the left edge continues the right edge by construction;
-  4. touch up: a narrow band at each edge fades from the pixels that really come next in the
-     photo to the crop's own, which hides leftover light or colour drift without ghosting
-     (both copies are at the same point of the pattern).
+  4. touch up: in a narrow band at each edge the pixels that really come next in the photo go over
+     into the crop's own: the light as a fade, the detail along the cut where the two agree best
+     (both copies are at the same point of the pattern, but no two real bricks are alike).
 
 The tile is then scaled back to the picture's long side. Mode "auto" uses the pattern tile
 only when a clear repeat is found and otherwise passes on the fallback (the Blend result);
@@ -176,8 +176,12 @@ def _valid_rect(ok):
 
 
 def _repeats(span, period):
-    """How many whole repeats fit in span with room left for the join."""
-    return max(1, int((span - max(4, round(0.05 * period))) // period)) if span >= period + 4 else 1
+    """How many whole repeats fit in span with room left for the join: half a repeat when there are plenty
+    (a join in a few pixels is a visible line on bricks of different colours), else what there is."""
+    if span < period + 4:
+        return 1
+    n = max(1, int((span - max(4, round(0.05 * period))) // period))
+    return n - 1 if n >= 4 and span - n * period < 0.5 * period else n
 
 
 def square_plan(span_x, span_y, Lx, Ly):
@@ -277,6 +281,29 @@ def _smooth(n, device):
     return t * t * (3 - 2 * t)
 
 
+def _join_band(own, nxt, feather=6):
+    """The band [C, n, b] at the start of the tile: at its first column the pixels that really come next in the
+    photo (nxt), at its last the tile's own. The large-scale light fades over the whole band; the detail changes
+    over along the cut where the two agree best. Real bricks differ in length and colour, so fading the
+    detail too left half-transparent doubled bricks."""
+    C, n, b = own.shape
+    t = _smooth(b, own.device)[None, None, :]
+    if b < 3 * feather or n < 8:
+        return nxt * (1 - t) + own * t
+
+    def low(x):
+        return F.interpolate(F.interpolate(x[None], size=(max(2, n // 64), max(2, b // 64)), mode="area"), size=(n, b), mode="bilinear", align_corners=False)[0]
+    lo, ln = low(own), low(nxt)
+    ho, hn = own - lo, nxt - ln
+    err = ((ho - hn) ** 2).sum(0)
+    err = F.avg_pool2d(err[None, None], 5, stride=1, padding=2, count_include_pad=False)[0, 0].double().cpu().numpy()
+    err[:, :feather] = err[:, b - feather:] = 1e6     # the cut stays inside: both ends of the band must be pure
+    path = torch.from_numpy(_min_cut(err)).to(own.device).float()
+    w = ((torch.arange(b, device=own.device, dtype=torch.float32)[None, :] - path[:, None]) / feather + 0.5).clamp(0, 1)
+    w = (w * w * (3 - 2 * w))[None]
+    return (ln * (1 - t) + lo * t + hn * (1 - w) + ho * w).clamp(0, 1)
+
+
 def _rescale_tiling(tile, long_side, tx, ty):
     """[C, h, w] tile -> long side = long_side, resampled with its wrap-around neighbours."""
     C, h, w = tile.shape
@@ -367,7 +394,7 @@ def pattern_tile(img, direction="both", mode="auto", square=False):
     dym = torch.zeros(eh, ew, dtype=torch.float64)
     k = 16
     if ty and by:
-        maxs = max(2, round(0.06 * (Lx if tx else Ly)))
+        maxs = max(2, round(min(0.06 * (Lx if tx else Ly), 0.015 * max(H, W))))   # a photo's tilt is a few pixels; more would lock onto the next row of bricks
         if True:  # windows stay inside the crop and its extension
             a0, sl = _seam_shift(gw, cy, cy + ch, "y", cx, cx + ew, maxs, min(k, by))
             ramp = ((ys - ch * 2 / 3) / (ch / 3)).clamp(0, 1)
@@ -375,7 +402,7 @@ def pattern_tile(img, direction="both", mode="auto", square=False):
             dxm += ramp[:, None] * (a0 + sl * xs)[None, :]
             report += f", top/bottom join shift {a0:+.1f}{sl * ew:+.1f}px"
     if tx and bx:
-        maxs = max(2, round(0.06 * (Ly if ty else Lx)))
+        maxs = max(2, round(min(0.06 * (Ly if ty else Lx), 0.015 * max(H, W))))
         if True:
             a0, sl = _seam_shift(gw, cx, cx + cw, "x", cy, cy + eh, maxs, min(k, bx))
             ramp = ((xs - cw * 2 / 3) / (cw / 3)).clamp(0, 1)
@@ -387,12 +414,10 @@ def pattern_tile(img, direction="both", mode="auto", square=False):
     grid = torch.stack([gx / (out_w - 1) * 2 - 1, gy / (out_h - 1) * 2 - 1], dim=-1).float()[None].to(warped.device)
     reg = F.grid_sample(warped[None], grid, mode="bicubic", padding_mode="border", align_corners=True)[0].clamp(0, 1)
     if by:
-        t = _smooth(by, reg.device)[None, :, None]
-        reg[:, :by, :] = reg[:, ch:ch + by, :] * (1 - t) + reg[:, :by, :] * t
+        reg[:, :by, :] = _join_band(reg[:, :by, :].transpose(1, 2), reg[:, ch:ch + by, :].transpose(1, 2)).transpose(1, 2)
     reg = reg[:, :ch, :]
     if bx:
-        t = _smooth(bx, reg.device)[None, None, :]
-        reg[:, :, :bx] = reg[:, :, cw:cw + bx] * (1 - t) + reg[:, :, :bx] * t
+        reg[:, :, :bx] = _join_band(reg[:, :, :bx], reg[:, :, cw:cw + bx])
     tile = reg[:, :, :cw]
     report += f" -> straightened {out_w}x{out_h}, tile {cw}x{ch} ({round(cw / Lx) if tx else '-'} x {round(ch / Ly) if ty else '-'} repeats), edge bands {bx}/{by} px"
     if square and tx and ty:
