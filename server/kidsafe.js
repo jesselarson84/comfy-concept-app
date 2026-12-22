@@ -1,7 +1,7 @@
 // kidsafe.js - Kid mode: content blocks for the devices the kids use.
 // -----------------------------------------------------------------------------
 // Kid mode is per DEVICE, kept on the PC, so the same rules hold on the phone,
-// the tablet and the PC, and Jesse's own devices stay unrestricted.
+// the tablet and the PC, and the owner's own devices stay unrestricted.
 //
 // HOW A DEVICE IS KNOWN: every browser / app WebView gets a long-lived cookie
 // "cdev" (a random id) the first time it talks to this server. data/kid-safe.json
@@ -74,7 +74,7 @@ const MAX_TRIES = 5, LOCK_MS = 60000;
 export const BLOCK_MESSAGE = 'Kid mode stopped this one. Try a different idea!';
 
 // ---- The word list ------------------------------------------------------------
-// Risqué content only (Jesse, 2026-12-15: nudity and sexual content are the concern,
+// Risqué content only (the owner, 2026-12-15: nudity and sexual content are the concern,
 // not gore). Only words that are never OK; anything that depends on context
 // ("breast" in chicken breast) is left to Qwen. The parent can edit the list in
 // Parent controls; it is then kept in data/kid-safe-words.txt, one per line
@@ -142,7 +142,7 @@ export function kidOddRawPath(rawUrl) {
   return /%|\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(path) || /\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(dec);
 }
 
-/** Jesse decides what a kid may use: nothing is closed except the Nodes page (and the filter itself). Kept as a hook. */
+/** The owner decides what a kid may use: nothing is closed except the Nodes page (and the filter itself). Kept as a hook. */
 export function kidApiClosedFor() { return false; }
 
 // ---- What a graph asks for -------------------------------------------------------
