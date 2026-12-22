@@ -17,6 +17,13 @@ export function readBody(req, limit = 50 * 1024 * 1024) {
   });
 }
 
+/** Batch 42: JSON request body -> an object. `null`, lists, numbers, strings are a 400, not a 500 later on body.x. */
+export function parseJsonBody(text) {
+  const b = JSON.parse(text);
+  if (b === null || typeof b !== 'object' || Array.isArray(b)) throw Object.assign(new Error('Bad JSON: the body must be an object'), { status: 400 });
+  return b;
+}
+
 /** Returns [{ name, filename?, contentType?, data: Buffer }] */
 export function parseMultipart(body, contentType) {
   const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType || '');

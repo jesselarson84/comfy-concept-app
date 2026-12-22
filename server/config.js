@@ -16,6 +16,9 @@ export function loadConfig(overrides = {}) {
     comfyUrlFallbacks: ['http://127.0.0.1:8188', 'http://127.0.0.1:8000'],
     host: '127.0.0.1',
     port: 3100,
+    // Extra names this app may be opened under (server/index.js hostAllowed). localhost, IP addresses, the PC's own
+    // name and *.ts.net always work; a name of your own that points at the PC goes here, e.g. ["comfy.example.com"].
+    allowedHosts: [],
     workflowsDir: 'workflows',
     dataDir: 'data',
     sessionGapMinutes: 90,

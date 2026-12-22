@@ -7,7 +7,7 @@ import { createEditStore } from './store.js';
 import { createEditorMedia } from './media.js';
 import { createExporter } from './export.js';
 import { serveCopy } from '../vanished.js';
-import { readBody } from '../multipart.js';
+import { readBody, parseJsonBody } from '../multipart.js';
 
 export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirOf, kidsafe, log }) {
   const store = createEditStore({ projects, dataDir: cfg.dataDir });
@@ -16,7 +16,7 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
 
   const body = async (req, max = 4 * 1024 * 1024) => {
     const t = (await readBody(req, max)).toString('utf8');
-    try { return t ? JSON.parse(t) : {}; } catch { throw Object.assign(new Error('Bad JSON'), { status: 400 }); }
+    try { return t ? parseJsonBody(t) : {}; } catch (e) { throw e.status ? e : Object.assign(new Error('Bad JSON'), { status: 400 }); }
   };
   /** Kid mode: a source a kid device may not see is "missing" there; titles pass the word check. */
   const allowed = async (req, items) => {
