@@ -23,6 +23,8 @@ test('AI Toolkit jobs: Z-Image 8-bit with the training adapter at 1024; Wan 2.2 
   assert.equal(w.model.arch, 'wan22_14b');
   assert.match(w.model.qtype, /^uint4\|/, '8-bit Wan 14B was 60 s a step, 4-bit 4 s');
   assert.deepEqual(w.model.model_kwargs, { train_high_noise: true, train_low_noise: true });
+  assert.equal(w.train.switch_boundary_every, 10, 'its two models take turns every 10 steps: a third less time than every step (measured)');
+  assert.ok(!('switch_boundary_every' in z.train), 'the others have one model');
   assert.equal(w.datasets[0].num_frames, 1);
   assert.deepEqual(w.datasets[0].resolution, [512]);
   assert.throws(() => toolkitJob({ family: 'flux2', datasetDir: 'x', trainingDir: 'y', slug: 'k', steps: 10 }), /cannot be trained/);

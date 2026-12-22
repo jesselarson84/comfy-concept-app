@@ -88,6 +88,9 @@ export function toolkitJob({ family, datasetDir, trainingDir, slug, steps, rank 
           batch_size: 1, steps, gradient_accumulation: 1, train_unet: true, train_text_encoder: false,
           gradient_checkpointing: true, cache_text_embeddings: true, noise_scheduler: 'flowmatch',
           timestep_type: family === 'wan22' ? 'linear' : 'weighted', optimizer: 'adamw8bit', lr: learningRate, dtype: 'bf16', disable_sampling: !sampleEvery,
+          // Wan trains two models in turn and only one fits on the card: 10 steps each instead of 1 saves most of the swapping
+          // (100 steps on the 5080, 2026-12-22: 4 min 47 s instead of 7 min 25 s, both models trained)
+          ...(family === 'wan22' ? { switch_boundary_every: 10 } : {}),
         },
         model,
         sample,

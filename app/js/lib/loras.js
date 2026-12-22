@@ -117,7 +117,7 @@ export function injectLoras(workflow, spec, picks) {
  */
 export const TRAINABLE = {
   zimage: { label: 'Z-Image Turbo', px: 1024, secPerStep: 2.7, loadSec: 120, toolkit: true, unet: 'z_image_turbo_bf16.safetensors', clip: 'qwen_3_4b.safetensors', clipType: 'lumina2', vae: 'ae.safetensors' },
-  wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 4, loadSec: 360, toolkit: true },
+  wan22: { label: 'Wan 2.2 (video)', px: 512, secPerStep: 2.9, loadSec: 360, toolkit: true }, // measured 2026-12-22 with switch_boundary_every 10 (4.45 s without)
   // item 17: FLUX 3 Klein (~6B, AI Toolkit arch 'flux3'). Previews are very slow for Klein (SAMPLE_SECONDS, PREVIEW_ROUND_SECONDS, PREVIEW_SLOWDOWN), off by default.
   flux3: { label: 'FLUX 3 Klein', px: 1024, secPerStep: 3.0, loadSec: 25, toolkit: true, license: true }, // measured 2026-12-17 on the 5080 with nothing else on the GPU: 3.0 s/step at 1024, ~25 s load, peak ~10.5 GB (nvidia-smi)
 };
