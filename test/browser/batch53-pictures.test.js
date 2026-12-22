@@ -36,7 +36,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 test('a picture is saved the moment it is added: the card counts it, shows it, and leaving the build keeps it', async () => {
   await page.click('[data-act="lb-new"]');
-  await page.waitForSelector('select.lb-kind');
+  await page.waitForSelector('.lb-kind');
   await page.click('[data-act="lb-type-next"]');
   await page.waitForSelector('[data-step="pictures"]');
   await page.fill('input[aria-label="Name"]', 'Pimbo');

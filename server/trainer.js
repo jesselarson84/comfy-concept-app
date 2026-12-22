@@ -197,7 +197,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
         j.state = 'interrupted'; j.endedAt = now(); j.error = 'The app server stopped while this was training.';
         try { harvest(j, false); } catch { /* folders gone */ }
         // Batch 43: the LoRA record too, or its name stayed "training" and blocked that name for good
-        note(j, { state: 'interrupted', endedAt: j.endedAt, checkpoints: j.checkpoints });
+        metaFailed(j, { state: 'interrupted', endedAt: j.endedAt, checkpoints: j.checkpoints });
       }
     }
     save();
@@ -295,6 +295,9 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       samplePrompts: cleanPrompts(body.samplePrompts), state: 'waiting', value: 0, createdAt: now(),
       startedAt: null, endedAt: null, error: null, files: [], checkpoints: [], log: [], device,
     };
+    // lora-10: training a name again: the finished LoRA's record comes back if this one is removed or ends without a new LoRA
+    const before = meta?.get?.(family, slug);
+    if (before?.state === 'done') job.prevMeta = before;
     meta?.put({ family, slug, name: job.name, kind, trigger: job.trigger || null, classWord: job.classWord || null, steps: job.steps, settings: body.settings ? settings : null, samplePrompts: job.samplePrompts, captions: pictures || null, queuedAt: job.createdAt, source: 'trained', state: 'waiting', device });
     if (body.startNow) {
       const first = data.jobs.findIndex((j) => j.state === 'waiting');
@@ -306,6 +309,12 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     save();
     await pump();
     return pub(job);
+  }
+
+  /** The record of a job that ended without a new LoRA (failed, stopped, interrupted): the old LoRA of that name keeps its own. */
+  function metaFailed(job, patch) {
+    if (!job.prevMeta) return note(job, patch);
+    try { meta?.put(job.prevMeta); } catch (e) { log(`train: could not save the record of ${job.slug}: ${e.message}`); }
   }
 
   /** Item 173: delete files in a dataset folder that belong to no listed picture (names without extension are compared). */
@@ -359,7 +368,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
         // Batch 42: a launch that throws must not leave the job 'starting' / waiting and block the queue.
         log(`train: could not start ${next.slug}: ${e.message}`);
         next.state = 'error'; next.error = `Could not start: ${e.message}`; next.endedAt = now(); save();
-        note(next, { state: 'error' });
+        metaFailed(next, { state: 'error' });
         setTimeout(() => pumpSafe(), 500);
       }
     } finally { pumping = false; }
@@ -368,7 +377,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   function pumpSafe() { return pump().catch((e) => log(`train: ${e.message}`)); }
 
   async function launch(job) {
-    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); note(job, { state: 'error' }); setTimeout(() => pumpSafe(), 500); };
+    const fail = (message) => { job.state = 'error'; job.error = message; job.endedAt = now(); save(); metaFailed(job, { state: 'error' }); setTimeout(() => pumpSafe(), 500); };
     const py = python();
     if (!py) return fail('AI Toolkit is not set up on the PC.');
     let d;
@@ -432,7 +441,8 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
         } catch (e2) { job.state = 'error'; job.error = e2.message; job.log = lastLines(tail, 15); }
       }
       save();
-      note(job, { state: job.state, files: job.files, checkpoints: job.checkpoints, endedAt: job.endedAt, startedAt: job.startedAt });
+      const ended = { state: job.state, files: job.files, checkpoints: job.checkpoints, endedAt: job.endedAt, startedAt: job.startedAt };
+      if (job.state === 'done') note(job, ended); else metaFailed(job, ended);
       setTimeout(() => pumpSafe(), 1000);
     });
   }
@@ -469,7 +479,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
       if (process.platform === 'win32' && pid) execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
       else child.kill('SIGTERM');
     }
-    note(j, { state: 'stopped' });
+    metaFailed(j, { state: 'stopped' });
     save();
     log('train: stopped');
     return view();
@@ -483,7 +493,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     data.jobs = data.jobs.filter((x) => x !== j);
     if (j.state === 'waiting') {
       try { const d = await dirs(); if (d.input && SLUG.test(j.slug)) fs.rmSync(path.join(d.input, 'concept-train', j.slug), { recursive: true, force: true }); } catch { /* ComfyUI off: the pictures stay */ }
-      meta?.remove(j.family, j.slug, { onlyIf: 'waiting' });
+      if (j.prevMeta) meta?.put(j.prevMeta); else meta?.remove(j.family, j.slug, { onlyIf: 'waiting' });
     }
     if (!waiting().length && !running()) { data.active = false; data.startAt = null; }
     save();

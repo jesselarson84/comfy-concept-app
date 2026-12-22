@@ -19,6 +19,7 @@
 // prompts (setSamplePrompts); it never starts anything.
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
+import { dropdown } from './dropdown.js';
 import { openLayer, whenIdle } from './layers.js';
 import { viewUrl } from '../comfy-client.js';
 import { askQwen } from '../api.js';
@@ -202,10 +203,11 @@ export class LoraManager {
   }
 
   /** Batch 41: the builder hands its kept pictures to the Train tab (nothing starts there until the user taps). */
-  startTrainFrom({ files, name, trigger, classWord, kind, family, steps }) {
+  startTrainFrom({ files, name, trigger, classWord, kind, family, steps, buildId }) {
     const d = this.draft = this.newDraft();
     Object.assign(d, { name, trigIn: trigger || '', classWord: classWord || '', kind: kind === 'style' ? 'style' : 'character', family: TRAINABLE[family] ? family : 'zimage' });
     d.files = files.slice(0, MAX);
+    d.buildId = buildId || null; // the build hears under which name, model and trigger word it was queued (#queueJob)
     if (steps) { d.settings = { steps }; d.touched = { steps: true }; }
     this.setTab('train');
   }
@@ -384,7 +386,7 @@ export class LoraManager {
       h('label.lm-field', {}, h('span', {}, 'Name shown (the file keeps its name)'), nameIn),
       h('label.lm-field', {}, h('span', {}, 'Note (shows as a tag in the list)'), noteIn),
       h('div.lm-go2', {},
-        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.setFav(e, !e.prefs?.fav) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to favorites'),
+        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.savePrefs(e, { fav: !e.prefs?.fav, label: nameIn.value, note: noteIn.value }) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to favorites'),
         h('button.btn', { type: 'button', dataset: { act: 'lm-prefs-save' }, onclick: () => this.savePrefs(e, { label: nameIn.value, note: noteIn.value }, 'Saved') }, 'Save')));
     const about = h('div.lm-card.lm-about', {}, h('div.lm-sub', {}, 'About this LoRA'), loraCard(e));
     const facts = h('div.lm-card', {},
@@ -450,7 +452,7 @@ export class LoraManager {
     const name = h('input.lt-input', { placeholder: 'Name', 'aria-label': 'Name', oninput: (ev) => { st.name = ev.target.value; } });
     const pick = h('input', { type: 'file', accept: '.safetensors', hidden: true, onchange: (ev) => { st.file = ev.target.files[0] || null; if (st.file && !st.name) { st.name = st.file.name.replace(/\.safetensors$/i, ''); name.value = st.name; } fileBtn.textContent = st.file ? `${st.file.name} (${fmtSize(st.file.size)})` : 'Choose a .safetensors file'; } });
     const fileBtn = h('button.btn.lm-file', { type: 'button', dataset: { act: 'lm-choose' }, onclick: () => pick.click() }, 'Choose a .safetensors file');
-    const fam = h('select.lt-input', { 'aria-label': 'Model it is for', onchange: (ev) => { st.family = ev.target.value; } }, ...fams.map(([k, v]) => h('option', { value: k }, v)));
+    const fam = dropdown({ label: 'Model it is for', value: st.family, options: fams, onChange: (v) => { st.family = v; } });
     const go = h('button.btn.primary', { type: 'button', dataset: { act: 'lm-upload' }, onclick: () => send() }, 'Add');
     const el = h('div.sheet.lm-import', { role: 'dialog', 'aria-label': 'Add a LoRA' },
       h('div.cl-grab', { 'aria-hidden': 'true' }), h('b.lm-sheet-t', {}, 'Add a LoRA'),
@@ -492,7 +494,7 @@ export class LoraManager {
   /** The settings shown: defaults for kind / model / pictures, with what you changed kept. */
   settingsFor() {
     const d = this.draft;
-    const def = defaultSettings(d.kind, d.family, Math.max(d.items.length || d.files.length, 1));
+    const def = defaultSettings(d.kind, d.family, Math.max((d.step === 'setup' ? 0 : d.items.length) || d.files.length, 1)); // lora-17: in set-up the captioned set can be an older, smaller one
     const s = { ...def };
     for (const k of Object.keys(d.touched)) if (d.settings && k in d.settings) s[k] = d.settings[k];
     return cleanSettings(s, { kind: d.kind, family: d.family, pictures: d.files.length });
@@ -637,6 +639,9 @@ export class LoraManager {
   cwText() { const d = this.draft; return d.kind === 'style' ? '' : cleanClassWord(d.classWord); }
   withClass() { return [this.draft.trigger, this.cwText()].filter(Boolean).join(' '); }
 
+  /** A caption without Qwen, or for an emptied box: the trigger word still trains. */
+  plainCaption() { const d = this.draft; return d.kind === 'style' ? `a picture in ${d.trigger} style` : `photo of ${this.withClass()}`; }
+
   /** The trigger word: the typed one, else made from the name. */
   trigText() { const d = this.draft; return cleanTrigger(d.trigIn) || defaultTrigger(slugify(d.name)); }
 
@@ -661,8 +666,9 @@ export class LoraManager {
           set(k, Number(e.target.value)); this.syncAdv(); e.target.value = String(this.settingsFor()[k]);
         } }));
     };
-    const res = h('label.lm-field', {}, h('span', {}, 'Resolution'), h('select.lt-input', { dataset: { key: 'resolution' }, onchange: (e) => { set('resolution', Number(e.target.value)); this.syncAdv(); } },
-      ...RESOLUTIONS.map((r) => h('option', { value: String(r), selected: s.resolution === r }, `${r} px${r === TRAINABLE[d.family]?.px ? ' (default)' : ''}`))));
+    const resDd = dropdown({ label: 'Resolution', value: s.resolution, options: RESOLUTIONS.map((r) => [r, `${r} px${r === TRAINABLE[d.family]?.px ? ' (default)' : ''}`]), onChange: (v) => { set('resolution', Number(v)); this.syncAdv(); } });
+    resDd.dataset.key = 'resolution';
+    const res = h('div.lm-field', {}, h('span', {}, 'Resolution'), resDd);
     const det = h('details.lm-adv', { open: d.advOpen, ontoggle: (e) => { d.advOpen = e.target.open; } },
       h('summary', {}, h('i.i.i-sliders-horizontal'), 'Advanced'),
       h('div.lm-grid', {},
@@ -723,17 +729,25 @@ export class LoraManager {
         await this.captionAll((i) => { d.progEl.textContent = `Qwen is writing caption ${i + 1} of ${d.items.length}…`; });
       } catch (e) {
         // no Qwen: a plain caption with the trigger word still trains
-        for (const it of d.items) it.caption ||= d.kind === 'style' ? `a picture in ${d.trigger} style` : `photo of ${this.withClass()}`;
+        for (const it of d.items) it.caption ||= this.plainCaption();
         this.toast(`Qwen did not answer (${String(e.message || '').replace(/[\s.?!…]+$/, '')}). Plain captions were used: every caption is the same, so edit them if you like.`, 8000);
       }
       d.sig = sig;
-      if (!d.samplePrompts.length) d.samplePrompts = samplePromptTemplates(d.trigger, d.kind, d.classWord);
+      this.followPrompts();
       d.step = 'captions';
     } finally {
       d.busy = false;
       this.paint();
       if (d.step === 'captions') this.root.scrollTop = 0;
     }
+  }
+
+  /** lora-18: the preview prompts follow the trigger word, class word and kind; edited ones keep their text and only get the new trigger word. */
+  followPrompts() {
+    const d = this.draft, auto = samplePromptTemplates(d.trigger, d.kind, d.classWord), old = d.promptTrigger;
+    if (!d.samplePrompts.length || JSON.stringify(d.samplePrompts) === JSON.stringify(d.autoPrompts)) d.samplePrompts = [...auto];
+    else if (old && old !== d.trigger) { const re = new RegExp(`(?<![\\p{L}\\p{N}_-])${old}(?![\\p{L}\\p{N}_-])`, 'gu'); d.samplePrompts = d.samplePrompts.map((p) => p.replace(re, d.trigger)); }
+    d.autoPrompts = auto; d.promptTrigger = d.trigger;
   }
 
   /** Batch 36: Qwen captions every picture in one style; it stays loaded until the last one. */
@@ -811,7 +825,7 @@ export class LoraManager {
 
   async writeCaptions() {
     const d = this.draft;
-    for (const it of d.items) await upload(new Blob([it.caption.trim() || `photo of ${this.withClass()}`], { type: 'text/plain' }), it.name.replace(/\.png$/i, '.txt'), d.folder);
+    for (const it of d.items) await upload(new Blob([it.caption.trim() || this.plainCaption()], { type: 'text/plain' }), it.name.replace(/\.png$/i, '.txt'), d.folder);
   }
 
   async queueJob(startNow) {
@@ -828,7 +842,8 @@ export class LoraManager {
     const prompts = cleanPrompts(d.samplePrompts);
     try {
       await this.writeCaptions();
-      await req('POST', '/api/train/jobs', { family: d.family, folder: d.folder, slug: d.slug, name: d.name, kind: d.kind, trigger: d.trigger, classWord: this.cwText(), pictures: d.items.length, images: d.items.map((it) => it.name), settings: d.settings, samplePrompts: prompts, startNow });
+      const job = await req('POST', '/api/train/jobs', { family: d.family, folder: d.folder, slug: d.slug, name: d.name, kind: d.kind, trigger: d.trigger, classWord: this.cwText(), pictures: d.items.length, images: d.items.map((it) => it.name), settings: d.settings, samplePrompts: prompts, startNow });
+      if (d.buildId) await this.builder.trainQueued(d.buildId, { slug: d.slug, family: d.family, trigger: d.trigger, createdAt: Number(job?.createdAt) || 0 });
     } catch (e) { d.error = e.message; return this.paint(); }
     this.toast(startNow ? `"${d.name}" is starting on the PC` : `"${d.name}" is in the queue`, 5000);
     this.draft = this.newDraft();
@@ -933,7 +948,7 @@ export class LoraManager {
     const times = [j.createdAt ? `Queued ${when(j.createdAt)}` : null, j.startedAt ? `started ${when(j.startedAt)}` : null, j.endedAt ? `ended ${when(j.endedAt)}` : null, j.startedAt && j.endedAt ? `took ${mins(j.startedAt, j.endedAt)}` : null].filter(Boolean).join(' · ');
     const est = j.state === 'waiting' && j.settings?.resolution ? ` · ${durationText(jobMinutes(j.family, j.settings, j.samplePrompts?.length || 0))}` : '';
     return h('div.lm-job', { dataset: { id: j.id, state: j.state } },
-      h('div.lm-job-top', {}, h('b', {}, j.name), h('span.lm-chip', { dataset: { state: j.state } }, STATE_TEXT[j.state] || j.state)),
+      h('div.lm-job-top', {}, h('b', {}, j.name), h('span.lm-state', { dataset: { state: j.state } }, STATE_TEXT[j.state] || j.state)),
       h('div.lm-meta', {}, `${FAMILIES[j.family] || j.family} · ${j.steps} steps${j.pictures ? ` · ${j.pictures} pictures` : ''}${est}`),
       j.running ? h('div.lt-prog.lm-prog', {}, h('div.lt-bar', {}, h('i', { style: `width:${pct}%` })),
         h('div.lt-row', {}, h('span', {}, j.value ? `Step ${j.value} of ${j.max}` : 'Loading the model…'), h('span', {}, left ? `${left} left` : ''))) : null,

@@ -229,7 +229,7 @@ test('225: the server routes (list / create / save / read / delete)', async () =
 test('225: the Build tab is wired (tab, hand-off to Train, generation through the queue, offline shell)', () => {
   const m = read('app/js/ui/lora-manager.js'), b = read('app/js/ui/lora-builder.js'), main = read('app/js/main.js'), sw = read('app/sw.js');
   assert.match(m, /tab\('library', 'Library'\), tab\('build', 'Build'\), tab\('train', 'Train'\), tab\('queue'/);
-  assert.match(m, /startTrainFrom\(\{ files, name, trigger, classWord, kind, family, steps \}\)/);
+  assert.match(m, /startTrainFrom\(\{ files, name, trigger, classWord, kind, family, steps, buildId \}\)/);
   assert.match(main, /generate: \(job\) => builderGenerate\(job\), queue, comfy/);
   assert.match(main, /async function builderGenerateNow\(/);
   assert.match(b, /Camera/); assert.match(b, /Files on this device/); assert.match(b, /'Comfy UI'/);

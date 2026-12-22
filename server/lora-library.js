@@ -200,12 +200,15 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, prefs = null, traine
   async function importFile(req, { family, name, replace = false, maxBytes = 4 * 1024 ** 3 }) {
     if (typeof family !== 'string' || !Object.hasOwn(FAMILIES, family) || family === 'other') throw err(400, 'Pick the model it is for'); // item 200: 'constructor' is not a model
     if (!String(name || '').replace(/\.safetensors$/i, '').trim()) throw err(400, 'Give it a name');
-    const slug = slugify(String(name || '').replace(/\.safetensors$/i, ''));
+    // lora-11: one half of a Wan 2.2 pair keeps its _high_noise / _low_noise ending, by which the app knows the two belong together
+    const half = family === 'wan22' ? /^(.*[^-_ ])[-_ ]+(high|low)[-_ ]?noise$/i.exec(String(name).replace(/\.safetensors$/i, '').trim()) : null;
+    const slug = slugify(half ? half[1] : String(name || '').replace(/\.safetensors$/i, ''));
+    const base = half ? `${slug}_${half[2].toLowerCase()}_noise` : slug;
     const d = await dirs();
     if (!d.output) throw err(503, 'ComfyUI\'s output folder is unknown. Set "comfyOutputDir" in config.local.json.');
     const dir = path.join(d.output, 'loras', 'concept', family);
-    const to = path.join(dir, `${slug}.safetensors`);
-    if (fs.existsSync(to) && !replace) throw err(409, `There is already a LoRA called "${slug}" for ${FAMILIES[family]}.`);
+    const to = path.join(dir, `${base}.safetensors`);
+    if (fs.existsSync(to) && !replace) throw err(409, `There is already a LoRA called "${base}" for ${FAMILIES[family]}.`);
     if (trainer?.busySlugs?.().has(slug)) throw err(409, `"${slug}" is in the training queue. Pick another name.`);
     const madeDir = !fs.existsSync(dir);
     fs.mkdirSync(dir, { recursive: true });
@@ -231,9 +234,11 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, prefs = null, traine
     });
     if (!looksLikeSafetensors(head)) { fs.rmSync(tmp, { force: true }); dropDir(); throw err(400, 'That is not a .safetensors LoRA file'); }
     fs.renameSync(tmp, to);
-    meta.put({ family, slug, name: slug.replace(/-/g, ' '), kind: null, trigger: null, steps: null, settings: null, source: 'imported', state: 'done', files: [`concept/${family}/${slug}.safetensors`] });
-    log(`loras: added concept/${family}/${slug}.safetensors (${Math.round(size / 1e6)} MB)`);
-    return { file: `concept/${family}/${slug}.safetensors`, size };
+    const rel = `concept/${family}/${base}.safetensors`, old = half ? meta.get(family, slug) : null;
+    const files = [...new Set([...(old?.source === 'imported' ? old.files || [] : []), rel])].sort();
+    meta.put({ family, slug, name: slug.replace(/-/g, ' '), kind: null, trigger: null, steps: null, settings: null, source: 'imported', state: 'done', files });
+    log(`loras: added ${rel} (${Math.round(size / 1e6)} MB)`);
+    return { file: rel, size };
   }
 
   /** Keep one checkpoint: it becomes the LoRA (main name), every other checkpoint is deleted. */

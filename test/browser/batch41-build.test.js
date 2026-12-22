@@ -51,9 +51,11 @@ test('the Build tab sits with Library, Train and Queue, and starts empty with an
 
 test('type -> starting picture (the + sheet) -> name, rare trigger, class word -> plan', async () => {
   await page.click('[data-act="lb-new"]');
-  await page.waitForSelector('select.lb-kind');
-  const types = await page.$$eval("select.lb-kind option", (o) => o.map((x) => x.textContent.split(':')[0].trim()));
-  assert.equal(await page.$eval('select.lb-kind', (x) => x.value), 'character', 'Character is the default'); assert.ok((await page.textContent('.lb-kindhint')).length > 10);
+  await page.waitForSelector('.lb-kind');
+  await page.click('.lb-kind .dd-btn');
+  const types = await page.$$eval('.dd-pop .dd-opt', (o) => o.map((x) => x.firstChild.textContent));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$eval('.lb-kind', (x) => x.value), 'character', 'Character is the default'); assert.ok((await page.textContent('.lb-kindhint')).length > 10);
   assert.deepEqual(types, ['Character', 'Style / rendering look', 'Theme / design language', 'Environment / location', 'Architecture', 'Mood / lighting', 'Hard-surface asset collection', 'Concept (pose, action, effect)']);
   await page.click('[data-act="lb-type-next"]');
   await page.waitForSelector('[data-step="pictures"]');
@@ -77,14 +79,14 @@ test('type -> starting picture (the + sheet) -> name, rare trigger, class word -
   await page.click('[data-act="lb-pictures-next"]');
   // batch 49: a character first gets a clean start (same person, plain background); the others are made from it
   await page.waitForSelector('[data-step="base"]', { timeout: 15000 });
-  assert.match(await page.textContent('[data-step="base"]'), /Same person, no room/);
+  assert.match(await page.textContent('[data-step="base"]'), /Same robot, no room/);
   await page.waitForFunction(() => !document.querySelector('[data-act="lb-base-use"]')?.disabled, null, { timeout: 20000 });
   const base = await app(() => window.conceptApp.loraManager.builder.p.vars.filter((v) => v.cat === 'base').map((v) => ({ round: v.round, preset: v.preset, prompt: v.prompt })));
   assert.ok(base.length >= 1 && base.length <= 3, 'the grey check may remake the solid-colour test picture (up to 2 more)'); assert.equal(base[0].round, 0); assert.match(base[0].prompt, /neutral mid-grey studio background[^]*no furniture, no props/);
   await page.click('[data-act="lb-base-use"]');
   await page.waitForSelector('[data-step="plan"]');
   assert.ok(await app(() => window.conceptApp.loraManager.builder.p.baseImg?.filename), 'the clean start is the base of the rest');
-  assert.deepEqual(await page.$$eval('.lb-chip[data-change]', (b) => b.map((x) => x.textContent.trim())), ['New angle', 'New pose', 'New place', 'New outfit', 'New light', 'Expression']);
+  assert.deepEqual(await page.$$eval('.lb-chip[data-change]', (b) => b.map((x) => x.textContent.trim())), ['New angle', 'New pose', 'New place', 'New outfit', 'New light', 'Close-ups'], 'a robot has close-ups instead of expressions');
   assert.ok(await page.$('.lb-cleanbig img'), 'the clean start is shown big on the plan screen');
   assert.match(await page.textContent('.lb-see'), /What I see/);
   assert.equal(await page.$$eval('.lb-see .lb-chip', (c) => c.length), 2);
@@ -189,7 +191,7 @@ test('every field of the builder has an ⓘ with what it is, an example and what
     const r = await page.evaluate((st) => {
       const root = document.querySelector(`[data-step="${st}"]`);
       const bad = [];
-      for (const el of root.querySelectorAll('input.lt-input, select.lt-input, textarea.lt-input, .lb-stepper')) {
+      for (const el of root.querySelectorAll('input.lt-input, select.lt-input, .dd, textarea.lt-input, .lb-stepper')) {
         const row = el.closest('.lb-plan-row');
         const label = row ? row : el.previousElementSibling?.classList.contains('lt-label') ? el.previousElementSibling : (el.previousElementSibling?.previousElementSibling?.classList.contains('lt-label') ? el.previousElementSibling.previousElementSibling : null);
         if (!label?.querySelector('.info-btn')) bad.push(el.getAttribute('aria-label') || el.className);

@@ -971,6 +971,8 @@ body.node-view-on #btn-import-media { display: none; }
 .dd-pop { position: fixed; z-index: 130; left: 0; top: 0; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--r-xl); box-shadow: var(--c-shadow); padding: 8px; }
 .dd-list { display: grid; gap: 6px; }
 .dd-opt { min-height: 38px; padding: 0 12px; border-radius: var(--r-md); border: 1px solid var(--c-border); background: transparent; color: var(--c-node-fg); font: 600 13px/1.2 Inter, sans-serif; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd-opt small { display: block; padding: 3px 0 6px; font-size: 12px; font-weight: 400; line-height: 1.3; color: var(--c-muted); white-space: normal; }
+.dd-opt:has(small) { padding-top: 8px; }
 .dd-opt:hover { background: var(--c-card); color: var(--c-fg); }
 .dd-opt[aria-selected="true"] { background: var(--c-selected); color: var(--c-fg); border-color: var(--c-fg); }
 /* where the old selects sat */
@@ -1366,7 +1368,7 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .lm-body > * { min-width: 0; }
 .lm-search input { flex: 1; min-width: 0; width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--text); font-size: 15px; }
 .lm-chips { max-width: 100%; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 4px; scrollbar-width: none; }
-.lm-chip { flex: none; padding: 8px 14px; border-radius: 999px; border: 0; background: #242528; color: #d6d6da; font-size: 13.5px; cursor: pointer; }
+.lm-chip { flex: none; min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 0; background: #242528; color: #d6d6da; font-size: 13.5px; cursor: pointer; }
 .lm-chip.on { background: #0d8bf0; color: #fff; }
 .lm-sec { margin-top: 14px; display: grid; gap: 8px; }
 .lm-sec-h { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 2px; border: 0; background: none; color: var(--text); font-size: 14px; cursor: pointer; text-align: left; }
@@ -1444,10 +1446,10 @@ body.lora-on #panel, body.lora-on #results, body.lora-on .actionbar, body.lora-o
 .lm-jobs { display: grid; gap: 8px; }
 .lm-job { background: #242528; border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
 .lm-job-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.lm-chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #34353a; color: #d6d6da; flex: none; }
-.lm-chip[data-state="training"], .lm-chip[data-state="starting"] { background: #0d3a63; color: #9fd0ff; }
-.lm-chip[data-state="done"] { background: #173d22; color: #8fe0a5; }
-.lm-chip[data-state="error"], .lm-chip[data-state="interrupted"] { background: #4a1d1d; color: #ffaaa5; }
+.lm-state { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #34353a; color: #d6d6da; flex: none; }
+.lm-state[data-state="training"], .lm-state[data-state="starting"] { background: #0d3a63; color: #9fd0ff; }
+.lm-state[data-state="done"] { background: #173d22; color: #8fe0a5; }
+.lm-state[data-state="error"], .lm-state[data-state="interrupted"] { background: #4a1d1d; color: #ffaaa5; }
 .lm-prog { margin-top: 2px; padding: 10px 12px; }
 .lm-log pre { white-space: pre-wrap; font-size: 11.5px; max-height: 220px; overflow: auto; background: #18181a; padding: 8px; border-radius: 8px; }
 .lm-job-btns { display: flex; justify-content: flex-end; gap: 6px; }
@@ -1854,12 +1856,16 @@ button.lb-seg:disabled { cursor: default; }
 /* ==== Batch 54 ==== */
 /* the LoRA type: one dropdown */
 .lb-kind { width: 100%; }
+.lb-kind .dd-btn, .lm-import .dd-btn { height: 46px; background: #232427; border-color: #34353a; font-size: 15px; }
+.lm-field .dd-btn { height: 42px; background: #232427; border-color: #34353a; font-size: 15px; }
+.lb-kind .dd-text, .lm-import .dd-text, .lm-field .dd-text { line-height: 1.3; } /* 1 cut the tail of a "g" */
 .lb-kindhint { margin-top: 8px; }
 /* tapping a build picture opens it big */
 .lb-tap { cursor: pointer; }
 .lb-tile.lb-tap { cursor: zoom-in; }
 .lb-tile .lb-from { font-style: normal; opacity: .85; }
 .lb-flag { position: absolute; left: 4px; top: 4px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; line-height: 1.2; border-radius: 999px; padding: 2px 8px; }
+.lb-pt .lb-flag { font-size: 10px; padding: 1px 5px; }
 .lb-flag.soft { background: #6b5b1a; }
 .lb-badges span.soft { background: #6b5b1acc; }
 .lb-stage { background-size: contain; background-position: center; background-repeat: no-repeat; cursor: zoom-in; }
