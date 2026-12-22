@@ -333,7 +333,11 @@ export class Editor {
     const t = this.stage.T;
     let id = this.timeline.selected;
     if (!id) id = this.doc.video[M.clipAt(this.doc, t)]?.id;
-    if (!id || !M.split(this.doc, id, t)) return toast('Move the playhead inside the clip first');
+    if (!id || !M.split(this.doc, id, t)) {
+      const c = id && this.doc.video.find((x) => x.id === id);
+      const inside = c && t - c.start >= M.MIN_LEN && c.start + c.len - t >= M.MIN_LEN; // only a crossfade refuses there
+      return toast(inside ? 'Move the line further from the crossfade to split here' : 'Move the playhead inside the clip first');
+    }
     this.commit('split clip');
   }
 
