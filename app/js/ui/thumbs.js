@@ -3,7 +3,7 @@
 // are reused by item key so progress updates don't flicker.
 import { h } from './dom.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
-import { fileLabel, fileKind } from '../lib/outputs.js';
+import { fileLabel, fileKind, mainFile, partCount, resultName } from '../lib/outputs.js';
 
 /** modelThumbs (ui/model-thumbs.js): 3D tiles get a rendered preview still. */
 export function renderThumbs(container, items, onOpen, modelThumbs) {
@@ -25,29 +25,37 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
     el.classList.toggle('rank-best', !!(it.rank?.best || it.review?.best)); el.classList.toggle('rank-flag', flag);
     el.classList.toggle('rank-score', !!it.review);
     const img = el.querySelector('img');
-    if (it.image && !img.getAttribute('src')) img.src = viewUrl(it.image, { thumb: true });
+    const main = mainOf(it); // the video, sound or 3D model it stands for (null: a picture)
+    el.setAttribute('aria-label', `${resultName({ ...asEntry(it), prompt: it.meta?.prompt })}${it.status === 'done' ? '' : `, ${STATUS[it.status] || it.status}`}`);
+    if (it.image && !main && !img.getAttribute('src')) img.src = viewUrl(it.image, { thumb: true });
     // Videos, audio and 3D: the PC's premade frame / waveform / still (server/posters.js); the old way when it has none.
-    const f = it.status === 'done' && !it.image ? it.files?.[0] : null;
+    const f = it.status === 'done' ? main : null;
     if (f && !el._poster && (['video', 'audio'].includes(fileKind(f)) || /\.(glb|gltf)$/i.test(f.filename || '')) && (f.type || 'output') === 'output') {
       el._poster = true;
       img.addEventListener('error', () => { img.removeAttribute('src'); if (modelThumbs && !el._thumb) modelThumbs.attach(el, img, f, it.meta?.parent?.image || refImage(it.meta?.reference)); }, { once: true });
       img.src = posterUrl(f, { v: f.v ?? it.meta?.promptId ?? it.key });
-    } else if (modelThumbs && it.status === 'done' && !it.image && it.files?.length && !el._thumb && !el._poster) modelThumbs.attach(el, img, it.files[0], it.meta?.parent?.image || refImage(it.meta?.reference));
+    } else if (modelThumbs && f && !el._thumb && !el._poster) modelThumbs.attach(el, img, f, it.meta?.parent?.image || refImage(it.meta?.reference));
     el.querySelector('.thumb-fill').style.width = `${Math.round((it.progress || 0) * 100)}%`;
     el.querySelector('.thumb-label').textContent = {
       submitting: '…', queued: 'queued', running: `${Math.round((it.progress || 0) * 100)}%`,
       error: 'failed', cancelled: 'cancelled', done: doneLabel(it, flag),
     }[it.status] ?? '';
+    if (f && partCount(asEntry(it)) > 1 && !el.querySelector('.thumb-count')) el.append(h('span.thumb-count', {}, String(partCount(asEntry(it)))));
     if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
   });
   for (const [k, el] of existing) if (!keep.has(k)) el.remove();
 }
 
+/** A session item in the shape of a History entry (lib/outputs.js reads those). */
+export const asEntry = (it) => ({ images: it.image ? [it.image, ...(it.extraImages || [])] : [], files: it.files || [], favorite: it.favorite });
+const mainOf = (it) => mainFile(asEntry(it));
+const STATUS = { submitting: 'waiting', error: 'failed' };
+
 /** Batch 42: the tile's status / file classes, leaving every other class (3D / video marks) alone. */
 export function setStatusClasses(el, it) {
   for (const c of [...el.classList]) if (c.startsWith('s-')) el.classList.remove(c);
   el.classList.add('thumb', `s-${it.status}`);
-  el.classList.toggle('is-file', !!(it.files?.length && !it.image));
+  el.classList.toggle('is-file', !!mainOf(it));
 }
 
 /** A finished tile's corner label: Qwen's verdict first, then favorite, then the file kind. */
@@ -56,7 +64,7 @@ function doneLabel(it, flag) {
   if (it.rank?.best) return 'best';
   if (flag && it.rank) return `⚠ ${it.rank.tag || ''}`.trim();
   if (it.favorite) return '★';
-  return !it.image && it.files?.length ? fileLabel(it.files[0]) : '';
+  return mainOf(it) ? fileLabel(mainOf(it)) : '';
 }
 
 /** The job's source picture (first LoadImage reference) as a /view ref, if any. */

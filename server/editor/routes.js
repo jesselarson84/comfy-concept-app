@@ -83,7 +83,7 @@ export function createEditor({ cfg, ffmpeg, history, filer, projects, outputDirO
         if ((await allowed(req, sources)).includes(false)) return json(res, 403, { error: 'Closed in Kid mode' }), true;
         return json(res, 202, exporter.start(b.doc, b.titles)), true;
       }
-      if (p === '/api/editor/export/cancel' && req.method === 'POST') return json(res, 200, exporter.cancel()), true;
+      if (p === '/api/editor/export/cancel' && req.method === 'POST') { exporter.cancel(); await exporter.idle(); return json(res, 200, exporter.status()), true; } // answered once ffmpeg has stopped: Export works again right away
       return json(res, 404, { error: 'Unknown API route' }), true;
     } catch (e) {
       if (!e.status || e.status >= 500) log(`editor ${req.method} ${p}:`, e.stack || e.message);

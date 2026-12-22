@@ -10,10 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { sanitize, layout, transAfter, prevOnTrack, frameSize } from '../../app/js/lib/edit-model.js';
-import { probeOf, probe } from './media.js';
+import { sanitize, layout, transAfter, prevOnTrack, frameSize, heard } from '../../app/js/lib/edit-model.js';
+import { probeOf, probe, OVER_BLACK } from './media.js';
 
 const FPS = 30;
+const SEGMENT_V = 2; // part of a clip copy's cache key: raise it when segmentArgs makes them differently
+// Players read a HD file without colour tags as BT.709, so everything is made that way and says so.
+const BT709 = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
 const err = (status, message) => Object.assign(new Error(message), { status });
 const f3 = (x) => Number(x).toFixed(3);
 
@@ -21,16 +24,21 @@ const f3 = (x) => Number(x).toFixed(3);
 export function segmentArgs(clip, src, meta, [W, H], out, nvenc) {
   const image = clip.kind === 'image';
   const len = f3(clip.len);
-  const vf = [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2`, `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`, 'setsar=1', `fps=${FPS}`, 'tpad=stop_mode=clone:stop_duration=2', 'format=yuv420p'].join(',');
+  // A video that says it is of another kind (BT.601, BT.2020, RGB) is converted; one that says nothing stays as it is.
+  const convert = image || (meta.matrix && meta.matrix !== 'bt709');
+  const fit = [`scale=${W}:${H}:force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv${convert ? ':out_color_matrix=bt709' : ''}`, 'format=yuv420p', `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`, 'setsar=1'];
+  // A picture is read and scaled once and that one frame repeated; a video's last frame is held while its sound goes on.
+  const vf = (image ? [OVER_BLACK, ...fit, 'loop=loop=-1:size=1:start=0', `fps=${FPS}`, `setpts=N/${FPS}/TB`, `trim=duration=${len}`]
+    : [...fit, `fps=${FPS}`, `tpad=stop_mode=clone:stop_duration=${len}`]).join(',');
   const fades = [clip.fi > 0 ? `afade=t=in:d=${f3(Math.min(clip.fi, clip.len))}` : null, clip.fo > 0 ? `afade=t=out:st=${f3(Math.max(0, clip.len - clip.fo))}:d=${f3(Math.min(clip.fo, clip.len))}` : null].filter(Boolean);
   const sound = !image && meta.audio && clip.vol > 0;
   const af = [...(sound ? [`volume=${f3(clip.vol)}`, ...fades] : []), 'apad'].join(',');
   return ['-v', 'error', '-y',
-    ...(image ? ['-loop', '1', '-framerate', String(FPS), '-t', len] : ['-ss', f3(clip.in), '-t', f3(clip.len + 0.5)]), '-i', src,
+    ...(image ? [] : ['-ss', f3(clip.in), '-t', f3(clip.len + 0.5)]), '-i', src,
     ...(sound ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
-    '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a:0', '-vf', vf, '-af', af, '-t', len,
+    '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a:0', '-vf', vf, '-af', af, '-r', String(FPS), '-t', len,
     ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '18', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17']),
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '256k', '-movflags', '+faststart', out];
+    '-pix_fmt', 'yuv420p', ...BT709, '-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '256k', '-movflags', '+faststart', out];
 }
 
 /**
@@ -42,7 +50,7 @@ export function segmentArgs(clip, src, meta, [W, H], out, nvenc) {
  */
 export function joinGraph(doc, segments, titles, music) {
   const { total } = layout(doc), [W, H] = frameSize(doc);
-  const inputs = [], graph = [`color=c=black:s=${W}x${H}:r=${FPS}:d=${f3(total)},format=yuv420p[base]`, `anullsrc=r=48000:cl=stereo,atrim=0:${f3(total)}[silence]`];
+  const inputs = [], graph = [`color=c=black:s=${W}x${H}:r=${FPS}:d=${f3(total)},format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv[base]`, `anullsrc=r=48000:cl=stereo,atrim=0:${f3(total)}[silence]`];
   for (const s of segments) inputs.push('-i', s);
   let v = 'base';
   const mix = [];
@@ -73,10 +81,11 @@ export function joinGraph(doc, segments, titles, music) {
     v = `t${i}`; n++;
   }
   for (const [i, m] of music.entries()) {
-    inputs.push('-ss', f3(m.in), '-t', f3(m.len), '-i', m.file);
+    const { len, fi, fo } = heard(m, total);
+    inputs.push('-ss', f3(m.in), '-t', f3(len), '-i', m.file);
     const f = [`aresample=48000`, `aformat=channel_layouts=stereo`, `volume=${f3(m.vol)}`,
-      ...(m.fi > 0 ? [`afade=t=in:d=${f3(Math.min(m.fi, m.len))}`] : []),
-      ...(m.fo > 0 ? [`afade=t=out:st=${f3(Math.max(0, Math.min(m.len, total - m.start) - m.fo))}:d=${f3(m.fo)}`] : []),
+      ...(fi > 0 ? [`afade=t=in:d=${f3(fi)}`] : []),
+      ...(fo > 0 ? [`afade=t=out:st=${f3(len - fo)}:d=${f3(fo)}`] : []),
       `adelay=${Math.round(m.start * 1000)}:all=1`];
     graph.push(`[${n}:a]${f.join(',')}[m${i}]`);
     mix.push(`[m${i}]`); n++;
@@ -96,7 +105,7 @@ export function joinArgs(doc, segments, titles, music, out, nvenc, script = null
   const { inputs, graph, total } = joinGraph(doc, segments, titles, music);
   return ['-v', 'error', '-y', ...inputs, ...(script ? [scriptFlag(ffMajor), script] : ['-filter_complex', graph]), '-map', '[vout]', '-map', '[aout]', '-t', f3(total),
     ...(nvenc ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19']),
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out];
+    '-pix_fmt', 'yuv420p', ...BT709, '-c:a', 'aac', '-ar', '48000', '-b:a', '192k', '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', out];
 }
 
 /** How a graph file is passed: -/filter_complex on ffmpeg 7+ (-filter_complex_script is gone in 8+), the old option before 7. */
@@ -139,7 +148,7 @@ export function createExporter({ dataDir, ffmpeg = 'ffmpeg', media, store, histo
   /** make(nvenc) -> args; falls back to the processor's encoder when the card's fails. */
   async function encode(j, make, onTime, cwd) {
     if (nvenc) {
-      try { return await ff(j, make(true), onTime, cwd); } catch (e) { if (!/nvenc|No capable devices|Unknown encoder|CUDA/i.test(e.stderr || '')) throw e; nvenc = false; }
+      try { return await ff(j, make(true), onTime, cwd); } catch (e) { if (!/nvenc|No capable devices|Unknown encoder|Unrecognized option|CUDA/i.test(e.stderr || '')) throw e; nvenc = false; }
     }
     return ff(j, make(false), onTime, cwd);
   }
@@ -154,12 +163,19 @@ export function createExporter({ dataDir, ffmpeg = 'ffmpeg', media, store, histo
       job.step = `Preparing clip ${i + 1} of ${doc.video.length}`;
       const s = await media.source(c.src);
       if (!s) throw err(409, `Clip ${i + 1} is missing: its file is gone from the PC. Delete it from the timeline and export again.`);
-      const key = crypto.createHash('sha1').update(JSON.stringify([s.key, c.kind, c.in, c.len, c.vol, c.fi, c.fo, size])).digest('hex');
+      const key = crypto.createHash('sha1').update(JSON.stringify([SEGMENT_V, s.key, c.kind, c.in, c.len, c.vol, c.fi, c.fo, size])).digest('hex');
       const out = path.join(cache, `${key}.mp4`);
       if (!fs.existsSync(out)) {
-        const meta = await probe(ffprobe, s.src);
         const tmp = path.join(cache, `${key}.tmp.mp4`);
-        await encode(job, (nv) => segmentArgs(c, s.src, meta, size, tmp, nv));
+        try {
+          const meta = await probe(ffprobe, s.src);
+          await encode(job, (nv) => segmentArgs(c, s.src, meta, size, tmp, nv));
+        } catch (e) {
+          fs.rmSync(tmp, { force: true });
+          // no ffmpeg, or a full disk: not this file's fault
+          if (job.cancelled || e.code === 'ENOENT' || /No space left/i.test(e.stderr || '')) throw e;
+          throw Object.assign(err(422, `"${c.src.name}" could not be read. Take it out or replace it.`), { stderr: e.stderr });
+        }
         fs.renameSync(tmp, out);
       } else fs.utimesSync(out, new Date(), new Date());
       segments.push(path.basename(out)); // joined from the cache folder: short names keep the command line short

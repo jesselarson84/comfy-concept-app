@@ -18,6 +18,8 @@ const floorOf = (max) => Math.min(MIN_LEN, max);
 export const IMAGE_LEN = 4;
 export const PAD = 0.5; // the preview copy starts with 0.5 s of its first picture (pre-roll room)
 export const TRANS_D = 0.6;
+const MIN_TRANS = 0.05; // seconds two clips must overlap to count as a transition
+const MIN_TEXT = 0.5;
 export const MAX_TRACKS = 4;
 export const ASPECTS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '21:9': [21, 9] };
 export const RESOLUTIONS = [720, 1080];
@@ -27,6 +29,8 @@ const round = (x) => Math.round(x * 1000) / 1000;
 export const uid = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const str = (v, n) => String(v ?? '').slice(0, n);
 const end = (c) => c.start + c.len;
+/** Seconds clip a still plays after clip b has started. */
+const overlap = (a, b) => (a && b ? Math.max(0, round(end(a) - b.start)) : 0);
 
 /** Width x height of the finished video: res is the shorter side (1080p), both even. */
 export function frameSize(doc) {
@@ -46,13 +50,15 @@ export const onTrack = (list, track) => list.filter((c) => c.track === track).so
 const overlapWanted = (a, b) => {
   if (!a.trans) return 0;
   const d = Math.min(a.trans.d, a.len / 2, b.len / 2);
-  return d > 0.04 ? d : 0;
+  return d >= MIN_TRANS ? d : 0;
 };
 
 /**
  * Put every track in order: no overlaps (a later clip is pushed along), and a
  * transition only between two clips that touch. A clip without a start (a new
  * one, or an edit from before there were gaps) goes after the last one.
+ * Doing it again changes nothing: the PC arranges what it is sent once more, so
+ * the screen and the export would otherwise disagree.
  */
 function arrange(list, video) {
   for (let t = 0; t < MAX_TRACKS; t++) {
@@ -71,29 +77,46 @@ function arrange(list, video) {
       if (!b) { if (video) a.trans = null; break; }
       const want = video ? overlapWanted(a, b) : 0;
       if (b.start < end(a) - want - 0.001) b.start = round(end(a) - want);
-      else if (video && b.start > end(a) - want + 0.02) a.trans = null;
+      else if (video && b.start > end(a) - want + 0.02) {
+        // they overlap less than the transition asks: it gets as short as the overlap is
+        const left = overlap(a, b);
+        if (left >= MIN_TRANS) a.trans.d = left;
+        else { a.trans = null; if (left > 0.001) b.start = round(end(a)); }
+      }
     }
   }
   return list.sort((a, b) => a.track - b.track || a.start - b.start);
+}
+
+/** Which part of its source a clip shows: rounded before it is limited, so a second pass gives the same. */
+function span(c, imageLen = null) {
+  const image = imageLen !== null;
+  const max = image ? 600 : round(num(c.max, TINY, 36000, 36000));
+  const inn = image ? 0 : round(num(c.in, 0, Math.max(0, max - floorOf(max)), 0));
+  return { max, inn, len: round(num(c.len, Math.min(MIN_LEN, max - inn), max - inn, image ? imageLen : max - inn)) };
+}
+
+/** Fades that fit in `len` seconds: fade in first, fade out gets what is left. */
+export function fadesIn(fi, fo, len) {
+  const a = Math.min(fi, len);
+  return { fi: a, fo: Math.min(fo, round(Math.max(0, len - a))) };
 }
 
 /** A document from anywhere (client, disk) with only known fields in their allowed ranges. */
 export function sanitize(d = {}) {
   const video = (Array.isArray(d.video) ? d.video : []).filter(okSrc).slice(0, 500).map((c) => {
     const kind = c.kind === 'image' ? 'image' : 'video';
-    const max = kind === 'image' ? 600 : num(c.max, TINY, 36000, 36000);
-    const inn = kind === 'image' ? 0 : num(c.in, 0, Math.max(0, max - floorOf(max)), 0);
-    const len = num(c.len, Math.min(MIN_LEN, max - inn), Math.max(floorOf(max), max - inn), kind === 'image' ? IMAGE_LEN : max - inn);
-    const t = c.trans && (c.trans.type === 'fade' || c.trans.type === 'black') ? { type: c.trans.type, d: num(c.trans.d, 0.1, 3, TRANS_D) } : null;
-    return { id: str(c.id, 40) || uid('c'), kind, src: cleanSrc(c.src), track: trackNo(c.track), start: num(c.start, 0, 36000, null), in: round(inn), len: round(len), max: round(max), vol: num(c.vol, 0, 2, 1), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 0), trans: t };
+    const { max, inn, len } = span(c, kind === 'image' ? IMAGE_LEN : null);
+    const t = c.trans && (c.trans.type === 'fade' || c.trans.type === 'black') ? { type: c.trans.type, d: num(c.trans.d, MIN_TRANS, 3, TRANS_D) } : null;
+    const start = num(c.start, 0, 36000, null);
+    return { id: str(c.id, 40) || uid('c'), kind, src: cleanSrc(c.src), track: trackNo(c.track), start: start === null ? null : round(start), in: inn, len, max, vol: num(c.vol, 0, 2, 1), ...fadesIn(num(c.fi, 0, 10, 0), num(c.fo, 0, 10, 0), len), trans: t };
   });
   const music = (Array.isArray(d.music) ? d.music : []).filter(okSrc).slice(0, 100).map((c) => {
-    const max = num(c.max, TINY, 36000, 36000);
-    const inn = num(c.in, 0, Math.max(0, max - floorOf(max)), 0);
-    return { id: str(c.id, 40) || uid('m'), src: cleanSrc(c.src), track: trackNo(c.track), start: round(num(c.start, 0, 36000, 0)), in: round(inn), len: round(num(c.len, Math.min(MIN_LEN, max - inn), Math.max(floorOf(max), max - inn), max - inn)), max: round(max), vol: num(c.vol, 0, 2, 0.8), fi: num(c.fi, 0, 10, 0), fo: num(c.fo, 0, 10, 1) };
+    const { max, inn, len } = span(c);
+    return { id: str(c.id, 40) || uid('m'), src: cleanSrc(c.src), track: trackNo(c.track), start: round(num(c.start, 0, 36000, 0)), in: inn, len, max, vol: num(c.vol, 0, 2, 0.8), ...fadesIn(num(c.fi, 0, 10, 0), num(c.fo, 0, 10, 1), len) };
   });
   const text = (Array.isArray(d.text) ? d.text : []).filter((t) => t && String(t.text || '').trim()).slice(0, 100).map((t) => (
-    { id: str(t.id, 40) || uid('t'), start: round(num(t.start, 0, 36000, 0)), len: round(num(t.len, 0.5, 600, 3)), text: str(t.text, 200), pos: ['top', 'center', 'bottom'].includes(t.pos) ? t.pos : 'bottom' }
+    { id: str(t.id, 40) || uid('t'), start: round(num(t.start, 0, 36000, 0)), len: round(num(t.len, MIN_TEXT, 600, 3)), text: str(t.text, 200), pos: ['top', 'center', 'bottom'].includes(t.pos) ? t.pos : 'bottom' }
   )).sort((a, b) => a.start - b.start);
   return { v: 1, id: str(d.id, 40), name: str(d.name, 80).trim() || 'New edit', project: d.project ? str(d.project, 40) : null, folder: str(d.folder, 500), aspect: ASPECTS[d.aspect] ? d.aspect : '16:9', res: RESOLUTIONS.includes(d.res) ? d.res : 1080, video: arrange(video, true), music: arrange(music, false), text };
 }
@@ -135,6 +158,12 @@ export function setTransition(doc, id, type, d = TRANS_D) {
 export function layout(doc) {
   const ends = doc.video.length ? doc.video.map(end) : [...doc.music, ...doc.text].map(end);
   return { starts: doc.video.map((c) => c.start), total: round(Math.max(0, ...ends)) };
+}
+
+/** What is heard of a music clip in a video of `total` seconds: { len, fi, fo } (it is cut at the end). */
+export function heard(m, total) {
+  const len = Math.max(0, Math.min(m.len, total - m.start));
+  return { len, ...fadesIn(m.fi, m.fo, len) };
 }
 
 /** Video clips on screen or sounding at time t, bottom track first (two of a track in a transition). */
@@ -197,13 +226,15 @@ export function musicClip(m, start = 0) {
 
 export const trackOf = (doc, id) => ['video', 'music', 'text'].find((k) => doc[k].some((c) => c.id === id)) || null;
 
-/** Cut the clip in two at time t. Returns the second half's id, or null when t is too close to an end. */
+/** Cut the clip in two at time t. Returns the second half's id, or null when t is too close to an end
+ *  or to a crossfade (each half must be at least twice as long as its crossfade, or later clips would move). */
 export function split(doc, id, t) {
   const track = trackOf(doc, id);
   if (!track) return null;
   const i = doc[track].findIndex((c) => c.id === id), c = doc[track][i];
-  const at = t - c.start;
-  if (at < MIN_LEN || c.len - at < MIN_LEN) return null;
+  const at = round(t - c.start), min = track === 'text' ? MIN_TEXT : MIN_LEN;
+  if (at < min || c.len - at < min) return null;
+  if (track === 'video' && (at < 2 * overlap(prevOnTrack(doc.video, c), c) || c.len - at < 2 * overlap(c, nextOnTrack(doc.video, c)))) return null;
   const b = { ...structuredClone(c), id: uid(track[0]), start: round(c.start + at), len: round(c.len - at) };
   if (track !== 'text') {
     if (track === 'music' || c.kind === 'video') b.in = round(c.in + at);
@@ -257,34 +288,48 @@ export function moveClip(doc, id, track, start) {
 /**
  * Drag a white end: edge 'l' or 'r', dt = seconds the finger moved (right is +),
  * from the clip as it was when the drag started. It stops at the clip next to it.
+ * A crossfade at the dragged end gets shorter with it, and is gone once the clips
+ * only touch (dragging back in the same drag brings it back). A clip never gets shorter
+ * than twice the crossfade at its other end. So no other clip ever moves.
  */
 export function trim(doc, id, edge, dt, from) {
   const track = trackOf(doc, id);
   if (!track) return;
   const c = doc[track].find((x) => x.id === id);
   if (track === 'text') {
-    if (edge === 'l') { const d = Math.max(-from.start, Math.min(from.len - 0.5, dt)); c.start = round(from.start + d); c.len = round(from.len - d); }
-    else c.len = round(Math.max(0.5, Math.min(600, from.len + dt)));
+    if (edge === 'l') { const d = Math.max(-from.start, Math.min(from.len - MIN_TEXT, dt)); c.start = round(from.start + d); c.len = round(from.len - d); }
+    else c.len = round(Math.max(MIN_TEXT, Math.min(600, from.len + dt)));
     return;
   }
-  const image = track === 'video' && c.kind === 'image';
+  const video = track === 'video', image = video && c.kind === 'image';
   const others = onTrack(doc[track], c.track).filter((x) => x.id !== id);
+  const before = others.filter((x) => x.start < from.start).at(-1), next = others.find((x) => x.start > from.start);
+  const ovIn = video ? overlap(before, from) : 0, ovOut = video ? overlap(from, next) : 0;
+  const shorter = (tr, left) => (tr && left >= MIN_TRANS ? { ...tr, d: Math.min(tr.d, left) } : null);
   if (edge === 'r') {
-    const next = others.find((x) => x.start > from.start);
     let max = image ? 600 : from.max - from.in;
-    if (next) max = Math.min(max, next.start - from.start + (track === 'video' && c.trans ? overlapWanted({ ...c, len: from.len }, next) : 0));
-    c.len = round(Math.max(Math.min(MIN_LEN, max), Math.min(max, from.len + dt)));
-    if (track === 'video' && next && from.start + c.len < next.start - 0.02) c.trans = null;
+    if (next) max = Math.min(max, next.start - from.start + ovOut);
+    const min = Math.min(from.len, Math.max(MIN_LEN, 2 * ovIn));
+    let len = round(Math.max(min, Math.min(max, from.len + dt)));
+    if (ovOut) {
+      const touch = round(next.start - from.start);
+      if (len > touch && len < touch + MIN_TRANS) len = touch >= min ? touch : round(touch + MIN_TRANS);
+      c.trans = shorter(from.trans, round(len - touch));
+    }
+    c.len = len;
     return;
   }
-  const before = others.filter((x) => x.start < from.start).at(-1);
-  const floor = before ? Math.min(from.start, end(before)) : 0;
-  const lo = Math.max(image ? from.len - 600 : -from.in, floor - from.start);
-  const d = Math.max(lo, Math.min(from.len - Math.min(MIN_LEN, from.len), dt));
+  if (before && !('transIn' in from)) from.transIn = before.trans; // as it was when the drag started
+  const lo = Math.max(image ? from.len - 600 : -from.in, (before ? Math.min(from.start, end(before)) : 0) - from.start);
+  const hi = from.len - Math.min(from.len, Math.max(MIN_LEN, 2 * ovOut));
+  let d = round(Math.max(lo, Math.min(hi, dt)));
+  if (ovIn) {
+    if (d < ovIn && d > ovIn - MIN_TRANS) d = ovIn <= hi ? ovIn : round(ovIn - MIN_TRANS);
+    before.trans = shorter(from.transIn, round(ovIn - d));
+  }
   c.len = round(from.len - d);
   c.start = round(from.start + d);
   if (!image) c.in = round(from.in + d);
-  if (track === 'video' && before && d > 0.02) before.trans = null;
 }
 
 /** Small facts for the Edits list and Files. */

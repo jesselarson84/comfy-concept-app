@@ -101,7 +101,7 @@ test('Favorite from the menu: a star by the count, saved on the PC; tapping agai
   await page.waitForSelector('.viewer-fav:not([hidden])');
   await page.waitForFunction(async (id) => (await (await fetch('/api/history?favorites=1')).json()).sessions.flatMap((x) => x.entries).some((e) => e.id === id), ids.a);
   await page.click('.viewer [data-act="more"]');
-  assert.match(await page.textContent('.amenu [data-act="favorite"]'), /Remove from favorites/);
+  assert.match(await page.textContent('.amenu [data-act="favorite"]'), /Remove from Favorites/);
   await page.click('.amenu [data-act="favorite"]');
   await page.waitForSelector('.viewer-fav', { state: 'hidden' });
 });
@@ -163,12 +163,12 @@ test('Delete from the menu (after a confirm): the next picture shows', async () 
   await page.waitForSelector('.viewer', { state: 'hidden' });
 });
 
-test('3D viewer: ✕ title … ⋮ on top; ⋮ = Save…, Share and Delete; no Download / Save to Drive buttons', async () => {
+test('3D viewer: ✕ title … ⋮ on top; ⋮ = Favorite, Save…, Share and Delete; no Download / Save to Drive buttons', async () => {
   await page.click('.history .thumb.is-file');
   await page.waitForSelector('.model-viewer:not([hidden])');
   assert.equal(await page.$('.model-viewer .ov-actions'), null);
   await page.click('.model-viewer [data-act="more"]');
-  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['save', 'share', 'delete']);
+  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['favorite', 'save', 'share', 'delete']);
   await page.keyboard.press('Escape');
   await page.waitForSelector('.amenu', { state: 'detached' });
   assert.equal(await page.isVisible('.model-viewer'), true, 'Escape closed only the menu');

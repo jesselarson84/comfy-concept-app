@@ -20,6 +20,8 @@ export function rulerSteps(pps) {
 export const clipName = (c) => String(c.src?.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/_+$/, '');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const icon = (n) => h(`i.i.i-${n}`, { 'aria-hidden': 'true' });
+/** What a clip's name says while its file cannot be played yet (m: its MediaStore item). */
+const stateText = (m) => (m?.state === 'ready' ? '' : m?.state === 'missing' ? ' · missing' : m?.state === 'error' ? ' · failed, tap to retry' : ' · getting ready');
 
 export class Timeline {
   /**
@@ -134,7 +136,7 @@ export class Timeline {
         }
         strip.append(cell);
       }
-      const state = m?.state === 'ready' ? '' : m?.state === 'missing' ? ' · missing' : m?.state === 'error' ? ' · failed, tap to retry' : ' · getting ready';
+      const state = stateText(m);
       return box(c, `video${state ? '.busy' : ''}`, strip, h('span.ed-clip-name', {}, `${clipName(c)} · ${c.len.toFixed(1)}s${state}`));
     };
 
@@ -152,7 +154,8 @@ export class Timeline {
           g.fillRect(x, 40 - ht, 3, ht);
         }
       }
-      return box(c, 'music', canvas, h('span.ed-clip-name', {}, icon('music'), ' ', clipName(c)));
+      const state = stateText(m);
+      return box(c, `music${state ? '.busy' : ''}`, canvas, h('span.ed-clip-name', {}, icon('music'), ' ', `${clipName(c)}${state}`));
     };
 
     /** The + (or the transition) where two clips of a video row touch. */
