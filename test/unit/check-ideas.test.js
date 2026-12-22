@@ -19,6 +19,7 @@ test('a place or concept LoRA is named by its trigger in captions, preview promp
   const cap = async (about, a) => { answer = a; return (await qwen.caption({ image: { filename: 'a.png', subfolder: 'x', type: 'input' }, trigger: 'vaultx7', classWord: 'robot', kind: 'style', about })).caption; };
   assert.equal(await cap('place', 'the vaultx7 place, from above, at dusk'), 'the vaultx7 place, from above, at dusk');
   assert.match(seen.messages[0].content, /Never describe the place itself/);
+  assert.match(seen.messages[0].content, /The viewpoint is only where the camera is/, 'else every caption said "courtyard view", which names the kind of place');
   assert.equal(await cap('place', 'from above, at dusk'), 'the vaultx7 place, from above, at dusk', 'the trigger is put in when Qwen leaves it out');
   assert.equal(await cap('concept', 'an old man, a street.'), 'an old man, a street, doing the vaultx7 pose or effect');
   assert.match(seen.messages[0].content, /Never describe the pose/);

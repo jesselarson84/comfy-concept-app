@@ -258,7 +258,7 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     const style = kind === 'style';
     const place = style && about === 'place', concept = style && about === 'concept';
     const system = place
-      ? `Write a training caption for a LoRA of one place, always in the same form: "the ${t} place, <viewpoint>, <light or time of day>, <weather>". Short comma-separated phrases, lower case, under 25 words. Leave out the weather indoors. Never describe the place itself (its buildings, objects, layout, materials or colours) and never say what kind of place it is. Answer with JSON {"prompt": "..."} only.`
+      ? `Write a training caption for a LoRA of one place, always in the same form: "the ${t} place, <viewpoint>, <light or time of day>, <weather>". Short comma-separated phrases, lower case, under 25 words. The viewpoint is only where the camera is: "eye level", "from above", "from ground level", "from the left", "wide view", "close detail" or the like. Leave out the weather indoors. Never describe the place itself (its buildings, objects, layout, materials or colours) and never say what kind of place it is. Answer with JSON {"prompt": "..."} only.`
       : concept
       ? `Write a training caption for a LoRA of one pose, action or visual effect, always in the same form: "<who or what>, <setting>, <light>, doing the ${t} pose or effect". Short comma-separated phrases, lower case, under 25 words. Never describe the pose, the action, the gesture or the effect itself: the last words stand for it. Answer with JSON {"prompt": "..."} only.`
       : style
