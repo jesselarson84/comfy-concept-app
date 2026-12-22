@@ -40,20 +40,24 @@ def _out(w, sr):
 
 
 def parse_times(text):
-    """'1:23.4, 2:05; 95' -> [83.4, 125.0, 95.0] (seconds, sorted)."""
-    out = []
-    for tok in re.split(r"[,;\s]+", str(text or "").strip()):
-        if not tok:
-            continue
-        try:
-            parts = [float(p) for p in tok.split(":")]
-        except ValueError:
-            continue
-        s = 0.0
-        for p in parts:
-            s = s * 60 + p
-        if s >= 0:
+    """'1:23.4, 2:05; 95, 42.5s, 1m23' -> [42.5, 83.0, 83.4, 95.0, 125.0] (seconds, sorted).
+    Something with a digit in it that is not a time, or a box with no time at all, is an error:
+    skipping it silently worked on the whole track instead of the spot that was typed."""
+    raw = str(text or "").strip()
+    t = re.sub(r"(\d+)\s*m(?:ins?|inutes?)?\s*(\d+(?:\.\d+)?)", r"\1:\2", raw, flags=re.I)        # 1m23.4 -> 1:23.4
+    t = re.sub(r"(\d)\s*m(?:ins?|inutes?)?\b", r"\1:0", t, flags=re.I)                              # 2m -> 2:0
+    t = re.sub(r"(\d)\s*s(?:ecs?|econds?)?\b", r"\1", t, flags=re.I)                                # 42.5s -> 42.5
+    out, bad = [], False
+    for tok in re.split(r"[,;\s]+", t):
+        if re.fullmatch(r"(?:\d+:)*(?:\d+\.?\d*|\.\d+)", tok):
+            s = 0.0
+            for p in tok.split(":"):
+                s = s * 60 + float(p)
             out.append(s)
+        elif re.search(r"\d", tok):
+            bad = True
+    if bad or (raw and not out):
+        raise ValueError(f'Could not read the times "{raw}": use 1:23.4 or 83.4, separated by commas')
     return sorted(out)
 
 
@@ -168,7 +172,8 @@ def find_clicks(mono, sr, sensitivity=5.0, max_ms=20.0, only=None, window_s=0.5)
         # carries on afterwards; a click is over at once. Keep only bursts after which
         # the high end is back to what it was just before.
         pre, post = rms(d[max(0, s - gap - span):max(0, s - gap)]), rms(d[e + gap:e + gap + span])
-        if not only and pre > 0 and post > 1.8 * pre and rms(d[s:e]) < 6 * post:
+        # (Also after digital silence, pre = 0: a drum stem's hits used to be taken for pops.)
+        if not only and post > 1.8 * pre and rms(d[s:e]) < 6 * post:
             continue  # bright sound carries on and the burst is not far above it: a hit, not a click
         out.append((int(s), int(e)))
     return out
@@ -331,6 +336,10 @@ def pitch_tempo(w, sr, semitones=0.0, tempo=100.0):
         from fractions import Fraction
         fr = Fraction(ratio).limit_denominator(200)
         y = _resample(y, fr.numerator, fr.denominator)
+    # the vocoder lifts the peaks of loud music by 3 to 5 dB: turn the whole clip down (never up) so nothing is cut flat
+    peak = float(np.abs(y).max()) if y.size else 0.0
+    if peak > 0.98:
+        y = y * np.float32(0.98 / peak)
     return y
 
 
@@ -385,6 +394,9 @@ class ConceptAudioSeamMask:
         dur = w.shape[-1] / sr
         ts = parse_times(times) or find_seams(w[0].mean(dim=0).numpy(), sr)
         wins = seam_windows([t for t in ts if t < dur], width, dur)
+        if not wins:  # without a window the model would run for nothing and give the same track back
+            raise ValueError(f"None of the edit points are inside the track ({dur:.1f} s)" if ts else
+                             "No edit points found: type the times of your cuts, e.g. 0:42.5, 1:31")
         T = latent["samples"].shape[-1]
         mask = torch.zeros((1, 1, T))
         for a, b in wins:
@@ -478,7 +490,7 @@ def finish(w, sr, level="peak", peak_db=-1.0, fade_in_ms=0.0, fade_out_ms=0.0, s
                 lufs = 20 * math.log10(float(np.sqrt(np.mean(y ** 2))) + 1e-12) - 3.0
             if np.isfinite(lufs):
                 gain = min(gain, 10 ** ((-16.0 - lufs) / 20.0))
-        y = y * gain
+        y = y * min(gain, 100.0)  # 40 dB at most: a nearly silent clip stays quiet instead of becoming loud hiss
     return y.astype(np.float32), sr
 
 
@@ -551,6 +563,49 @@ class ConceptAudioTreble:
         w, sr = _wave(audio)
         outs = [torch.from_numpy(treble_shelf(w[b].numpy(), sr, gain_db, freq, slope)) for b in range(w.shape[0])]
         return (_out(torch.stack(outs), sr),)
+
+
+def join_after(clip, sr_clip, new, sr_new, seconds):
+    """clip [C, N] or None, then new [C', M], both stereo at the higher rate. The first part is made
+    exactly `seconds` long (silence added or the end cut), so the new sound starts with the new picture."""
+    sr = max(int(sr_new), int(sr_clip) if clip is not None else 0)
+    n = int(round(seconds * sr))
+
+    def stereo(w, s):
+        w = np.asarray(w, dtype=np.float32)
+        if int(s) != sr:
+            w = _resample(w, s, sr)
+        return np.repeat(w, 2, axis=0) if w.shape[0] == 1 else w[:2]
+
+    first = np.zeros((2, n), dtype=np.float32)
+    if clip is not None:
+        c = stereo(clip, sr_clip)[:, :n]
+        first[:, :c.shape[1]] = c
+    return np.concatenate([first, stereo(new, sr_new)], axis=1), sr
+
+
+class ConceptAudioJoin:
+    """LTX Extend: "Concatenate Audio" gives only the second sound back when the clip has none, so a
+    silent clip got the new part's sound at 0:00; a sound shorter or longer than its picture shifted it too."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "new_audio": ("AUDIO", {"tooltip": "The sound of the new part."}),
+            "frames": ("IMAGE", {"tooltip": "The clip's frames: they set how long its sound part is."}),
+            "fps": ("FLOAT", {"default": 24.0, "min": 0.01, "max": 1000.0, "step": 0.01}),
+        }, "optional": {"clip_audio": ("AUDIO", {"tooltip": "The clip's own sound; silence when it has none."})}}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Clip sound, then new sound, with the join exactly where the clip's picture ends. A clip without sound gets silence."
+
+    def run(self, new_audio, frames, fps, clip_audio=None):
+        nw, nsr = _wave(new_audio)
+        cw, csr = _wave(clip_audio) if clip_audio is not None else (None, 0)
+        y, sr = join_after(cw[0].numpy() if cw is not None else None, csr, nw[0].numpy(), nsr, frames.shape[0] / fps)
+        return (_out(torch.from_numpy(y).unsqueeze(0), sr),)
 
 
 class ConceptAudioUnique:
@@ -761,8 +816,8 @@ class ConceptStemSplit:
                 f = fade[:end - start].clone()
                 if start == 0:
                     f[:overlap] = 1
-                if end == n:
-                    f[-min(overlap, end - start):] = 1
+                if end == n:  # no fade-out at the end, but keep the fade-in of a short last chunk (a jump otherwise)
+                    f[overlap if start else 0:] = 1
                 out[..., start:end] += y * f
                 weight[start:end] += f
                 if end == n:
@@ -777,6 +832,7 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioPasteSeams": ConceptAudioPasteSeams,
     "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
     "ConceptStemSplit": ConceptStemSplit,
+    "ConceptAudioJoin": ConceptAudioJoin,
     "ConceptAudioUnique": ConceptAudioUnique,
     "ConceptAudioFinish": ConceptAudioFinish,
     "ConceptAudioMatch": ConceptAudioMatch,
@@ -788,6 +844,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioPasteSeams": "Paste Seams Back",
     "ConceptAudioPitchTempo": "Change Key / Tempo",
     "ConceptStemSplit": "Split Stems (HDemucs)",
+    "ConceptAudioJoin": "Join Clip + New Sound",
     "ConceptAudioUnique": "Unique Length (cache fix)",
     "ConceptAudioFinish": "Finish Audio (level, fades)",
     "ConceptAudioMatch": "Match to Input (rate, start, length, level)",

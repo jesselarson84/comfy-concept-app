@@ -431,7 +431,8 @@
     0
    ],
    "direction": "both",
-   "mode": "auto"
+   "mode": "auto",
+   "square": true
   },
   "class_type": "ConceptPatternTile",
   "_meta": {
@@ -466,12 +467,26 @@
  },
  "36": {
   "inputs": {
+   "image": [
+    "34",
+    0
+   ],
+   "direction": "both",
+   "pixels": 32
+  },
+  "class_type": "ConceptWrapPad",
+  "_meta": {
+   "title": "Border from the other side"
+  }
+ },
+ "37": {
+  "inputs": {
    "upscale_model": [
     "35",
     0
    ],
    "image": [
-    "34",
+    "36",
     0
    ]
   },
@@ -480,10 +495,28 @@
    "title": "Upscale 4x (model)"
   }
  },
- "37": {
+ "38": {
   "inputs": {
    "image": [
-    "36",
+    "37",
+    0
+   ],
+   "original": [
+    "34",
+    0
+   ],
+   "direction": "both",
+   "pixels": 32
+  },
+  "class_type": "ConceptWrapCrop",
+  "_meta": {
+   "title": "Border off again"
+  }
+ },
+ "39": {
+  "inputs": {
+   "image": [
+    "38",
     0
    ],
    "upscale_method": "lanczos",
@@ -496,11 +529,11 @@
    "title": "Texture size (square)"
   }
  },
- "38": {
+ "40": {
   "inputs": {
    "filename_prefix": "concept-app/photo_texture",
    "images": [
-    "37",
+    "39",
     0
    ]
   },
@@ -509,7 +542,7 @@
    "title": "Save Image"
   }
  },
- "39": {
+ "41": {
   "inputs": {
    "value": "both"
   },

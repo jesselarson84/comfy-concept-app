@@ -83,7 +83,21 @@
     "control": "slider",
     "step": 4,
     "format": "frames",
-    "info": "Length of the clip the frames are picked from. Longer clips show more of the motion (a whole puff of smoke) but take longer to make."
+    "info": "Length of the clip the frames are picked from. Longer clips show more of the motion (a whole puff of smoke) but take longer to make. The 6×6 sheet needs at least 37 frames, the 8×8 sheet at least 65.",
+    "modes": {
+     "param": "grid",
+     "values": {
+      "16": {
+       "min": 33
+      },
+      "36": {
+       "min": 37
+      },
+      "64": {
+       "min": 65
+      }
+     }
+    }
    },
    "steps": {
     "node": "3",

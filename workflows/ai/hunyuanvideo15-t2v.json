@@ -86,7 +86,7 @@
       }
      ]
     },
-    "info": "Runs HunyuanVideo's own super-resolution models after the 480p clip: they add real detail, not just pixels. On the 5080: the 480p clip takes about 4 minutes; 720p adds about 4 more; 1080p goes through 720p first and is slow (about 10 minutes for a 2-second clip), so use it on short clips."
+    "info": "Runs HunyuanVideo's own super-resolution models after the 480p clip: they add real detail, not just pixels. On the 5080, a 5 s clip at 848x480 takes about 4 min, or 8 with 720p; at 960x544 about 7 min, 17 with 720p, 80 to 90 with 1080p. 1080p goes through 720p first, so use it on short clips (2 s at 848x480: about 10 min)."
    },
    "steps": {
     "node": "11",
@@ -136,8 +136,7 @@
    "measuredMax": "121 frames at 960x544: about 7 min at 480p, about 17 min with 720p, 80 to 90 min with 1080p (t2v 4783 s, i2v 5154 s)"
   },
   "info": {
-   "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style. HunyuanVideo can also write short text you put in quotes.",
-   "negative": "This version is guidance-distilled (it runs at guidance 1), so a negative prompt has little effect."
+   "prompt": "Describe the scene and what happens in it: subject, action, camera movement, lighting, style. HunyuanVideo can also write short text you put in quotes."
   },
   "lora": {
    "family": "hunyuan15",

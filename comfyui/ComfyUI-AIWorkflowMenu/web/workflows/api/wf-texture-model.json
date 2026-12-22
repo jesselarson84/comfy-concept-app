@@ -951,5 +951,14 @@
   "_meta": {
    "title": "Save metallic map"
   }
+ },
+ "mapset": {
+  "inputs": {
+   "value": "off"
+  },
+  "class_type": "PrimitiveString",
+  "_meta": {
+   "title": "Also save maps (setting)"
+  }
  }
 }

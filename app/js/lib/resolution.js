@@ -41,8 +41,10 @@ export const resOf = (width, height) => Object.keys(RESOLUTIONS).find((k) => RES
 /**
  * Insert "4x model -> resize to factor" in front of every SaveImage, so the
  * saved picture is the upscaled one. Returns a new graph; node ids are fresh.
+ * tiling (both | x | y): the picture repeats, so it is enlarged with a border from its other side
+ * (Wrap Pad / Wrap Crop, our add-on) or the edges would no longer meet.
  */
-export function withUpscale(workflow, modelName, factor = 2) {
+export function withUpscale(workflow, modelName, factor = 2, tiling = null) {
   const out = structuredClone(workflow);
   let next = Math.max(0, ...Object.keys(out).map((k) => Number(String(k).split(':').pop())).filter(Number.isFinite)) + 1000;
   const id = () => String(next++);
@@ -50,10 +52,17 @@ export function withUpscale(workflow, modelName, factor = 2) {
   for (const [nid, n] of Object.entries(workflow)) {
     if (n?.class_type !== 'SaveImage' || !Array.isArray(n.inputs?.images)) continue;
     if (!loader) { loader = id(); out[loader] = { class_type: 'UpscaleModelLoader', inputs: { model_name: modelName }, _meta: { title: '4K upscale model' } }; }
-    const up = id(), scale = id();
-    out[up] = { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: [loader, 0], image: n.inputs.images }, _meta: { title: '4K upscale 4x' } };
+    const up = id(), scale = id(), src = n.inputs.images;
+    out[up] = { class_type: 'ImageUpscaleWithModel', inputs: { upscale_model: [loader, 0], image: src }, _meta: { title: '4K upscale 4x' } };
     out[scale] = { class_type: 'ImageScaleBy', inputs: { image: [up, 0], upscale_method: 'lanczos', scale_by: factor / 4 }, _meta: { title: `4K resize to ${factor}x` } };
     out[nid].inputs.images = [scale, 0];
+    if (tiling) {
+      const pad = id(), crop = id(), o = { direction: tiling, pixels: 32 };
+      out[pad] = { class_type: 'ConceptWrapPad', inputs: { image: src, ...o }, _meta: { title: '4K border from the other side' } };
+      out[up].inputs.image = [pad, 0];
+      out[crop] = { class_type: 'ConceptWrapCrop', inputs: { image: [up, 0], original: src, ...o }, _meta: { title: '4K border off again' } };
+      out[scale].inputs.image = [crop, 0];
+    }
   }
   return out;
 }

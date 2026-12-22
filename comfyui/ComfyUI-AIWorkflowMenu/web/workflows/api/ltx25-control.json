@@ -419,30 +419,18 @@
    "title": "Motion video"
   }
  },
- "61": {
-  "class_type": "GetVideoComponents",
+ "62": {
   "inputs": {
    "video": [
     "60",
     0
-   ]
-  },
-  "_meta": {
-   "title": "Get Video Components"
-  }
- },
- "62": {
-  "class_type": "ImageFromBatch",
-  "inputs": {
-   "image": [
-    "61",
-    0
    ],
-   "batch_index": 0,
-   "length": 121
+   "frames": 121,
+   "fps": 24
   },
+  "class_type": "ConceptMotionFrames",
   "_meta": {
-   "title": "Trim to the clip length"
+   "title": "Motion frames at real speed"
   }
  },
  "64": {

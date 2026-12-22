@@ -89,7 +89,7 @@
     "model_name": "VoxCPM2",
     "lora_name": "None",
     "text": "Hello. This is the new voice model, speaking at forty eight kilohertz.",
-    "voice_design": "",
+    "voice_design": "warm female voice",
     "cfg": 2,
     "steps": 10,
     "normalize_text": false,

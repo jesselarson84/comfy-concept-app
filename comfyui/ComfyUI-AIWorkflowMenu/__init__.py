@@ -67,6 +67,13 @@ try:
     NODE_DISPLAY_NAME_MAPPINGS.update(_TM_NAMES)
 except Exception as e:
     print("[ComfyUI-AIWorkflowMenu] texture model nodes not loaded:", e)
+# LTX-2.5 Video Control (video_tools.py): the motion video at its real speed
+try:
+    from .video_tools import NODE_CLASS_MAPPINGS as _VID_NODES, NODE_DISPLAY_NAME_MAPPINGS as _VID_NAMES
+    NODE_CLASS_MAPPINGS.update(_VID_NODES)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_VID_NAMES)
+except Exception as e:
+    print("[ComfyUI-AIWorkflowMenu] video nodes not loaded:", e)
 WEB_DIRECTORY = "./web"
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
 

@@ -86,7 +86,13 @@
     "default": 24,
     "label": "Steps",
     "control": "stepper",
-    "info": "Refinement passes. FLUX.1 Fill is usually run at 20-30; fewer is faster but softer."
+    "info": "Refinement passes. FLUX.1 Fill is usually run at 20-30; fewer is faster but softer.",
+    "also": [
+     {
+      "node": "35",
+      "input": "steps"
+     }
+    ]
    },
    "guidance": {
     "node": "16",

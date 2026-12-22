@@ -13,6 +13,9 @@ darker bands. These make the model draw a picture that tiles in the first place:
   VAE Decode (Seamless)          decodes with the latent wrapped around by a few latent pixels
                                  on each side and crops them off again, so the edges are decoded
                                  with the pixels from the other side as their neighbours.
+  Wrap Pad / Wrap Crop           around a step that knows nothing about tiling (an upscale model):
+                                 the picture gets a border copied from its other side first, and the
+                                 (enlarged) border is cut off again afterwards.
 """
 import torch
 import torch.nn.functional as F
@@ -106,11 +109,67 @@ class ConceptVAEDecodeSeamless:
         return (img,)
 
 
+DIRECTIONS = ["both", "x", "y", "off"]
+
+
+def wrap_px(direction, pixels, w, h):
+    """Border (left/right, top/bottom) for a w x h picture; a border can be at most the picture itself."""
+    return (min(pixels, w) if direction in ("both", "x") else 0, min(pixels, h) if direction in ("both", "y") else 0)
+
+
+class ConceptWrapPad:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE",),
+            "direction": (DIRECTIONS, {"default": "both"}),
+            "pixels": ("INT", {"default": 32, "min": 0, "max": 1024, "tooltip": "Border added on each side that tiles."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "pad"
+    CATEGORY = "concept/seamless"
+    DESCRIPTION = "Adds a border copied from the other side of a tiling picture, so the next step (an upscale) sees what comes after each edge. Wrap Crop cuts it off again."
+
+    def pad(self, image, direction, pixels):
+        px, py = wrap_px(direction, pixels, image.shape[2], image.shape[1])
+        if not (px or py):
+            return (image,)
+        return (F.pad(image.movedim(-1, 1), (px, px, py, py), mode="circular").movedim(1, -1),)
+
+
+class ConceptWrapCrop:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE", {"tooltip": "The padded picture after the step, at any size."}),
+            "original": ("IMAGE", {"tooltip": "The picture before Wrap Pad: its size tells how much the step enlarged it."}),
+            "direction": (DIRECTIONS, {"default": "both"}),
+            "pixels": ("INT", {"default": 32, "min": 0, "max": 1024, "tooltip": "The same border as in Wrap Pad."}),
+        }}
+
+    RETURN_TYPES = ("IMAGE",)
+    FUNCTION = "crop"
+    CATEGORY = "concept/seamless"
+    DESCRIPTION = "Cuts the border Wrap Pad added off again, enlarged along with the picture."
+
+    def crop(self, image, original, direction, pixels):
+        h, w = original.shape[1], original.shape[2]
+        px, py = wrap_px(direction, pixels, w, h)
+        H, W = image.shape[1], image.shape[2]
+        x, y = round(px * W / (w + 2 * px)), round(py * H / (h + 2 * py))
+        return (image[:, y:H - y, x:W - x, :],)
+
+
 NODE_CLASS_MAPPINGS = {
     "ConceptSeamlessModel": ConceptSeamlessModel,
     "ConceptVAEDecodeSeamless": ConceptVAEDecodeSeamless,
+    "ConceptWrapPad": ConceptWrapPad,
+    "ConceptWrapCrop": ConceptWrapCrop,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptSeamlessModel": "Seamless Model (wrap-around)",
     "ConceptVAEDecodeSeamless": "VAE Decode (Seamless)",
+    "ConceptWrapPad": "Wrap Pad (tiling border on)",
+    "ConceptWrapCrop": "Wrap Crop (tiling border off)",
 }

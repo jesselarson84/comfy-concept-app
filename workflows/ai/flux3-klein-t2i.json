@@ -70,8 +70,7 @@
    ]
   },
   "info": {
-   "prompt": "Describe the picture: subject, setting, lighting, style. Long, detailed prompts work well.",
-   "negative": "FLUX 3 Klein runs at guidance 1, so a negative prompt has no effect."
+   "prompt": "Describe the picture: subject, setting, lighting, style. Long, detailed prompts work well."
   }
  },
  "workflow": {

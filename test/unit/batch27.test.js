@@ -33,8 +33,8 @@ test('batch 27: Tiling setting on the three seamless workflows; Even out lightin
     // batch 28: the wrap-around model and the seamless decode follow the setting (and the blend passes, where there are any)
     const dirs = t.set.x.filter((s) => s.input === 'direction').map((s) => wf[s.node]);
     // batch 37: Make Seamless's Pattern tile follows it too
-    // batch 38: Photo to Texture tiles with Pattern Tile only (the AI redraw is gone there)
-    const want = { 'wf-grunge-map': [['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], 'wf-make-seamless': [['ConceptPatternTile', 'x'], ['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], 'wf-photo-texture': [['ConceptPatternTile', 'x']] }[id];
+    // batch 38: Photo to Texture tiles with Pattern Tile only (the AI redraw is gone there); its upscale wraps round the same edges
+    const want = { 'wf-grunge-map': [['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], 'wf-make-seamless': [['ConceptPatternTile', 'x'], ['ConceptSeamlessModel', 'x'], ['ConceptVAEDecodeSeamless', 'x']], 'wf-photo-texture': [['ConceptPatternTile', 'x'], ['ConceptWrapCrop', 'x'], ['ConceptWrapPad', 'x']] }[id];
     assert.deepEqual(dirs.map((n) => [n.class_type, n.inputs.direction]).sort(), want, id);
   }
   const ms = read('wf-make-seamless');

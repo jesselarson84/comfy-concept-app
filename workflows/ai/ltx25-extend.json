@@ -4,7 +4,7 @@
   "label": "LTX-2.5 Extend Video",
   "menuPath": "Video/Extend/LTX-2.5",
   "menuOrder": 0,
-  "source": "Batch 34: a continuation built from the LTX-2.5 keyframe nodes: the last 17 frames of the clip guide frame 0 (LTXVAddGuide), the new part is added after the clip with its sound, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale) Batch 39: the new part's sound gets a treble shelf (+8 dB from 10 kHz, ConceptAudioTreble) like every LTX clip, so it matches the clip it extends; the input clip's own sound is left as it is.",
+  "source": "Batch 34: a continuation built from the LTX-2.5 keyframe nodes: the last 17 frames of the clip guide frame 0 (LTXVAddGuide), the new part is added after the clip with its sound, on the official LTX-2.5 setup (Downloads\\AI \"LTX 2.5 Main.json\": int8 model + int8 Gemma 4 text encoder, 1280x720, 5 s; its Gemma 4 prompt enhancer is left out, Ollama gemma3:12b is the app's only helper); two stages (half size, then 2x latent upscale) Batch 39: the new part's sound gets a treble shelf (+8 dB from 10 kHz, ConceptAudioTreble) like every LTX clip, so it matches the clip it extends; the input clip's own sound is left as it is. Join Clip + New Sound (add-on) starts the new sound where the clip's picture ends, also for a clip without sound.",
   "output": "video",
   "description": "Make a clip longer: continues your video from its last frames, with synced sound (LTX-2.5 22B distilled, int8). The result is your clip plus the new part. LTX-2 Community License: free commercial use under US$10M yearly revenue.",
   "size": {
@@ -51,6 +51,14 @@
      {
       "node": "13",
       "input": "audio_cfg"
+     },
+     {
+      "node": "36",
+      "input": "video_cfg"
+     },
+     {
+      "node": "36",
+      "input": "audio_cfg"
      }
     ],
     "info": "This is the distilled model, made for guidance 1 (the default; the negative prompt has little effect then). Higher follows the prompt more literally but is slower and can look burnt."
@@ -78,7 +86,7 @@
   "info": {
    "prompt": "Describe what happens next and what you hear. The new part starts where your clip ends.",
    "negative": "Things to avoid. Little effect at guidance 1 (the default).",
-   "video": "The clip to continue. Pick a size with the same shape as the clip: the clip is fitted to it so both parts match."
+   "video": "The clip to continue. Pick a size with the same shape as the clip: the clip is fitted to it so both parts match. A clip without sound works too: it stays silent until the new part starts."
   },
   "lora": {
    "family": "ltx",
@@ -221,7 +229,7 @@
     "frames_number": 121,
     "frame_rate": [
      "87",
-     1
+     0
     ],
     "batch_size": 1,
     "audio_vae": [
@@ -748,19 +756,26 @@
   },
   "86": {
    "inputs": {
-    "audio1": [
-     "71",
-     1
-    ],
-    "audio2": [
+    "new_audio": [
      "85",
      0
     ],
-    "direction": "after"
+    "frames": [
+     "71",
+     0
+    ],
+    "fps": [
+     "71",
+     2
+    ],
+    "clip_audio": [
+     "71",
+     1
+    ]
    },
-   "class_type": "AudioConcat",
+   "class_type": "ConceptAudioJoin",
    "_meta": {
-    "title": "Clip sound + new sound"
+    "title": "Clip sound (silence if none) + new sound"
    }
   },
   "87": {

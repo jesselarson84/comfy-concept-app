@@ -443,7 +443,7 @@
   },
   "66:99": {
    "inputs": {
-    "temporal_overlap": 0,
+    "temporal_overlap": 2,
     "chunking_mode": "auto",
     "latent": [
      "66:48",
