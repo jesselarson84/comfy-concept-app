@@ -18,7 +18,7 @@
 export const GLOSSARY = {
   // ---- main screen ----
   prompt: 'Describe what you want to see. Plain sentences work: say the subject first, then the style, lighting and framing. The more specific, the closer the result.',
-  negative: 'Things you do NOT want in the result (for example: blurry, text, watermark, extra fingers). Only some models use a negative prompt, so the switch only appears for those.',
+  negative: 'Things you do NOT want in the result (for example: blurry, text, watermark, extra fingers). Only some models use a negative prompt, so the switch only appears for those. It has no effect in the fast (Lightning) mode.',
   aspect: 'The shape and size of the result. Pick a ratio (1:1 is square); the two icons swap it between portrait (tall) and landscape (wide), e.g. 16:9 and 9:16. Where shown, 1K / 2K / 4K sets the long side: 1K = 1024, 2K = 2048, 4K = rendered at 2K and then upscaled 2x. The numbers show the final size in pixels.',
   batch: 'How many results one Run makes. Each one is its own job with its own seed, so you get different variations of the same prompt. They appear one by one as they finish.',
   seed: 'The random number a result starts from. The same prompt, settings and seed give the same result again. Lock keeps the number (a batch then uses it, +1, +2, and so on); the shuffle button picks a new one and locks it. Unlocked, every result gets a new random seed.',

@@ -53,7 +53,7 @@ test('ⓘ on a preset opens a card: what it does, steps, when to use it, what yo
   await page.click('.picker-pop .ent[data-preset="ai:wf-concept-looks"] .preset-info');
   await page.waitForSelector('#info-pop.card:not([hidden])');
   const heads = await page.$$eval('#info-pop .about-head', (els) => els.map((e) => e.textContent));
-  assert.deepEqual(heads, ['What it does', 'Steps', 'When to use it', 'You give it', 'Time on the RTX 5080']);
+  assert.deepEqual(heads, ['What it does', 'Steps', 'When to use it', 'You give it', 'Licence', 'Time on the RTX 5080']);
   await page.screenshot({ path: path.join(SHOTS, 'b32-preset-info.png') });
   assert.equal(await page.isVisible('.picker-pop'), true, 'the ⓘ does not pick the preset');
   await page.keyboard.press('Escape');
