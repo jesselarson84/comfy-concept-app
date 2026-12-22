@@ -155,6 +155,11 @@ test('short messages: one status line that is there from the start', async () =>
   assert.deepEqual(await phone.$$eval('#toast', (t) => t.map((x) => [x.getAttribute('role'), x.getAttribute('aria-live')])), [['status', 'polite']]);
 });
 
+test('the hint in an empty text box is the readable gray', async () => {
+  await fresh(phone);
+  assert.equal(await phone.$eval('#prompt', (e) => getComputedStyle(e, '::placeholder').color), 'rgb(156, 156, 161)');
+});
+
 test('a long file name in a message stays inside it on a narrow phone', async () => {
   await fresh(phone);
   await phone.setViewportSize({ width: 360, height: 780 });

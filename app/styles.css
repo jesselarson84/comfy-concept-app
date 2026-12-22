@@ -163,6 +163,7 @@ a.thumb { display: inline-block; }
 }
 html, body { font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
 body { background: var(--c-canvas); }
+::placeholder { color: var(--c-muted); opacity: 1; } /* the browser's own gray is too dark on our boxes */
 .label { font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--c-muted); display: flex; align-items: center; gap: 6px; }
 .label .val, .label small { margin-left: auto; color: var(--c-node-fg); font-variant-numeric: tabular-nums; }
 .topbar { background: var(--c-bg); border-bottom-color: var(--c-border); padding: 10px 12px; }
@@ -774,7 +775,7 @@ body.node-view-on #btn-import-media { display: none; }
 .amenu-txt small { color: #8d919a; font-size: 12px; }
 .amenu-row.danger, .amenu-row.danger .amenu-ic { color: #ff6b6b; }
 .amenu-sep { height: 1px; background: #34373d; margin: 5px 0; }
-.amenu-title { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #7d818a; padding: 8px 16px 2px; }
+.amenu-title { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--c-muted); padding: 8px 16px 2px; }
 .ov-top .more-btn .i, .ov-top .icon-btn .i-x { width: 20px; height: 20px; }
 
 /* ==== batch 10: the picture's details sheet (viewer.js) ==== */

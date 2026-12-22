@@ -335,7 +335,7 @@ export class LoraManager {
     const thumb = e.samples?.length ? h('img.lm-thumb', { src: e.samples[e.samples.length - 1].url, alt: '', loading: 'lazy' }) : null; // batch 45: no first-letter box, only a real preview picture
     const bits = [e.familyName, e.trigger ? `“${e.trigger}”` : (e.mine ? 'trigger unknown' : null), e.size ? fmtSize(e.size) : null, e.date ? day(e.date) : null].filter(Boolean);
     const fav = !!e.prefs?.fav;
-    const star = this.selecting ? null : h(`span.lm-star${fav ? '.on' : ''}`, { role: 'button', tabindex: '0', 'aria-label': fav ? 'Remove from favorites' : 'Add to favorites', dataset: { act: 'lm-fav' },
+    const star = this.selecting ? null : h(`span.lm-star${fav ? '.on' : ''}`, { role: 'button', tabindex: '0', 'aria-label': fav ? 'Remove from Favorites' : 'Add to Favorites', dataset: { act: 'lm-fav' },
       onclick: (ev) => { ev.stopPropagation(); this.setFav(e, !fav); },
       onkeydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); this.setFav(e, !fav); } } }, h(`i.i.i-star${fav ? '-fill' : ''}`));
     return h(`button.lm-row${on ? '.on' : ''}`, { type: 'button', dataset: { key: e.key }, 'aria-pressed': this.selecting ? String(on) : undefined,
@@ -386,7 +386,7 @@ export class LoraManager {
       h('label.lm-field', {}, h('span', {}, 'Name shown (the file keeps its name)'), nameIn),
       h('label.lm-field', {}, h('span', {}, 'Note (shows as a tag in the list)'), noteIn),
       h('div.lm-go2', {},
-        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.savePrefs(e, { fav: !e.prefs?.fav, label: nameIn.value, note: noteIn.value }) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to favorites'),
+        h('button.btn', { type: 'button', dataset: { act: 'lm-fav-one' }, onclick: () => this.savePrefs(e, { fav: !e.prefs?.fav, label: nameIn.value, note: noteIn.value }) }, h(`i.i.i-star${e.prefs?.fav ? '-fill' : ''}`), e.prefs?.fav ? 'Favorite' : 'Add to Favorites'),
         h('button.btn', { type: 'button', dataset: { act: 'lm-prefs-save' }, onclick: () => this.savePrefs(e, { label: nameIn.value, note: noteIn.value }, 'Saved') }, 'Save')));
     const about = h('div.lm-card.lm-about', {}, h('div.lm-sub', {}, 'About this LoRA'), loraCard(e));
     const facts = h('div.lm-card', {},
