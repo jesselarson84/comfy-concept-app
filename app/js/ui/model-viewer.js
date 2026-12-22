@@ -70,6 +70,7 @@ export class ModelViewer {
         h('div.seg.mv-modes', { role: 'radiogroup', 'aria-label': 'Display' }, this.modeBtns),
         this.statsEl));
     this.#paintModes();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.#draw(); });
     // Swipe sideways (outside the model: a drag on it orbits) or ‹ › to the folder's neighbours.
     this.swipe = swipeNav({ root: this.ov.root, surface: this.ov.root, visual: this.stage, ignore: (t) => !!t.closest?.('canvas, button, input') });
   }
@@ -110,6 +111,8 @@ export class ModelViewer {
       const controls = (this.controls = new OrbitControls(camera, canvas));
       controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
       controls.addEventListener('start', () => { this.moved = true; });
+      controls.addEventListener('change', () => this.#draw());
+      canvas.addEventListener('webglcontextrestored', () => this.#draw()); // Android may drop the picture in the background
       controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
       this.#resize();
       this.ro = new ResizeObserver(() => this.#resize()); this.ro.observe(this.stage);
@@ -125,14 +128,27 @@ export class ModelViewer {
       this.setMode(this.mode);
       this.status.hidden = true;
       this.state = 'ready';
-      const loop = () => { if (token !== this.token) return; this.raf = requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); };
-      loop();
+      this.#draw();
     } catch (e) {
       if (token !== this.token) return;
       this.state = 'error';
       this.status.textContent = modelError(e);
       this.status.hidden = false;
     }
+  }
+
+  /**
+   * Draw the next frame, and go on only while the view is still gliding (damping): a model
+   * nobody touches costs no graphics work. Called by whatever changes the picture.
+   */
+  #draw() {
+    if (this.raf || this.state !== 'ready') return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      const moving = this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      if (moving) this.#draw();
+    });
   }
 
   /** Clay material for untextured meshes, plus a wireframe overlay per mesh. */
@@ -173,6 +189,7 @@ export class ModelViewer {
       this.wireMat.needsUpdate = true;
     }
     this.#paintModes();
+    this.#draw();
   }
 
   #paintModes() {
@@ -209,6 +226,7 @@ export class ModelViewer {
     c.update();
     c.reset();
     c.enableDamping = damping;
+    this.#draw();
   }
 
   #resize() {
@@ -219,11 +237,12 @@ export class ModelViewer {
     this.camera.aspect = w / Math.max(1, hh); this.camera.updateProjectionMatrix();
     // Batch 40: rotating the screen re-frames the model unless the user already moved the camera.
     if (this.model && !this.moved && Math.abs(was - this.camera.aspect) > 0.05) this.#frame();
+    if (this.state === 'ready') this.renderer.render(this.scene, this.camera); // now: the new size starts out blank
   }
 
   #teardown() {
     this.token = null;
-    cancelAnimationFrame(this.raf);
+    cancelAnimationFrame(this.raf); this.raf = 0;
     this.ro?.disconnect(); this.ro = null;
     this.controls?.dispose(); this.controls = null;
     this.model?.traverse((o) => {
