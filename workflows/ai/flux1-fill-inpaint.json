@@ -6,7 +6,7 @@
   "menuOrder": 2,
   "source": "Batch 14: FLUX.1 Fill dev Q5_K_S GGUF inside Inpaint Crop & Stitch, with Differential Diffusion and Color Match (same crop and stitch as Klein 4B Inpaint).",
   "output": "image",
-  "description": "Repaints only the area you paint and blends it into the scene. Non-commercial licence.",
+  "description": "Repaints only the area you paint and blends it into the scene. Non-commercial license.",
   "mask": {
    "node": "2",
    "input": "image",
