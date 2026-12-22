@@ -84,6 +84,7 @@ test('a cut-out picture on an upper track lies over the video below; a solid one
   ff('-f', 'lavfi', '-i', 'color=c=0x2040c0:s=1280x720:r=30:d=2', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', at('blue.mp4'));
   png('cut.png', [[200, 60, 40, 255], [0, 169, 0, 0]], 400, 400); // square: the space beside it is see-through too
   png('solid.png', [[200, 60, 40, 255], [0, 169, 0, 255]], 400, 400);
+  const blue = pixel(at('blue.mp4'), 1); // as this ffmpeg made it: versions differ by a few steps
   for (const f of ['blue.mp4', 'cut.png', 'solid.png']) await add(f);
   assert.equal((await status('solid.png')).alpha, false, 'an alpha channel that is solid everywhere is no cut-out');
   const over = async (f, more = {}) => {
@@ -92,15 +93,15 @@ test('a cut-out picture on an upper track lies over the video below; a solid one
   };
   const cut = await over('cut.png');
   near(pixel(cut, 1, 0.35), [200, 60, 40], 4, 'the picture');
-  near(pixel(cut, 1, 0.65), [32, 64, 192], 4, 'its see-through part');
-  near(pixel(cut, 1, 0.05), [32, 64, 192], 4, 'beside it');
+  near(pixel(cut, 1, 0.65), blue, 4, 'its see-through part');
+  near(pixel(cut, 1, 0.05), blue, 4, 'beside it');
   const half = pixel(await over('cut.png', { fi: 2 }), 1, 0.35);
   near(half, [116, 62, 116], 10, 'halfway its fade');
   near(pixel(await over('solid.png'), 1, 0.05), [0, 0, 0], 3, 'beside a solid picture');
 });
 
 test('a small video without a colour tag looks as in Files (BT.601), in the preview and the export', real, async () => {
-  ff('-i', at('red.png'), '-vf', 'format=rgb24,scale=640:360:out_color_matrix=bt601:out_range=tv,format=yuv420p,loop=-1:1:0,fps=24,setpts=N/24/TB,trim=duration=1', at('small.mp4'));
+  ff('-i', at('red.png'), '-vf', 'format=rgb24,scale=640:360:out_color_matrix=bt601:out_range=tv,format=yuv420p,loop=-1:1:0,fps=24,setpts=N/24/TB,trim=duration=1,setparams=colorspace=unknown', at('small.mp4')); // ffmpeg 8 and later would name the matrix by itself
   await add('small.mp4');
   const s = await status('small.mp4');
   near(pixel(ed.media.file(s.key, 'proxy.mp4'), 0.8, 0.2), [200, 60, 40], 5, 'preview');
