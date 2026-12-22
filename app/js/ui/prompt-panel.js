@@ -153,7 +153,7 @@ export class PromptPanel {
     this.aspectLayer = openLayer(() => { this.aspectLayer = null; this.closeAspect(); });
     this.#placeAspect();
     // Keyboard sweep: the keyboard hiding moves the form after the grid opened; follow the button.
-    this.aspectOff?.(); this.aspectOff = onViewport(() => this.#placeAspect());
+    this.aspectUnwatch?.(); this.aspectUnwatch = onViewport(() => this.#placeAspect());
     e.aspectBtn.setAttribute('aria-expanded', 'true'); e.aspectBtn.classList.add('open');
   }
 
@@ -168,7 +168,7 @@ export class PromptPanel {
   }
 
   closeAspect() {
-    this.aspectOff?.(); this.aspectOff = null;
+    this.aspectUnwatch?.(); this.aspectUnwatch = null;
     const e = this.el, l = this.aspectLayer;
     this.aspectLayer = null; l?.release();
     this.aspectScrim?.remove(); e.aspectPop.hidden = true; e.aspectBtn.setAttribute('aria-expanded', 'false'); e.aspectBtn.classList.remove('open'); }
