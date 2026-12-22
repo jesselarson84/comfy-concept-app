@@ -622,20 +622,21 @@ const usable = isUsable;
 const PRESETS_BANNER = 'App server not reachable - tap to retry';
 let presetsRetry = 0;
 async function loadWorkflows(keepId, { fresh = false, remember = false } = {}) {
+  const stay = keepId === current?.id; // "stay where I am": where that is may change while the list is on its way
   // Batch 16: one-off presets Claude built stay until the app closes.
   try { workflows = [...(await api.getWorkflows({ fresh })), ...workflows.filter((w) => w.claude || w.pc)]; } catch (e) {
     // Batch 40: the app opened while the server was unreachable -> say so, and keep retrying until it answers.
     if (!presetsRetry) toast('Could not load presets: ' + e.message);
     banner(PRESETS_BANNER);
     clearTimeout(presetsRetry);
-    presetsRetry = setTimeout(() => { presetsRetry = 0; loadWorkflows(keepId, { fresh, remember }); }, 5000);
+    presetsRetry = setTimeout(() => { presetsRetry = 0; loadWorkflows(stay ? current?.id : keepId, { fresh, remember }); }, 5000);
     return;
   }
   clearTimeout(presetsRetry); presetsRetry = 0;
   if ($('#banner')?.textContent === PRESETS_BANNER) banner('');
   picker.setItems(workflows);
   // Last pick (old "fast-concept" etc. map to Klein) -> else Klein 4B T2I -> else first available AI Workflow entry.
-  const pick = choosePreset(workflows, { keep: keepId, saved: localStorage.getItem('preset') });
+  const pick = choosePreset(workflows, { keep: stay ? current?.id : keepId, saved: localStorage.getItem('preset') });
   selectPreset(pick.id, { remember: remember && pick.source === 'keep' });
   if (!slotsReady) restoreSaved();
   recover();
@@ -678,7 +679,7 @@ function selectPreset(id, { remember = true } = {}) {
   current = workflows.find((w) => w.id === id) || null;
   carryInputs(prev, current);
   picker.setCurrent(current);
-  if (id && current && remember) localStorage.setItem('preset', id);
+  if (id && current && remember && !panel.held?.()) localStorage.setItem('preset', id);
   panel.setWorkflow(current);
   loraRow.setWorkflow(current); // batch 29
   // Optional slots (Wan start frame, Chatterbox voice sample) can stay empty.
@@ -1752,6 +1753,9 @@ const keepSlots = () => ({ refs: { ...refs.values }, inputs: { ...fileInputs.val
 const SLOTS_STORE = 'conceptSlots.v1';
 let slotsReady = false; // nothing is written before the saved ones were read
 let borrowed = 0;       // the builder / variations are using the form
+// While the form shows something else (borrowed, or a batch job being edited) nothing of it is written down: the app
+// closed right then would open with that text and those LoRAs instead of the own ones.
+panel.held = loraRow.held = () => borrowed > 0 || !!editing;
 function saveSlots() {
   if (!slotsReady || borrowed || editing || !current) return;
   const { maskPreview, cornersPreview, ...keep } = keepSlots();
@@ -1850,14 +1854,13 @@ async function addVariations(a, r) {
  * variations. One at a time (they share the form). -> the queue item { key, promptId, historyId }.
  */
 let builderChain = Promise.resolve();
-const builderKeys = new Set(); // queue items made for the builder: they do not count as "a run is going"
 function builderGenerate(job) {
   const run = builderChain.then(() => builderGenerateNow(job));
   builderChain = run.catch(() => {});
   return run;
 }
 async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
-  if (lock.locked() || queue.active.some((i) => !builderKeys.has(i.key))) throw Object.assign(new Error('A run is going on the Run screen. Wait until it is done.'), { code: 'busy' });
+  if (lock.locked() || queue.active.some((i) => !i.meta?.build)) throw Object.assign(new Error('A run is going on the Run screen. Wait until it is done.'), { code: 'busy' });
   const wf = workflows.find((w) => w.id === preset);
   if (!wf) throw new Error('The preset for this picture is not available.');
   if (wf.availability?.status === 'unavailable') throw new Error(`${wf.short || wf.label} is unavailable: ${wf.availability.reason}`);
@@ -1887,9 +1890,8 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
     const r = await buildRun();
     if (!r?.jobs?.length) throw new Error('The picture request could not be built.');
     await beforeComfyQueue(r.workflowId, r.jobs);
-    const items = await queue.submit(withMemoryOptions(r.workflowId, r.jobs));
-    builderKeys.add(items[0].key);
-    return items[0];
+    r.jobs[0].meta.build = true; // made for the builder: it does not count as "a run is going", also after a reload
+    return (await queue.submit(withMemoryOptions(r.workflowId, r.jobs)))[0];
   } finally {
     if (lora && fam && loraRow.family === fam) loraRow.picks = prevPicks; // Batch 43: before switching back
     if (keep.preset && keep.preset !== current?.id && workflows.some((w) => w.id === keep.preset)) selectPreset(keep.preset, { remember: false });
@@ -1913,7 +1915,8 @@ async function start() {
   // Jobs still active when the page was dropped (Android background): back in
   // the strip and locked, results caught up from /history.
   const back = queue.restore();
-  if (back.length) lock.started(back);
+  const run = back.filter((i) => !i.meta?.build); // a LoRA build's pictures do not lock the form
+  if (run.length) lock.started(run);
   comfy.connect();
   started = true;
   paintThumbs();

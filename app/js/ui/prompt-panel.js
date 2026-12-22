@@ -61,7 +61,8 @@ export class PromptPanel {
   }
 
   #load() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } }
-  save() { localStorage.setItem(STORE, JSON.stringify(this.state)); }
+  /** held() (set by main.js): the form is lent out, its own state stays the saved one. */
+  save() { if (!this.held?.()) localStorage.setItem(STORE, JSON.stringify(this.state)); }
 
   #wire() {
     const e = this.el; // Batch 42: handlers read this.state at call time (restore() used to swap the object)
@@ -385,9 +386,11 @@ export class PromptPanel {
     const ps = wf?.ok ? wf.ai?.params || {} : {};
     const stored = s.params[wf?.id] || {};
     const out = {};
+    // a number saved before the preset's range got smaller: the new limit (the controls themselves never leave it)
+    const inRange = (p, v) => (['int', 'number'].includes(p.type) && Number.isFinite(v) ? Math.min(p.max, Math.max(p.min, v)) : v);
     // Batch 43: a saved choice that is no longer offered (a model that was removed) falls back to the default.
     const ok = (k, p) => stored[k] !== undefined && stored[k] !== null && (p.type !== 'enum' || !Array.isArray(p.options) || p.options.some((o) => String(o) === String(stored[k])));
-    for (const [k, p] of Object.entries(ps)) if (!p.modes) out[k] = ok(k, p) ? stored[k] : p.default;
+    for (const [k, p] of Object.entries(ps)) if (!p.modes) out[k] = ok(k, p) ? inRange(p, stored[k]) : p.default;
     for (const [k, p] of Object.entries(ps)) if (p.modes) { const r = paramRange(p, out); out[k] = Math.min(r.max, Math.max(r.min, stored[k] ?? r.default)); }
     return out;
   }

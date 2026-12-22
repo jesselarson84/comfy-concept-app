@@ -66,7 +66,6 @@ export class LoraBuilder {
     this.view = 'list';      // 'list' | 'new' | 'project'
     this.files = [];         // new starting pictures not uploaded yet
     this.byKey = new Map();  // queue item key -> variation id
-    this.sentKeys = new Set(); // every queue item made for a build
     this.layer = null;
     this.timer = null;
     this.lastReject = null;
@@ -156,7 +155,7 @@ export class LoraBuilder {
     this.held = true;
     if (this.runTimer) return;
     this.runTimer = setInterval(() => {
-      if (this.p === p && (document.hidden || this.queue?.active.some((i) => !this.sentKeys.has(i.key)))) return;
+      if (this.p === p && (document.hidden || this.queue?.active.some((i) => !i.meta?.build))) return;
       clearInterval(this.runTimer); this.runTimer = null; this.held = false;
       if (this.p === p) { this.paintLater(); this.submitWaiting(); }
     }, 2000);
@@ -268,10 +267,10 @@ export class LoraBuilder {
           v.srcLabel = lora ? '' : this.srcLabelOf(v, image);
           const it = await this.generate({ preset: v.preset, prompt: `${v.prompt}${keepNote}`.trim(), settings: v.settings, image, lora });
           v.status = 'making'; v.promptId = it.promptId || null; v.historyId = it.historyId || null;
-          this.sentKeys.add(it.key);
           if (this.p === p) { this.byKey.set(it.key, v.id); (this.sentAt ||= new Map()).set(v.id, Date.now()); }
         } catch (e) { if (e.code === 'busy') { this.#waitRun(p); this.paintLater(); break; } v.status = 'failed'; v.error = e.message || 'Could not queue it'; this.toast(e.message, 6000); if (/not reachable/i.test(String(e.message))) break; }
-        this.saveSoon(); this.paintLater();
+        // written down at once: a build opened again (the app closed while it was sending) must know what is already with the PC, or it is made twice
+        this.paintLater(); await this.save(p);
       }
       this.#fromQueue();
     } finally { this.submitting = false; if (this.again) { this.again = false; queueMicrotask(() => this.submitWaiting()); } }
@@ -660,7 +659,8 @@ export class LoraBuilder {
 
   /** Is the clean start made from a picture that is no longer the first starting picture? (src: what it was made from) */
   baseStale() {
-    const p = this.p, b = [...p.vars].reverse().find((v) => v.cat === 'base' && v.src);
+    // a change Claude made before batch 54 was drawn from the clean start itself: that says nothing about the starting picture
+    const p = this.p, bases = p.vars.filter((v) => v.cat === 'base'), b = bases.findLast((v) => v.src && !bases.some((x) => sameImage(x.image, v.src)));
     return !!b && !!p.starts[0] && !sameImage(b.src, p.starts[0]);
   }
   /** Forget the clean start and everything known from it (the other pictures are the caller's business). */
