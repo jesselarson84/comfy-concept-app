@@ -1854,14 +1854,13 @@ async function addVariations(a, r) {
  * variations. One at a time (they share the form). -> the queue item { key, promptId, historyId }.
  */
 let builderChain = Promise.resolve();
-const builderKeys = new Set(); // queue items made for the builder: they do not count as "a run is going"
 function builderGenerate(job) {
   const run = builderChain.then(() => builderGenerateNow(job));
   builderChain = run.catch(() => {});
   return run;
 }
 async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
-  if (lock.locked() || queue.active.some((i) => !builderKeys.has(i.key))) throw Object.assign(new Error('A run is going on the Run screen. Wait until it is done.'), { code: 'busy' });
+  if (lock.locked() || queue.active.some((i) => !i.meta?.build)) throw Object.assign(new Error('A run is going on the Run screen. Wait until it is done.'), { code: 'busy' });
   const wf = workflows.find((w) => w.id === preset);
   if (!wf) throw new Error('The preset for this picture is not available.');
   if (wf.availability?.status === 'unavailable') throw new Error(`${wf.short || wf.label} is unavailable: ${wf.availability.reason}`);
@@ -1891,9 +1890,8 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
     const r = await buildRun();
     if (!r?.jobs?.length) throw new Error('The picture request could not be built.');
     await beforeComfyQueue(r.workflowId, r.jobs);
-    const items = await queue.submit(withMemoryOptions(r.workflowId, r.jobs));
-    builderKeys.add(items[0].key);
-    return items[0];
+    r.jobs[0].meta.build = true; // made for the builder: it does not count as "a run is going", also after a reload
+    return (await queue.submit(withMemoryOptions(r.workflowId, r.jobs)))[0];
   } finally {
     if (lora && fam && loraRow.family === fam) loraRow.picks = prevPicks; // Batch 43: before switching back
     if (keep.preset && keep.preset !== current?.id && workflows.some((w) => w.id === keep.preset)) selectPreset(keep.preset, { remember: false });
@@ -1917,7 +1915,8 @@ async function start() {
   // Jobs still active when the page was dropped (Android background): back in
   // the strip and locked, results caught up from /history.
   const back = queue.restore();
-  if (back.length) lock.started(back);
+  const run = back.filter((i) => !i.meta?.build); // a LoRA build's pictures do not lock the form
+  if (run.length) lock.started(run);
   comfy.connect();
   started = true;
   paintThumbs();

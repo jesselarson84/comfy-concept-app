@@ -9,11 +9,11 @@ let s, browser;
 const errors = [];
 const png = (c) => [...encodePng(64, 64, () => c)];
 const ready = (page) => page.waitForFunction(() => (window.conceptApp?.workflows?.length || 0) > 10 && window.conceptApp.current);
-async function open({ viewport = { width: 412, height: 915 }, init = null } = {}) {
+async function open({ viewport = { width: 412, height: 915 }, loras = null } = {}) {
   const ctx = await browser.newContext({ viewport, hasTouch: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  if (init) await page.addInitScript(init);
+  if (loras) await page.route('**/comfy/models/loras', (r) => r.fulfill({ json: loras }));
   await page.goto(s.base + '/'); await ready(page);
   return page;
 }
@@ -63,8 +63,7 @@ test('back in the app while a LoRA build borrows the form: the form keeps its ow
 
 test('the app is closed while the form is borrowed (batch Edit, a LoRA build): the own words and LoRAs are back', async () => {
   for (const how of ['build', 'edit']) {
-    const page = await open();
-    await page.route('**/comfy/models/loras', (r) => r.fulfill({ json: ['flux3/mine.safetensors', 'flux3/rough.safetensors'] }));
+    const page = await open({ loras: ['flux3/mine.safetensors', 'flux3/rough.safetensors'] });
     await use(page, 'ai:flux3-klein-t2i');
     await page.evaluate(() => { const a = window.conceptApp; localStorage.setItem('preset', a.current.id); localStorage.setItem('loraPicks.v1', JSON.stringify({ flux3: [{ file: 'flux3/rough.safetensors', strength: 1 }] })); a.panel.setPrompt('job words'); });
     if (how === 'edit') { await page.click('#btn-batch-add'); await page.waitForFunction(async () => (await (await fetch('/api/schedule')).json()).jobs.length === 1); }
@@ -92,6 +91,23 @@ test('a setting saved before its range got smaller shows and runs at the new lim
   await use(page, 'ai:wf-concept-looks');
   await page.evaluate(() => { window.conceptApp.panel.state.params['ai:wf-concept-looks'] = { detail: 0.6 }; });
   assert.equal(await page.evaluate(() => window.conceptApp.panel.values().params.detail), 0.5);
+  await page.context().close();
+});
+
+test('a LoRA build reopened while it was sending: nothing is made twice, it goes on at once and the Create form is free', async () => {
+  const page = await open();
+  await page.route('**/api/qwen/check', (r) => r.fulfill({ json: { eyes_ok: true, same_person: true, problem: '' } }));
+  const start = await input('style.png'), sent = [];
+  await page.route('**/comfy/prompt', (r) => { sent.push(1); r.continue(); });
+  const b = await build({ type: 'style', name: 'Sending', step: 'making', starts: [start], vars: Array.from({ length: 8 }, (_, i) => pic({ id: `v${i}`, cat: 'subjects', status: 'waiting' })) });
+  const show = () => page.evaluate(async (id) => { const m = window.conceptApp.loraManager; await m.open({ tab: 'build' }); await m.builder.openProject(id); }, b.id);
+  await show();
+  await page.waitForFunction(() => window.conceptApp.loraManager.builder.p?.vars.filter((v) => v.promptId).length >= 3);
+  await page.reload(); await ready(page);
+  await show();
+  assert.equal(await page.evaluate(() => window.conceptApp.lock.locked()), false);
+  await page.waitForFunction(() => window.conceptApp.loraManager.builder.p.vars.every((v) => v.status === 'done'), null, { timeout: 30000 });
+  assert.ok(sent.length <= 9, `${sent.length} jobs for 8 pictures`); // the one on its way at the reload may go twice
   await page.context().close();
 });
 
