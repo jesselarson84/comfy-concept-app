@@ -97,7 +97,8 @@ export class ActionMenu {
   /** Under the button, right edges lined up (kept on screen); above it when there is no room below. */
   #place() {
     const anchor = this.anchor, el = this.el;
-    if (!el || !anchor?.isConnected) return;
+    // a plain { getBoundingClientRect } anchor (the Files row menu, opened where the finger is) has no isConnected
+    if (!el || !anchor || anchor.isConnected === false) return;
     const r = anchor.getBoundingClientRect();
     el.style.top = `${Math.round(r.bottom + 4)}px`;
     el.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
