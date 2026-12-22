@@ -5,6 +5,7 @@ import { h, toast } from '../dom.js';
 import { getHistory } from '../../api.js';
 import { posterUrl } from '../../comfy-client.js';
 import { loadProjects, projectsCache, projectLabel, getCurrentProject, getCurrentFolder } from '../projects.js';
+import { dropdown } from '../dropdown.js';
 import { Sheet, confirmDialog, dayLabel } from '../history-view.js';
 import { ActionMenu } from '../action-menu.js';
 import { videoClip, musicClip, layout } from '../../lib/edit-model.js';
@@ -39,7 +40,7 @@ export class EditsView {
     this.query = '';
     this.search = h('input.hsearch', { type: 'search', placeholder: 'Search edits', 'aria-label': 'Search edits', autocomplete: 'off', oninput: () => { this.query = this.search.value; this.render(); } });
     this.home = h('div.ed-home', {},
-      h('div.history-top', {}, h('h2', {}, 'Edits'), h('span.spacer'), h('button.btn', { type: 'button', dataset: { act: 'new-edit' }, onclick: () => this.newEdit() }, icon('plus'), h('span', {}, 'New edit'))),
+      h('div.history-top', {}, h('h2', {}, 'Edits'), h('span.spacer'), h('button.btn.head-btn', { type: 'button', dataset: { act: 'new-edit' }, onclick: () => this.newEdit() }, icon('plus'), h('span', {}, 'New edit'))),
       h('div.history-tools', {}, h('div.hsearch-row', {}, icon('search'), this.search)),
       this.list);
     this.host.append(this.home);
@@ -154,8 +155,8 @@ export class EditsView {
     const sheet = new Sheet();
     const name = h('input.sheet-input', { type: 'text', placeholder: 'Name', maxlength: 80, 'aria-label': 'Edit name' });
     const known = (projectsCache()?.projects || []).filter((p) => !p.missing);
-    const project = h('select.sheet-input', { 'aria-label': 'Project' }, h('option', { value: '' }, 'No project'), ...known.map((p) => h('option', { value: p.id }, [...p.group, p.name].join(' › '))));
-    project.value = getCurrentProject() || '';
+    const options = [['', 'No project'], ...known.map((p) => [p.id, [...p.group, p.name].join(' › ')])], cur = getCurrentProject();
+    const project = dropdown({ label: 'Project', className: 'field-dd', options, value: options.some(([v]) => v === cur) ? cur : '' });
     const go = async () => {
       sheet.close();
       try {
