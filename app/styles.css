@@ -1007,7 +1007,6 @@ body.node-view-on #btn-import-media { display: none; }
 .cl-seg button { border: 0; background: transparent; color: #9a9aa0; font: 600 11px Inter, system-ui, sans-serif; padding: 0 9px; height: 26px; border-radius: 7px; cursor: pointer; position: relative; }
 .cl-seg button::after { content: ''; position: absolute; inset: -7px 0; }
 .cl-seg button.on { background: #3c3d42; color: #fff; }
-.cl-seg.wide button { flex: 1; height: 34px; font-size: 13px; }
 .cl-badge { font-size: 11px; color: #9a9aa0; background: #262729; border-radius: 7px; padding: 5px 9px; font-weight: 600; white-space: nowrap; }
 .cl-field { flex: 1; min-width: 0; }
 .cl-talk.busy .cl-input { opacity: .6; }
@@ -1559,12 +1558,9 @@ body.kid-pending #btn-canvas { display: none !important; }
 /* ---- batch 40 (items 211-213): Claude chat polish ---- */
 .cl-text, .cl-chat, .cl-you, .cl-error { overflow-wrap: anywhere; word-break: break-word; }
 .cl-chat { overflow-x: hidden; }
-/* title and X on the first line, the model and New chat under them */
-.cl-chat-sheet > .sheet-head { flex-wrap: wrap; }
-.cl-chat-sheet .sheet-title { flex-basis: calc(100% - 60px); }
-.cl-chat-sheet .sheet-x { order: 1; }
-.cl-chat-sheet .cl-seg { order: 2; }
-.cl-chat-sheet .cl-newchat { order: 3; font-size: 12.5px; margin-left: auto; }
+/* one line: the title, New chat, X */
+.cl-chat-sheet .cl-newchat { order: 1; flex: none; font-size: 12.5px; white-space: nowrap; }
+.cl-chat-sheet .sheet-x { order: 2; }
 .cl-err-btns { display: flex; gap: 14px; margin-top: 6px; }
 @media (min-width: 760px) {
   .sheet.cl-chat-sheet { left: 50%; right: auto; width: min(640px, 100vw); transform: translateX(-50%); }

@@ -1,8 +1,8 @@
-// Claude (server/claude.js): long answers are streamed, failures say what is wrong, a second model is paid for too.
+// Claude (server/claude.js): long answers are streamed, failures say what is wrong, no second model steps in.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStack } from './helpers.js';
-import { costOf, costOfReply, keepBlocks, describeError } from '../../server/claude.js';
+import { costOfReply, describeError } from '../../server/claude.js';
 
 const KEY = 'sk-ant-test-0123456789abcdef';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,28 +42,19 @@ test('failures in plain words', async () => {
   assert.match(describeError(new APIConnectionError('x'), SDK).message, /no internet/);
 });
 
-test('another model steps in halfway: only its own tool calls run, the old thinking is not sent back, both are paid', async () => {
-  const was = await spent();
-  const r = await ask('STEPDOWN');
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.actions.find((a) => a.type === 'form').changes.prompt, 'from after the switch');
-  const back = r.sent[1].body.messages.at(-2).content;
-  assert.deepEqual(back.map((b) => b.type), ['text', 'fallback', 'tool_use']);
-  assert.equal(r.sent[1].body.messages.at(-1).content.length, 1, 'one tool result');
-  const first = (2000 * 4 + 50 * 20 + 1000 * 5 + 100 * 25) / 1e6;
-  const second = costOf(r.sent[1].body.model, { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 2000 });
-  assert.ok(Math.abs((await spent()) - was - first - second) < 1e-9);
+test('refusals before any output are free, except the kinds that are billed', () => {
+  const refused = (category, output_tokens) => ({ content: [], stop_reason: 'refusal', stop_details: { category }, usage: { input_tokens: 1e6, output_tokens } });
+  assert.equal(costOfReply(refused('cyber', 0)), 0);
+  assert.equal(costOfReply(refused('bio', 0)), 4);
+  assert.equal(costOfReply(refused('cyber', 1e6)), 24);
+  assert.equal(costOfReply({ content: [], stop_reason: 'end_turn', usage: { input_tokens: 1e6, output_tokens: 0 } }), 4);
 });
 
-test('refusals before any output are free, except the kinds that are billed', () => {
-  const opus = 'claude-opus-5-5', use = (model, input_tokens, output_tokens, type = 'message') => ({ type, model, input_tokens, output_tokens });
-  const res = (category, out) => ({ model: 'claude-opus-4-8', content: [{ type: 'fallback', trigger: { type: 'refusal', category } }, { type: 'text', text: 'x' }], stop_reason: 'end_turn', usage: { input_tokens: 1e6, output_tokens: 0, iterations: [use(opus, 1e6, out), use('claude-opus-4-8', 1e6, 0, 'fallback_message')] } });
-  assert.equal(costOfReply(opus, res('cyber', 0)), 5);
-  assert.equal(costOfReply(opus, res('bio', 0)), 9);
-  assert.equal(costOfReply(opus, res('cyber', 1e6)), 29);
-  assert.equal(costOfReply(opus, { model: opus, content: [], stop_reason: 'refusal', stop_details: { category: 'cyber' }, usage: { input_tokens: 1e6, output_tokens: 0 } }), 0);
-  assert.equal(costOfReply(opus, { model: opus, content: [], stop_reason: 'end_turn', usage: { input_tokens: 1e6, output_tokens: 0 } }), 4);
-  assert.equal(costOf('claude-opus-5-5-20260901', { output_tokens: 1e6 }), 20, 'a dated id');
-  const plain = [{ type: 'thinking' }, { type: 'text' }, { type: 'tool_use' }];
-  assert.deepEqual(keepBlocks(plain), plain, 'no switch: everything stays');
+test('a declined request is not passed on to another model', async () => {
+  const r = await ask('REFUSE');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.match(r.body.reply, /Claude declined this request/);
+  assert.deepEqual(r.sent.map((x) => x.body.model), ['claude-opus-5-6']);
+  assert.ok(!('fallbacks' in r.sent[0].body));
+  assert.doesNotMatch(r.sent[0].headers['anthropic-beta'], /fallback/);
 });

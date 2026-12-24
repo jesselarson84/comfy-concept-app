@@ -6,9 +6,9 @@
 // Claude may do is exactly the tools below, each one checked and clamped here:
 //
 //   look:   get_form, list_presets, get_preset, search_history, view_picture,
-//           (Opus only) get_preset_graph, node_info
+//           get_preset_graph, node_info
 //   change: set_form, set_preset_settings, load_pictures, add_variations,
-//           (Opus only) propose_graph
+//           propose_graph
 //
 // "Change" tools do not touch anything on the PC: they collect ACTIONS that go
 // back to the phone, which applies them to the form in one go (one Undo) or, for
@@ -21,10 +21,10 @@
 // 1st of next month.
 //
 //   GET  /api/claude            settings + key status (never the key) + spend
-//   POST /api/claude            { enabled?, limitUsd?, defaultModel?, maxPictures? }
+//   POST /api/claude            { enabled?, limitUsd?, maxPictures? }
 //   POST /api/claude/key        { key }   save (or replace) the key on this PC
 //   DELETE /api/claude/key
-//   POST /api/claude/ask        { mode, model, text, form, pictures, pictureTotal, chat, screen }
+//   POST /api/claude/ask        { mode, text, form, pictures, pictureTotal, chat, screen }
 //
 // Batch 19 modes:
 //   prompt / negative - the ⋮ of Prompt / Negative prompt: Claude writes ONLY that
@@ -32,8 +32,7 @@
 //   chat              - the floating Claude button: a ComfyUI-only chat. The phone
 //                       sends the earlier turns (chat: [{ role, text }]); Claude may
 //                       answer, pick a preset and set fields / preset settings, and
-//                       build a one-off workflow (Opus; Sonnet hands that part
-//                       to Opus with build_workflow). Never runs.
+//                       build a one-off workflow. Never runs.
 //   fix / files / variations / question - as before.
 //
 // Batch 31: the chat is the ONE place for Claude in the app. It is told which
@@ -42,7 +41,7 @@
 // "pictures per message" setting (default 12; 1-200, all in one request: the API
 // takes up to 600 a request). Chat may also load pictures, add variations to the
 // batch (not started) and, on the LoRA Train tab only, write the job's preview
-// prompts (set_sample_prompts). Haiku is gone: Opus 5.6 (default) or Sonnet 5.6.
+// prompts (set_sample_prompts). Claude is always Opus 5.6.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
@@ -52,22 +51,14 @@ import { matches, entryTags } from '../app/js/lib/history-filter.js';
 import { RATIOS, ASPECT_GRID } from '../app/js/lib/aspect.js';
 import { cleanPrompts } from '../app/js/lib/loras.js';
 
-export const MODELS = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6' };
-const NAMES = { 'claude-sonnet-5-6': 'Sonnet 5.6', 'claude-opus-5-6': 'Opus 5.6' };
-/** $ per million tokens: input, output, cache write (5 min), cache read. */
-export const PRICES = {
-  'claude-sonnet-5-6': { in: 2, out: 10, write: 2.5, read: 0.10 },
-  'claude-opus-5-6': { in: 4, out: 20, write: 5, read: 0.20 },
-  // Not to choose: what the API itself may step down to when a model declines (fallbacks: 'default').
-  'claude-sonnet-5-5': { in: 2, out: 10, write: 2.5, read: 0.10 },
-  'claude-opus-5-5': { in: 4, out: 20, write: 5, read: 0.20 },
-  'claude-opus-5': { in: 5, out: 25, write: 6.25, read: 0.50 },
-  'claude-opus-4-8': { in: 5, out: 25, write: 6.25, read: 0.50 },
-  'claude-sonnet-5': { in: 2, out: 10, write: 2.5, read: 0.20 },
-};
+/** The one Claude model of the app (COMFY-616): nothing else is asked, also not when it declines. */
+export const MODEL = 'claude-opus-5-6';
+export const MODEL_NAME = 'Opus 5.6';
+/** Its $ per million tokens: input, output, cache write (5 min), cache read. */
+export const PRICE = { in: 4, out: 20, write: 5, read: 0.20 };
 /** Kinds of refusal that cost their input even when nothing was written (platform.claude.com, "Refusals and fallback: pricing"). */
 const BILLED_REFUSALS = ['bio', 'frontier_llm', 'reasoning_extraction'];
-export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 };
+export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, maxPictures: 12 };
 /** Batch 31: the "pictures per message" setting goes up to this (one request; the API takes 600). */
 export const MAX_PICTURES = 200;
 /** Screens the chat knows (batch 31). */
@@ -75,38 +66,17 @@ export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lo
 const MAX_SEED = 2 ** 50;
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
-/** Dollars for one reply's usage (unknown models are priced as Opus, never as free). */
-export function costOf(model, usage = {}) {
-  const p = PRICES[model] || PRICES[Object.keys(PRICES).find((k) => String(model || '').startsWith(`${k}-2`))] || PRICES['claude-opus-5-6']; // -2…: a dated id
+/** Dollars for one reply's usage. */
+export function costOf(usage = {}) {
   const n = (x) => (Number.isFinite(x) ? x : 0);
-  return (n(usage.input_tokens) * p.in + n(usage.output_tokens) * p.out + n(usage.cache_creation_input_tokens) * p.write + n(usage.cache_read_input_tokens) * p.read) / 1e6;
+  return (n(usage.input_tokens) * PRICE.in + n(usage.output_tokens) * PRICE.out + n(usage.cache_creation_input_tokens) * PRICE.write + n(usage.cache_read_input_tokens) * PRICE.read) / 1e6;
 }
 
-/**
- * Dollars for one whole reply. When a model declined and another one stepped in, the plain usage is only that last
- * model's; usage.iterations has every attempt, each at its own model's price. A refusal before any output is free,
- * except for BILLED_REFUSALS.
- */
-export function costOfReply(asked, res = {}) {
+/** Dollars for one whole reply. A refusal before any output is free, except for BILLED_REFUSALS. */
+export function costOfReply(res = {}) {
   const u = res.usage || {};
-  const tries = u.iterations?.length ? u.iterations : [{ ...u, model: res.model }];
-  const hops = (res.content || []).filter((b) => b.type === 'fallback');
-  return tries.reduce((sum, t, i) => {
-    const last = i === tries.length - 1;
-    const declined = last ? res.stop_reason === 'refusal' : true;
-    const category = last ? res.stop_details?.category : hops[i]?.trigger?.category;
-    if (declined && !t.output_tokens && !BILLED_REFUSALS.includes(category)) return sum;
-    return sum + costOf(t.model || (last && res.model) || asked, t);
-  }, 0);
-}
-
-/**
- * What of a reply goes back to Claude on the next step. When a model was stopped halfway and another took over, its
- * tool calls and thinking from before the switch must not be used or sent back; its text stays.
- */
-export function keepBlocks(content) {
-  const at = content.findLastIndex((b) => b.type === 'fallback');
-  return content.filter((b, i) => i >= at || b.type === 'text' || b.type === 'fallback');
+  if (res.stop_reason === 'refusal' && !u.output_tokens && !BILLED_REFUSALS.includes(res.stop_details?.category)) return 0;
+  return costOf(u);
 }
 
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -151,7 +121,7 @@ export class ClaudeSettings {
   constructor(dataDir) { this.file = path.join(dataDir, 'claude-settings.json'); }
   get() {
     const s = { ...DEFAULT_SETTINGS, ...readJson(this.file, {}) };
-    if (!MODELS[s.defaultModel]) s.defaultModel = 'opus'; // batch 31: a saved Haiku (gone) becomes Opus
+    delete s.defaultModel; // saved by older versions, when there was a choice
     const n = Math.round(Number(s.maxPictures));
     s.maxPictures = Number.isFinite(n) ? Math.min(MAX_PICTURES, Math.max(1, n)) : DEFAULT_SETTINGS.maxPictures;
     return s;
@@ -160,7 +130,6 @@ export class ClaudeSettings {
     const s = this.get();
     if ('enabled' in patch) s.enabled = !!patch.enabled;
     if ('limitUsd' in patch) { const n = Number(patch.limitUsd); if (!Number.isFinite(n) || n < 0 || n > 10000) throw err(400, 'Monthly limit must be between $0 and $10,000'); s.limitUsd = Math.round(n * 100) / 100; }
-    if ('defaultModel' in patch) { if (!MODELS[patch.defaultModel]) throw err(400, 'Unknown model'); s.defaultModel = patch.defaultModel; }
     if ('maxPictures' in patch) { const n = Number(patch.maxPictures); if (!Number.isInteger(n) || n < 1 || n > MAX_PICTURES) throw err(400, `Pictures per message must be a whole number from 1 to ${MAX_PICTURES}`); s.maxPictures = n; }
     writeJson(this.file, s);
     return s;
@@ -265,14 +234,11 @@ CHAT MODE (the Claude button, bottom right on every screen). You are here only t
 - You never run, queue, delete or start anything; the user does that.
 - After changing something, say in one short sentence what you set. Your reply is always shown.`;
 
-const CHAT_HANDOFF = `
-- When no preset can do what the user wants, call build_workflow with a full description of the workflow. A bigger model builds it and loads it into the form.`;
-
 const CHAT_BUILD = `
 - Use "picture:N" for an attached picture. A picture input with no attached picture gets a LoadImage node with image "example.png"; the user loads it on the form.`;
 
 const NO_BUILD = `
-If the request needs a custom workflow that no preset offers, say so and suggest asking again from Files or the viewer (which use the bigger model).`;
+If the request needs a custom workflow that no preset offers, say so and suggest asking again from Files or the viewer.`;
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const FIELD_PROPS = {
@@ -288,25 +254,25 @@ export const READ_TOOLS = ['get_form', 'list_presets', 'get_preset', 'search_his
 /** Batch 19: what each kind of request may use (besides the look-only tools). */
 const MODE_TOOLS = {
   prompt: ['write_prompt'],
-  chat: ['set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'build_workflow', 'get_preset_graph', 'node_info', 'propose_graph'],
+  chat: ['set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'get_preset_graph', 'node_info', 'propose_graph'],
 };
 
 /**
  * The tools of one request. kind: 'full' (fix / files / variations), 'question'
  * (look only), 'prompt' (write the prompt or negative only), 'chat'.
- * build: Opus may build workflows; a Sonnet chat gets build_workflow instead.
+ * build: with the tools that build a one-off workflow.
  * screen (batch 31, chat only): 'lora-train' adds set_sample_prompts.
  */
 export function toolsFor(build, readOnly = false, kind = readOnly ? 'question' : 'full', screen = null) {
   const all = allTools(build);
   if (kind === 'question') return all.filter((t) => READ_TOOLS.includes(t.name));
   if (kind === 'prompt' || kind === 'chat') {
-    const extra = MODE_TOOLS[kind].filter((n) => kind !== 'chat' || (build ? n !== 'build_workflow' : !['get_preset_graph', 'node_info', 'propose_graph'].includes(n)));
+    const extra = MODE_TOOLS[kind].filter((n) => kind !== 'chat' || build || !['get_preset_graph', 'node_info', 'propose_graph'].includes(n));
     if (kind === 'chat' && screen === 'lora-train') extra.push('set_sample_prompts');
     if (kind === 'chat' && screen === 'lora-build') extra.push('edit_build_picture');
     return all.filter((t) => READ_TOOLS.includes(t.name) || extra.includes(t.name));
   }
-  return all.filter((t) => !['write_prompt', 'build_workflow', 'set_sample_prompts', 'edit_build_picture'].includes(t.name));
+  return all.filter((t) => !['write_prompt', 'set_sample_prompts', 'edit_build_picture'].includes(t.name));
 }
 
 function allTools(build) {
@@ -323,7 +289,6 @@ function allTools(build) {
     { name: 'edit_build_picture', description: 'LoRA Build screen only: change the picture the user is looking at (picture 1) with one picture edit that can hold several changes at once, e.g. "wearing a white undershirt, with more face stubble". target base = the clean start picture; current = the picture being picked. The edited picture comes back as a NEW picture for the user to accept; the original is never replaced. Queues nothing itself.', input_schema: obj({ target: { type: 'string', enum: ['base', 'current'] }, instruction: { type: 'string', description: 'Everything to change, in plain words: all the changes the user asked for, together in one instruction (max 300 characters)' } }, ['target', 'instruction']) },
     { name: 'write_prompt', description: 'Write the text this request is about (the prompt, or the negative prompt). The only change you can make here.', input_schema: obj({ text: { type: 'string', description: 'The full new text' } }, ['text']) },
     { name: 'set_sample_prompts', description: 'LoRA Train screen only: write the training job\'s preview prompts (1-6, each starting with the trigger word) into its editable fields. Fills in the fields only; never starts training.', input_schema: obj({ prompts: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'string' } } }, ['prompts']) },
-    { name: 'build_workflow', description: 'Hand off to a bigger model that builds a one-off ComfyUI workflow and loads it into the form. Only when no preset can do it.', input_schema: obj({ what: { type: 'string', description: 'Everything the workflow must do, from the chat' } }, ['what']) },
   ];
   if (build) tools.push(
     { name: 'get_preset_graph', description: 'The ComfyUI API-format graph of a preset (to build from).', input_schema: obj({ id: { type: 'string' } }, ['id']) },
@@ -342,7 +307,7 @@ export function describeError(e, SDK) {
   if (is('AuthenticationError') || st === 401) return { status: 502, message: 'The API key was refused. Replace it in Settings.' };
   if (is('PermissionDeniedError') || st === 403) return { status: 502, message: 'This API key may not use that model (check its Workspace at platform.claude.com).' };
   if (st === 402) return { status: 502, message: 'The Claude account has no credit left. Add credit at platform.claude.com.' };
-  if (st === 404) return { status: 502, message: 'That Claude model is not available for this API key. Pick the other model.' };
+  if (st === 404) return { status: 502, message: 'That Claude model is not available for this API key (check its Workspace at platform.claude.com).' };
   if (st === 413) return { status: 413, message: 'That is too much for one message. Attach fewer pictures.' };
   if (is('RateLimitError') || st === 429) return { status: 503, message: 'Claude is busy or the Workspace limit was reached. Try again in a minute.' };
   if (is('BadRequestError') || st === 400) return { status: 502, message: `Claude could not take that request: ${e.message}` };
@@ -375,7 +340,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
 
   function status() {
     const s = settings.get();
-    return { ...s, ...keys.status(), ...spend.status(s.limitUsd), models: Object.keys(MODELS) };
+    return { ...s, ...keys.status(), ...spend.status(s.limitUsd) };
   }
 
   async function client() {
@@ -394,7 +359,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const timer = setTimeout(() => { late = true; stream.abort(); }, replyMs); // the SDK's own timeout stops counting once the answer starts
     try { return await stream.finalMessage(); } catch (e) {
       const got = stream.currentMessage;
-      if (got) spend.add(costOf(got.model, got.usage)); // cut off halfway: what is known of its cost still counts
+      if (got) spend.add(costOf(got.usage)); // cut off halfway: what is known of its cost still counts
       if (late) throw Object.assign(new Error('no complete answer in time'), { name: 'TimeoutError' });
       throw got && !e.status && !e.type ? Object.assign(new Error(e.message), { name: 'CutOffError' }) : e;
     } finally { clearTimeout(timer); }
@@ -402,8 +367,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
 
   /**
    * One request from the phone. -> { reply, actions, model, costUsd, spentUsd, limitUsd, steps }
-   * mode: prompt / question / chat / fix / files / variations; the model comes from the
-   * chat's switch or the Settings default (batch 31: Opus 5.6 or Sonnet 5.6, no Haiku).
+   * mode: prompt / question / chat / fix / files / variations; always Opus 5.6.
    * question: answers only, with the look-only tools; the form is never changed.
    */
   async function ask(body = {}, ctx = {}) {
@@ -412,12 +376,10 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const sp = spend.status(s.limitUsd);
     if (sp.limitReached) throw err(429, `Monthly limit reached: about $${sp.spentUsd.toFixed(2)} of $${s.limitUsd.toFixed(2)} used. Claude is back on ${sp.resetsOn}.`, { code: 'limit' });
     const mode = ['prompt', 'negative', 'chat', 'question', 'fix', 'files', 'variations'].includes(body.mode) ? body.mode : 'prompt';
-    const key = MODELS[body.model] ? body.model : s.defaultModel;
-    const model = MODELS[key];
     const readOnly = mode === 'question';
     // Batch 19: Write prompt (Prompt / Negative prompt) writes that text only, never builds.
     const kind = mode === 'prompt' || mode === 'negative' ? 'prompt' : mode === 'chat' ? 'chat' : readOnly ? 'question' : 'full';
-    const build = key === 'opus' && (kind === 'full' || kind === 'chat');
+    const build = kind === 'full' || kind === 'chat';
     const text = String(body.text || '').trim().slice(0, 4000);
     if (!text) throw err(400, 'Say what you want first');
     const form = body.form && typeof body.form === 'object' ? body.form : {};
@@ -435,7 +397,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
 
     // ---- actions collected for the phone ----
     const formChanges = {}; let params = null; let pictures = null; const variations = []; let graph = null;
-    let graphTries = 0, handoffs = 0;
+    let graphTries = 0;
     // Batch 19: the chat so far (sent by the phone; wiped when the app closes).
     const chat = kind === 'chat' ? (Array.isArray(body.chat) ? body.chat : []).filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.text === 'string' && m.text.trim())
       .slice(-30).map((m) => ({ role: m.role, text: m.text.slice(0, 4000) })) : [];
@@ -540,16 +502,6 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
         formChanges[field] = String(t ?? '').slice(0, 4000);
         return `OK: the ${field === 'negative' ? 'negative prompt' : 'prompt'} is written. Stop now.`;
       },
-      build_workflow: async ({ what }) => {
-        if (++handoffs > 1) throw new Error('only one build per message');
-        const transcript = [...chat, { role: 'user', text }].map((m) => `${m.role === 'user' ? 'User' : 'You'}: ${m.text}`).join('\n');
-        const r = await runLoop({
-          key: 'opus', toolDefs: cached(toolsFor(true, false, 'chat')), system: systemFor('chat', true), maxSteps: 14, effort: 'high',
-          messages: [{ role: 'user', content: [...pictureBlocks(), { type: 'text', text: `Build a one-off workflow for this chat and load it into the form.\n\nThe chat so far:\n${transcript}\n\nWhat to build: ${String(what || '').slice(0, 2000)}\n[form preset: ${formChanges.preset || presetId || 'none'}]` }] }],
-        });
-        usedOpus = true;
-        return graph ? `Built "${graph.name}" and loaded it into the form. ${r.reply}` : `Not built: ${r.reply}`;
-      },
       get_preset_graph: ({ id }) => { const w = presetOf(id); if (!w?.ok || !w.workflow) throw new Error(`no usable preset "${id}"`); return w.workflow; },
       node_info: async ({ classes }) => {
         const info = await objectInfo();
@@ -585,7 +537,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     /** The last tool carries the cache breakpoint for tools + system. */
     function cached(defs) { defs[defs.length - 1] = { ...defs[defs.length - 1], cache_control: { type: 'ephemeral' } }; return defs; }
     /** Frozen per kind of request (same bytes every time, so it caches). */
-    function systemFor(k, b) { return [{ type: 'text', text: SYSTEM + (k === 'chat' ? CHAT + (b ? BUILD + CHAT_BUILD : CHAT_HANDOFF) : b ? BUILD : NO_BUILD), cache_control: { type: 'ephemeral' } }]; }
+    function systemFor(k, b) { return [{ type: 'text', text: SYSTEM + (k === 'chat' ? CHAT + BUILD + CHAT_BUILD : b ? BUILD : NO_BUILD), cache_control: { type: 'ephemeral' } }]; }
     const toolDefs = cached(toolsFor(build, readOnly, kind, screen?.id));
     /** The attached pictures as message blocks (numbered, with how each was made). */
     function pictureBlocks() {
@@ -615,26 +567,24 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     const messages = [...chat.map((m) => ({ role: m.role, content: m.text })), { role: 'user', content }];
     if (messages[0].role !== 'user') messages.shift();
 
-    let costUsd = 0, steps = 0, stopped = null, usedOpus = false;
-    /** The tool loop with one model; shared state (form changes, graph) lives above. -> { reply } */
-    async function runLoop({ key: k, toolDefs: defs, system, messages: msgs, maxSteps, effort }) {
+    let costUsd = 0, steps = 0, stopped = null;
+    /** The tool loop; shared state (form changes, graph) lives above. -> { reply } */
+    async function runLoop({ toolDefs: defs, system, messages: msgs, maxSteps, effort }) {
       const allowed = new Set(defs.map((t) => t.name));
       let reply = '';
       for (let n = 1; ; n++) {
         steps++;
         if (spend.spent() >= s.limitUsd) { stopped = 'limit'; reply ||= 'The monthly limit was reached in the middle of this. Nothing more was done.'; break; }
         const req = {
-          model: MODELS[k], max_tokens: k === 'opus' && defs.some((t) => t.name === 'propose_graph') ? 16000 : 8000, system, tools: defs, messages: msgs,
+          model: MODEL, max_tokens: defs.some((t) => t.name === 'propose_graph') ? 16000 : 8000, system, tools: defs, messages: msgs,
           cache_control: { type: 'ephemeral' }, // the conversation so far, re-read on every tool step
           thinking: { type: 'adaptive' }, output_config: { effort },
-          // Opus / Sonnet: a declined request is retried on the fallback model by the API.
-          betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
         };
         let res;
         try { res = await replyOf(c, req); } catch (e) { const d = describeError(e, sdk); log(`claude: ${d.message}`); throw err(d.status, d.message); }
-        const cost = costOfReply(MODELS[k], res);
+        const cost = costOfReply(res);
         costUsd += cost; spend.add(cost);
-        const blocks = keepBlocks(res.content);
+        const blocks = res.content;
         msgs.push({ role: 'assistant', content: blocks });
         const textOut = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
         if (res.stop_reason === 'refusal') { stopped = 'refusal'; reply = `Claude declined this request${res.stop_details?.category ? ` (${res.stop_details.category})` : ''}. Nothing was changed.`; formChangesClear(); break; }
@@ -657,8 +607,8 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
       return { reply };
     }
 
-    const effort = key === 'sonnet' || kind === 'prompt' || kind === 'chat' ? 'medium' : 'high';
-    const { reply } = await runLoop({ key, toolDefs, system: systemFor(kind, build), messages, maxSteps: build ? 14 : 8, effort });
+    const effort = kind === 'prompt' || kind === 'chat' ? 'medium' : 'high';
+    const { reply } = await runLoop({ toolDefs, system: systemFor(kind, build), messages, maxSteps: build ? 14 : 8, effort });
     function formChangesClear() { for (const k of Object.keys(formChanges)) delete formChanges[k]; params = null; pictures = null; variations.length = 0; graph = null; samplePrompts = null; buildEdit = null; }
 
     const actions = [];
@@ -674,7 +624,7 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     // Batch 43: Kid mode: an answer with a word from the Kid mode list is not shown (nor what it would have changed).
     let shown = reply || 'Done.';
     if (ctx.textOk && !ctx.textOk([shown, ...variations.map((v) => `${v.label} ${v.changes?.prompt || ''}`), formChanges.prompt || '', ...(samplePrompts || []), buildEdit?.instruction || ''].join('\n'))) { formChangesClear(); actions.length = 0; shown = 'Kid mode hid this answer. Try asking a different way!'; }
-    return { reply: shown, actions, model: key, modelName: NAMES[model] + (usedOpus && key !== 'opus' ? ' + Opus 5.6' : ''), costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
+    return { reply: shown, actions, model: 'opus', modelName: MODEL_NAME, costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 
   return { status, ask, keys, spend, settings };

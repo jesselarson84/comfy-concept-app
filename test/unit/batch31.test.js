@@ -10,11 +10,12 @@ import { EventEmitter } from 'node:events';
 import { ROOT, startStack } from './helpers.js';
 import { toolkitJob, checkpointTargets, parseSample, listSamples, createTrainer } from '../../server/trainer.js';
 import { LoraMeta, deleteTargets, looksLikeSafetensors, createLoraLibrary } from '../../server/lora-library.js';
-import { toolsFor, MODELS, PRICES, DEFAULT_SETTINGS } from '../../server/claude.js';
+import { toolsFor, MODEL, DEFAULT_SETTINGS } from '../../server/claude.js';
 import {
   KIND_PRESETS, defaultSettings, cleanSettings, samplePromptTemplates, cleanPrompts, sampleCost, jobMinutes,
   parseLoraFile, checkpointRel, groupLoras, fmtSize, trainSteps,
 } from '../../app/js/lib/loras.js';
+import { MODEL_NAMES } from '../../app/js/ui/claude.js';
 import { picturesCost, PICTURE_USD } from '../../app/js/ui/settings-sheet.js';
 
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -279,10 +280,10 @@ test('/api/train/queue and /api/loras answer; the Run block knows a LoRA is trai
 });
 
 // ---- the one Claude button --------------------------------------------------------
-test('Claude: Opus 5.6 and Sonnet 5.6 only; $50 and 12 pictures by default; the Train screen may write preview prompts', () => {
-  assert.deepEqual(Object.keys(MODELS), ['opus', 'sonnet']);
-  assert.ok(!Object.keys(PRICES).some((k) => /haiku/.test(k)));
-  assert.deepEqual(DEFAULT_SETTINGS, { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 });
+test('Claude: Opus 5.6 only; $50 and 12 pictures by default; the Train screen may write preview prompts', () => {
+  assert.equal(MODEL, 'claude-opus-5-6');
+  assert.deepEqual(Object.keys(MODEL_NAMES), ['opus']);
+  assert.deepEqual(DEFAULT_SETTINGS, { enabled: false, limitUsd: 50, maxPictures: 12 });
   const names = (screen) => toolsFor(true, false, 'chat', screen).map((t) => t.name);
   assert.ok(names('lora-train').includes('set_sample_prompts'));
   assert.ok(!names('create').includes('set_sample_prompts'), 'only on the LoRA Train screen');
@@ -290,7 +291,7 @@ test('Claude: Opus 5.6 and Sonnet 5.6 only; $50 and 12 pictures by default; the 
   for (const n of names('lora-train')) assert.doesNotMatch(n, /delete|queue|train$|start|run/, `${n}: never deletes, queues or starts`);
   assert.ok(names('files').includes('load_pictures') && names('files').includes('add_variations'), 'merge looks and variations from the chat');
   // the cost note in Settings
-  assert.ok(Math.abs(PICTURE_USD.opus - 0.00548) < 1e-6);
+  assert.ok(Math.abs(PICTURE_USD - 0.00548) < 1e-6);
   assert.match(picturesCost(12), /12 pictures add up to about \$0\.07 to each message with Opus 5\.6/);
   assert.match(picturesCost(100), /That is high/);
 });
@@ -304,7 +305,7 @@ test('Claude chat: told the screen, gets its pictures up to the limit, writes pr
     await call('POST', '/api/claude/key', { key: 'sk-ant-test-0123456789abcdefghijklmnop' });
     const st = await call('POST', '/api/claude', { enabled: true, maxPictures: 3 });
     assert.equal(st.body.maxPictures, 3);
-    assert.equal(st.body.defaultModel, 'opus');
+    assert.ok(!('defaultModel' in st.body), 'no model choice');
     const pic = (n) => ({ media: 'image/jpeg', data: 'AAAA', image: { filename: `p${n}.png`, subfolder: 'concept-app', type: 'output' }, meta: { prompt: `pic ${n}` } });
     await reset();
     const r = await call('POST', '/api/claude/ask', { mode: 'chat', text: 'PICTURES merge these', pictures: [1, 2, 3, 4, 5].map(pic), pictureTotal: 7, screen: { id: 'files', label: 'Files, 7 selected', context: 'The user selected 7 item(s)' }, form: { preset: 'ai:klein-4b-t2i' } });

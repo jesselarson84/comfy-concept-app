@@ -1195,7 +1195,7 @@ const qwenOn = () => !!qwenStatus?.available;
 async function loadQwen() { try { await ask('qwen', async () => { qwenStatus = await api.getQwen(); paintThumbs(); }); } catch { qwenStatus = null; paintThumbs(); } }
 // The prompt maker (the prompt's ⋮): Qwen, when Ollama has it. Batch 31: no Claude here.
 const claudeSheet = new ClaudeSheet({ defaultModel: () => 'qwen', engines: () => (qwenOn() ? ['qwen'] : []), icon: () => qwenIcon() });
-const chatSheet = new ChatSheet({ defaultModel: () => claudeStatus?.defaultModel || 'opus' });
+const chatSheet = new ChatSheet();
 // The Ask Claude button, while Use Claude is on. It no longer floats over the
 // screen: it sits in the top bar of whatever is in front (the app's top bar,
 // the picture viewer's, a player's or editor's), so it never covers
@@ -1316,7 +1316,7 @@ function loraScreen() {
 }
 function settingsScreen() {
   const st = claudeStatus || {};
-  return { id: 'settings', label: 'Settings', context: `Settings is open. General: "Reset to defaults when the app closes" (this device). Claude card: Use Claude ${st.enabled ? 'on' : 'off'}, model ${st.defaultModel === 'sonnet' ? 'Sonnet 5.5' : 'Opus 5.5'}, pictures per message ${st.maxPictures ?? 12}, this month about $${(st.spentUsd || 0).toFixed(2)} of a $${st.limitUsd ?? 50} limit, API key ${st.hasKey ? 'saved on the PC' : 'not saved'}. Explain settings when asked; you cannot change them.` };
+  return { id: 'settings', label: 'Settings', context: `Settings is open. General: "Reset to defaults when the app closes" (this device). Claude card: Use Claude ${st.enabled ? 'on' : 'off'}, always Opus 5.6, pictures per message ${st.maxPictures ?? 12}, this month about $${(st.spentUsd || 0).toFixed(2)} of a $${st.limitUsd ?? 50} limit, API key ${st.hasKey ? 'saved on the PC' : 'not saved'}. Explain settings when asked; you cannot change them.` };
 }
 /** The video editor: the open edit (or the list of edits). */
 function editScreen() {
@@ -1360,10 +1360,10 @@ async function openChat({ screen } = {}) {
   }));
   chatSheet.open({
     screen, maxPictures: max,
-    onAsk: async (text, model, chat) => {
+    onAsk: async (text, chat) => {
       const pictures = await prepare();
       const sc = chatSheet.screen || screen;
-      return claudeAsk({ mode: 'chat', model, text, chat, form: formForClaude(), pictures, pictureTotal: (screen.pictures || []).length, screen: { id: sc.id, label: sc.label, context: sc.context } });
+      return claudeAsk({ mode: 'chat', text, chat, form: formForClaude(), pictures, pictureTotal: (screen.pictures || []).length, screen: { id: sc.id, label: sc.label, context: sc.context } });
     },
     onApplied: async (r) => {
       // The LoRA job's preview prompts: filled in where they are (never starts anything).

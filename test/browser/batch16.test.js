@@ -1,6 +1,6 @@
 // Batch 16 browser tests, updated for batch 17 and batch 31 (one Claude button: the
 // chat bottom right knows the screen; no Claude in the prompt box or the Files
-// selection bar; Opus 5.6 / Sonnet 5.6, no Haiku). Claude on the phone (never the
+// selection bar; always Opus 5.6). Claude on the phone (never the
 // real API - the server's SDK talks to test/mock-claude.js). Off by default and
 // hidden; Settings asks for the key first and never shows it; prompt help from the
 // prompt's ⋮ (Write prompt… / Talk prompt) in a sheet with the model switch;
@@ -107,12 +107,11 @@ test('Settings: turning Claude on with no key asks for the key first; the key ne
   await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet');
   assert.match(await page.textContent('.settings-sheet'), /About \$0\.00 of \$50\.00 used this month/, 'batch 31: $50 by default');
-  // batch 31: the Claude card: model Opus 5.6 / Sonnet 5.6 (no Haiku), pictures per message 12 with its cost
-  assert.deepEqual(await page.$$eval('.settings-sheet .cl-seg button', (b) => b.map((x) => x.textContent)), ['Opus 5.6', 'Sonnet 5.6']);
-  assert.equal(await page.getAttribute('.settings-sheet .cl-seg [data-model="opus"]', 'aria-checked'), 'true');
+  // batch 31: the Claude card: no model choice, pictures per message 12 with its cost
+  assert.equal(await page.locator('.settings-sheet .cl-seg').count(), 0, 'no model choice: always Opus 5.6');
   assert.equal(await page.inputValue('#st-pics'), '12');
   assert.match(await page.textContent('#st-pics-cost'), /12 pictures add up to about \$0\.07 to each message with Opus 5\.6/);
-  assert.doesNotMatch(await page.textContent('.settings-sheet'), /Haiku/);
+  assert.doesNotMatch(await page.textContent('.settings-sheet'), /Haiku|Sonnet/);
   assert.match(await page.textContent('.settings-sheet'), /platform\.claude\.com/);
   assert.match(await page.textContent('.settings-sheet'), /Reset to defaults when the app closes/);
   assert.doesNotMatch(await page.textContent('.settings-sheet'), /null|undefined/);
@@ -144,7 +143,7 @@ test('batch 31: the prompt ⋮ has no Claude (Write / Talk prompt are Qwen only,
   await page.keyboard.press('Escape');
 });
 
-test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers, remembers the chat, voice, the model switch', async () => {
+test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers, remembers the chat, voice, no model switch', async () => {
   const fab = await page.locator('.claude-fab').boundingBox();
   assert.equal(await app(() => document.querySelector('.claude-fab').parentElement.className), 'topbar', 'in the top bar on the form');
   assert.ok(fab.x + fab.width > 200 && fab.y < 60, 'top right, before Files, Edit and the menu');
@@ -154,8 +153,7 @@ test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers,
   await page.click('.claude-fab');
   await page.waitForSelector('.claude-sheet[data-mode="chat"]');
   assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Create', 'the screen label');
-  assert.deepEqual(await page.$$eval('.claude-sheet .cl-seg button', (b) => b.map((x) => x.dataset.model)), ['opus', 'sonnet']);
-  assert.equal(await page.getAttribute('.claude-sheet .cl-seg [data-model="opus"]', 'aria-checked'), 'true', 'Opus 5.6 by default');
+  assert.equal(await page.locator('.claude-sheet .cl-seg').count(), 0, 'no model switch');
   assert.equal(await page.locator('.claude-sheet .cl-pill [data-act="talk"]').count(), 1, 'the mic');
   await page.fill('.claude-sheet .cl-input', 'QUESTION what does guidance do?');
   await page.click('.claude-sheet [data-act="send"]');
@@ -167,14 +165,12 @@ test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers,
   assert.match(JSON.stringify(req.messages.at(-1)), /\[Screen: Create\]/);
   assert.match(await page.textContent('.claude-sheet .cl-said .cl-cost'), /Opus 5\.6 · /);
   await shot('chat');
-  // Sonnet for this chat
-  await page.click('.claude-sheet .cl-seg [data-model="sonnet"]');
+  // a second question in the same chat
   await resetClaude();
   await page.fill('.claude-sheet .cl-input', 'QUESTION and steps?');
   await page.click('.claude-sheet [data-act="send"]');
   await page.waitForFunction(() => document.querySelectorAll('.claude-sheet .cl-said').length === 2);
-  assert.equal((await claudeReqs())[0].body.model, 'claude-sonnet-5-6');
-  await page.click('.claude-sheet .cl-seg [data-model="opus"]');
+  assert.equal((await claudeReqs())[0].body.model, 'claude-opus-5-6');
   await closeSheet();
   // the chat is still there when it opens again (wiped only when the app closes)
   await page.click('.claude-fab');
