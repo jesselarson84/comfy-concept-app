@@ -19,14 +19,12 @@
 //   REMEMBER     chat: "I see N earlier message(s)."
 //   SETUP        chat: set_form { preset klein-4b-t2i, prompt } -> text
 //   SAMPLES      LoRA Train chat: set_sample_prompts (batch 31); PICTURES: says how many it sees
-//   BUILDIT      chat on Sonnet: build_workflow -> text; the Opus hand-off:
-//                get_preset_graph z-image-turbo -> propose_graph "Chat build" -> text
+//   BUILDIT      chat: get_preset_graph z-image-turbo -> propose_graph "Chat build" -> text
 //
 // Answers like the real API: as a stream of events when the request says stream: true.
 // Failures and slow answers (check-server-claude tests):
 //   SLOWLY       the answer drips in over about 1.5 s; STALLED: it starts and never ends; CUTOFF: the line drops halfway
 //   HTTP 402     (any status) that error; OVERLOADED: an error event in the middle of the answer
-//   STEPDOWN     another model steps in halfway (blocks from before the switch, usage.iterations)
 //
 // GET /mock/requests -> every request body (+ headers); POST /mock/reset.
 // key (x-api-key or Authorization: Bearer) "sk-ant-bad-…" -> 401 authentication_error.
@@ -55,7 +53,7 @@ function script(body) {
   const step = body.messages.slice(index + 1).filter((m) => m.role === 'assistant').length;
   const res = lastToolResult(body.messages);
   const has = (name) => (body.tools || []).some((x) => x.name === name);
-  if (/^Build a one-off workflow for this chat/.test(t)) {
+  if (/BUILDIT/.test(t) && has('propose_graph')) {
     if (step === 0) return { content: [tool('get_preset_graph', { id: 'ai:z-image-turbo' })] };
     if (step === 1 && res && !res.is_error) return { content: [tool('propose_graph', { name: 'Chat build', graph: JSON.parse(res.content), prompt: 'a lighthouse at dawn' })] };
     return { content: [text('Built it from Z-Image Turbo.')] };
@@ -76,10 +74,6 @@ function script(body) {
     if (step === 0) return { content: [tool('set_form', { preset: 'ai:klein-4b-t2i', prompt: 'a lighthouse at dawn' })] };
     return { content: [text('Set up FLUX.2 Klein 4B with your lighthouse prompt.')] };
   }
-  if (/BUILDIT/.test(t) && has('build_workflow')) {
-    if (step === 0) return { content: [tool('build_workflow', { what: 'text to image of a lighthouse' })] };
-    return { content: [text('Built a workflow and loaded it into the form.')] };
-  }
   if (has('write_prompt') && !/QUESTION|REFUSE|LOOP/.test(t)) {
     if (step === 0) return { content: [tool('get_form', {})] };
     if (step === 1) return { content: [tool('write_prompt', { text: /NEGATIVE/.test(t) ? 'blurry, low detail, watermark' : 'Cinematic low-angle shot of a weathered scout mech in a pine forest at night, heavy rain, sodium streetlight' })] };
@@ -88,18 +82,6 @@ function script(body) {
   const http_ = /HTTP (\d{3})/.exec(t);
   if (http_) return { status: Number(http_[1]) };
   if (/SLOWLY|STALLED|CUTOFF|OVERLOADED/.test(t)) return { content: [text('A long answer that takes its time and arrives in many small pieces.')], how: /SLOWLY|STALLED|CUTOFF|OVERLOADED/.exec(t)[0] };
-  if (/STEPDOWN/.test(t)) {
-    if (step) return { content: [text('Done after the switch.')] };
-    return {
-      model: 'claude-opus-4-8',
-      content: [{ type: 'thinking', thinking: '', signature: 'old' }, text('First half.'), tool('set_form', { prompt: 'from before the switch' }),
-        { type: 'fallback', from: { model: body.model }, to: { model: 'claude-opus-4-8' }, trigger: { type: 'refusal', category: 'cyber' } },
-        tool('set_form', { prompt: 'from after the switch' })],
-      usage: { ...USAGE, input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, iterations: [
-        { type: 'message', model: body.model, input_tokens: 2000, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
-        { type: 'fallback_message', model: 'claude-opus-4-8', input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
-    };
-  }
   if (/REFUSE/.test(t)) return { content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: 'cyber', explanation: 'test' } };
   if (/QUESTION/.test(t)) return { content: [text(`A higher guidance makes it follow the prompt more closely. (I can see ${images} picture(s).)`)] };
   if (/LOOP/.test(t)) return { content: [tool('get_form', {})] };
@@ -188,7 +170,7 @@ export function createMockClaude() {
     const s = script(body);
     if (s.status) return json(s.status, { type: 'error', error: { type: 'test_error', message: 'raw API text' } });
     const stop = s.stop_reason || (s.content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn');
-    const msg = { id: `msg_${Math.random().toString(36).slice(2, 12)}`, type: 'message', role: 'assistant', model: s.model || body.model, content: s.content, stop_reason: stop, stop_sequence: null, stop_details: s.stop_details || null, usage: s.usage || USAGE };
+    const msg = { id: `msg_${Math.random().toString(36).slice(2, 12)}`, type: 'message', role: 'assistant', model: body.model, content: s.content, stop_reason: stop, stop_sequence: null, stop_details: s.stop_details || null, usage: USAGE };
     if (body.stream) await streamReply(res, msg, s.how); else json(200, msg);
   });
   return { server, requests };

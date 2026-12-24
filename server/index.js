@@ -48,7 +48,7 @@
 //   Kid mode (server/kidsafe.js): per device (cookie "cdev"), parent PIN, prompt check, safety
 //   negatives, picture check. /api/kidsafe GET this device; POST /pin {pin, oldPin?},
 //   /device {on, pin?} (this device), /parent {pin, device?, newDevicesKid?, clearLog?}
-//   /api/claude            GET settings + key status (never the key) + this month's spend; POST {enabled, limitUsd, defaultModel, maxPictures}
+//   /api/claude            GET settings + key status (never the key) + this month's spend; POST {enabled, limitUsd, maxPictures}
 //   /api/claude/key        POST {key} / DELETE     /api/claude/ask  POST {mode, model, text, chat, form, pictures, pictureTotal, screen}
 //   /scripts/* /extensions/* /assets/* -> ComfyUI too (custom-node extensions
 //                   that import from the ComfyUI root instead of /comfy/)

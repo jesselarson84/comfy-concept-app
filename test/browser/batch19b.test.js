@@ -25,7 +25,7 @@ before(async () => {
   s.mock.files.set('output/concept-app/c1.png', pngBytes());
   await s.app.history.add({ workflow: 'ai:z-image-turbo', prompt: 'a cache icon', images: [{ filename: 'c1.png', subfolder: 'concept-app', type: 'output' }], project: cache.id });
   await j('POST', '/api/claude/key', { key: 'sk-ant-test-0123456789abcdefghijklmnop' });
-  await j('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'opus' });
+  await j('POST', '/api/claude', { enabled: true, limitUsd: 20 });
   browser = await launch();
   const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   page = await ctx.newPage();

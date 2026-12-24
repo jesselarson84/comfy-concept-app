@@ -21,11 +21,9 @@ const reset = () => fetch(s.claudeBase + '/mock/reset', { method: 'POST' });
 before(async () => { s = await startStack({ claude: true, folderWorkflows: false }); });
 after(async () => { await s?.close(); });
 
-test('cost: input, output, cache write and cache read at each model\'s price', () => {
+test('cost: input, output, cache write and cache read at the Opus 5.6 price', () => {
   const u = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 };
-  assert.equal(costOf('claude-opus-5-6', u), 4 + 20 + 5 + 0.2);
-  assert.equal(costOf('claude-sonnet-5-6', u), 2 + 10 + 2.5 + 0.1);
-  assert.equal(costOf('claude-mystery', { output_tokens: 1e6 }), 20, 'unknown model priced like Opus, never free');
+  assert.equal(costOf(u), 4 + 20 + 5 + 0.2);
 });
 
 test('spend: adds up per month, resets on the 1st, says when the limit is reached', () => {
@@ -63,21 +61,20 @@ test('key: saved on the PC with no way to read it back; env var works too', asyn
   assert.match(gi, /^data\/$/m); assert.match(gi, /claude-key\.json/); assert.match(gi, /claude-spend\.json/);
 });
 
-test('settings (batch 31): off by default, $50, Opus 5.6, 12 pictures; limits checked; no Haiku', async () => {
+test('settings (batch 31): off by default, $50, Opus 5.6, 12 pictures; limits checked; no model choice', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-set-'));
   const st = new ClaudeSettings(dir);
-  assert.deepEqual(st.get(), { enabled: false, limitUsd: 50, defaultModel: 'opus', maxPictures: 12 });
+  assert.deepEqual(st.get(), { enabled: false, limitUsd: 50, maxPictures: 12 });
   assert.throws(() => st.set({ limitUsd: -1 }), /between/);
-  assert.throws(() => st.set({ defaultModel: 'gpt' }), /Unknown model/);
-  assert.throws(() => st.set({ defaultModel: 'haiku' }), /Unknown model/, 'Haiku is gone');
-  assert.equal(st.set({ limitUsd: '12.345', defaultModel: 'sonnet' }).limitUsd, 12.35);
+  assert.equal(st.set({ limitUsd: '12.345' }).limitUsd, 12.35);
   assert.throws(() => st.set({ maxPictures: 0 }), /1 to 200/);
   assert.throws(() => st.set({ maxPictures: 201 }), /1 to 200/);
   assert.throws(() => st.set({ maxPictures: 2.5 }), /1 to 200/);
   assert.equal(st.set({ maxPictures: 100 }).maxPictures, 100);
-  // a Haiku saved before batch 31 becomes Opus 5.6
-  fs.writeFileSync(path.join(dir, 'claude-settings.json'), JSON.stringify({ enabled: true, limitUsd: 20, defaultModel: 'haiku' }));
-  assert.deepEqual(st.get(), { enabled: true, limitUsd: 20, defaultModel: 'opus', maxPictures: 12 });
+  // a model saved by an older version, or sent by an old page, is dropped
+  assert.ok(!('defaultModel' in st.set({ defaultModel: 'sonnet' })));
+  fs.writeFileSync(path.join(dir, 'claude-settings.json'), JSON.stringify({ enabled: true, limitUsd: 20, defaultModel: 'sonnet' }));
+  assert.deepEqual(st.get(), { enabled: true, limitUsd: 20, maxPictures: 12 });
 });
 
 test('switched off: nothing is sent', async () => {
@@ -107,16 +104,16 @@ test('tool checks: aspect, resolution, batch, seed, preset', () => {
   // what Claude can do: exactly these tools, nothing that deletes, queues or touches Drive
   const names = toolsFor(true).map((t) => t.name);
   assert.deepEqual(names, ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'get_preset_graph', 'node_info', 'propose_graph']);
-  assert.ok(!toolsFor(false).some((t) => t.name === 'propose_graph'), 'only Opus builds workflows');
+  assert.ok(!toolsFor(false).some((t) => t.name === 'propose_graph'), 'only with the build tools');
   assert.equal(describeError(Object.assign(new Error('x'), { status: 401 })).message, 'The API key was refused. Replace it in Settings.');
 });
 
 test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached prompt + tools, adaptive thinking, effort set', async () => {
-  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'sonnet' });
+  await call('POST', '/api/claude', { enabled: true, limitUsd: 20 });
   await reset();
   const r = await ask({ text: 'Same mech but at night in heavy rain, tall for a wallpaper' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.model, 'sonnet');
+  assert.equal(r.body.model, 'opus');
   const form = r.body.actions.find((a) => a.type === 'form');
   assert.deepEqual(form.changes, { prompt: 'Cinematic low-angle shot of a weathered scout mech in a pine forest at night, heavy rain, sodium streetlight' }, 'batch 19: only the prompt');
   assert.equal(r.body.actions.length, 1, 'no settings, no variations, no graph');
@@ -124,13 +121,13 @@ test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached
   const reqs = await requests();
   assert.equal(reqs.length, 3);
   const b = reqs[0].body;
-  assert.equal(b.model, 'claude-sonnet-5-6');
+  assert.equal(b.model, 'claude-opus-5-6');
   assert.deepEqual(b.thinking, { type: 'adaptive' });
   assert.equal(b.output_config.effort, 'medium');
   assert.ok(b.max_tokens <= 16000);
   assert.deepEqual(b.system.at(-1).cache_control, { type: 'ephemeral' });
   assert.deepEqual(b.tools.at(-1).cache_control, { type: 'ephemeral' });
-  assert.equal(b.fallbacks, 'default', 'server-side fallback on every model (batch 31: no Haiku)');
+  assert.equal(b.fallbacks, undefined, 'no other model steps in');
   assert.ok(!b.tools.some((t) => /delete|drive|queue|run/i.test(t.name)));
   // send little: no preset list or graph in the first message, the form is fetched with a tool
   assert.ok(JSON.stringify(b.messages).length < 600, 'first request is small');
@@ -146,27 +143,26 @@ test('the prompt box: Claude writes only the prompt (batch 19) and stops; cached
 });
 
 test('batch 17: question mode answers only: look-only tools, never any action', async () => {
-  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'sonnet' });
+  await call('POST', '/api/claude', { enabled: true, limitUsd: 20 });
   await reset();
-  const r = await ask({ mode: 'question', model: 'sonnet', text: 'make it rain' }); // a change request in question mode
+  const r = await ask({ mode: 'question', model: 'sonnet' /* an old page: ignored */, text: 'make it rain' }); // a change request in question mode
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.model, 'sonnet');
+  assert.equal(r.body.model, 'opus');
   assert.deepEqual(r.body.actions, [], 'a question never changes the form');
   const b = (await requests())[0].body;
   assert.deepEqual(b.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture']);
   assert.match(JSON.stringify(b.messages), /QUESTION ONLY/);
 });
 
-test('Opus: effort high for fix / files, server-side fallback on, workflow tools offered', async () => {
-  await call('POST', '/api/claude', { defaultModel: 'opus' }); // batch 31: the Settings model is used for everything
+test('Opus: effort high for fix / files, no other model steps in, workflow tools offered', async () => {
   await reset();
   const r = await ask({ mode: 'fix', text: 'The hands look melted', pictures: [{ media: 'image/jpeg', data: Buffer.from('fakejpeg').toString('base64'), image: { filename: 'a.png', subfolder: 'concept-app', type: 'output' }, meta: { prompt: 'a mech', seed: 48213, workflow: 'ai:klein-4b-t2i', width: 1152, height: 2048, steps: 4 } }] });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.model, 'opus', 'the default model (Opus 5.6)');
+  assert.equal(r.body.model, 'opus', 'Opus 5.6');
   const b = (await requests())[0].body;
   assert.equal(b.model, 'claude-opus-5-6');
   assert.equal(b.output_config.effort, 'high');
-  assert.equal(b.fallbacks, 'default');
+  assert.equal(b.fallbacks, undefined, 'no other model steps in');
   assert.ok(b.tools.some((t) => t.name === 'propose_graph'));
   const content = b.messages.at(-1).content;
   assert.ok(content.some((c) => c.type === 'image'), 'the picture is attached');
@@ -253,7 +249,7 @@ test('no key: asks for one', async () => {
 
 // ---- batch 19 ------------------------------------------------------------------
 test('batch 19: Write prompt on Prompt / Negative prompt writes only that text; tools are look-only + write_prompt', async () => {
-  await call('POST', '/api/claude', { enabled: true, limitUsd: 20, defaultModel: 'sonnet' });
+  await call('POST', '/api/claude', { enabled: true, limitUsd: 20 });
   await reset();
   const r = await ask({ mode: 'negative', model: 'opus', text: 'keep it clean' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -271,7 +267,7 @@ test('batch 19: the chat remembers its turns and sets up the form; batch 31: it 
   assert.match(r.body.reply, /I see 4 earlier message/);
   let b = (await requests())[0].body;
   assert.ok(JSON.stringify(b.messages).includes('"type":"image"'), 'batch 31: the chat sends the screen\'s pictures');
-  assert.deepEqual(b.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'build_workflow']);
+  assert.deepEqual(b.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'get_preset_graph', 'node_info', 'propose_graph']);
   assert.match(b.system[0].text, /CHAT MODE/);
   await reset();
   const set = await ask({ mode: 'chat', text: 'SETUP a lighthouse with Klein' });
@@ -279,21 +275,13 @@ test('batch 19: the chat remembers its turns and sets up the form; batch 31: it 
   assert.match(set.body.reply, /Set up FLUX/);
 });
 
-test('batch 19: a Sonnet chat hands building to Opus (build_workflow); the graph is checked and loaded', async () => {
+test('the chat builds a one-off workflow itself, on Opus 5.6 only; the graph is checked and loaded', async () => {
   await reset();
-  const r = await ask({ mode: 'chat', model: 'sonnet', text: 'BUILDIT a lighthouse workflow' });
+  const r = await ask({ mode: 'chat', model: 'sonnet', text: 'BUILDIT a lighthouse workflow' }); // an old page may still send a model
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const g = r.body.actions.find((a) => a.type === 'graph');
-  assert.equal(g?.name, 'Chat build');
-  assert.match(r.body.modelName, /Sonnet 5\.6 \+ Opus 5\.6/);
+  assert.equal(r.body.actions.find((a) => a.type === 'graph')?.name, 'Chat build');
+  assert.equal(r.body.modelName, 'Opus 5.6');
   const reqs = await requests();
-  assert.equal(reqs[0].body.model, 'claude-sonnet-5-6');
-  const opus = reqs.filter((x) => x.body.model === 'claude-opus-5-6');
-  assert.ok(opus.length >= 2, 'the build ran on Opus');
-  assert.ok(opus[0].body.tools.some((t) => t.name === 'propose_graph'));
-  assert.ok(!opus[0].body.tools.some((t) => t.name === 'build_workflow'), 'the hand-off does not hand off again');
-  // an Opus chat builds itself
-  await reset();
-  await ask({ mode: 'chat', model: 'opus', text: 'hello' });
-  assert.ok((await requests())[0].body.tools.some((t) => t.name === 'propose_graph'));
+  assert.ok(reqs.length >= 2);
+  assert.ok(reqs.every((x) => x.body.model === 'claude-opus-5-6'));
 });
