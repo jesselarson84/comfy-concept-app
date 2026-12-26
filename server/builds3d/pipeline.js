@@ -50,6 +50,7 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
     log(`builds3d ${ctx.b.id}: ${name} ended with ${code}: ${out.slice(-2000)}`);
     if (/Connection refused|URLError|WinError 10061|actively refused/i.test(out)) throw plain('ComfyUI or Ollama did not answer on the PC. Check that both are running, then try again.');
     if (/out of memory|OutOfMemory/i.test(out)) throw plain("The graphics card ran out of memory. Close other programs that use it, then try again.");
+    if (/"status_str": ?"error"/.test(out)) throw plain('ComfyUI stopped in the middle of this step. Start the step again; if it happens again, restart ComfyUI.');
     throw new Error(out.trim().split('\n').at(-1)?.slice(0, 250) || `${name} failed`);
   }
   /** Stopping: our own jobs leave ComfyUI's queue; nobody else's are touched. */
