@@ -177,7 +177,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     first.push({ type: 'text', text: `The item: ${b.what}.${b.note ? ` To get right: ${b.note}.` : ''}\nReal height: ${metres ? `${metres} m` : 'not known'}. One metre is ${(1 / spec.K).toFixed(1)} sheet units.\nOutlines in sheet units: ${VIEWS.map((v) => `${v} ${f.size[v].across.join(' ')} by ${f.size[v].up.join(' ')}`).join('; ')}.\nViews that are a guess: ${VIEWS.filter((v) => b.views?.[v] && !b.views[v].ok).join(', ') || 'none'}.`
       + (change ? `\n\nThe model is finished already. The person now wants this change: "${change}"\nMake only that change, with edits, in at most ${rounds} rounds, and keep the rest as it is. The script:\n\`\`\`python\n${script}\n\`\`\`` : '\n\nBuild it.') });
     const messages = [{ role: 'user', content: first }];
-    const over = () => (round >= rounds ? 'That was the last round.' : tries >= MAX_TRIES ? 'There are no tries left.' : cost >= MAX_USD ? 'The money for this build is used up.' : now() - t0 > LATE_MS ? 'The time for this build is up.' : '');
+    const over = () => (round >= rounds ? 'That was the last round.' : tries >= MAX_TRIES ? 'There are no tries left.' : cost >= MAX_USD * (round ? 1 : 1.5) ? 'The money for this build is used up.' : now() - t0 > LATE_MS ? 'The time for this build is up.' : '');
 
     async function useBuild(input) {
       const why = over();

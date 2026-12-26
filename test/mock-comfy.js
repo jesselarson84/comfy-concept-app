@@ -27,7 +27,7 @@ import { gzipSync } from 'node:zlib';
 import { readBody, parseMultipart } from '../server/multipart.js';
 
 import { makeGlb, makeWav, makeVideo } from './fixtures/media.js';
-const GLB = makeGlb(), WAV = makeWav(), VIDEO = makeVideo();
+export const GLB = makeGlb(), WAV = makeWav(), VIDEO = makeVideo();
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
 export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 120, imageScale = 0.25, objectInfo = fixture('object-info.json'), models = fixture('models.json'), folderPaths = {} } = {}) {

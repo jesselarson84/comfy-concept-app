@@ -385,6 +385,7 @@ Opening http://127.0.0.1:3100/ on the PC shows the form with the preset picker a
   | `comfyOutputDir` | ComfyUI's `<output>` folder; needed to delete from **Files** and for *From Comfy UI* | found automatically when possible |
   | `comfyLaunchPath` | The program **Launch ComfyUI** starts when ComfyUI is not running | Comfy Desktop's default install (`%LOCALAPPDATA%\Programs\Comfy Desktop\Comfy Desktop.exe`) |
   | `aiToolkitDir` | AI Toolkit's folder, for LoRA training (section 11) | none: ComfyUI's slow training node |
+  | `blenderPath` | The full path of `blender.exe`, for 3D builds | the newest Blender in `C:\Program Files\Blender Foundation` |
   | `allowedHosts` | Extra web addresses the app may be opened under. Not needed for localhost, the PC's name, an IP address or `*.ts.net`; only for a domain of your own, e.g. `["comfy.example.com"]` | none |
 
   The full list of settings is in README.md under **Run it**.
@@ -589,6 +590,19 @@ After a song or voice clip is made, the PC makes a square cover for it. Nothing 
 - ffmpeg (same as Fast thumbnails above) writes the cover into a copy of the file for **Download** and **Share**.
 
 **Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off.
+
+## 3D builds (Blender)
+
+Optional. Turns one item of a picture into a Blender model (README, *3D builds*). It needs a 16 GB graphics card and:
+
+- [ ] **Blender 5.3 or newer**, installed in its usual folder: `winget install BlenderFoundation.Blender`. Installed somewhere else: put the full path of `blender.exe` in `config.local.json` as `"blenderPath"`.
+- [ ] These presets, with their models (section 4): **FLUX 3 Klein Edit**, **Camera Angles**, **Pixal3D Image to Model** (with the 10.3 GB `trellis_2_bf16.safetensors`), and `birefnet_v2_dis5k_bf16.safetensors`.
+- [ ] Qwen 4 in Ollama (section 10).
+- [ ] For **Build it now**: Claude switched on in Settings, with an API key (section 10). Without it, use the copied line with Claude Code on the PC.
+
+Nothing to install in Python: it uses ComfyUI's own.
+
+**Done when** *Build in Blender* in a picture's menu goes past *Whole item*. **If it fails**, the build says why, and `data\server.log` has the last lines of the script that stopped.
 
 ## 12. Kid mode
 
