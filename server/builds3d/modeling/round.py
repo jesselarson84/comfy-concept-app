@@ -1,6 +1,6 @@
 """One round of building, inside Blender in the background:  blender -b --python round.py -- <folder>
 in:  <folder>/build.py (written by Claude), <folder>/spec.json
-out: <folder>/r/: model.blend .glb .fbx, front.png .. bottom.png, q1.png, q2.png, near0.png .., result.json"""
+out: <folder>/r/: model.blend .glb .fbx .edges, front.png .. bottom.png, q1.png, q2.png, near0.png .., result.json"""
 import ast
 import json
 import math
@@ -16,6 +16,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check  # noqa: E402
 import lib  # noqa: E402
+import quads  # noqa: E402
 
 DIR = os.path.abspath(sys.argv[sys.argv.index('--') + 1])
 OUT = os.path.join(DIR, 'r')
@@ -80,7 +81,7 @@ def measure():
         b = bmesh.new()
         b.from_mesh(me)
         vs = [[c * U for c in v.co] for v in me.vertices]
-        parts.append(dict(name=o.name, faces=len(me.polygons), open=sum(1 for x in b.edges if not x.is_manifold)))
+        parts.append(dict(name=o.name, faces=len(me.polygons), open=sum(1 for x in b.edges if not x.is_manifold), other=sum(1 for p in me.polygons if p.loop_total != 4)))
         objs.append(dict(name=o.name, tris=[[vs[i] for i in t.vertices] for t in me.loop_triangles]))
         b.free()
         e.to_mesh_clear()
@@ -173,19 +174,21 @@ def export():
     bpy.ops.wm.save_as_mainfile(filepath=p + '.blend', compress=True)
     bpy.ops.export_scene.gltf(filepath=p + '.glb', export_apply=True)
     bpy.ops.export_scene.fbx(filepath=p + '.fbx', use_mesh_modifiers=True, apply_scale_options='FBX_SCALE_ALL', object_types={'MESH', 'OTHER', 'EMPTY'})
+    quads.edges(p + '.edges')
 
 
 def main():
     t = time.time()
     build(open(os.path.join(DIR, 'build.py'), encoding='utf8').read())
     bpy.context.view_layer.update()
+    quads.tidy()
     objs, parts, lo, hi = measure()
     n, fails, done = check.check(objs, SPEC.get('allow', []), SPEC.get('contacts', []))
     export()
     shoot(lo, hi)
     K = SPEC['K']
     return dict(ok=True, parts=len(parts), faces=sum(p['faces'] for p in parts), pieces=n, checked=done, problems=check.grouped(fails),
-                open=[p['name'] for p in parts if p['open']], names=[p['name'] for p in parts], lo=[round(v, 1) for v in lo], hi=[round(v, 1) for v in hi],
+                open=[p['name'] for p in parts if p['open']], other=sorted(([p['name'], p['other']] for p in parts if p['other']), key=lambda q: -q[1]), names=[p['name'] for p in parts], lo=[round(v, 1) for v in lo], hi=[round(v, 1) for v in hi],
                 size=[round((b - a) * K, 4) for a, b in zip(lo, hi)], seconds=round(time.time() - t, 1))
 
 

@@ -24,13 +24,14 @@ export const MAX_USD = 6;
 const MAX_TURNS = 30, MAX_TRIES = 12, LATE_MS = 20 * 60000;
 const plain = (message, status = 0) => Object.assign(new Error(message), { plain: true, ...(status ? { status } : {}) });
 const read = (f, or = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return or; } };
-const FILES = ['model.blend', 'model.glb', 'model.fbx'];
+const FILES = ['model.blend', 'model.glb', 'model.fbx', 'model.edges'];
 
 const RULES = `What to make: a clean 3D model with correct proportions, good enough to remesh and unwrap later.
 - The original picture decides what each visible part is and which colour it has. The views give the sizes. Where a view disagrees with the picture, the picture wins.
 - The views are not perfect. Hidden sides can be soft, washed out or smeared. There, work the part out from the visible side, the outlines and how such things are really built. Never model a painted fault.
 - Separate, sensibly named parts. Model real parts as real parts (legs, rails, pipes, handles, wheels, brackets, signs, lettering), not one lump. Lettering and signs only on the side where the picture shows them, readable.
 - Every part touches what holds it and passes through nothing. Nothing floats. A peg that really sits in its hole is fine: name the pair in "allow".
+- Quads only: join rings and grids into quads, give every ring and outline an even number of points, end a cone or dome in a small ring, not in a point. No triangle fans, no triangulating, no booleans. Flat many-sided ends and lettering are turned into quads for you.
 - Closed meshes. A live mirror only where the thing really is symmetrical. Small bevels where the picture shows softened edges. Plain colours, no image textures.
 
 Units: everything is in sheet units, the numbers on the grid of the views. x goes right, y goes back, z goes up, as seen from the front. The floor is z = 0 and the item stands on it. x = 0 and y = 0 are the middle of the views; keep the item where the views have it. The helpers turn sheet units into metres.
@@ -180,6 +181,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       Math.abs(r.lo[2]) > 2 ? `The lowest point is at z = ${r.lo[2]}, not on the floor (z = 0).` : '',
       `Outline match, in %: ${Object.entries(r.match || {}).map(([v, n]) => `${v} ${n}`).join(', ')}.`,
       r.open.length ? `Not closed: ${list(r.open, 15).replace(/\n/g, ', ')}` : 'All parts are closed.',
+      r.other?.length ? `Not quads: ${r.other.reduce((n, o) => n + o[1], 0)} of the ${r.faces} faces (${list(r.other.map(([n, k]) => `${n} ${k}`), 8).replace(/\n/g, ', ')}). Correct these along with other corrections; a few in lettering are fine.` : 'All faces are quads.',
       r.problems.length ? `Parts that cut into each other or float (sizes and places in sheet units):\n${list(r.problems, 30)}` : r.checked ? 'No part floats or cuts into another.' : '', r.checked ? '' : 'The check for floating and cutting parts did not finish: the model has too many small pieces for it.'].filter(Boolean).join('\n');
   }
 

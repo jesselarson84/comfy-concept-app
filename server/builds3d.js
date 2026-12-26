@@ -2,7 +2,7 @@
 // -----------------------------------------------------------------------------
 // Every build is a folder on this PC, data/builds3d/<id>/ (data/ is git-ignored):
 //   build.json   what the app shows (step, texts, checks, costs)
-//   picture.png, whole.png, ref1.jpg.., view_front.png.., render.png, model.blend / .glb / .fbx
+//   picture.png, whole.png, ref1.jpg.., view_front.png.., render.png, model.blend / .glb / .fbx / .edges (the real edges, for the wireframe)
 // The PC does the work, not the phone: a step goes on while the app is closed, one step at a time over all builds.
 // How the pictures are made is in builds3d/pipeline.js, how Claude builds in builds3d/blender.js.
 //   GET    /api/builds3d                 the list, newest first
@@ -26,8 +26,8 @@ import { driveRoot, resolveDriveFolder, relDriveFolder, openUnique } from './dri
 
 const ID = /^b3[a-z0-9]{10}$/;
 /** The only files of a build the app may ask for. */
-const FILE = /^(picture|whole|render|ref[1-8]|view_(front|back|left|right|top|bottom))\.(png|jpg|webp)$|^model\.(blend|glb|fbx)$/;
-const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', blend: 'application/octet-stream', fbx: 'application/octet-stream' };
+const FILE = /^(picture|whole|render|ref[1-8]|view_(front|back|left|right|top|bottom))\.(png|jpg|webp)$|^model\.(blend|glb|fbx|edges)$/;
+const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', blend: 'application/octet-stream', fbx: 'application/octet-stream', edges: 'application/octet-stream' };
 const bad = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const line = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 

@@ -42,6 +42,7 @@ export function createMock3d(pics, { stepMs = 20 } = {}) {
         progress({ stage, round: stage === 2 ? 3 : 0, rendered: stage >= 2, frac: 0.2 + stage * 0.2, costUsd: plan ? 0 : 0.6 * (stage + 1) + 0.14 }); await sleep(stepMs, signal);
       }
       put(dir, 'render.png', 'render'); put(dir, 'model.glb', 'model.glb');
+      if (pics['model.edges'] && !plan) put(dir, 'model.edges'); // on the plan without it, like a model from before it existed
       for (const x of ['blend', 'fbx']) fs.writeFileSync(path.join(dir, `model.${x}`), `${x} of the model`);
       return { parts: 28, faces: 12010, heightM: 1.1, match: [97, 99], corner: [-0.8, -1, 0.4], costUsd: plan ? 0 : 3.39, seconds: 700 };
     },

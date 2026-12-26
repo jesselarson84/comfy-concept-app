@@ -10,10 +10,12 @@ import { launch } from './launch.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#777"/></svg>';
+// a square: 4 points, 4 edges, 1 face, 1 quad
+const EDGES = Buffer.concat([new Uint32Array([4, 4, 1, 1]), new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]), new Uint32Array([0, 1, 1, 2, 2, 3, 3, 0])].map((a) => Buffer.from(a.buffer)));
 let s, browser, drive;
 const errors = [];
 before(async () => {
-  const m = createMock3d({ any: PNG, 'model.glb': GLB }, { stepMs: 250 });
+  const m = createMock3d({ any: PNG, 'model.glb': GLB, 'model.edges': EDGES }, { stepMs: 250 });
   s = await startStack({ folderWorkflows: false, retired: false, claude: true, data: { 'claude-settings.json': { enabled: true }, 'claude-key.json': { key: 'sk-ant-test-000000000000000000' } }, appOptions: { pipeline3d: m.pipeline3d, blender3d: m.blender3d, fetchImpl: async (u, o) => (String(u).includes('study.png') ? new Response(PNG) : fetch(u, o)) } });
   drive = path.dirname(s.app.cfg.driveDir); fs.mkdirSync(path.join(drive, 'Props'), { recursive: true });
   browser = await launch();
@@ -44,10 +46,10 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     await p.click('[data-act="b3-accept"]'); await p.click(`[data-act="${name === 'phone' ? 'b3-plan' : 'b3-build'}"]`);
     await p.waitForSelector('[data-act="b3-export"]'); assert.ok(await wide() <= 0);
     await p.waitForSelector('.b3-stage[data-state="ready"]');
-    assert.match(await p.locator('.b3-stats').textContent(), /\d vertices · \d+ triangles/);
+    assert.match(await p.locator('.b3-stats').textContent(), name === 'phone' ? /\d vertices · \d+ triangles/ : /^4 vertices · 1 faces · 100% quads$/);
     // all of the model is in sight
     assert.ok(await p.evaluate(() => { const g = window.conceptApp.builds3d.stage; return g.frame.ends.every((e) => { const v = e.clone().add(g.frame.mid).project(g.camera); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; }); }));
-    const look = () => p.evaluate(() => { const g = window.conceptApp.builds3d.stage, m = g.meshes[0]; return [m.mesh.material === m.own ? 'own' : m.mesh.material === g.clay ? 'clay' : 'hidden', m.wire.visible]; });
+    const look = () => p.evaluate(() => { const g = window.conceptApp.builds3d.stage, m = g.meshes[0]; return [m.mesh.material === m.own ? 'own' : m.mesh.material === g.clay ? 'clay' : 'hidden', (m.wire || g.net).visible]; });
     for (const [mode, want] of [['clay', ['clay', false]], ['wireframe', ['hidden', true]], ['both', ['clay', true]], ['shaded', ['own', false]]]) { await p.click(`.b3-modes [data-mode="${mode}"]`); assert.deepEqual(await look(), want); }
     await p.click('[data-act="b3-full"]'); await p.waitForSelector('.b3-fullview .b3-stage canvas');
     assert.ok((await p.locator('.b3-fullview .b3-stage').boundingBox()).width >= viewport.width - 1);

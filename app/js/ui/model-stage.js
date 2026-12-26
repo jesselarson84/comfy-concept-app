@@ -22,7 +22,7 @@ export class ModelStage {
     this.paintModes();
   }
   /** The element showing the model at url; the same url keeps the view as the person turned it. corner: [x, y, z] in Blender's directions, where to look from first. */
-  show(url, corner = null, name = '') { this.name = name; this.corner = corner; if (url !== this.url) { this.drop(); this.url = url; this.load(url); } return this.el; }
+  show(url, corner = null, name = '', edges = '') { this.name = name; this.edges = edges; this.corner = corner; if (url !== this.url) { this.drop(); this.url = url; this.load(url); } return this.el; }
 
   /** The same view over the whole screen; Back or X puts it back in the page. */
   expand() {
@@ -36,11 +36,20 @@ export class ModelStage {
     this.ov.root.append(this.box); this.ov.show(); this.size();
   }
 
+  /** The edges as they are in Blender (modeling/quads.py): a GLB only knows triangles. null: none, or not readable. */
+  async realEdges(url) {
+    try {
+      const r = url && await fetch(url); if (!r?.ok) return null;
+      const b = await r.arrayBuffer(), [points, edges, faces, quads] = new Uint32Array(b, 0, 4);
+      return { points, edges, faces, quads, position: new Float32Array(b, 16, points * 3), index: new Uint32Array(b, 16 + points * 12, edges * 2) };
+    } catch { return null; }
+  }
+
   async load(url) {
     this.status.hidden = false; this.status.textContent = 'Loading the model…';
     try {
       const { THREE, OrbitControls } = await loadThree();
-      const gltf = await (await gltfLoader()).loadAsync(url);
+      const [gltf, real] = await Promise.all([gltfLoader().then((l) => l.loadAsync(url)), this.realEdges(this.edges)]);
       if (url !== this.url) return;
       const canvas = h('canvas');
       this.view.replaceChildren(canvas);
@@ -50,21 +59,27 @@ export class ModelStage {
       scene.add(camera, new THREE.HemisphereLight(0xffffff, 0x2a2a2a, 1.6));
       const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(1.5, 2, 3); camera.add(key);
       const model = this.model = gltf.scene; scene.add(model);
-      const lines = this.lines = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, depthWrite: false });
+      const lines = this.lines = real ? new THREE.LineBasicMaterial({ transparent: true, depthWrite: false }) : new THREE.MeshBasicMaterial({ wireframe: true, transparent: true, depthWrite: false });
       const offset = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
       this.clay = new THREE.MeshStandardMaterial({ color: 0xb9b9b9, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, ...offset }); // the gray of model-viewer.js
       this.hide = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, ...offset }); // unseen, but covers the lines behind it
       const found = []; model.traverse((o) => { if (o.isMesh) found.push(o); });
       const total = meshStats(model); // before the lines are added
       if (!total.vertices) throw new Error('EMPTY');
-      this.dense = Math.sqrt(20000 / Math.max(1, total.triangles)); // many triangles: fainter lines
-      this.stats.textContent = `${total.vertices.toLocaleString('en-US')} vertices · ${total.triangles.toLocaleString('en-US')} triangles`;
+      const n = (v) => v.toLocaleString('en-US');
+      this.dense = Math.sqrt(30000 / Math.max(1, real?.edges || total.triangles * 1.5)); // many lines: fainter ones
+      this.stats.textContent = real ? `${n(real.points)} vertices · ${n(real.faces)} faces · ${Math.floor(100 * real.quads / Math.max(1, real.faces))}% quads` : `${n(total.vertices)} vertices · ${n(total.triangles)} triangles`;
       this.meshes = found.map((mesh) => {
         if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
         for (const m of [mesh.material].flat()) Object.assign(m, offset);
-        const wire = new THREE.Mesh(mesh.geometry, lines); mesh.add(wire);
+        const wire = real ? null : new THREE.Mesh(mesh.geometry, lines); if (wire) mesh.add(wire);
         return { mesh, wire, own: mesh.material };
       });
+      this.net = null;
+      if (real) {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(real.position, 3)); g.setIndex(new THREE.BufferAttribute(real.index, 1));
+        this.net = new THREE.LineSegments(g, lines); scene.add(this.net);
+      }
       const box = new THREE.Box3().setFromObject(model), mid = box.getCenter(new THREE.Vector3()), dist = Math.max(box.getSize(new THREE.Vector3()).length(), 1e-3) * 1.6;
       Object.assign(camera, { near: dist / 100, far: dist * 100 });
       const from = (this.corner ? new THREE.Vector3(this.corner[0], this.corner[2], -this.corner[1]) : new THREE.Vector3(0.6, 0.35, 1)).normalize();
@@ -103,7 +118,9 @@ export class ModelStage {
   }
   setMode(mode) {
     this.mode = mode;
-    for (const { mesh, wire, own } of this.meshes || []) { mesh.material = mode === 'shaded' ? own : mode === 'wireframe' ? this.hide : this.clay; wire.visible = mode === 'wireframe' || mode === 'both'; }
+    const lined = mode === 'wireframe' || mode === 'both';
+    for (const { mesh, wire, own } of this.meshes || []) { mesh.material = mode === 'shaded' ? own : mode === 'wireframe' ? this.hide : this.clay; if (wire) wire.visible = lined; }
+    if (this.net) this.net.visible = lined;
     if (this.lines) {
       const both = mode === 'both';
       this.lines.color.set(both ? 0x1a1a1a : 0xffffff);
@@ -119,6 +136,7 @@ export class ModelStage {
     this.url = null; cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.controls?.dispose();
     for (const { mesh, own } of this.meshes || []) { mesh.geometry.dispose(); for (const m of [own].flat()) { m.map?.dispose(); m.dispose(); } }
     for (const m of [this.clay, this.hide, this.lines]) m?.dispose();
+    this.net?.geometry.dispose(); this.net = null;
     this.stats.textContent = '';
     if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss?.(); }
     this.ro = this.controls = this.model = this.renderer = this.scene = this.lines = this.clay = this.hide = null; this.meshes = [];

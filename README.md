@@ -174,7 +174,7 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 2. **Whole item** (about 5 minutes): the item cut out, its hidden parts filled in from photos of real ones. *Something wrong?* goes to Claude, which looks for itself and offers **Remake with this change** (a few cents of API credit).
 3. **Views** (4 to 25 minutes, longest when parts have to be added): six level, flat views at one size. A **?** marks a side the picture does not show. Making one view again paints it sharper (about a minute).
 4. **Blender:** **Build it now** lets Claude Opus 5.6 model it with separate parts, at most 5 rounds (5 to 12 minutes, $1.50 to $4 of API credit; one build stops at $6). **Build on my plan** starts Claude Code on the PC in the background for the same build: no API credit, but it counts toward your Claude plan's limits. A change to a finished model can use either.
-5. **Model:** turn it, look at it Shaded, in plain gray **Clay**, as **Wireframe** or as **Clay + wire**, also full screen, with its vertex and triangle count; ask for a change, export it as Blender, GLB or FBX into a Google Drive folder. A file that is there is never overwritten.
+5. **Model:** turn it, look at it Shaded, in plain gray **Clay**, as **Wireframe** or as **Clay + wire**, also full screen, with its vertices, faces and share of quads; ask for a change, export it as Blender, GLB or FBX into a Google Drive folder. A file that is there is never overwritten.
 
 How it is made:
 
@@ -182,6 +182,7 @@ How it is made:
 - `server/builds3d/pipeline.js` runs the picture steps: the scripts in `builds3d/picture/` (its README lists them), with the app's own Klein, Camera Angles and Pixal3D presets, Qwen and Blender. `refs.js` looks for photos in Openverse and Wikimedia Commons; only the kind of object goes out ("wooden armchair back view"), never the picture.
 - `server/builds3d/blender.js` is Claude's work loop. Claude writes one Python script; `modeling/round.py` runs it in Blender in the background and gives back the model beside the views, the difference of the outlines, and the parts that float or cut into each other. The script can only model: files, other programs and the web are refused before it runs. If Claude stops halfway (the monthly limit), the last round that worked is kept.
 - `server/builds3d/plan.js` is *Build on my plan*. Claude Code gets the same instructions, pictures and two tools (build, look) as the API, and nothing else: no files, no commands, none of your settings or connectors. API keys are kept out of it, and it refuses to run when Claude Code is signed in with one.
+- Models are quads: `modeling/quads.py` turns flat many-sided ends, triangles and lettering into quads after every round, and Claude hears which parts still have others (some lettering keeps a few triangles). The Blender and FBX files hold the quads. A GLB can only hold triangles, so the app's wireframe draws the real edges from `model.edges`.
 - The models have plain colours, no textures and no UVs: meant to be remeshed and unwrapped. Characters are for later.
 - Kid mode: the texts go through the word list, the pictures and models through the picture check.
 

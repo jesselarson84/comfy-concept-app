@@ -194,8 +194,8 @@ function blenderWith(replies, { usd = 0.2, change = '', plan, exe } = {}) {
     if (cmd === bl) {
       const script = fs.readFileSync(path.join(o.cwd, 'build.py'), 'utf8'), R = path.join(o.cwd, 'r');
       if (/BROKEN/.test(script)) { fs.writeFileSync(path.join(R, 'result.json'), '{"ok":false,"error":"NameError: BROKEN"}'); return { code: 0, out: '' }; }
-      for (const f of ['model.blend', 'model.glb', 'model.fbx', 'q1.png']) fs.writeFileSync(path.join(R, f), script);
-      fs.writeFileSync(path.join(R, 'result.json'), JSON.stringify({ ok: true, parts: 3, faces: 90, pieces: 3, checked: true, problems: /CLASH/.test(script) ? ['Leg cuts into Seat by 9'] : [], open: [], names: [], lo: [0, 0, 0], hi: [1, 1, 1], size: [0.5, 0.5, 1.1] }));
+      for (const f of ['model.blend', 'model.glb', 'model.fbx', 'model.edges', 'q1.png']) fs.writeFileSync(path.join(R, f), script);
+      fs.writeFileSync(path.join(R, 'result.json'), JSON.stringify({ ok: true, parts: 3, faces: 90, pieces: 3, checked: true, problems: /CLASH/.test(script) ? ['Leg cuts into Seat by 9'] : [], open: [], other: [['Sign', 6]], names: [], lo: [0, 0, 0], hi: [1, 1, 1], size: [0.5, 0.5, 1.1] }));
       return { code: 0, out: '' };
     }
     if (args[1] === 'intro') { fs.mkdirSync(path.join(o.cwd, 'see'), { recursive: true }); fs.writeFileSync(path.join(o.cwd, 'frame.json'), JSON.stringify({ floor: 1900, height: 1760, size: Object.fromEntries(VIEWS.map((v) => [v, { across: ['x', -1, 1], up: ['z', 0, 1] }])) })); }
