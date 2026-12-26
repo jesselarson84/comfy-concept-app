@@ -11,14 +11,14 @@ body.edit-on .topbar, body.history-on .topbar, body.lora-on .topbar, body.settin
 
 /* Settings as a page, like the other sections */
 body.settings-on #app { grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "banner" "train" "node"; }
-body.settings-on #panel, body.settings-on #results, body.settings-on .actionbar, body.settings-on #node-view, body.settings-on #history-host, body.settings-on #lora-host, body.settings-on #edit-host, body.settings-on #preset-btn { display: none; }
+body.settings-on #panel, body.settings-on #results, body.settings-on .actionbar, body.settings-on #node-view, body.settings-on #history-host, body.settings-on #lora-host, body.settings-on #build3d-host, body.settings-on #edit-host, body.settings-on #preset-btn { display: none; }
 .settings-host { grid-area: node; min-height: 0; overflow-y: auto; }
 .settings-host[hidden] { display: none; }
 .settings-host .settings-sheet { display: grid; max-width: 720px; margin: 0 auto; max-height: none; border-radius: 0; }
 .sheet [data-act="create-edit"] { background: var(--c-primary); color: #fff; font-weight: 600; }
 
 body.edit-on #app { grid-template-rows: auto auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "banner" "train" "node"; }
-body.edit-on #panel, body.edit-on #results, body.edit-on .actionbar, body.edit-on #node-view, body.edit-on #history-host, body.edit-on #lora-host, body.edit-on #preset-btn { display: none; }
+body.edit-on #panel, body.edit-on #results, body.edit-on .actionbar, body.edit-on #node-view, body.edit-on #history-host, body.edit-on #lora-host, body.edit-on #build3d-host, body.edit-on #preset-btn { display: none; }
 .edit-host { grid-area: node; min-height: 0; display: flex; flex-direction: column; }
 
 /* ---------- the list ---------- */

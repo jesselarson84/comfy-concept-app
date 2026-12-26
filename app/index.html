@@ -33,6 +33,8 @@
       <button id="btn-edit" class="btn icon toggle-btn" type="button" aria-pressed="false" aria-controls="edit-host" aria-label="Edit" title="Edit"><i class="i i-film-edit"></i></button>
       <!-- Batch 31: the LoRA Manager (ui/lora-manager.js): Library, Train, overnight Queue; a toggle like Files -->
       <button id="btn-lora" class="btn icon toggle-btn menu-item" type="button" aria-pressed="false" aria-controls="lora-host" aria-label="LoRAs" title="LoRAs"><i class="i i-lora-stack"></i></button>
+      <!-- COMFY-617: 3D builds (ui/builds3d.js): one item of a picture becomes a Blender model -->
+      <button id="btn-build3d" class="btn icon toggle-btn menu-item" type="button" aria-pressed="false" aria-controls="build3d-host" aria-label="3D builds" title="3D builds"><i class="i i-box"></i></button>
       <!-- Batch 16: Settings (Claude: on/off, API key on the PC, monthly limit, default model; ui/settings-sheet.js) -->
       <button id="btn-settings" class="btn icon menu-item" tabindex="-1" type="button" aria-label="Settings" title="Settings"><i class="i i-settings"></i></button>
       <!-- Nodes, LoRAs and Settings: the three lines menu (ui/top-menu.js) -->
@@ -40,6 +42,7 @@
     </header>
     <section id="history-host" class="history-host" aria-label="Files" hidden></section>
     <section id="lora-host" class="history-host lora-host" aria-label="LoRAs" hidden></section>
+    <section id="build3d-host" class="history-host lora-host" aria-label="3D builds" hidden></section>
     <section id="settings-host" class="settings-host" aria-label="Settings" hidden></section>
     <section id="edit-host" class="edit-host" aria-label="Edits" hidden></section>
     <div id="picker" class="picker-pop" role="listbox" aria-label="Workflow presets" hidden></div>

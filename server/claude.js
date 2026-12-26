@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS = { enabled: false, limitUsd: 50, maxPictures: 12 
 /** Batch 31: the "pictures per message" setting goes up to this (one request; the API takes 600). */
 export const MAX_PICTURES = 200;
 /** Screens the chat knows (batch 31). */
-export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'lora-build', 'settings', 'edit']; // Batch 43: + the LoRA builder
+export const SCREENS = ['create', 'node', 'files', 'viewer', 'lora-library', 'lora-train', 'lora-queue', 'lora-build', 'build3d', 'settings', 'edit']; // Batch 43: + the LoRA builder; COMFY-617: + 3D builds
 const MAX_SEED = 2 ** 50;
 const err = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
@@ -353,16 +353,49 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
   }
 
   /** One reply, streamed: a long answer keeps the line busy, so it is not cut off and asked (and paid) again. */
-  async function replyOf(c, req) {
+  async function replyOf(c, req, signal = null) {
     const stream = c.beta.messages.stream(req);
     let late = false;
+    const halt = () => stream.abort();
+    signal?.addEventListener('abort', halt, { once: true });
+    if (signal?.aborted) halt();
     const timer = setTimeout(() => { late = true; stream.abort(); }, replyMs); // the SDK's own timeout stops counting once the answer starts
     try { return await stream.finalMessage(); } catch (e) {
       const got = stream.currentMessage;
       if (got) spend.add(costOf(got.usage)); // cut off halfway: what is known of its cost still counts
       if (late) throw Object.assign(new Error('no complete answer in time'), { name: 'TimeoutError' });
       throw got && !e.status && !e.type ? Object.assign(new Error(e.message), { name: 'CutOffError' }) : e;
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', halt); }
+  }
+
+  /** Claude may be used now: switched on and the monthly limit not reached; else throws what to tell the person. -> the settings */
+  function gate() {
+    const s = settings.get();
+    if (!s.enabled) throw err(403, 'Claude is switched off in Settings.', { code: 'off' });
+    const sp = spend.status(s.limitUsd);
+    if (sp.limitReached) throw err(429, `Monthly limit reached: about $${sp.spentUsd.toFixed(2)} of $${s.limitUsd.toFixed(2)} used. Claude is back on ${sp.resetsOn}.`, { code: 'limit' });
+    return s;
+  }
+
+  /**
+   * COMFY-617: one reply inside a longer job on the PC (the 3D builds run their own tools). The switch, the key, the
+   * monthly limit and the spend count as everywhere else. -> { res, costUsd }
+   */
+  async function turn({ system, tools, messages, maxTokens = 32000, effort = 'medium', format = null, signal = null }) {
+    gate();
+    const c = await client();
+    const req = {
+      model: MODEL, max_tokens: maxTokens, system, messages, ...(tools?.length ? { tools } : {}),
+      cache_control: { type: 'ephemeral' }, thinking: { type: 'adaptive' }, output_config: { effort, ...(format ? { format } : {}) },
+    };
+    let res;
+    try { res = await replyOf(c, req, signal); } catch (e) {
+      if (signal?.aborted) throw e;
+      const d = describeError(e, sdk); log(`claude: ${d.message}`); throw err(d.status, d.message);
+    }
+    const costUsd = costOfReply(res);
+    spend.add(costUsd);
+    return { res, costUsd };
   }
 
   /**
@@ -371,11 +404,8 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
    * question: answers only, with the look-only tools; the form is never changed.
    */
   async function ask(body = {}, ctx = {}) {
-    const s = settings.get();
-    if (!s.enabled) throw err(403, 'Claude is switched off in Settings.', { code: 'off' });
-    const sp = spend.status(s.limitUsd);
-    if (sp.limitReached) throw err(429, `Monthly limit reached: about $${sp.spentUsd.toFixed(2)} of $${s.limitUsd.toFixed(2)} used. Claude is back on ${sp.resetsOn}.`, { code: 'limit' });
-    const mode = ['prompt', 'negative', 'chat', 'question', 'fix', 'files', 'variations'].includes(body.mode) ? body.mode : 'prompt';
+    const s = gate();
+    const mode =['prompt', 'negative', 'chat', 'question', 'fix', 'files', 'variations'].includes(body.mode) ? body.mode : 'prompt';
     const readOnly = mode === 'question';
     // Batch 19: Write prompt (Prompt / Negative prompt) writes that text only, never builds.
     const kind = mode === 'prompt' || mode === 'negative' ? 'prompt' : mode === 'chat' ? 'chat' : readOnly ? 'question' : 'full';
@@ -627,5 +657,8 @@ export function createClaude({ dataDir, presets, objectInfo, history, fetchPictu
     return { reply: shown, actions, model: 'opus', modelName: MODEL_NAME, costUsd, spentUsd: after.spentUsd, limitUsd: s.limitUsd, resetsOn: after.resetsOn, steps, stopped };
   }
 
-  return { status, ask, keys, spend, settings };
+  /** Everything a job needs is there (switch, limit, key), before it starts. */
+  function ready() { gate(); if (!keys.get()) throw err(409, 'No API key saved. Add it in Settings.', { code: 'no-key' }); }
+
+  return { status, ask, turn, ready, keys, spend, settings };
 }
