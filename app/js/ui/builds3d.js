@@ -205,7 +205,7 @@ export class Builds3D {
       onpointerdown: (e) => { held = false; at = [e.clientX, e.clientY]; clear(); hold = setTimeout(() => menu(...at), 500); },
       onpointermove: (e) => { if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) clear(); }, onpointerup: clear, onpointercancel: clear, onpointerleave: clear,
       oncontextmenu: (e) => { e.preventDefault(); clear(); menu(e.clientX, e.clientY); },
-    }, src ? h(`span.lb-thumb${b.thumb === 'whole.png' ? '.g' : ''}`, {}, h('img', { src, alt: '', loading: 'lazy' })) : null,
+    }, src ? h(`span.lb-thumb${b.thumb === 'whole.png' ? '.g' : b.thumb === 'render.png' ? '.m' : ''}`, {}, h('img', { src, alt: '', loading: 'lazy' })) : null,
     h('span.lm-text', {}, h('span.lm-name', {}, b.name), h('span.lm-meta', {}, meta), h('span.lb-pills', {}, h(`span.lb-pill${pc ? '.pc' : ''}`, {}, p.label)),
       h(`div.lb-bar${pc ? '.pc' : ''}`, {}, h('i', { style: { width: `${Math.round(p.fraction * 100)}%` } }))),
     h('i.i.i-chevron-right.lb-go')));
@@ -393,7 +393,7 @@ export class Builds3D {
     const pay = h('div.lb-chips', { role: 'group', 'aria-label': 'What it uses' }), paintPay = () => pay.replaceChildren(...[[true, 'My plan'], [false, 'API credit']].map(([v, name]) => { const on = (this.onPlan ?? m.by === 'plan') === v; return h(`button.lb-chip${on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(on), dataset: { plan: String(v) }, onclick: () => { this.onPlan = v; paintPay(); } }, name); }));
     paintPay();
     const ask = h('div.b3-cl', { hidden: !this.asking }, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Ask for a change')), h('p.lb-hint.muted.left', {}, 'Claude Opus 5.6 changes this model in Blender. Choose what it uses:'), pay, talk.root);
-    return h('div.b3-two.b3-modelpage', {}, this.stage.show(this.url('model.glb')),
+    return h('div.b3-two.b3-modelpage', {}, this.stage.show(this.url('model.glb'), m.corner),
       h('div.b3-col', {}, this.mine('.b3-small'), h('div.lb-card', {}, ...facts), m.notes ? h('p.lb-hint.muted.left', {}, m.notes) : null, this.exportCard(),
         this.cta(this.btn('Ask for a change', () => { this.asking = !this.asking; ask.hidden = !this.asking; if (this.asking) talk.ta.focus(); }, { act: 'b3-ask', ic: 'pencil' })), ask));
   }

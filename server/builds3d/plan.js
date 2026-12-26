@@ -57,7 +57,7 @@ const notTheseVars = (env) => Object.fromEntries(Object.keys(env).filter((k) => 
 
 /** What went wrong, in words for the person. */
 function why(text) {
-  if (/not logged in|\/login|authenticat|login (expired|reached)|oauth/i.test(text)) return plain('Claude Code on the PC is not signed in to your Claude plan. Open it once on the PC and sign in, then try again.');
+  if (/not logged in|\/login|authenticat|login (expired|reached)|oauth/i.test(text)) return plain('Claude Code on the PC is not signed in to your Claude plan. In a terminal there, run: claude auth login. Then try again.');
   if (/limit/i.test(text)) return plain(`Your Claude plan's limit is reached. ${text.trim().slice(0, 160)}`);
   return plain(`Claude Code on the PC stopped: ${text.trim().slice(0, 200) || 'no reason given'}`);
 }

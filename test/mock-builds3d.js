@@ -43,7 +43,7 @@ export function createMock3d(pics, { stepMs = 20 } = {}) {
       }
       put(dir, 'render.png', 'render'); put(dir, 'model.glb', 'model.glb');
       for (const x of ['blend', 'fbx']) fs.writeFileSync(path.join(dir, `model.${x}`), `${x} of the model`);
-      return { parts: 28, faces: 12010, heightM: 1.1, match: [97, 99], costUsd: plan ? 0 : 3.39, seconds: 700 };
+      return { parts: 28, faces: 12010, heightM: 1.1, match: [97, 99], corner: [-0.8, -1, 0.4], costUsd: plan ? 0 : 3.39, seconds: 700 };
     },
   };
   return { pipeline3d, blender3d, calls };

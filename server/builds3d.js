@@ -203,7 +203,7 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
   }
   function finish(b, r) {
     const height = b.model?.changes ? { changes: b.model.changes } : {};
-    b.model = { ...height, parts: r.parts, faces: r.faces, heightM: r.heightM, match: r.match || null, notes: line(r.notes, 600), costUsd: r.costUsd || 0, seconds: r.seconds || 0, by: r.by || 'app', at: now() };
+    b.model = { ...height, parts: r.parts, faces: r.faces, heightM: r.heightM, match: r.match || null, corner: r.corner || null, notes: line(r.notes, 600), costUsd: r.costUsd || 0, seconds: r.seconds || 0, by: r.by || 'app', at: now() };
     b.step = 'model';
   }
   function patch(id, body = {}) {

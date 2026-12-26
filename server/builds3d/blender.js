@@ -171,7 +171,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     fs.copyFileSync(path.join(g, 'q1.png'), path.join(F, 'q1.png'));
     const m = Object.values(r.match || {}).map(Math.round), left = r.problems?.length || 0;
     const more = left ? ` ${left === 1 ? 'One spot' : `${left} spots`} where parts cut into each other or do not touch ${left === 1 ? 'is' : 'are'} left.` : '';
-    return { parts: r.parts, faces: r.faces, heightM: r.size[2], match: m.length ? [Math.min(...m), Math.max(...m)] : null, notes: `${notes || ''}${more}`.trim() };
+    return { parts: r.parts, faces: r.faces, heightM: r.size[2], match: m.length ? [Math.min(...m), Math.max(...m)] : null, corner: read(path.join(F, 'spec.json'))?.corner || null, notes: `${notes || ''}${more}`.trim() };
   }
   /** What a round found, in words. */
   function told(r, spec, metres) {

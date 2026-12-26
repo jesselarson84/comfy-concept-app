@@ -600,7 +600,7 @@ Optional. Turns one item of a picture into a Blender model (README, *3D builds*)
 - [ ] These presets, with their models (section 4): **FLUX 3 Klein Edit**, **Camera Angles**, **Pixal3D Image to Model** (with the 10.3 GB `trellis_2_bf16.safetensors`), and `birefnet_v2_dis5k_bf16.safetensors`.
 - [ ] Qwen 4 in Ollama (section 10).
 - [ ] For **Build it now**: Claude switched on in Settings, with an API key (section 10).
-- [ ] For **Build on my plan**: Claude Code on the PC, signed in with your Claude plan: `irm https://claude.ai/install.ps1 | iex`, then run `claude` once and sign in. Installed somewhere unusual: put the full path of `claude.exe` in `config.local.json` as `"claudePath"`.
+- [ ] For **Build on my plan**: Claude Code on the PC, signed in with your Claude plan: `irm https://claude.ai/install.ps1 | iex`, then `claude auth login` in a terminal (being signed in to the Claude desktop app does not count). Installed somewhere unusual: put the full path of `claude.exe` in `config.local.json` as `"claudePath"`.
 
 Nothing to install in Python: it uses ComfyUI's own.
 

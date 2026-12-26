@@ -213,6 +213,7 @@ test('Claude builds, corrects with edits, and the last round that worked is the 
   const r = await t.go();
   assert.deepEqual([r.parts, r.faces, r.heightM, r.match, r.notes, Math.round(r.costUsd * 10)], [3, 90, 1.1, [93, 97], 'Done.', 12]);
   assert.equal(fs.readFileSync(path.join(t.dir, 'model.glb'), 'utf8'), 'good'); assert.equal(fs.readFileSync(path.join(t.dir, 'work/model/build.py'), 'utf8'), 'good');
+  assert.deepEqual(r.corner, [0.8, -1, 0.45], 'where the model is looked at from first');
   const said = t.sent.slice(1).map((m) => m.content[0]);
   assert.match(said[0].content, /NameError/); assert.match(said[1].content, /occurs 0 times/); assert.match(said[2].content[0].text, /Round 1 of 5[\s\S]*Leg cuts into Seat/); assert.equal(said[4].is_error, true);
   assert.equal(t.sent[0].content.filter((c) => c.type === 'image').length, 8); assert.match(t.sent[0].content.at(-1).text, /1\.1 m.*1600\.0 sheet units[\s\S]*guess: back/);

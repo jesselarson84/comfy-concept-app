@@ -16,8 +16,8 @@ export class ModelStage {
     this.el = h('div.b3-stage.b3-model', {}, this.view, this.status, this.reset, h('div.b3-modes', {}, this.modes));
     this.paintModes();
   }
-  /** The element showing the model at url; the same url keeps the view as the person turned it. */
-  show(url) { if (url !== this.url) { this.clear(); this.url = url; this.load(url); } return this.el; }
+  /** The element showing the model at url; the same url keeps the view as the person turned it. corner: [x, y, z] in Blender's directions, where to look from first. */
+  show(url, corner = null) { this.corner = corner; if (url !== this.url) { this.clear(); this.url = url; this.load(url); } return this.el; }
 
   async load(url) {
     this.status.hidden = false; this.status.textContent = 'Loading the model…';
@@ -39,7 +39,7 @@ export class ModelStage {
       if (!meshStats(model).vertices) throw new Error('EMPTY');
       const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), dist = Math.max(size.length(), 1e-3) * 1.6;
       Object.assign(camera, { near: dist / 100, far: dist * 100 });
-      camera.position.copy(mid).add(new THREE.Vector3(0.6, 0.35, 1).normalize().multiplyScalar(dist));
+      camera.position.copy(mid).add((this.corner ? new THREE.Vector3(this.corner[0], this.corner[2], -this.corner[1]) : new THREE.Vector3(0.6, 0.35, 1)).normalize().multiplyScalar(dist));
       const c = this.controls = new OrbitControls(camera, canvas);
       c.target.copy(mid); c.enableDamping = true; c.dampingFactor = 0.12; c.update(); c.saveState();
       c.addEventListener('change', () => this.draw());

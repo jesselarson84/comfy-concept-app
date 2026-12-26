@@ -2003,6 +2003,7 @@ button.lb-seg:disabled { cursor: default; }
 .b3-modes .lt-seg { grid-template-columns: repeat(3, auto); pointer-events: auto; }
 .b3-modes button { padding: 0 14px; }
 .lb-thumb.g { background: #808080; }
+.lb-thumb.m img { object-fit: contain; }
 .lb-thumb.g img { object-fit: contain; padding: 4px; box-sizing: border-box; }
 @media (min-width: 700px) { .b3-foot { grid-template-columns: 1fr 1.6fr; } .b3-foot .btn.primary { order: 0; } .b3-views { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 800px) {
