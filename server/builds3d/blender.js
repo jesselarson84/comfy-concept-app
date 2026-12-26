@@ -24,13 +24,14 @@ export const MAX_USD = 6;
 const MAX_TURNS = 30, MAX_TRIES = 12, LATE_MS = 20 * 60000;
 const plain = (message, status = 0) => Object.assign(new Error(message), { plain: true, ...(status ? { status } : {}) });
 const read = (f, or = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return or; } };
-const FILES = ['model.blend', 'model.glb', 'model.fbx'];
+const FILES = ['model.blend', 'model.glb', 'model.fbx', 'model.edges'];
 
 const RULES = `What to make: a clean 3D model with correct proportions, good enough to remesh and unwrap later.
 - The original picture decides what each visible part is and which colour it has. The views give the sizes. Where a view disagrees with the picture, the picture wins.
 - The views are not perfect. Hidden sides can be soft, washed out or smeared. There, work the part out from the visible side, the outlines and how such things are really built. Never model a painted fault.
 - Separate, sensibly named parts. Model real parts as real parts (legs, rails, pipes, handles, wheels, brackets, signs, lettering), not one lump. Lettering and signs only on the side where the picture shows them, readable.
 - Every part touches what holds it and passes through nothing. Nothing floats. A peg that really sits in its hole is fine: name the pair in "allow".
+- Quads, with an even flow that follows the form, the way a modeller builds it. Never triangulate, and no triangle fans: a flat end or a flat outline stays one face. A triangle only where the shape really comes to a point, or inside lettering.
 - Closed meshes. A live mirror only where the thing really is symmetrical. Small bevels where the picture shows softened edges. Plain colours, no image textures.
 
 Units: everything is in sheet units, the numbers on the grid of the views. x goes right, y goes back, z goes up, as seen from the front. The floor is z = 0 and the item stands on it. x = 0 and y = 0 are the middle of the views; keep the item where the views have it. The helpers turn sheet units into metres.
@@ -153,7 +154,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
   function keepGood(W, r) {
     const g = path.join(W, 'good');
     fs.rmSync(g, { recursive: true, force: true }); fs.mkdirSync(g, { recursive: true });
-    for (const f of [...FILES, 'q1.png']) fs.copyFileSync(path.join(W, 'r', f), path.join(g, f));
+    for (const f of [...FILES, 'q1.png']) if (f !== 'model.edges' || fs.existsSync(path.join(W, 'r', f))) fs.copyFileSync(path.join(W, 'r', f), path.join(g, f));
     fs.copyFileSync(path.join(W, 'build.py'), path.join(g, 'build.py'));
     fs.writeFileSync(path.join(g, 'round.json'), JSON.stringify(r));
   }
@@ -161,7 +162,8 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
   function handOver(dir, W, notes) {
     const g = path.join(W, 'good'), r = read(path.join(g, 'round.json'));
     if (!r) throw plain('There is no finished model yet.');
-    for (const f of FILES) fs.copyFileSync(path.join(g, f), path.join(dir, f));
+    fs.rmSync(path.join(dir, 'model.edges'), { force: true }); // never the lines of the model before
+    for (const f of FILES) if (f !== 'model.edges' || fs.existsSync(path.join(g, f))) fs.copyFileSync(path.join(g, f), path.join(dir, f));
     fs.copyFileSync(path.join(g, 'q1.png'), path.join(dir, 'render.png'));
     fs.copyFileSync(path.join(g, 'build.py'), path.join(W, 'build.py'));
     // Kept apart, for changes: starting another build clears the rest of this folder.
@@ -180,6 +182,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       Math.abs(r.lo[2]) > 2 ? `The lowest point is at z = ${r.lo[2]}, not on the floor (z = 0).` : '',
       `Outline match, in %: ${Object.entries(r.match || {}).map(([v, n]) => `${v} ${n}`).join(', ')}.`,
       r.open.length ? `Not closed: ${list(r.open, 15).replace(/\n/g, ', ')}` : 'All parts are closed.',
+      r.tris?.length ? `Triangles where quads belong (fine only for lettering and real points): ${list(r.tris, 15).replace(/\n/g, ', ')}` : '',
       r.problems.length ? `Parts that cut into each other or float (sizes and places in sheet units):\n${list(r.problems, 30)}` : r.checked ? 'No part floats or cuts into another.' : '', r.checked ? '' : 'The check for floating and cutting parts did not finish: the model has too many small pieces for it.'].filter(Boolean).join('\n');
   }
 
@@ -281,5 +284,10 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     return { ...handOver(dir, W, notes), costUsd: cost, seconds: Math.round((now() - t0) / 1000) };
   }
 
-  return { ready, build };
+  /** model.edges for a model that was made before there was such a file. */
+  async function edges(dir) {
+    await runImpl(blenderOf(), ['-b', '--factory-startup', '--offline-mode', path.join(dir, 'model.blend'), '--python-exit-code', '1', '--python', path.join(HERE, 'edges.py'), '--', path.join(dir, 'model.edges')], { cwd: dir, timeoutMs: 60000 });
+  }
+
+  return { ready, build, edges };
 }

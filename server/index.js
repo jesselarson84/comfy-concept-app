@@ -825,7 +825,7 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/builds3d' || p.startsWith('/api/builds3d/')) {
       const tag = deviceTag(req.deviceId), fm = /^\/api\/builds3d\/(\w+)\/f\/([\w.]+)$/.exec(p);
       try {
-        if (fm && (req.method === 'GET' || req.method === 'HEAD')) return await build3dFile(req, res, url, builds3d.fileOf(fm[1], fm[2]));
+        if (fm && (req.method === 'GET' || req.method === 'HEAD')) return await build3dFile(req, res, url, await builds3d.fileOf(fm[1], fm[2]));
         let body = {};
         if (req.method === 'POST' || req.method === 'PATCH') { const t = (await readBody(req, 64 * 1024)).toString('utf8'); try { body = t ? parseJsonBody(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
         if (req.kid) {

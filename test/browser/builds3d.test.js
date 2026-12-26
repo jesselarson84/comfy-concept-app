@@ -26,6 +26,7 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     const p = await ctx.newPage(); p.setDefaultTimeout(15000);
     p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
     await p.route(/study\.png/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: SVG }));
+    if (name === 'phone') await p.route(/model\.edges/, (r) => r.fulfill({ status: 404, body: '' }));
     await p.goto(s.base + '/');
     await p.waitForFunction(() => window.conceptApp?.builds3d);
     await p.evaluate(() => window.conceptApp.viewer.open(() => [{ image: { filename: 'study.png', subfolder: '', type: 'output' }, meta: { prompt: 'a study' }, historyId: 'h1', at: Date.now(), tags: [] }], 0));
@@ -44,10 +45,11 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     await p.click('[data-act="b3-accept"]'); await p.click(`[data-act="${name === 'phone' ? 'b3-plan' : 'b3-build'}"]`);
     await p.waitForSelector('[data-act="b3-export"]'); assert.ok(await wide() <= 0);
     await p.waitForSelector('.b3-stage[data-state="ready"]');
-    assert.match(await p.locator('.b3-stats').textContent(), /\d vertices · \d+ triangles/);
+    // the lines of the faces as they were built; with no such file (phone) the triangles of the GLB
+    assert.match(await p.locator('.b3-stats').textContent(), name === 'phone' ? /\d vertices · \d+ triangles/ : /^8 vertices · 6 faces, 100% quads$/);
     // all of the model is in sight
     assert.ok(await p.evaluate(() => { const g = window.conceptApp.builds3d.stage; return g.frame.ends.every((e) => { const v = e.clone().add(g.frame.mid).project(g.camera); return Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; }); }));
-    const look = () => p.evaluate(() => { const g = window.conceptApp.builds3d.stage, m = g.meshes[0]; return [m.mesh.material === m.own ? 'own' : m.mesh.material === g.clay ? 'clay' : 'hidden', m.wire.visible]; });
+    const look = () => p.evaluate(() => { const g = window.conceptApp.builds3d.stage, m = g.meshes[0]; return [m.mesh.material === m.own ? 'own' : m.mesh.material === g.clay ? 'clay' : 'hidden', (m.wire || g.wire).visible]; });
     for (const [mode, want] of [['clay', ['clay', false]], ['wireframe', ['hidden', true]], ['both', ['clay', true]], ['shaded', ['own', false]]]) { await p.click(`.b3-modes [data-mode="${mode}"]`); assert.deepEqual(await look(), want); }
     await p.click('[data-act="b3-full"]'); await p.waitForSelector('.b3-fullview .b3-stage canvas');
     assert.ok((await p.locator('.b3-fullview .b3-stage').boundingBox()).width >= viewport.width - 1);

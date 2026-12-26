@@ -35,6 +35,10 @@ export function createMock3d(pics, { stepMs = 20 } = {}) {
   };
   const blender3d = {
     ready() {},
+    async edges(dir) { // a cube: 8 points, 12 edges, 6 quads
+      const p = [0, 1, 2, 3, 4, 5, 6, 7], pairs = p.flatMap((a) => [1, 2, 4].filter((d) => !(a & d)).flatMap((d) => [a, a | d]));
+      fs.writeFileSync(path.join(dir, 'model.edges'), Buffer.concat([new Uint32Array([0x31453342, 8, 12, 0, 6, 0]), new Float32Array(p.flatMap((i) => [i & 1, (i >> 1) & 1, (i >> 2) & 1])), new Uint32Array(pairs)].map((a) => Buffer.from(a.buffer))));
+    },
     async build({ dir, change, plan, progress, signal }) {
       calls.push([plan ? 'build on plan' : 'build', change || '']);
       for (let stage = 0; stage < 4; stage++) {

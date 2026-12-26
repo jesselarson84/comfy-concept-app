@@ -57,7 +57,9 @@ test('a build goes through its five steps and is exported to Drive, never over a
   assert.deepEqual((await go(id, 'export', want)).names, ['Wooden armchair (2).blend', 'Wooden armchair (2).glb']);
   assert.equal(fs.readdirSync(path.join(drive, 'Props')).length, 4);
   await assert.rejects(go(id, 'export', { folder: '../..', formats: ['blend'] })); await assert.rejects(go(id, 'export', { formats: ['blend'] }), /folder/);
-  assert.throws(() => s.fileOf(id, 'build.json'), /Not found/); assert.throws(() => s.fileOf(id, '../x.png'), /Not found/);
+  await assert.rejects(s.fileOf(id, 'build.json'), /Not found/); await assert.rejects(s.fileOf(id, '../x.png'), /Not found/);
+  // the edges of a model from before that file: made once, when they are asked for
+  const two = await Promise.all([s.fileOf(id, 'model.edges'), s.fileOf(id, 'model.edges')]); assert.equal(fs.statSync(two[0].path).size, 24 + 8 * 12 + 12 * 8);
   await s.handle('DELETE', id); assert.equal(fs.existsSync(path.join(dir, 'builds3d', id)), false);
 });
 

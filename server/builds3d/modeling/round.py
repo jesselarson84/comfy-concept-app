@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check  # noqa: E402
+import edges  # noqa: E402
 import lib  # noqa: E402
 
 DIR = os.path.abspath(sys.argv[sys.argv.index('--') + 1])
@@ -24,7 +25,8 @@ MODULES = {'bpy', 'bmesh', 'math', 'mathutils', 'random', 'colorsys', 'itertools
 NAMES = {'open', 'exec', 'eval', 'compile', '__import__', 'globals', 'locals', 'vars', 'getattr', 'setattr', 'delattr', 'input', 'breakpoint', 'help', 'exit', 'quit'}
 OPS = {'mesh', 'object', 'curve', 'transform'}
 # Whatever they hang on: these read or write files, run other code, or stay behind after the script
-ATTRS = {'bpy', 'wm', 'libraries', 'texts', 'as_module', 'driver_add', 'handlers', 'timers', 'msgbus', 'save', 'save_render', 'save_as', 'save_as_mainfile', 'write', 'filepath', 'filepath_raw', 'unpack', 'load', 'fonts', 'sounds'}
+ATTRS = {'bpy', 'wm', 'libraries', 'texts', 'as_module', 'driver_add', 'handlers', 'timers', 'msgbus', 'save', 'save_render', 'save_as', 'save_as_mainfile', 'write', 'filepath', 'filepath_raw', 'unpack', 'load', 'fonts', 'sounds',
+         'triangulate', 'quads_convert_to_tris', 'convex_hull', 'triangle_fill', 'poke'}       # and these make triangles: the model stays in quads
 
 
 def refuse(src):
@@ -80,7 +82,7 @@ def measure():
         b = bmesh.new()
         b.from_mesh(me)
         vs = [[c * U for c in v.co] for v in me.vertices]
-        parts.append(dict(name=o.name, faces=len(me.polygons), open=sum(1 for x in b.edges if not x.is_manifold)))
+        parts.append(dict(name=o.name, faces=len(me.polygons), open=sum(1 for x in b.edges if not x.is_manifold), tris=sum(1 for p in me.polygons if len(p.vertices) == 3)))
         objs.append(dict(name=o.name, tris=[[vs[i] for i in t.vertices] for t in me.loop_triangles]))
         b.free()
         e.to_mesh_clear()
@@ -171,6 +173,7 @@ def export():
     """before the cameras come in: the file holds the model and nothing else"""
     p = os.path.join(OUT, 'model')
     bpy.ops.wm.save_as_mainfile(filepath=p + '.blend', compress=True)
+    edges.write(p + '.edges')
     bpy.ops.export_scene.gltf(filepath=p + '.glb', export_apply=True)
     bpy.ops.export_scene.fbx(filepath=p + '.fbx', use_mesh_modifiers=True, apply_scale_options='FBX_SCALE_ALL', object_types={'MESH', 'OTHER', 'EMPTY'})
 
@@ -185,7 +188,7 @@ def main():
     shoot(lo, hi)
     K = SPEC['K']
     return dict(ok=True, parts=len(parts), faces=sum(p['faces'] for p in parts), pieces=n, checked=done, problems=check.grouped(fails),
-                open=[p['name'] for p in parts if p['open']], names=[p['name'] for p in parts], lo=[round(v, 1) for v in lo], hi=[round(v, 1) for v in hi],
+                open=[p['name'] for p in parts if p['open']], tris=[f"{p['name']} ({p['tris']} of {p['faces']} faces)" for p in parts if p['tris'] > max(4, .05 * p['faces'])], names=[p['name'] for p in parts], lo=[round(v, 1) for v in lo], hi=[round(v, 1) for v in hi],
                 size=[round((b - a) * K, 4) for a, b in zip(lo, hi)], seconds=round(time.time() - t, 1))
 
 

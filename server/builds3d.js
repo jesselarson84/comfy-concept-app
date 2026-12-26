@@ -26,8 +26,8 @@ import { driveRoot, resolveDriveFolder, relDriveFolder, openUnique } from './dri
 
 const ID = /^b3[a-z0-9]{10}$/;
 /** The only files of a build the app may ask for. */
-const FILE = /^(picture|whole|render|ref[1-8]|view_(front|back|left|right|top|bottom))\.(png|jpg|webp)$|^model\.(blend|glb|fbx)$/;
-const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', blend: 'application/octet-stream', fbx: 'application/octet-stream' };
+const FILE = /^(picture|whole|render|ref[1-8]|view_(front|back|left|right|top|bottom))\.(png|jpg|webp)$|^model\.(blend|glb|fbx|edges)$/;
+const TYPES = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary', blend: 'application/octet-stream', fbx: 'application/octet-stream', edges: 'application/octet-stream' };
 const bad = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 const line = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -247,11 +247,16 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
     return { names, folder: b.exportedTo };
   }
 
-  /** -> { path, type } of a file of a build, or a 404. */
-  function fileOf(id, name) {
+  /** -> { path, type } of a file of a build, or a 404. The edges of an older model are made when they are first asked for. */
+  const making = new Map();
+  async function fileOf(id, name) {
     const b = get(id);
     if (!FILE.test(name)) throw bad(404, 'Not found');
     const p = path.join(dirOf(b.id), name);
+    if (name === 'model.edges' && !fs.existsSync(p) && !b.job && blender.edges && stamp(id, 'model.blend')) {
+      if (!making.has(id)) making.set(id, blender.edges(dirOf(id)).catch((e) => log(`builds3d ${id}: edges: ${e.message}`)).finally(() => making.delete(id)));
+      await making.get(id);
+    }
     if (!fs.existsSync(p)) throw bad(404, 'Not found');
     return { path: p, type: TYPES[name.split('.').pop()] };
   }
