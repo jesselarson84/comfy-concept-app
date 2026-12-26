@@ -98,6 +98,7 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
           progress({ label: 'Picking the photos that help', frac: 0.2 });
           await script(ctx, 'a1_refs.py', [K]);
           fs.writeFileSync(path.join(work, 'v3/sizes.json'), '{}');
+          fs.writeFileSync(path.join(work, 'v2/b.json'), '{}'); // the scripts open it before the first item is in it
           progress({ label: 'Reading the hidden parts from the photos', frac: 0.35 });
           await script(ctx, 'auto.py', ['notes', K]);
         }
