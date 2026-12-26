@@ -174,7 +174,7 @@ Qwen 4 35B (a mixture-of-experts model, 3B active) runs in **Ollama on the PC** 
 2. **Whole item** (about 5 minutes): the item cut out, its hidden parts filled in from photos of real ones. *Something wrong?* goes to Claude, which looks for itself and offers **Remake with this change** (a few cents of API credit).
 3. **Views** (4 to 25 minutes, longest when parts have to be added): six level, flat views at one size. A **?** marks a side the picture does not show. Making one view again paints it sharper (about a minute).
 4. **Blender:** **Build it now** lets Claude Opus 5.6 model it with separate parts, at most 5 rounds (5 to 12 minutes, $1.50 to $4 of API credit; one build stops at $6). **Build on my plan** starts Claude Code on the PC in the background for the same build: no API credit, but it counts toward your Claude plan's limits. A change to a finished model can use either.
-5. **Model:** turn it, ask for a change, export it as Blender, GLB or FBX into a Google Drive folder. A file that is there is never overwritten.
+5. **Model:** turn it, look at it Shaded, in plain gray **Clay**, as **Wireframe** or as **Clay + wire**, also full screen, with its vertex and triangle count; ask for a change, export it as Blender, GLB or FBX into a Google Drive folder. A file that is there is never overwritten.
 
 How it is made:
 

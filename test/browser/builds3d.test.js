@@ -44,6 +44,13 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     await p.click('[data-act="b3-accept"]'); await p.click(`[data-act="${name === 'phone' ? 'b3-plan' : 'b3-build'}"]`);
     await p.waitForSelector('[data-act="b3-export"]'); assert.ok(await wide() <= 0);
     await p.waitForSelector('.b3-stage[data-state="ready"]');
+    assert.match(await p.locator('.b3-stats').textContent(), /\d vertices · \d+ triangles/);
+    const look = () => p.evaluate(() => { const g = window.conceptApp.builds3d.stage, m = g.meshes[0]; return [m.mesh.material === m.own ? 'own' : m.mesh.material === g.clay ? 'clay' : 'hidden', m.wire.visible]; });
+    for (const [mode, want] of [['clay', ['clay', false]], ['wireframe', ['hidden', true]], ['both', ['clay', true]], ['shaded', ['own', false]]]) { await p.click(`.b3-modes [data-mode="${mode}"]`); assert.deepEqual(await look(), want); }
+    await p.click('[data-act="b3-full"]'); await p.waitForSelector('.b3-fullview .b3-stage canvas');
+    assert.ok((await p.locator('.b3-fullview .b3-stage').boundingBox()).width >= viewport.width - 1);
+    await p.evaluate(() => window.conceptApp.builds3d.paint()); assert.equal(await p.locator('.b3-fullview .b3-stage').count(), 1); // a repaint behind it leaves it full screen
+    await p.goBack(); await p.waitForSelector('.b3-slot .b3-stage canvas'); assert.ok(await wide() <= 0);
     await p.click('[data-act="b3-ask"]'); assert.equal(await p.locator('.b3-cl .lb-chip.on').textContent(), name === 'phone' ? 'My plan' : 'API credit'); await p.click('[data-act="b3-ask"]');
     await p.click('.lb-chip[data-format="fbx"]'); await p.click('[data-act="b3-export"]');
     await p.waitForSelector('.drive-sheet .df-crumb.on');
