@@ -10,6 +10,7 @@ import { cleanBox, cleanFields, heightMetres, heightText, nameOf, progressOf, VI
 import { createBuilds3d } from '../../server/builds3d.js';
 import { createPipeline, cropBox, hiddenText } from '../../server/builds3d/pipeline.js';
 import { createBlender, applyEdits, MAX_USD } from '../../server/builds3d/blender.js';
+import { findClaude, onPlan } from '../../server/builds3d/plan.js';
 import { findRefs, searchesFor } from '../../server/builds3d/refs.js';
 import { findBlender, run } from '../../server/builds3d/run.js';
 
@@ -48,6 +49,7 @@ test('a build goes through its five steps and is exported to Drive, never over a
   await go(id, 'views'); b = await until(id, 'views'); assert.equal(Object.keys(b.views).length, 6);
   await go(id, 'views', { only: 'back' }); await until(id, 'views');
   await go(id, 'accept'); await go(id, 'build'); b = await until(id, 'model');
+  await go(id, 'change', { text: 'plain legs', plan: true }); b = await until(id, 'model'); assert.deepEqual([b.model.by, b.model.changes], ['plan', ['plain legs']]);
   await go(id, 'views', { only: 'top' }); b = await until(id, 'model'); // one view again leaves the finished model on the screen
   assert.equal(b.model.parts, 28); assert.equal(Math.round(b.costUsd * 100), 256);
   const want = { folder: 'Props', formats: ['blend', 'glb'] };
@@ -171,7 +173,7 @@ test('Blender is found by its newest version, and a program that runs too long i
 });
 
 // ---- Claude in Blender, with a stand-in for Blender ------------------------------------------
-function blenderWith(replies, { usd = 0.2, change = '' } = {}) {
+function blenderWith(replies, { usd = 0.2, change = '', plan, exe } = {}) {
   const dir = tmp(), py = path.join(dir, 'python'), bl = path.join(dir, 'blender'), sent = []; fs.writeFileSync(py, ''); fs.writeFileSync(bl, '');
   fs.mkdirSync(path.join(dir, 'work/v2/f/item'), { recursive: true }); fs.writeFileSync(path.join(dir, 'work/v2/item_src.png'), PNG); fs.writeFileSync(path.join(dir, 'whole.png'), PNG);
   for (const v of VIEWS) { fs.writeFileSync(path.join(dir, `view_${v}.png`), PNG); fs.writeFileSync(path.join(dir, `work/v2/f/item/m_${v}.png`), PNG); }
@@ -188,7 +190,7 @@ function blenderWith(replies, { usd = 0.2, change = '' } = {}) {
     return { code: 0, out: args[1] === 'round' ? 'MATCH {"front":97.2,"back":93.1}' : '' };
   };
   const claude = { ready() {}, turn: async (r) => { sent.push(structuredClone(r.messages.at(-1))); const x = replies.shift(); if (x instanceof Error) throw x; return { res: x || { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }] }, costUsd: usd }; } };
-  const b3 = createBlender({ cfg: { blenderPath: bl }, claude, python: () => py, runImpl });
+  const b3 = createBlender({ cfg: { blenderPath: bl, claudePath: exe }, claude, env: {}, python: () => py, runImpl, planImpl: plan });
   const b = { id: 'x', name: 'Chair', what: 'Armchair', note: '', height: { value: '110', unit: 'cm' }, views: { back: { ok: false } } };
   return { b3, dir, sent, b, py, bl, go: (o = {}) => b3.build({ dir, b, change, signal: null, progress() {}, ...o }) };
 }
@@ -206,10 +208,9 @@ test('Claude builds, corrects with edits, and the last round that worked is the 
   const c = blenderWith([]); fs.cpSync(path.join(t.dir, 'work/model'), path.join(c.dir, 'work/model'), { recursive: true });
   await assert.rejects(c.go({ change: 'wider seat' }).then((x) => { if (x.costUsd) throw new Error('no change was made'); }));
   assert.match(c.sent[0].content.at(-1).text, /wider seat[\s\S]*good/);
-  // copying the line again, or a new build that is stopped, does not cost the finished model its script or its picture
+  // a new build that is stopped does not cost the finished model its script or its picture
   const again = blenderWith([call({ script: 'other' })]);
   fs.cpSync(path.join(t.dir, 'work/model'), path.join(again.dir, 'work/model'), { recursive: true });
-  await again.b3.brief(again.dir, again.b);
   const stop = new AbortController(); again.b3.build({ dir: again.dir, b: again.b, signal: stop.signal, progress: (p) => { if (p.rendered) stop.abort(); } }).catch(() => {});
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(fs.readFileSync(path.join(again.dir, 'render.png'), 'utf8'), 'good');
@@ -230,14 +231,35 @@ test('rounds, money and cut-off replies have their limits; a paid model is kept 
   assert.equal(applyEdits('a b', [{ old: 'b', new: '$&' }]), 'a $&');
 });
 
-test('the copied line: a brief, rounds from the command line, and the model shows up by itself', async () => {
-  const t = blenderWith([]), W = path.join(t.dir, 'work/model');
-  assert.match(await t.b3.brief(t.dir, t.b), /BRIEF\.md/); assert.match(fs.readFileSync(path.join(W, 'BRIEF.md'), 'utf8'), /round-cli\.js/);
-  assert.equal(t.b3.adopt(t.dir), null); assert.throws(() => t.b3.cliDone(t.dir, ''), /no round/);
-  fs.writeFileSync(path.join(W, 'build.py'), 'BROKEN'); assert.match(await t.b3.cliRound(t.dir), /did not work/);
-  fs.writeFileSync(path.join(W, 'build.py'), 'mine'); assert.match(await t.b3.cliRound(t.dir), /3 parts/);
-  t.b3.cliDone(t.dir, 'The back is a guess.');
-  assert.equal(t.b3.adopt(t.dir).notes, 'The back is a guess.'); assert.equal(fs.readFileSync(path.join(t.dir, 'model.blend'), 'utf8'), 'mine'); assert.equal(t.b3.adopt(t.dir), null);
+test('on the plan: Claude Code gets the same tools and nothing else, and never an API key', async () => {
+  const exe = path.join(tmp(), process.platform === 'win32' ? 'claude.exe' : 'claude'); fs.writeFileSync(exe, '');
+  assert.equal(findClaude({}, { PATH: path.dirname(exe) }), exe); assert.equal(findClaude({ claudePath: '/nowhere' }, {}), null); assert.equal(findClaude({}, {}), null);
+  // a stand-in for the program: it reads its settings and uses the tools as Claude Code does
+  let seen, says = { type: 'result', subtype: 'success', is_error: false, result: ' Done. ' }, key = 'none';
+  const runImpl = async (cmd, args, o) => {
+    seen = { args, env: o.env, input: JSON.parse(o.input) };
+    o.onLine(JSON.stringify({ type: 'system', subtype: 'init', apiKeySource: key })); if (o.signal.aborted) throw new Error('stopped');
+    const { url } = JSON.parse(fs.readFileSync(path.join(o.cwd, 'tools.json'))).mcpServers.blender;
+    const rpc = async (method, params, id = 1, to = url) => { const r = await fetch(to, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', ...(id && { id }), method, params }) }); return r.status === 200 ? (await r.json()).result : r.status; };
+    seen.other = await rpc('tools/list', {}, 1, url.slice(0, -4) + 'zzzz'); seen.note = await rpc('notifications/initialized', {}, null);
+    seen.names = (await rpc('tools/list')).tools.map((t) => [t.name, t.inputSchema.type]);
+    seen.wrong = await rpc('tools/call', { name: 'build', arguments: { script: 'BROKEN' } }); seen.right = await rpc('tools/call', { name: 'build', arguments: { script: 'good' } });
+    o.onLine(JSON.stringify(says)); return { code: 0, out: 'x' };
+  };
+  const t = blenderWith([], { plan: (o) => onPlan({ ...o, runImpl, env: { ANTHROPIC_API_KEY: 'k', CLAUDECODE: '1', CLAUDE_CONFIG_DIR: 'c', PATH: 'p' } }), exe });
+  const r = await t.go({ plan: true });
+  assert.deepEqual([r.parts, r.costUsd, r.notes], [3, 0, 'Done.']); assert.equal(t.sent.length, 0, 'the API is not asked');
+  assert.deepEqual([seen.other, seen.note, seen.names], [404, 202, [['build', 'object'], ['look', 'object']]]);
+  assert.equal(seen.wrong.isError, true); assert.match(seen.wrong.content[0].text, /NameError/); assert.match(seen.right.content[0].text, /Round 1 of 5/); assert.equal(seen.right.content.find((c) => c.type === 'image').mimeType, 'image/jpeg');
+  assert.equal(seen.args[seen.args.indexOf('--tools') + 1], ''); assert.ok('ANTHROPIC_API_KEY' in seen.env && seen.env.ANTHROPIC_API_KEY === undefined && seen.env.CLAUDECODE === undefined && !('CLAUDE_CONFIG_DIR' in seen.env));
+  assert.equal(seen.input.message.content.filter((c) => c.type === 'image').length, 8); assert.equal(fs.existsSync(path.join(t.dir, 'work/model/plan')), false);
+  // what the person reads when it cannot run; a round that worked is kept
+  const ask = (o) => onPlan({ exe, dir: path.join(tmp(), 'p'), system: 's', tools: [], content: [], call: async () => ({ err: 'x' }), runImpl, env: {}, ...o });
+  key = 'ANTHROPIC_API_KEY'; await assert.rejects(ask(), /signed in with an API key/); key = 'none';
+  says = { type: 'result', subtype: 'success', is_error: true, result: 'Not logged in. Please run /login' }; await assert.rejects(ask(), /not signed in/);
+  says.result = "You've hit your session limit, resets 11pm"; await assert.rejects(ask(), /plan's limit is reached.*11pm/);
+  assert.match((await t.go({ plan: true })).notes, /could not finish checking.*limit/);
+  assert.throws(() => blenderWith([]).b3.ready({ plan: true }), /Claude Code was not found/);
 });
 
 // ---- through the app's own server -------------------------------------------------------------

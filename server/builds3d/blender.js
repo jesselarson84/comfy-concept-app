@@ -7,7 +7,8 @@
 //
 //   <build>/work/model/   in/ (picture, views, outlines), build.py, spec.json, r/ (the last round), good/ (the last that worked)
 //
-// The same folder with BRIEF.md is what the copied line gives to Claude Code on the PC, which runs round-cli.js.
+// Who does the talking: the API (Build it now, API credit) or Claude Code on this PC (Build on my plan; plan.js).
+// Both get the same instructions, pictures and tools.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,9 +16,9 @@ import { fileURLToPath } from 'node:url';
 import { VIEWS, MAX_ROUNDS, heightMetres } from '../../app/js/lib/build3d.js';
 import { run, findBlender } from './run.js';
 import { picture, smaller } from './pipeline.js';
+import { findClaude, onPlan } from './plan.js';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'modeling');
-const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'round-cli.js');
 /** One build stops asking Claude for more here, whatever the monthly limit still allows. */
 export const MAX_USD = 6;
 const MAX_TURNS = 30, MAX_TRIES = 12, LATE_MS = 20 * 60000;
@@ -81,13 +82,17 @@ export function applyEdits(script, edits) {
 }
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every((v) => Number.isFinite(v));
 
-export function createBlender({ cfg, claude, env = process.env, log = () => {}, python, runImpl = run, now = () => Date.now() }) {
+export function createBlender({ cfg, claude, env = process.env, log = () => {}, python, runImpl = run, planImpl = onPlan, now = () => Date.now() }) {
   const blenderOf = () => findBlender(cfg, env);
   function tools() {
     if (!python()) throw plain("ComfyUI's Python was not found on the PC.", 409);
     if (!blenderOf()) throw plain('Blender was not found on the PC. Install Blender 5.3 or newer, or set blenderPath in config.local.json.', 409);
   }
-  function ready() { claude.ready(); tools(); }
+  const claudeCode = () => findClaude(cfg, env);
+  function ready({ plan = false } = {}) {
+    if (!plan) claude.ready(); else if (!claudeCode()) throw plain('Claude Code was not found on the PC. Install it and sign in with your Claude plan, or set claudePath in config.local.json.', 409);
+    tools();
+  }
 
   async function pictures(W, args, signal) {
     const r = await runImpl(python(), [path.join(HERE, 'pictures.py'), ...args.map(String)], { cwd: W, signal, timeoutMs: 3 * 60000 });
@@ -178,9 +183,9 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       throw e;
     }
   }
-  async function work({ dir, b, change, signal, progress, spent = () => {} }) {
+  async function work({ dir, b, change, plan = false, signal, progress, spent = () => {} }) {
     const t0 = now();
-    ready();
+    ready({ plan });
     progress({ stage: 0, label: 'Studying the picture and views', frac: 0.03 });
     const scriptThere = fs.existsSync(path.join(dir, 'work/model/final/build.py'));
     if (change && !scriptThere) throw plain('The script of this model is not on the PC any more. Build it again first.');
@@ -230,8 +235,10 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       try { await pictures(W, ['look', i.what, i.x0, i.y0, i.x1, i.y1], signal); return { content: [picture(await jpg('see/look.jpg', 1400))] }; } catch (e) { if (signal?.aborted) throw e; return { err: e.message }; }
     }
 
+    const use = (name, input) => (name === 'build' ? useBuild(input || {}) : name === 'look' ? useLook(input || {}) : { err: 'There is no such tool.' });
     try {
-      for (let turn = 0; turn < MAX_TURNS; turn++) {
+      if (plan) notes = await planImpl({ exe: claudeCode(), dir: path.join(W, 'plan'), system: SYSTEM, tools: TOOLS, content: first, call: use, signal, timeoutMs: 2 * LATE_MS, env });
+      for (let turn = 0; !plan && turn < MAX_TURNS; turn++) {
         if (signal?.aborted) throw new Error('stopped');
         const got = await claude.turn({ system: SYSTEM, tools: TOOLS, messages, maxTokens: 64000, effort: 'medium', signal });
         const { res } = got;
@@ -248,7 +255,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
         const results = [];
         for (const c of calls) {
           // A reply that was cut off can hold half a script: never run it.
-          const r = res.stop_reason !== 'tool_use' ? { err: 'Your reply was cut off before this call was complete. Send it again, shorter.' } : c.name === 'build' ? await useBuild(c.input || {}) : c.name === 'look' ? await useLook(c.input || {}) : { err: 'There is no such tool.' };
+          const r = res.stop_reason !== 'tool_use' ? { err: 'Your reply was cut off before this call was complete. Send it again, shorter.' } : await use(c.name, c.input);
           results.push({ type: 'tool_result', tool_use_id: c.id, ...(r.err ? { is_error: true, content: r.err } : { content: r.content }) });
         }
         messages.push({ role: 'user', content: results });
@@ -266,52 +273,5 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     return { ...handOver(dir, W, notes), costUsd: cost, seconds: Math.round((now() - t0) / 1000) };
   }
 
-  // ---- the copied line: Claude Code on the PC does the same, on the person's own plan ------
-  async function brief(dir, b) {
-    tools();
-    const { W, spec, metres } = await prepare(dir, b);
-    const cli = `node "${CLI}" "${dir}"`;
-    fs.writeFileSync(path.join(W, 'BRIEF.md'), `# Build one object in Blender
-
-You model one object from a picture and six flat views, by writing a Python script that Blender runs in the background. Work only in this folder. No installs, no downloads, no web, no helper agents, and leave any open Blender window alone.
-
-The item: ${b.what}.${b.note ? ` To get right: ${b.note}.` : ''}
-Real height: ${metres ? `${metres} m` : 'not known'}. One metre is ${(1 / spec.K).toFixed(1)} sheet units.
-
-- \`in/original.png\`: the original picture. \`in/completed.png\`: the item with its hidden parts filled in.
-- \`see/front.jpg\` and the other five: the flat views with a grid in sheet units.
-
-${RULES}
-
-## How
-1. Look at all the pictures, then write \`build.py\` in this folder.
-2. Run a round: \`${cli}\`
-   It builds the model, prints the sizes, the outline match and the parts that float or cut into each other, and makes \`see/corner.jpg\`, \`see/round0.jpg\` and \`see/round1.jpg\`. Look at them beside the original picture.
-3. Pairs that go into each other on purpose, and close-ups, go into \`spec.json\` ("allow": [["Post*", "Socket"]], "closeups": [{"at": [x,y,z], "from": [1,-1,0.5], "width": 300}]). Leave the rest of that file as it is.
-4. Correct and run again, at most ${MAX_ROUNDS} rounds that work. The last one that works is kept.
-5. Hand it in: \`${cli} --done "1 to 3 plain sentences: what you had to guess, and what is not quite right"\`
-   The app then shows the model.
-`);
-    return `Read the file "${path.join(W, 'BRIEF.md')}" and do what it says.`;
-  }
-  /** For round-cli.js. */
-  async function cliRound(dir) {
-    const W = path.join(dir, 'work', 'model'), r = await oneRound(W);
-    if (r.ok) keepGood(W, r);
-    return r.ok ? told(r, read(path.join(W, 'spec.json')), null) : `The script did not work: ${r.error}`;
-  }
-  function cliDone(dir, notes) {
-    const W = path.join(dir, 'work', 'model');
-    if (!fs.existsSync(path.join(W, 'good/round.json'))) throw plain('There is no round that worked yet.');
-    fs.writeFileSync(path.join(W, 'result.json'), JSON.stringify({ notes }));
-  }
-  function adopt(dir) {
-    const W = path.join(dir, 'work', 'model'), f = path.join(W, 'result.json'), r = read(f);
-    if (!r) return null;
-    const out = handOver(dir, W, String(r.notes || '').slice(0, 600));
-    fs.rmSync(f, { force: true });
-    return out;
-  }
-
-  return { ready, build, brief, adopt, cliRound, cliDone };
+  return { ready, build };
 }

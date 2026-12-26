@@ -5,7 +5,7 @@
 //   item     drag a box around the item; what it is, its real height, what to get right
 //   whole    the picture next to the completed item; tell Claude what is wrong, it says what it would change
 //   views    the six flat views, each with a check mark and Remake
-//   blender  Build it now (Claude Opus 5.6, API credit) or a line to paste into Claude Code on the PC; then its progress
+//   blender  Build it now (Claude Opus 5.6, API credit) or Build on my plan (Claude Code on the PC); then its progress
 //   model    turn the model, ask for a change, export it to Google Drive
 // The PC does the work and keeps the builds (server/builds3d.js), so the app may be closed meanwhile.
 // The look (steps, cards, buttons) is the LoRA builder's: the lb- and lt- classes.
@@ -364,25 +364,15 @@ export class Builds3D {
     return [head('Build it in Blender', `Claude builds it on your PC, compares it with the views and corrects it, up to ${MAX_ROUNDS} rounds.`),
       h('div.b3-two.even', {}, h('div.lb-card', {}, h('b', {}, 'What Claude gets'), h('div.b3-inc', {}, ...pics.map(([n, l, full]) => h(`div${full ? '.full' : ''}`, {}, h('img', { src: this.url(n), alt: l, onclick: () => openFullPicture(this.url(n), l) }), h('small', {}, l)))),
         kv('Real height', b.height ? `${b.height.value} ${b.height.unit}` : 'Not known'), b.note ? kv('Get right', b.note) : null),
-      h('div.b3-col', {}, h('div.b3-cl.b3-usual', {}, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Claude Opus 5.6')), kv('Usually takes', USUAL.minutes), kv('Usually costs', USUAL.cost)),
-        this.cta(this.btn(again ? 'Build it again' : 'Build it now', () => this.build(), { act: 'b3-build', primary: true, ic: 'box', disabled: !!why }), this.btn('Copy a line for Claude on the PC', () => this.copyLine(), { act: 'b3-line', ic: 'copy' })),
-        why ? h('p.lb-next.muted', {}, why) : null, this.lineBox || null,
-        h('p.lb-next.muted', {}, b.lineAt ? 'Paste the line into Claude Code on the PC. The model shows up here when it is done.' : 'The line does the same build on your Claude plan, with no API cost.')))];
+      h('div.b3-col', {}, h('div.b3-cl.b3-usual', {}, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Claude Opus 5.6')), kv('Usually takes', USUAL.minutes), kv('Build it now', USUAL.cost), kv('On my plan', 'No API credit')),
+        this.cta(this.btn(again ? 'Build it again' : 'Build it now', () => this.build(), { act: 'b3-build', primary: true, ic: 'box', disabled: !!why }), this.btn('Build on my plan', () => this.build(true), { act: 'b3-plan', ic: 'box' })),
+        why ? h('p.lb-next.muted', {}, why) : null,
+        h('p.lb-next.muted', {}, 'On your plan, Claude Code on the PC does the same build. No API credit, but it counts toward your plan\'s limits.')))];
   }
-  async build() {
+  async build(plan = false) {
     if (this.b.model && !(await confirmDialog('Build it again from the views? The model you have now is replaced when the new one is ready.', 'Build again'))) return;
-    this.act('/build');
+    this.act('/build', { plan });
   }
-  async copyLine() {
-    try {
-      const { line } = await req('POST', `${enc(this.b.id)}/line`, {});
-      let ok = false; try { await navigator.clipboard.writeText(line); ok = true; } catch { /* no clipboard on a plain http page: shown to copy by hand */ }
-      this.b.lineAt = Date.now();
-      this.lineBox = ok ? null : h('div.b3-line', {}, h('span', {}, line));
-      this.paint(); if (ok) toast('Copied. Paste it into Claude Code on the PC.', 5000);
-    } catch (e) { toast(e.message, 6000); }
-  }
-
   paintBuilding() {
     const j = this.b.job, wait = j.state === 'waiting', render = this.b.files['render.png'];
     const line = ([t, about], k) => {
@@ -394,13 +384,15 @@ export class Builds3D {
         h('div.b3-col', {}, h('div.lb-card.lb-timeline', {}, ...BUILD_STAGES.map(line)), h('div.lb-card', {}, h('div.lb-row2', {}, h('span.b3-clock'), h('b.b3-cost')), h('div.lb-bar.big.good.b3-bar', {}, h('i'))),
           this.cta(this.btn('Stop the build', () => this.stopBuild(), { act: 'b3-stop' }))))];
   }
-  async stopBuild() { if (await confirmDialog('Stop the build? What it cost so far is spent, and the unfinished model is thrown away.', 'Stop')) this.act('/stop'); }
+  async stopBuild() { if (await confirmDialog(`Stop the build? ${this.b.job?.plan ? 'T' : 'What it cost so far is spent, and t'}he unfinished model is thrown away.`, 'Stop')) this.act('/stop'); }
 
   paintModel() {
     const b = this.b, m = b.model, facts = [m.heightM ? kv('Height', heightText(m.heightM)) : null, kv('Separate parts', String(m.parts)), kv('Faces', Number(m.faces).toLocaleString('en-US')),
-      m.match ? kv('Outline match', m.match[0] === m.match[1] ? `${m.match[0]}%` : `${m.match[0]} to ${m.match[1]}%`) : null, m.costUsd ? kv('Cost', `${money(m.costUsd)} of API credit`) : null];
-    const talk = new TalkInput({ placeholder: 'For example: make the back legs plain', onSend: (text) => this.act('/change', { text }) });
-    const ask = h('div.b3-cl', { hidden: !this.asking }, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Ask for a change')), h('p.lb-hint.muted.left', {}, 'Claude Opus 5.6 changes this model in Blender. It uses API credit.'), talk.root);
+      m.match ? kv('Outline match', m.match[0] === m.match[1] ? `${m.match[0]}%` : `${m.match[0]} to ${m.match[1]}%`) : null, m.costUsd ? kv('Cost', `${money(m.costUsd)} of API credit`) : m.by === 'plan' ? kv('Built on', 'Your Claude plan') : null];
+    const talk = new TalkInput({ placeholder: 'For example: make the back legs plain', onSend: (text) => this.act('/change', { text, plan: this.onPlan ?? m.by === 'plan' }) });
+    const pay = h('div.lb-chips', { role: 'group', 'aria-label': 'What it uses' }), paintPay = () => pay.replaceChildren(...[[true, 'My plan'], [false, 'API credit']].map(([v, name]) => { const on = (this.onPlan ?? m.by === 'plan') === v; return h(`button.lb-chip${on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(on), dataset: { plan: String(v) }, onclick: () => { this.onPlan = v; paintPay(); } }, name); }));
+    paintPay();
+    const ask = h('div.b3-cl', { hidden: !this.asking }, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Ask for a change')), h('p.lb-hint.muted.left', {}, 'Claude Opus 5.6 changes this model in Blender. Choose what it uses:'), pay, talk.root);
     return h('div.b3-two.b3-modelpage', {}, this.stage.show(this.url('model.glb')),
       h('div.b3-col', {}, this.mine('.b3-small'), h('div.lb-card', {}, ...facts), m.notes ? h('p.lb-hint.muted.left', {}, m.notes) : null, this.exportCard(),
         this.cta(this.btn('Ask for a change', () => { this.asking = !this.asking; ask.hidden = !this.asking; if (this.asking) talk.ta.focus(); }, { act: 'b3-ask', ic: 'pencil' })), ask));
