@@ -106,7 +106,7 @@ def run(k,n,look,side=None,chs=(.88,.8,.7),only=V):
         best=None; L=[]; c,cm,b,lk,sz=G[v]
         soft=SF[v]<.6       # the rough model is only a blur here: more freedom, and the surface has to come from the picture
         for ch in ((.96,.92)+tuple(chs) if soft else chs):
-            im=wait(klein(c,P(v,('Large surfaces in picture 1 are blurred: give them the full crisp surface that the same material has in picture 2. ' if soft else '')+(note if v!='top' else '')),1,mp=1.5,change=ch,second=lk)).resize(c.size,Image.LANCZOS); mk=np.array(cm)>127       # the outline is the shape's own, never cut out again
+            im=wait(klein(c,P(v,('Large surfaces in picture 1 are blurred: give them the full crisp surface that the same material has in picture 2. ' if soft else '')+(note if v!='top' else '')),int(os.environ.get('SEED','1')),mp=1.5,change=ch,second=lk)).resize(c.size,Image.LANCZOS); mk=np.array(cm)>127       # the outline is the shape's own, never cut out again
             s=outline_ok(im,np.array(cm)); 0 and near(mk,np.array(cm)>127,max(3,round(max(c.size)*.006))); L.append([ch,round(float(s),3)]); pm=PM.get((n,v))
             if pm is not None and pm.sum()>200: q=np.array(pad(Image.fromarray(np.uint8(pm)*255),b,0))>127; r=(mk&q).sum()/q.sum(); s=min(s,r+.03); L[-1].append(round(float(r),2))
             fi=Image.new('RGB',sz,(128,)*3); fi.paste(im,(b[0],b[1])); fm=Image.new('L',sz,0); fm.paste(Image.fromarray(np.uint8(mk)*255),(b[0],b[1])); d=detail_kept(v,fi,np.array(fm)>127)

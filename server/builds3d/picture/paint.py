@@ -5,10 +5,12 @@ def prepare(k_,n_,look):
     Vw.THR.clear(); Vw.CAM.clear(); Vw.CAM.update(seen)
     for v in Vw.V:
         if seen[v]>=.35: Vw.THR[v]=(np.array(Image.open(f'{gd}/g_{v}.png')),np.float32(S[v]),A[v])
-Vw.prepare=prepare; Vw.guide=lambda n_,v,look:(Image.open(f'{gd}/g_{v}.png').convert('RGB'),A[v]); Vw.throw_in=lambda g,v:g; old=Vw.P
+own=Vw.guide
+# a side the picture does not show is only a smear in the plain views, and the painter keeps a smear: it starts from the render of the shape itself
+Vw.prepare=prepare; Vw.guide=lambda n_,v,look:(Image.open(f'{gd}/g_{v}.png').convert('RGB'),A[v]) if seen[v]>=.35 else own(n_,v,look); Vw.throw_in=lambda g,v:g; old=Vw.P
 def P(v,note):
     if seen[v]>=.35: return old(v,note)
-    return (f'Picture 1 is a plain flat view of the far side of an object, seen from {Vw.SEEN[v]}, no perspective. Picture 2 is the same object, finished, seen from another angle. Make picture 1 into a sharp finished picture: every part keeps its exact outline, place, size and colour from picture 1, with the surface material and wear of picture 2. Add nothing: no lettering, no signs, no numbers, no symbols, no extra parts. {note}Plain even mid-grey background (#808080), soft even light, no floor, no shadow.')
+    return (f'Picture 1 is a plain flat view of the far side of an object, seen from {Vw.SEEN[v]}, no perspective. Picture 2 is the same object, finished, seen from another angle. Make picture 1 into a sharp finished picture: every part keeps its exact outline, place and size from picture 1, and gets the material, the colour and the wear that the same part has in picture 2. One part has one even colour, without blotches or stains. Add nothing: no lettering, no signs, no numbers, no symbols, no extra parts. {note}Plain even mid-grey background (#808080), soft even light, no floor, no shadow.')
 Vw.P=P; A1=[v for v in W if seen[v]>=.35]; A2=[v for v in W if seen[v]<.35]
 lf=f'{out}/log.json'; L=json.load(open(lf)) if os.path.exists(lf) else {}; json.dump({v:q for v,q in L.items() if v not in W},open(lf,'w'))      # run() skips the views it finds in the log
 Vw.run(k,n,f'v3/{k}/comp{comp}.png',only=A1,chs=(.8,.7,.6)) if A1 else None

@@ -50,6 +50,7 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
     log(`builds3d ${ctx.b.id}: ${name} ended with ${code}: ${out.slice(-2000)}`);
     if (/Connection refused|URLError|WinError 10061|actively refused/i.test(out)) throw plain('ComfyUI or Ollama did not answer on the PC. Check that both are running, then try again.');
     if (/out of memory|OutOfMemory/i.test(out)) throw plain("The graphics card ran out of memory. Close other programs that use it, then try again.");
+    if (/"status_str": ?"error"/.test(out)) throw plain('ComfyUI stopped in the middle of this step. Start the step again; if it happens again, restart ComfyUI.');
     throw new Error(out.trim().split('\n').at(-1)?.slice(0, 250) || `${name} failed`);
   }
   /** Stopping: our own jobs leave ComfyUI's queue; nobody else's are touched. */
@@ -76,6 +77,19 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
     for (const d of ['v2/glb', 'v2/o', 'v2/gd', 'v2/f', 'v2/part']) fs.rmSync(path.join(work, d), { recursive: true, force: true });
     for (const f of ['level.png', 'fixed.png', 'face.json', 'hung.json', 'material.json']) fs.rmSync(path.join(work, 'v3', K, f), { force: true });
   };
+
+  /** Makes the shapes anew. Stopped or failed: the earlier ones come back, because the views on the screen still belong to them. */
+  async function keepOld(work, fn) {
+    const old = path.join(work, 'old'), gone = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    const parts = ['v2/glb', 'v2/o', 'v2/gd', 'v2/f', 'v2/part', `v3/${K}`], had = !!state(work).model;
+    gone(old);
+    if (had) for (const d of parts) if (fs.existsSync(path.join(work, d))) fs.cpSync(path.join(work, d), path.join(old, d), { recursive: true });
+    forgetShapes(work);
+    try { return await fn(); } catch (e) {
+      if (had) for (const d of parts) { gone(path.join(work, d)); if (fs.existsSync(path.join(old, d))) fs.cpSync(path.join(old, d), path.join(work, d), { recursive: true }); }
+      throw e;
+    } finally { gone(old); }
+  }
 
   function whole(ctx) {
     const { dir, b, change, progress, signal } = ctx, work = path.join(dir, 'work');
@@ -131,35 +145,38 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
       if (only && s.model) {
         progress({ label: 'Painting it sharper', frac: 0.2 });
         if (full()) { fs.rmSync(path.join(work, 'v2/f', K), { recursive: true, force: true }); await script(ctx, 'auto.py', ['views', K]); }
-        else await script(ctx, 'paint.py', [K, s.model, s.comp, only]);
+        else await script(ctx, 'paint.py', [K, s.model, s.comp, only], { env: { SEED: String(ctx.b.paintSeed = (ctx.b.paintSeed || 0) + 1) } }); // another try is another picture
         return put(ctx, s, only, true);
       }
-      forgetShapes(work);
-      for (const d of ['glb', 'o', 'gd', 'f', 'part']) fs.mkdirSync(path.join(work, 'v2', d), { recursive: true });
-      const more = path.join(work, 'v3', K, 'state.json');
-      fs.writeFileSync(more, JSON.stringify({ ...s, rounds: [], model: null }));
-      let tries = 0;
-      const at = (label) => progress({ label, frac: 0.05 + 0.25 * tries });
-      at('Making a rough 3D shape');
-      await script(ctx, 'loop.py', [K], { onLine: (l) => {
-        if (/ SCORE /.test(l)) { tries = Math.min(2, tries + 1); at('Trying a better 3D shape'); } else if (/ camera: /.test(l)) progress({ label: 'Checking the shape against your picture', frac: 0.2 + 0.25 * tries });
-      } });
-      s = state(work);
-      if (!s.model) throw plain('No usable 3D shape came out of this item. Try the whole item again first.');
-      if (full()) { progress({ label: 'Painting the six views', frac: 0.8 }); await script(ctx, 'auto.py', ['views', K]); return put(ctx, s, null, true); }
-      progress({ label: 'Rendering the six views', frac: 0.85 });
-      const shape = [`v2/glb/${s.model}.glb`, `v2/o/${s.model}`, 2048, `v2/glb/${s.model}_mat.json`];
-      await blender(ctx, 'ortho.py', shape); await blender(ctx, 'geo.py', shape);
-      progress({ label: 'Laying your picture on the shape', frac: 0.92 });
-      await script(ctx, 'plain.py', [K, s.model, s.comp, `v2/gd/${K}`]);
-      fs.mkdirSync(path.join(work, 'v2/f', K), { recursive: true });
-      for (const v of VIEWS) { fs.copyFileSync(path.join(work, 'v2/gd', K, `g_${v}.png`), path.join(work, 'v2/f', K, `${v}.png`)); fs.copyFileSync(path.join(work, 'v2/gd', K, `m_${v}.png`), path.join(work, 'v2/f', K, `m_${v}.png`)); }
-      return put(ctx, s, null, false);
+      return keepOld(work, async () => {
+        for (const d of ['glb', 'o', 'gd', 'f', 'part']) fs.mkdirSync(path.join(work, 'v2', d), { recursive: true });
+        const more = path.join(work, 'v3', K, 'state.json');
+        fs.writeFileSync(more, JSON.stringify({ ...s, rounds: [], model: null }));
+        let tries = 0;
+        const at = (label) => progress({ label, frac: 0.05 + 0.25 * tries });
+        at('Making a rough 3D shape');
+        await script(ctx, 'loop.py', [K], { onLine: (l) => {
+          if (/ SCORE /.test(l)) { tries = Math.min(2, tries + 1); at('Trying a better 3D shape'); } else if (/ camera: /.test(l)) progress({ label: 'Checking the shape against your picture', frac: 0.2 + 0.25 * tries });
+        } });
+        s = state(work);
+        if (!s.model) throw plain('No usable 3D shape came out of this item. Try the whole item again first.');
+        if (full()) { progress({ label: 'Painting the six views', frac: 0.8 }); await script(ctx, 'auto.py', ['views', K]); return put(ctx, s, null, true); }
+        progress({ label: 'Rendering the six views', frac: 0.85 });
+        const shape = [`v2/glb/${s.model}.glb`, `v2/o/${s.model}`, 2048, `v2/glb/${s.model}_mat.json`];
+        await blender(ctx, 'ortho.py', shape); await blender(ctx, 'geo.py', shape);
+        progress({ label: 'Laying your picture on the shape', frac: 0.92 });
+        await script(ctx, 'plain.py', [K, s.model, s.comp, `v2/gd/${K}`]);
+        fs.mkdirSync(path.join(work, 'v2/f', K), { recursive: true });
+        for (const v of VIEWS) { fs.copyFileSync(path.join(work, 'v2/gd', K, `g_${v}.png`), path.join(work, 'v2/f', K, `${v}.png`)); fs.copyFileSync(path.join(work, 'v2/gd', K, `m_${v}.png`), path.join(work, 'v2/f', K, `m_${v}.png`)); }
+        return put(ctx, s, null, false);
+      });
     });
   }
   /** Puts the made views where the app reads them, with what is known about each. The outlines stay for the Blender step. */
   function put({ dir }, s, only, painted) {
-    const f = path.join(dir, 'work/v2/f', K), seen = read(path.join(dir, 'work/v2/gd', K, 'seen.json')), out = {};
+    const f = path.join(dir, 'work/v2/f', K), out = {};
+    // How much of each view the picture shows: written by plain.py, or by the colour check when the views were painted.
+    const seen = read(path.join(dir, 'work/v2/gd', K, 'seen.json')) || Object.fromEntries((state(path.join(dir, 'work')).colour || []).map((c) => [c.view, c.seen]));
     const best = (s.rounds || []).find((r) => r.model === s.model), off = (best?.facts?.iou ?? 1) < 0.85;
     for (const v of only ? [only] : VIEWS) {
       fs.copyFileSync(path.join(f, `${v}.png`), path.join(dir, `view_${v}.png`));
