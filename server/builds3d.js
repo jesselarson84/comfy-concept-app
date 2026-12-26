@@ -213,10 +213,10 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
     try { r = blender.adopt(dirOf(b.id), b); } catch (e) { log(`builds3d ${b.id}: ${e.message}`); }
     if (r) { finish(b, { ...r, by: 'plan' }); b.lineAt = null; b.error = ''; save(b); }
   }
-  function pasteLine(id) {
+  async function pasteLine(id) {
     const b = get(id);
     if (!VIEWS.every((v) => b.views[v])) throw bad(409, 'The six views are not all there yet');
-    const text = blender.brief(dirOf(id), b);
+    const text = await blender.brief(dirOf(id), b);
     b.lineAt = now(); save(b);
     return { line: text };
   }
