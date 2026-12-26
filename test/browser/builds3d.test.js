@@ -41,9 +41,10 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     await p.fill('.b3-cl textarea', 'The back legs should be plain'); await p.click('.b3-cl [data-act="send"]');
     await p.waitForSelector('[data-act="b3-remake"]');
     await p.click('[data-act="b3-views"]'); await p.waitForSelector('[data-act="b3-accept"]'); assert.ok(await wide() <= 0);
-    await p.click('[data-act="b3-accept"]'); await p.click('[data-act="b3-build"]');
+    await p.click('[data-act="b3-accept"]'); await p.click(`[data-act="${name === 'phone' ? 'b3-plan' : 'b3-build'}"]`);
     await p.waitForSelector('[data-act="b3-export"]'); assert.ok(await wide() <= 0);
     await p.waitForSelector('.b3-stage[data-state="ready"]');
+    await p.click('[data-act="b3-ask"]'); assert.equal(await p.locator('.b3-cl .lb-chip.on').textContent(), name === 'phone' ? 'My plan' : 'API credit'); await p.click('[data-act="b3-ask"]');
     await p.click('.lb-chip[data-format="fbx"]'); await p.click('[data-act="b3-export"]');
     await p.waitForSelector('.drive-sheet .df-crumb.on');
     if (!(await p.locator('.drive-sheet [data-folder="Props"]').count())) await p.locator('.df-crumb').first().click();

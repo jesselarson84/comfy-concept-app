@@ -1991,7 +1991,6 @@ button.lb-seg:disabled { cursor: default; }
 .b3-kv b { text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .b3-size { display: grid; grid-template-columns: 1fr 92px; gap: 8px; }
 .b3-size .lt-seg { height: 46px; box-sizing: border-box; }
-.b3-line { background: #141414; border: 1px solid #4a4b52; border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 .b3-model { background: radial-gradient(circle at 50% 38%, #4b4e55, #232427 75%); }
 .b3-modelpage { margin-top: 10px; }
 .b3-stage.b3-model:not(.b3-latest) { height: min(620px, 60dvh); }

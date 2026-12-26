@@ -13,10 +13,9 @@
 //   POST   /api/builds3d/:id/whole       { change? }   make the whole item (again)
 //   POST   /api/builds3d/:id/views       { only? }     make the six views, or one again
 //   POST   /api/builds3d/:id/accept      the views are good: on to Blender
-//   POST   /api/builds3d/:id/build       Claude Opus 5.6 builds it (API credit)
-//   POST   /api/builds3d/:id/change      { text }      Claude changes the finished model (API credit)
+//   POST   /api/builds3d/:id/build       { plan? }     Claude Opus 5.6 builds it: with API credit, or plan: with Claude Code on the PC
+//   POST   /api/builds3d/:id/change      { text, plan? }  Claude changes the finished model
 //   POST   /api/builds3d/:id/stop        stop what runs
-//   POST   /api/builds3d/:id/line        the line for Claude Code on the PC: the same build with no API cost
 //   POST   /api/builds3d/:id/export      { folder, formats }  copy the finished model into a Google Drive folder
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
@@ -35,7 +34,7 @@ const line = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 /**
  * @param o.dataDir
  * @param o.pipeline   { whole(ctx), views(ctx) }: the picture steps (builds3d/pipeline.js)
- * @param o.blender    { build(ctx), adopt(dir) , brief(dir, b) }: the Blender step (builds3d/blender.js)
+ * @param o.blender    { ready({ plan }), build(ctx) }: the Blender step (builds3d/blender.js)
  * @param o.askClaude({ dir, b, text }) -> { reply, change, costUsd }: the talk on the Whole item step
  * @param o.fetchPicture(image) -> { buf, ext }   the full-size picture the build starts from
  * @param o.blocked()  a reason the graphics card may not be used now, or null
@@ -84,7 +83,7 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
       thumb: (b.step === 'model' && has('render.png')) || has('whole.png') || has(b.pictureFile), files: v.files, progress: progressOf(b) };
   }
   function ids() { try { return fs.readdirSync(root).filter((n) => ID.test(n)); } catch { return []; } }
-  const list = () => ({ builds: ids().map(read).filter(Boolean).map((b) => { adopt(b); return summary(b); }).sort((a, b) => b.updatedAt - a.updatedAt) });
+  const list = () => ({ builds: ids().map(read).filter(Boolean).map(summary).sort((a, b) => b.updatedAt - a.updatedAt) });
 
   // ---- the work, one step at a time ---------------------------------------------------
   function start(b, kind, run, extra = {}) {
@@ -188,40 +187,25 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
   }
 
   /** change: null = build it from the views; a text = change the finished model. */
-  function build(id, { text } = {}, changing = false) {
-    const b = get(id), change = changing ? line(text, 600) : '';
+  function build(id, { text, plan: own } = {}, changing = false) {
+    const b = get(id), plan = own === true, change = changing ? line(text, 600) : '';
     if (changing && !change) throw bad(400, 'Say what to change');
     if (changing && !b.model) throw bad(409, 'There is no finished model yet');
     if (!changing && !VIEWS.every((v) => b.views[v])) throw bad(409, 'The six views are not all there yet');
-    blender.ready();
+    blender.ready({ plan });
     return start(b, 'build', async (ctx) => {
       const before = b.costUsd || 0;
       const spent = (usd) => { b.costUsd = before + usd; };
-      const r = await blender.build({ ...ctx, change, spent, progress: (p) => { if (p.costUsd !== undefined) spent(p.costUsd); ctx.progress(p); } });
-      finish(b, r);
+      const r = await blender.build({ ...ctx, change, plan, spent, progress: (p) => { if (p.costUsd !== undefined) spent(p.costUsd); ctx.progress(p); } });
+      finish(b, { ...r, by: plan ? 'plan' : 'app' });
       if (change) b.model.changes = [...(b.model.changes || []), change].slice(-10);
-    }, { stage: 0, round: 0, costUsd: 0, ...(change ? { change } : {}) });
+    }, { stage: 0, round: 0, costUsd: 0, plan, ...(change ? { change } : {}) });
   }
   function finish(b, r) {
     const height = b.model?.changes ? { changes: b.model.changes } : {};
     b.model = { ...height, parts: r.parts, faces: r.faces, heightM: r.heightM, match: r.match || null, notes: line(r.notes, 600), costUsd: r.costUsd || 0, seconds: r.seconds || 0, by: r.by || 'app', at: now() };
     b.step = 'model';
   }
-  /** A model that Claude Code made on the PC with the copied line shows up by itself. */
-  function adopt(b) {
-    if (b.job || !b.lineAt) return;
-    let r = null;
-    try { r = blender.adopt(dirOf(b.id), b); } catch (e) { log(`builds3d ${b.id}: ${e.message}`); }
-    if (r) { finish(b, { ...r, by: 'plan' }); b.lineAt = null; b.error = ''; save(b); }
-  }
-  async function pasteLine(id) {
-    const b = get(id);
-    if (!VIEWS.every((v) => b.views[v])) throw bad(409, 'The six views are not all there yet');
-    const text = await blender.brief(dirOf(id), b);
-    b.lineAt = now(); save(b);
-    return { line: text };
-  }
-
   function patch(id, body = {}) {
     const b = get(id);
     const f = cleanFields({ name: b.name, what: b.what, note: b.note, height: b.height, ...body });
@@ -278,7 +262,7 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
     const [id, act, ...more] = sub.split('/');
     if (more.length) return undefined;
     if (!act) {
-      if (method === 'GET') { const b = get(id); adopt(b); return view(b); }
+      if (method === 'GET') return view(get(id));
       return method === 'PATCH' ? patch(id, body) : method === 'DELETE' ? remove(id) : undefined;
     }
     if (method !== 'POST') return undefined;
@@ -287,9 +271,8 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
       case 'ask': return ask(id, body);
       case 'views': return views(id, body);
       case 'accept': return accept(id);
-      case 'build': return build(id);
+      case 'build': return build(id, body);
       case 'change': return build(id, body, true);
-      case 'line': return pasteLine(id);
       case 'stop': return stop(id);
       case 'export': return exportTo(id, body);
       default: return undefined;

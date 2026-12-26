@@ -35,18 +35,16 @@ export function createMock3d(pics, { stepMs = 20 } = {}) {
   };
   const blender3d = {
     ready() {},
-    async build({ dir, change, progress, signal }) {
-      calls.push(['build', change || '']);
+    async build({ dir, change, plan, progress, signal }) {
+      calls.push([plan ? 'build on plan' : 'build', change || '']);
       for (let stage = 0; stage < 4; stage++) {
         if (stage === 2) put(dir, 'render.png', 'render');
-        progress({ stage, round: stage === 2 ? 3 : 0, rendered: stage >= 2, frac: 0.2 + stage * 0.2, costUsd: 0.6 * (stage + 1) + 0.14 }); await sleep(stepMs, signal);
+        progress({ stage, round: stage === 2 ? 3 : 0, rendered: stage >= 2, frac: 0.2 + stage * 0.2, costUsd: plan ? 0 : 0.6 * (stage + 1) + 0.14 }); await sleep(stepMs, signal);
       }
       put(dir, 'render.png', 'render'); put(dir, 'model.glb', 'model.glb');
       for (const x of ['blend', 'fbx']) fs.writeFileSync(path.join(dir, `model.${x}`), `${x} of the model`);
-      return { parts: 28, faces: 12010, heightM: 1.1, match: [97, 99], costUsd: 3.39, seconds: 700 };
+      return { parts: 28, faces: 12010, heightM: 1.1, match: [97, 99], costUsd: plan ? 0 : 3.39, seconds: 700 };
     },
-    adopt: (dir) => (fs.existsSync(path.join(dir, 'result.json')) ? { parts: 5, faces: 500, heightM: 1.1 } : null),
-    brief: (dir) => `Read BRIEF.md in ${dir} and do what it says.`,
   };
   return { pipeline3d, blender3d, calls };
 }

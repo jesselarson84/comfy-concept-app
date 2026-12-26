@@ -386,6 +386,7 @@ Opening http://127.0.0.1:3100/ on the PC shows the form with the preset picker a
   | `comfyLaunchPath` | The program **Launch ComfyUI** starts when ComfyUI is not running | Comfy Desktop's default install (`%LOCALAPPDATA%\Programs\Comfy Desktop\Comfy Desktop.exe`) |
   | `aiToolkitDir` | AI Toolkit's folder, for LoRA training (section 11) | none: ComfyUI's slow training node |
   | `blenderPath` | The full path of `blender.exe`, for 3D builds | the newest Blender in `C:\Program Files\Blender Foundation` |
+  | `claudePath` | The full path of `claude.exe`, for *Build on my plan* in 3D builds | `%USERPROFILE%\.local\bin`, then the PATH |
   | `allowedHosts` | Extra web addresses the app may be opened under. Not needed for localhost, the PC's name, an IP address or `*.ts.net`; only for a domain of your own, e.g. `["comfy.example.com"]` | none |
 
   The full list of settings is in README.md under **Run it**.
@@ -598,7 +599,8 @@ Optional. Turns one item of a picture into a Blender model (README, *3D builds*)
 - [ ] **Blender 5.3 or newer**, installed in its usual folder: `winget install BlenderFoundation.Blender`. Installed somewhere else: put the full path of `blender.exe` in `config.local.json` as `"blenderPath"`.
 - [ ] These presets, with their models (section 4): **FLUX 3 Klein Edit**, **Camera Angles**, **Pixal3D Image to Model** (with the 10.3 GB `trellis_2_bf16.safetensors`), and `birefnet_v2_dis5k_bf16.safetensors`.
 - [ ] Qwen 4 in Ollama (section 10).
-- [ ] For **Build it now**: Claude switched on in Settings, with an API key (section 10). Without it, use the copied line with Claude Code on the PC.
+- [ ] For **Build it now**: Claude switched on in Settings, with an API key (section 10).
+- [ ] For **Build on my plan**: Claude Code on the PC, signed in with your Claude plan: `irm https://claude.ai/install.ps1 | iex`, then run `claude` once and sign in. Installed somewhere unusual: put the full path of `claude.exe` in `config.local.json` as `"claudePath"`.
 
 Nothing to install in Python: it uses ComfyUI's own.
 
