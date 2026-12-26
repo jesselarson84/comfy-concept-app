@@ -14,9 +14,9 @@ export const VIEW_NAMES = { front: 'Front', back: 'Back', left: 'Left', right: '
 export const MAX_ROUNDS = 5;
 /** What a finished model can be exported as (server/builds3d.js: model.<id>). */
 export const FORMATS = [
-  { id: 'blend', label: 'Blender', about: 'Separate parts, ready to edit' },
-  { id: 'glb', label: 'GLB', about: 'For the web, Unreal and Unity' },
-  { id: 'fbx', label: 'FBX', about: 'For Maya, 3ds Max and game engines' },
+  { id: 'blend', label: 'Blender', about: 'Separate parts in quads, ready to edit' },
+  { id: 'glb', label: 'GLB', about: 'For the web, Unreal and Unity (always triangles)' },
+  { id: 'fbx', label: 'FBX', about: 'For Maya, 3ds Max and game engines, in quads' },
 ];
 /** Usual time and cost of the Blender step, measured on three items (COMFY-617). */
 export const USUAL = { minutes: '5 to 12 minutes', cost: '$1.50 to $4 of API credit' };
