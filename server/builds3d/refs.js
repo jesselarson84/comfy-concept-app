@@ -15,23 +15,35 @@ export function searchesFor(type, hidden = []) {
   return [`${t} side view`, `${t} back view`, `${t} underside`, ...(first ? [`${t} ${first}`] : []), `${t} drawing`, t].slice(0, 6);
 }
 
+// A library that is busy says so instead of answering: that is not "nothing found". Openverse then closes for hours, so it is left alone.
+let openverseBack = 0;
+const pause = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal?.addEventListener('abort', () => { clearTimeout(t); no(signal.reason); }, { once: true }); });
+
 async function openverse(q, fetchImpl, signal) {
+  if (Date.now() < openverseBack) return [];
   const r = await fetchImpl(`https://api.openverse.org/v1/images/?${new URLSearchParams({ q, page_size: '12' })}`, { headers: UA, signal });
+  if (r.status === 429) openverseBack = Date.now() + 3600e3;
   if (!r.ok) return [];
   return ((await r.json()).results || []).map((x) => ({ url: x.thumbnail || x.url, caption: clean(x.title, 80) }));
 }
-async function commons(q, fetchImpl, signal) {
-  const r = await fetchImpl(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', generator: 'search', gsrsearch: `filetype:bitmap|drawing ${q}`, gsrnamespace: '6', gsrlimit: '10', prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: '640' })}`, { headers: UA, signal });
-  if (!r.ok) return [];
-  return Object.values((await r.json()).query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0))
+async function commons(q, fetchImpl, signal, wait = 1500) {
+  let j = null;
+  for (let n = 0; n < 4 && !j; n++) {
+    await pause(n ? wait * n : wait / 5, signal);
+    const r = await fetchImpl(`https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', generator: 'search', gsrsearch: `filetype:bitmap|drawing ${q}`, gsrnamespace: '6', gsrlimit: '10', prop: 'imageinfo', iiprop: 'url|mime', iiurlwidth: '640' })}`, { headers: UA, signal });
+    if (r.status !== 429 && !r.ok) return [];
+    const got = r.status === 429 ? null : await r.json();
+    if (got && !got.error) j = got;
+  }
+  return Object.values(j?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0))
     .map((p) => ({ url: p.imageinfo?.[0]?.thumburl, caption: clean(p.title, 80) }));
 }
 
 /** Both libraries; a phrase that finds little is asked again without its first describing word. */
-async function search(q, fetchImpl, signal, seen) {
+async function search(q, fetchImpl, signal, seen, wait) {
   const out = [], named = {}; // one series of photos must not fill the whole search: two of a title at most
   for (let words = q.split(' '), tries = 0; tries < 3 && words.length && out.length < 8; words = words.slice(1), tries++) {
-    const got = await Promise.all([openverse, commons].map((f) => f(words.join(' '), fetchImpl, signal).catch(() => [])));
+    const got = await Promise.all([openverse, commons].map((f) => f(words.join(' '), fetchImpl, signal, wait).catch(() => [])));
     for (let i = 0; i < 12; i++) for (const list of got) { const x = list[i]; if (x?.url && /^https:\/\//.test(x.url) && !seen.has(x.url) && (!x.caption || (named[x.caption] = (named[x.caption] || 0) + 1) <= 2)) { seen.add(x.url); out.push(x); } }
     if (words.length <= 2) break;
   }
@@ -39,14 +51,14 @@ async function search(q, fetchImpl, signal, seen) {
 }
 
 /** Saves what is found as <dir>/<search>/<n>.jpg + captions.json. -> how many pictures. Nothing found is no error. */
-export async function findRefs({ type, hidden, dir, signal, fetchImpl = fetch, onSearch = () => {} }) {
+export async function findRefs({ type, hidden, dir, signal, fetchImpl = fetch, onSearch = () => {}, wait }) {
   const seen = new Set(); let total = 0;
   fs.rmSync(dir, { recursive: true, force: true });
   for (const [i, q] of searchesFor(type, hidden).entries()) {
     if (signal?.aborted) throw new Error('stopped');
     onSearch(i);
     const limit = () => AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]);
-    const found = await search(q, fetchImpl, limit(), seen), to = path.join(dir, String(i)), captions = {};
+    const found = await search(q, fetchImpl, limit(), seen, wait), to = path.join(dir, String(i)), captions = {};
     fs.mkdirSync(to, { recursive: true });
     await Promise.all(found.map(async (x, n) => {
       try {

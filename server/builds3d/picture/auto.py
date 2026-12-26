@@ -47,6 +47,11 @@ def s_pick(k):
     for i in ok:
         r=js(ask(f'Picture 1 is the original. Picture 2 should show only the {t} from it, complete and lifted clear, from the same angle. Score picture 2 from 0 to 10:\n- "same": same shape, colours, parts and proportions as the {t} in picture 1?\n{cov}- "clean": nothing else in the picture, no leftover ground, water, furniture or stand that does not belong to it?\nJSON only: {{"same":0,"body":0,"clean":0,"wrong":"what is wrong, or none"}}',[f'v2/{k}_src.png',f'v3/{k}/comp{i}.png'],size=800)) or {}
         R[i]=[r.get('same',0)+r.get('body',0)+r.get('clean',0)+min(r.get('same',0),r.get('body',0),r.get('clean',0)),r]
+    import kept      # the score alone lets a try through that dropped a whole part: this is measured, and costs more than any score
+    try: gone=kept.parts_gone(k,t,{i:f'v3/{k}/comp{i}.png' for i in(1,2,3,4)},ask,js)
+    except Exception as x: gone={}; log(k,'check for lost parts did not run:',str(x)[:200])
+    st(k,gone=gone); log(k,'lost against the original:',gone or 'nothing')
+    for i in R: R[i][0]-=100*sum(g['share'] for g in gone.get(i,[]) if g['kind']=='part')+(20 if any(g['kind']=='part' for g in gone.get(i,[])) else 0)
     b=sorted(R,key=lambda i:-R[i][0]); st(k,comp=b[0],comp_rank=b,comp_scores=R); log(k,'completed picture chosen:',b[0],{i:(R[i][0],R[i][1].get('wrong')) for i in R})
 # ---- a change the person asked for, put into the chosen picture
 def s_change(k):

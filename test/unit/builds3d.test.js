@@ -160,6 +160,18 @@ test('the photo search sends the kind of object only, and lives without an answe
   assert.deepEqual(cropBox([1000, 500], { x: 0, y: 0, w: 1, h: 1 }), [0, 0, 1000, 500]);
   assert.match(hiddenText([], 3), /nearly all of it/);
 });
+test('a picture library that is busy is asked again; one that is closed is left alone', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'b3busy-')), asked = {};
+  const fetchImpl = async (u) => {
+    if (String(u).includes('openverse')) { asked.openverse = (asked.openverse || 0) + 1; return new Response('{}', { status: 429 }); }
+    if (String(u).startsWith('https://pics/')) return new Response(Buffer.alloc(3000), { headers: { 'content-type': 'image/jpeg' } });
+    const q = new URL(u).searchParams.get('gsrsearch'), n = asked[q] = (asked[q] || 0) + 1;
+    if (n === 1) return new Response(JSON.stringify({ error: { code: 'cirrussearch-too-busy-error' } }));
+    return new Response(JSON.stringify({ query: { pages: { 1: { index: 1, title: `File:${q}.jpg`, imageinfo: [{ thumburl: `https://pics/${encodeURIComponent(q)}` }] } } } }));
+  };
+  assert.ok(await findRefs({ type: 'chair', hidden: [], dir, fetchImpl, wait: 1 }) >= 4);
+  assert.equal(asked.openverse, 1);
+});
 
 test('Blender is found by its newest version, and a program that runs too long is ended with what it started', async () => {
   const pf = tmp();
