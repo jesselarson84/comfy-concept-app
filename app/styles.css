@@ -2000,7 +2000,7 @@ button.lb-seg:disabled { cursor: default; }
 .b3-status[hidden] { display: none; }
 .b3-reset { position: absolute; right: 12px; top: 12px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #000a; color: #fff; display: grid; place-items: center; cursor: pointer; }
 .b3-modes { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; pointer-events: none; }
-.b3-modes .lt-seg { grid-template-columns: repeat(3, auto); pointer-events: auto; }
+.b3-modes .lt-seg { grid-template-columns: repeat(4, auto); pointer-events: auto; }
 .b3-modes button { padding: 0 14px; }
 .lb-thumb.g { background: #808080; }
 .lb-thumb.m img { object-fit: contain; }

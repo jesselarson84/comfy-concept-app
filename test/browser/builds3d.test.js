@@ -44,6 +44,10 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     await p.click('[data-act="b3-accept"]'); await p.click(`[data-act="${name === 'phone' ? 'b3-plan' : 'b3-build'}"]`);
     await p.waitForSelector('[data-act="b3-export"]'); assert.ok(await wide() <= 0);
     await p.waitForSelector('.b3-stage[data-state="ready"]');
+    const look = () => p.evaluate(() => { const g = window.conceptApp.builds3d.stage, m = g.meshes[0]; return [m.mesh.material === m.own, m.mesh.material.colorWrite, m.wire.visible]; });
+    assert.deepEqual(await p.locator('.b3-modes button').allTextContents(), ['Shaded', 'Clay', 'Wireframe', 'Both']);
+    for (const [mode, want] of [['clay', [false, true, false]], ['wireframe', [false, false, true]], ['both', [false, true, true]], ['shaded', [true, true, false]]]) { await p.click(`.b3-modes [data-mode="${mode}"]`); assert.deepEqual(await look(), want, mode); }
+    assert.ok(await p.evaluate(() => { const s = document.querySelector('.b3-stage').getBoundingClientRect(), m = document.querySelector('.b3-modes .lt-seg').getBoundingClientRect(); return m.left >= s.left && m.right <= s.right; }), 'the buttons fit');
     await p.click('[data-act="b3-ask"]'); assert.equal(await p.locator('.b3-cl .lb-chip.on').textContent(), name === 'phone' ? 'My plan' : 'API credit'); await p.click('[data-act="b3-ask"]');
     await p.click('.lb-chip[data-format="fbx"]'); await p.click('[data-act="b3-export"]');
     await p.waitForSelector('.drive-sheet .df-crumb.on');
