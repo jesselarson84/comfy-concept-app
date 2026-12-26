@@ -144,7 +144,7 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
       if (only && s.model) {
         progress({ label: 'Painting it sharper', frac: 0.2 });
         if (full()) { fs.rmSync(path.join(work, 'v2/f', K), { recursive: true, force: true }); await script(ctx, 'auto.py', ['views', K]); }
-        else await script(ctx, 'paint.py', [K, s.model, s.comp, only]);
+        else await script(ctx, 'paint.py', [K, s.model, s.comp, only], { env: { SEED: String(ctx.b.paintSeed = (ctx.b.paintSeed || 0) + 1) } }); // another try is another picture
         return put(ctx, s, only, true);
       }
       return keepOld(work, async () => {
