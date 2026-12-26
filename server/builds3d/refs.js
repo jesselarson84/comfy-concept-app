@@ -32,7 +32,7 @@ async function search(q, fetchImpl, signal, seen) {
   const out = [], named = {}; // one series of photos must not fill the whole search: two of a title at most
   for (let words = q.split(' '), tries = 0; tries < 3 && words.length && out.length < 8; words = words.slice(1), tries++) {
     const got = await Promise.all([openverse, commons].map((f) => f(words.join(' '), fetchImpl, signal).catch(() => [])));
-    for (let i = 0; i < 12; i++) for (const list of got) { const x = list[i]; if (x?.url && /^https:\/\//.test(x.url) && !seen.has(x.url) && (named[x.caption] = (named[x.caption] || 0) + 1) <= 2) { seen.add(x.url); out.push(x); } }
+    for (let i = 0; i < 12; i++) for (const list of got) { const x = list[i]; if (x?.url && /^https:\/\//.test(x.url) && !seen.has(x.url) && (!x.caption || (named[x.caption] = (named[x.caption] || 0) + 1) <= 2)) { seen.add(x.url); out.push(x); } }
     if (words.length <= 2) break;
   }
   return out.slice(0, 16);
