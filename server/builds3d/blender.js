@@ -245,7 +245,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
 
     const use = (name, input) => (name === 'build' ? useBuild(input || {}) : name === 'look' ? useLook(input || {}) : { err: 'There is no such tool.' });
     try {
-      if (plan) notes = await planImpl({ exe: claudeCode(), dir: path.join(W, 'plan'), system: SYSTEM, tools: TOOLS, content: first, call: use, signal, timeoutMs: 2 * LATE_MS, env });
+      if (plan) notes = await planImpl({ log, exe: claudeCode(), dir: path.join(W, 'plan'), system: SYSTEM, tools: TOOLS, content: first, call: use, signal, timeoutMs: 2 * LATE_MS, env });
       for (let turn = 0; !plan && turn < MAX_TURNS; turn++) {
         if (signal?.aborted) throw new Error('stopped');
         const got = await claude.turn({ system: SYSTEM, tools: TOOLS, messages, maxTokens: 64000, effort: 'medium', signal });
