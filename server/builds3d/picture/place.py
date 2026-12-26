@@ -21,8 +21,9 @@ def ask_missing(k,n):
     for i,v in enumerate(('left','bottom')): a=Image.open(f'v2/o/{n}/{v}.png').resize((600,600)); im.paste(a.convert('RGB'),(600*i,0),a.getchannel('A'))
     r=js(ask(f'Two flat views of one {json.load(open("v2/a.json"))[k]["type"]}: from the side and from below. Which of these parts are NOT there: {names}? For each missing part also say its outline seen from the side and from behind on a real one, and whether it is a disc or wheel that turns on a lengthwise shaft. JSON only: {{"missing":[{{"part":"..","side_outline":"rectangle|ellipse","back_outline":"rectangle|ellipse","turning_disc":true or false}}]}}',[im],size=1200)); 
     ty=json.load(open('v2/a.json'))[k]['type']
+    r=dict(missing=[m if isinstance(m,dict) else dict(part=m) for m in (r or {}).get('missing') or []]); r['missing']=[dict(dict(side_outline='rectangle',back_outline='rectangle',turning_disc=False),**m) for m in r['missing'] if m.get('part') in names]
     for m in r['missing']:   # angled photos exaggerate depth, so ask for the real proportion
-        q=js(ask(f'On a real {ty}, take one single part from its "{m["part"]}". Seen exactly from the side of the {ty}, how long is that part from front to back compared with its height? Give a ratio (0.1 = very thin, 1 = as long as tall). JSON only: {{"ratio":0.0}}',[])); m['ratio']=float(q['ratio'])
+        q=js(ask(f'On a real {ty}, take one single part from its "{m["part"]}". Seen exactly from the side of the {ty}, how long is that part from front to back compared with its height? Give a ratio (0.1 = very thin, 1 = as long as tall). JSON only: {{"ratio":0.0}}',[])); m['ratio']=float((q or {}).get('ratio') or 1)
     print('missing:',r); return r['missing']
 def positions(k,miss):
     M=json.load(open('v2/measure.json'))[k]; S=[Image.open(f'v2/ref/{k}{i+1}.png').size for i in range(len(M))]; names=[m['part'] for m in miss]
@@ -93,5 +94,15 @@ def solid(n,mat,parts):
             room=z-(lo[2]+max(0,p['above'])*h)+max(0,-p['above'])*h; room/=1.12 if p['back_outline']=='ellipse' else 1; q=float(np.clip(room/h,.45,1)); print(p['part'],'room above the lowest line',round(room/h,2),'of its height -> scaled',round(q,2)); h*=q; p=dict(p,wid=p['wid']*(q if p['back_outline']=='ellipse' else 1)); ym=(y0+y1)/2; hy=(y1-y0)/2*(q if p['back_outline']=='ellipse' else 1); y0,y1=ym-hy,ym+hy
             o.append(dict(part=p['part'],x=[x-p['wid']*L/2,x+p['wid']*L/2],y=[y0,y1],z=[z-h,z+.004*L],side=p['side_outline'],back=p['back_outline']))
     return o,lo.tolist(),hi.tolist()
+def legs(n):
+    """how many separate pieces the rough model stands on: the lowest 1, 2 or 3 % of its height, seen from below (low rails join the legs)"""
+    from scipy import ndimage as nd
+    m=trimesh.load(f'v2/glb/{n}.glb',force='mesh'); P,_=trimesh.sample.sample_surface(m,400000,seed=0); P=np.c_[P[:,0],-P[:,2],P[:,1]]@np.array(json.load(open(f'v2/glb/{n}_mat.json'))).T
+    lo=P.min(0); S=np.ptp(P,0); h=max(S[0],S[1])/80; o=[]
+    for t in(.01,.02,.03):
+        Q=P[P[:,2]<lo[2]+t*S[2]]; G=np.zeros((90,90)); np.add.at(G,tuple(((Q[:,:2]-lo[:2])/h).astype(int).T+2),1); L,c=nd.label(G>0,np.ones((3,3))); o.append(int(sum((L==i).sum()>=2 for i in range(1,c+1))))
+    return max(o)
 if __name__=='__main__':
-    k,n=sys.argv[1:3]; miss=ask_missing(k,n+'_c'); unload(); ps=spread(k,positions(k,miss)); o,lo,hi=solid(n,f'v2/glb/{n}_mat.json',ps); json.dump(dict(parts=o,lo=lo,hi=hi),open(f'v2/glb/{n}_parts.json','w'),indent=1); print(len(o),'pieces placed')
+    k,n=sys.argv[1:3]; l=legs(n); print('stands on',l,'separate pieces')
+    # it stands on its own legs or wheels: they reach the ground, so no part is missing under them
+    miss=ask_missing(k,n+'_c') if l<3 else []; unload(); ps=spread(k,positions(k,miss)); o,lo,hi=solid(n,f'v2/glb/{n}_mat.json',ps); json.dump(dict(parts=o,lo=lo,hi=hi),open(f'v2/glb/{n}_parts.json','w'),indent=1); print(len(o),'pieces placed')
