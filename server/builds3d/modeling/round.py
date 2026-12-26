@@ -118,6 +118,25 @@ def shoot(lo, hi):
     mid, Z, Y = Vector((0, 0, SPEC['midZ'])), (0, 0, 1), (0, 1, 0)
     centre, big = Vector([(a + b) / 2 for a, b in zip(lo, hi)]), max(b - a for a, b in zip(lo, hi))
 
+    deps, P = bpy.context.evaluated_depsgraph_get(), []
+    for o in [o for o in bpy.data.objects if o.type == 'MESH']:       # with its mirror and bevels
+        vs = o.evaluated_get(deps).data.vertices
+        P += [o.matrix_world @ v.co / K for v in list(vs)[::max(1, len(vs) // 400)]]
+
+    def fit(view, size):
+        """where to look and how wide, so that a long, a tall and a round thing all fill the picture"""
+        v = Vector(view).normalized()
+        x = Vector(Z).cross(v).normalized()
+        y, at, wide = v.cross(x), centre.copy(), big * 2
+        for _ in range(6):
+            far = wide * 70 / 36
+            q = [((p - at).dot(x) / (far - (p - at).dot(v)) * far, (p - at).dot(y) / (far - (p - at).dot(v)) * far) for p in P]
+            x0, x1, y0, y1 = min(a for a, _ in q), max(a for a, _ in q), min(b for _, b in q), max(b for _, b in q)
+            at += x * (x0 + x1) / 2 + y * (y0 + y1) / 2
+            wide = max(x1 - x0, (y1 - y0) * size[0] / size[1]) * 1.12
+            wide = max(wide, max((p - at).dot(v) for p in P) * 36 / 70 * 1.3)
+        return dict(at=at, wide=wide, size=size)
+
     def shot(name, view, up=Z, at=None, wide=0, size=(1024, 1024)):
         v = Vector(view).normalized()
         up = Y if abs(v.z) > .999 else up
@@ -139,8 +158,9 @@ def shoot(lo, hi):
         bpy.ops.render.render(write_still=True)
     for n, v, u in (('front', (0, -1, 0), Z), ('back', (0, 1, 0), Z), ('right', (1, 0, 0), Z), ('left', (-1, 0, 0), Z), ('top', Z, Y), ('bottom', (0, 0, -1), Y)):
         shot(n, v, u)
-    shot('q1', SPEC.get('corner', (.8, -1, .45)), at=centre, wide=big * 2.05, size=(1100, 900))
-    shot('q2', (-.8, 1, .45), at=centre, wide=big * 2.05, size=(1100, 900))
+    c = SPEC.get('corner', (.8, -1, .45))       # the side the picture was taken from, and the opposite one
+    for n, d in (('q1', c), ('q2', (-c[0], -c[1], c[2]))):
+        shot(n, d, **fit(d, (1100, 900)))
     for i, c in enumerate(SPEC.get('closeups', [])):
         shot(f'near{i}', c['from'], at=c['at'], wide=c['width'], size=(1000, 750))
     for o in [cam, *suns]:

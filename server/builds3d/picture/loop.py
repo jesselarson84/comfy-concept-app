@@ -92,9 +92,13 @@ def counted(k,n,b):
         for q,Z,S in list(partcheck.EXTRA): log(k,n,'extra copy of the',q,'taken off:',cut.off(n,Z,S) or 'could not')
         g,X=proj.load(n,mt); b.update(open=max(under.inside_seen(X,g.faces).values()),loose=under.loose(X,g.faces),steps=steps.find(X,g.faces)); render(n,mt)
     unload(); return pf+(['no part could be counted'] if len(nj)>=len(pj)-1 else [])
+def filled(k,n):
+    """the outline match again with narrow gaps closed in both: rails, ladders and pipes that sit a hair off cost a good shape most of its score"""
+    import proj,fine,cv2; c=json.load(open(f'v2/glb/{n}_cam.json')); g,V=proj.load(n,f'v2/glb/{n}_mat.json'); P=np.asarray(trimesh.sample.sample_surface(trimesh.Trimesh(V,g.faces,process=False),600000,seed=0)[0]); P=P-(P.max(0)+P.min(0))/2; P=P/np.linalg.norm(P,axis=1).max()
+    e=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(41,41)); q=lambda x:cv2.morphologyEx(np.pad(x>0,41).astype(np.uint8),cv2.MORPH_CLOSE,e)>0; a,b=q(fine.sil(P,*c['cam'][1:],n=700)),q(fine.norm(np.array(Image.open(f"v3/{k}/comp{c['comp']}_m.png").convert('L'))>127,700)); return float((a&b).sum()/max((a|b).sum(),1))
 def round_(k,n,known=False,comp=None):
-    b=body(k,n,known,comp); pf=counted(k,n,b); F,names,bad=add_parts(k,n); J=[]   # the local judge failed its test (1 of 6 pairs right), so measurements decide; look_at() stays as the slot for a better one
-    hard=b['left']+bad+([f'not one mirrored or squared shape ({b["err"]:.3f})'] if b['err']>.03 else [])+([f'covers only {b["iou"]:.2f} of the picture outline'] if b['iou']<.90 else [])
+    b=body(k,n,known,comp); b['filled']=filled(k,n); log(k,n,f"covers {b['filled']:.3f} with narrow gaps closed"); pf=counted(k,n,b); F,names,bad=add_parts(k,n); J=[]   # the local judge failed its test (1 of 6 pairs right), so measurements decide; look_at() stays as the slot for a better one
+    hard=b['left']+bad+([f'not one mirrored or squared shape ({b["err"]:.3f})'] if b['err']>.03 else [])+([f'covers only {b["iou"]:.2f} of the picture outline'] if b['iou']<.90 and b['filled']<.91 else [])
     hard+=([f'the shell is open or torn ({b["open"]:.3f})'] if b['open']>.003 else [])+([f'{len(b["loose"])} loose pieces'] if b['loose'] else [])+([f'needed a big stretch ({b["big"]:.2f})'] if b['big']>1.25 else [])
     hard+=pf
     ledge=max(b['steps'].values(),default=0); hard+=[f'stray steps on the {max(b["steps"],key=b["steps"].get)} ({ledge:.2f} of the size)'] if ledge>.3 else []

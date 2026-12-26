@@ -95,6 +95,14 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     return r.out;
   }
 
+  /** The corner the person's picture was taken from: the model is shown from there, so the two can be compared. */
+  function corner(src) {
+    const n = read(path.join(src, 'v3/item/state.json'))?.body_model, az = n && Number(read(path.join(src, `v2/glb/${n}_cam.json`))?.cam?.[1]);
+    if (!Number.isFinite(az)) return [0.8, -1, 0.45];
+    const a = az * Math.PI / 180, side = (v) => (Math.abs(v) < 0.35 ? (v < 0 ? -0.35 : 0.35) : v); // never flat on: a side has to show
+    return [side(Math.sin(a)), side(-Math.cos(a)), 0.4].map((v) => Math.round(v * 100) / 100);
+  }
+
   /** Lays out <build>/work/model/ for a new build. A change keeps the script of the finished model. */
   async function prepare(dir, b, { keep = false, signal } = {}) {
     const W = path.join(dir, 'work', 'model'), src = path.join(dir, 'work');
@@ -115,7 +123,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     await pictures(W, ['intro'], signal);
     const f = read(path.join(W, 'frame.json')), metres = heightMetres(b.height) || null;
     // Not known: a size Claude may correct later is worse than one that is plainly a stand-in. 1 m high.
-    const spec = { name: b.name, K: (metres || 1) / f.height, midZ: f.floor - 1024, allow: read(path.join(W, 'spec.json'))?.allow || [], closeups: [] };
+    const spec = { name: b.name, K: (metres || 1) / f.height, midZ: f.floor - 1024, allow: read(path.join(W, 'spec.json'))?.allow || [], closeups: [], corner: corner(src) };
     fs.writeFileSync(path.join(W, 'spec.json'), JSON.stringify(spec));
     return { W, frame: f, spec, metres };
   }
@@ -219,7 +227,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       if (!change) fs.copyFileSync(path.join(W, 'r/q1.png'), path.join(dir, 'render.png')); // a finished model keeps its picture until the change is done
       progress({ stage: 2, round, rendered: true, label: `Round ${round}: Claude compares it`, frac: 0.2 + 0.7 * (round / rounds) });
       const content = [{ type: 'text', text: `Round ${round} of ${rounds}.\n${told(r, spec, metres)}` }];
-      content.push(...await show('The original picture, and the model from the front right and the back left:', 'see/corner.jpg', 1700), ...await show('Beside the views:', 'see/round0.jpg'), picture(await jpg('see/round1.jpg', 1500)));
+      content.push(...await show('The original picture, and the model from the corner the picture was taken from and from the opposite one:', 'see/corner.jpg', 1700), ...await show('Beside the views:', 'see/round0.jpg'), picture(await jpg('see/round1.jpg', 1500)));
       for (let i = 0; i < closeups.length; i++) content.push(...await show(`Close-up ${i + 1}:`, `see/near${i}.jpg`, 1000));
       const last = over(); if (last) content.push({ type: 'text', text: `${last} Reply now with your sentences for the person.` });
       return { content };
