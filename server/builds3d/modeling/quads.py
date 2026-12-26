@@ -63,6 +63,33 @@ def clean(me, weld=False):
     me.update()
 
 
+def volume(o):
+    b = bmesh.new()
+    b.from_object(o, bpy.context.evaluated_depsgraph_get())
+    v = b.calc_volume()
+    b.free()
+    return v
+
+
+def bevelled(o):
+    """a part with soft edges. New short edges in a flat end can hold its bevel back: then the bevel is made first, for good"""
+    before, own = volume(o), o.data.copy()
+    clean(o.data)
+    bpy.context.view_layer.update()
+    if abs(volume(o) - before) <= abs(before) * 1e-4:
+        bpy.data.meshes.remove(own)
+        return
+    done, o.data = o.data, own
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    me.name = done.name
+    o.modifiers.clear()
+    o.data = me
+    for m in (done, own):
+        bpy.data.meshes.remove(m)
+    clean(me)
+
+
 def tidy():
     """every part of the scene, before its mirror and bevels"""
     for o in [o for o in bpy.context.scene.objects if o.type in ('FONT', 'CURVE', 'SURFACE') and not o.children and not o.hide_render]:
@@ -75,8 +102,11 @@ def tidy():
         m.name = name
         clean(me, weld=True)        # text: its front, sides and back come as loose sheets
         me.set_sharp_from_angle(angle=math.radians(35))
-    for me in {o.data for o in bpy.context.scene.objects if o.type == 'MESH'}:
+    soft = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.data.users == 1 and any(m.type == 'BEVEL' for m in o.modifiers)]
+    for me in {o.data for o in bpy.context.scene.objects if o.type == 'MESH' and o not in soft}:
         clean(me)
+    for o in soft:
+        bevelled(o)
     bpy.context.view_layer.update()
 
 
