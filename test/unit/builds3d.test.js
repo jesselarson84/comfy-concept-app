@@ -48,6 +48,7 @@ test('a build goes through its five steps and is exported to Drive, never over a
   await go(id, 'views'); b = await until(id, 'views'); assert.equal(Object.keys(b.views).length, 6);
   await go(id, 'views', { only: 'back' }); await until(id, 'views');
   await go(id, 'accept'); await go(id, 'build'); b = await until(id, 'model');
+  await go(id, 'views', { only: 'top' }); b = await until(id, 'model'); // one view again leaves the finished model on the screen
   assert.equal(b.model.parts, 28); assert.equal(Math.round(b.costUsd * 100), 256);
   const want = { folder: 'Props', formats: ['blend', 'glb'] };
   assert.deepEqual((await go(id, 'export', want)).names, ['Wooden armchair.blend', 'Wooden armchair.glb']);
@@ -142,7 +143,10 @@ test('the six views say what is a guess; one again is painted; no photos and no 
   assert.ok(t.ran.some((x) => x.step.startsWith('ortho.py'))); assert.ok(!t.ran.some((x) => x.step.startsWith('paint.py')));
   assert.deepEqual(Object.keys((await t.p.views(t.ctx({ only: 'back' }))).views), ['back']); assert.equal(t.ran.at(-1).step, 'paint.py item item_A 3 back');
   const full = pipelineWith({ model: 'item_A_full' }); await full.p.whole(full.ctx()); await full.p.views(full.ctx());
-  assert.equal(full.ran.at(-1).step, 'auto.py views item'); assert.ok(!full.ran.some((x) => x.step.startsWith('plain.py')));
+  assert.equal(full.ran.at(-1).step, 'auto.py views item');
+  const logf = path.join(full.dir, 'work/v2/f/item/log.json'); fs.writeFileSync(logf, '{"front":[],"back":[]}'); // one view again: only that one leaves the painter's log
+  await full.p.views(full.ctx({ only: 'back' })); assert.deepEqual(JSON.parse(fs.readFileSync(logf)), { front: [] }); assert.equal(full.ran.at(-1).env.SEED, '2');
+  assert.ok(!full.ran.some((x) => x.step.startsWith('plain.py')));
   const off = pipelineWith({ fail: 'auto.py comp' });
   await assert.rejects(off.p.whole(off.ctx()), /ComfyUI or Ollama did not answer/);
   assert.deepEqual(off.posted, [['/queue', { delete: ['p-ours'] }], ['/interrupt', { prompt_id: 'r-ours' }]], 'only its own jobs leave the queue');
@@ -202,6 +206,15 @@ test('Claude builds, corrects with edits, and the last round that worked is the 
   const c = blenderWith([]); fs.cpSync(path.join(t.dir, 'work/model'), path.join(c.dir, 'work/model'), { recursive: true });
   await assert.rejects(c.go({ change: 'wider seat' }).then((x) => { if (x.costUsd) throw new Error('no change was made'); }));
   assert.match(c.sent[0].content.at(-1).text, /wider seat[\s\S]*good/);
+  // copying the line again, or a new build that is stopped, does not cost the finished model its script or its picture
+  const again = blenderWith([call({ script: 'other' })]);
+  fs.cpSync(path.join(t.dir, 'work/model'), path.join(again.dir, 'work/model'), { recursive: true });
+  await again.b3.brief(again.dir, again.b);
+  const stop = new AbortController(); again.b3.build({ dir: again.dir, b: again.b, signal: stop.signal, progress: (p) => { if (p.rendered) stop.abort(); } }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(fs.readFileSync(path.join(again.dir, 'render.png'), 'utf8'), 'good');
+  const ch = blenderWith([call({ edits: [{ old: 'good', new: 'good, wider' }] })]); fs.cpSync(path.join(again.dir, 'work/model'), path.join(ch.dir, 'work/model'), { recursive: true });
+  await ch.go({ change: 'wider seat' }); assert.equal(fs.readFileSync(path.join(ch.dir, 'model.glb'), 'utf8'), 'good, wider');
 });
 
 test('rounds, money and cut-off replies have their limits; a paid model is kept when Claude stops halfway', async () => {

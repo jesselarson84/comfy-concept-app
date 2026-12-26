@@ -174,7 +174,8 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
     return start(b, 'views', async (ctx) => {
       const r = await pipeline.views({ ...ctx, only: one });
       b.views = { ...(one ? b.views : {}), ...r.views };
-      b.step = 'views';
+      // One view made again does not take a finished model, or the Blender step, off the screen.
+      if (!one || !['blender', 'model'].includes(b.step)) b.step = 'views';
     }, one ? { view: one } : {});
   }
 

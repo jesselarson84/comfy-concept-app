@@ -213,11 +213,11 @@ export class Builds3D {
 
   /** Back, name, Switch; the five steps (a finished one can be tapped to look at it again). */
   top(title, at, right = '') {
-    const to = STEPS.indexOf(this.b?.step || 'item');
+    const to = STEPS.indexOf(this.b?.step || 'item'), there = (id, k) => k <= to || (id === 'model' && this.b?.model); // a finished model stays in reach while its views are made again
     const seg = (id, k) => {
       const cls = `lb-seg${k <= at ? '.on' : ''}${k === at ? '.now' : ''}${k < at ? '.done' : ''}`;
       const kids = [h('b.lb-dot', {}, k < at ? icon('check') : String(k + 1)), h('span', {}, STEP_NAMES[id])];
-      if (!this.b || k === at || k === 0 || k > to || this.b.job) return h(`div.${cls}`, k === at ? { 'aria-current': 'step' } : {}, ...kids);
+      if (!this.b || k === at || k === 0 || !there(id, k) || this.b.job) return h(`div.${cls}`, k === at ? { 'aria-current': 'step' } : {}, ...kids);
       return h(`button.${cls}`, { type: 'button', 'aria-label': `Step ${k + 1}, ${STEP_NAMES[id]}`, dataset: { act: 'b3-goto', step: id }, onclick: () => { this.show = id === this.b.step ? null : id; this.paint(); this.root.scrollTop = 0; } }, ...kids);
     };
     return [h('div.lb-top', {}, h('button.lb-back', { type: 'button', 'aria-label': 'Back to 3D builds', dataset: { act: 'b3-back' }, onclick: () => this.toList() }, icon('chevron-left')),
@@ -353,7 +353,7 @@ export class Builds3D {
         later ? h('button.btn.primary', { type: 'button', dataset: { act: 'b3-forward' }, onclick: () => { this.show = null; this.paint(); } }, 'Back to where you were') : h('button.btn.primary', { type: 'button', disabled: !all, dataset: { act: 'b3-accept' }, onclick: () => this.act('/accept') }, 'Use these views'))];
   }
   async remakeView(v, later) {
-    if (later && !(await confirmDialog(`Make the ${VIEW_NAMES[v].toLowerCase()} view again? You then check the views again before Blender.${this.b.model ? ' The finished model stays until you build a new one.' : ''}`, 'Remake'))) return;
+    if (later && !(await confirmDialog(`Make the ${VIEW_NAMES[v].toLowerCase()} view again?${this.b.model ? ' The finished model stays as it is until you build it again.' : ''}`, 'Remake'))) return;
     this.act('/views', { only: v });
   }
 

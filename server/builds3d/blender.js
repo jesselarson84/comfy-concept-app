@@ -99,6 +99,13 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
   async function prepare(dir, b, { keep = false, signal } = {}) {
     const W = path.join(dir, 'work', 'model'), src = path.join(dir, 'work');
     for (const d of keep ? ['r', 'see'] : ['r', 'see', 'in', 'good', 'build.py', 'spec.json', 'result.json']) fs.rmSync(path.join(W, d), { recursive: true, force: true });
+    if (keep) {
+      // From the model that is on the screen, with the views it was made from: a later build may have been started and stopped.
+      const F = path.join(W, 'final');
+      fs.rmSync(path.join(W, 'in'), { recursive: true, force: true });
+      fs.cpSync(path.join(F, 'in'), path.join(W, 'in'), { recursive: true });
+      fs.copyFileSync(path.join(F, 'spec.json'), path.join(W, 'spec.json'));
+    }
     fs.mkdirSync(path.join(W, 'in'), { recursive: true });
     if (!keep) {
       const put = (from, to) => fs.copyFileSync(from, path.join(W, 'in', to));
@@ -144,6 +151,11 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     for (const f of FILES) fs.copyFileSync(path.join(g, f), path.join(dir, f));
     fs.copyFileSync(path.join(g, 'q1.png'), path.join(dir, 'render.png'));
     fs.copyFileSync(path.join(g, 'build.py'), path.join(W, 'build.py'));
+    // Kept apart, for changes: starting another build clears the rest of this folder.
+    const F = path.join(W, 'final');
+    fs.rmSync(F, { recursive: true, force: true }); fs.mkdirSync(F, { recursive: true });
+    for (const n of ['build.py', 'spec.json', 'in']) fs.cpSync(path.join(W, n), path.join(F, n), { recursive: true });
+    fs.copyFileSync(path.join(g, 'q1.png'), path.join(F, 'q1.png'));
     const m = Object.values(r.match || {}).map(Math.round), left = r.problems?.length || 0;
     const more = left ? ` ${left === 1 ? 'One spot' : `${left} spots`} where parts cut into each other or do not touch ${left === 1 ? 'is' : 'are'} left.` : '';
     return { parts: r.parts, faces: r.faces, heightM: r.size[2], match: m.length ? [Math.min(...m), Math.max(...m)] : null, notes: `${notes || ''}${more}`.trim() };
@@ -158,14 +170,22 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       r.problems.length ? `Parts that cut into each other or float (sizes and places in sheet units):\n${list(r.problems, 30)}` : r.checked ? 'No part floats or cuts into another.' : '', r.checked ? '' : 'The check for floating and cutting parts did not finish: the model has too many small pieces for it.'].filter(Boolean).join('\n');
   }
 
-  async function build({ dir, b, change, signal, progress, spent = () => {} }) {
+  /** Stopped or failed: the finished model gets its own picture back. */
+  async function build(ctx) {
+    try { return await work(ctx); } catch (e) {
+      const own = path.join(ctx.dir, 'work/model/final/q1.png');
+      if (fs.existsSync(own)) fs.copyFileSync(own, path.join(ctx.dir, 'render.png'));
+      throw e;
+    }
+  }
+  async function work({ dir, b, change, signal, progress, spent = () => {} }) {
     const t0 = now();
     ready();
     progress({ stage: 0, label: 'Studying the picture and views', frac: 0.03 });
-    const scriptThere = fs.existsSync(path.join(dir, 'work/model/good/build.py'));
+    const scriptThere = fs.existsSync(path.join(dir, 'work/model/final/build.py'));
     if (change && !scriptThere) throw plain('The script of this model is not on the PC any more. Build it again first.');
     const { W, spec, metres } = await prepare(dir, b, { keep: !!change, signal });
-    let script = change ? fs.readFileSync(path.join(W, 'good/build.py'), 'utf8') : '', allow = spec.allow;
+    let script = change ? fs.readFileSync(path.join(W, 'final/build.py'), 'utf8') : '', allow = spec.allow;
     let round = 0, tries = 0, worked = false, cost = 0, notes = '', calledBack = false;
     const rounds = change ? 3 : MAX_ROUNDS, jpg = (f, px) => smaller({ py: python(), file: path.join(W, f), px, runImpl });
     const show = async (label, f, px = 1500) => [{ type: 'text', text: label }, picture(await jpg(f, px))];
