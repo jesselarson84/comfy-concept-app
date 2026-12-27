@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { VIEWS, FORMATS, MAX_ROUNDS, TIMES, cleanBox, cleanFields, progressOf, timesFrom, timesOf } from '../app/js/lib/build3d.js';
+import { VIEWS, FORMATS, MAX_ROUNDS, TIMES, cleanBox, cleanFields, progressOf, buildAt, timesFrom, timesOf } from '../app/js/lib/build3d.js';
 import { driveRoot, resolveDriveFolder, relDriveFolder, openUnique } from './drive.js';
 
 const ID = /^b3[a-z0-9]{10}$/;
@@ -211,7 +211,7 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
         if (p.costUsd !== undefined) spent(p.costUsd);
         const next = p.phase !== undefined && p.phase !== marks.at(-1)?.[0]; // a script that failed is run again in the same phase
         if (next) marks.push([p.phase, now()]);
-        ctx.progress(next ? { ...p, phaseAt: now() } : p);
+        ctx.progress(next ? { ...p, phaseAt: now(), ...(marks.length > 1 ? { leftMax: buildAt(b.job, now()).left } : {}) } : p);
       } });
       remember(kind, timesFrom(marks, now()));
       finish(b, { ...r, by: plan ? 'plan' : 'app' });

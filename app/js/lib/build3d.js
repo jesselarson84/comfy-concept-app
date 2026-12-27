@@ -67,7 +67,7 @@ export const money = (usd) => `$${(Number(usd) || 0).toFixed(2)}`;
 
 /** How long the parts of the Blender step take, in seconds, until this PC has finished builds to go by: writing the first script, one run in
  *  Blender, one look at it with the corrections, and how many rounds Claude needs. A change to a finished model is shorter. */
-export const TIMES = { build: { write: 200, blender: 15, compare: 90, rounds: 3 }, change: { write: 70, blender: 15, compare: 45, rounds: 1.5 } };
+export const TIMES = { build: { write: 190, blender: 8, compare: 40, rounds: 3.5 }, change: { write: 30, blender: 8, compare: 20, rounds: 1.5 } };
 
 /** The usual times and those of earlier builds ([{ write, blender, compare, rounds }]) together: the more builds, the more they count. */
 export function timesOf(usual, earlier = []) {
@@ -84,7 +84,8 @@ export function timesFrom(marks, end) {
 }
 
 /** How far a Blender step is: { fraction, left (seconds) }. It moves on with the clock inside a phase, but never past the end of it, and never back:
- *  how many rounds Claude needs is only known when it stops. */
+ *  how many rounds Claude needs is only known when it stops. The time left never goes up either: job.leftMax is what it said when this phase began,
+ *  so one more round than usual holds it still. */
 export function buildAt(job, now) {
   const t = job?.times;
   if (!t || job.state === 'waiting') return { fraction: job?.frac || 0, left: null };
@@ -96,7 +97,7 @@ export function buildAt(job, now) {
   const share = (p) => (1 - at) * Math.min(Math.ceil(p / 2) >= job.maxRounds ? 0.95 : 0.7, usual(p) / toGo(p));
   for (let p = 0; p < phase; p++) at += share(p);
   const x = spent / usual(phase), done = x < 0.8 ? x : 1 - 0.2 * Math.exp((0.8 - x) / 0.4); // slower and slower when it takes longer than usual
-  return { fraction: Math.max(job.frac || 0, Math.min(0.97, at + share(phase) * done)), left: toGo(phase) - usual(phase) * done };
+  return { fraction: Math.max(job.frac || 0, Math.min(0.97, at + share(phase) * done)), left: Math.min(job.leftMax ?? Infinity, toGo(phase) - usual(phase) * done) };
 }
 /** "about 4 min left" */
 export const leftText = (s) => (s === null ? '' : s < 50 ? 'less than a minute left' : `about ${Math.max(1, Math.round(s / 60))} min left`);
