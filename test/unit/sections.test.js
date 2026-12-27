@@ -8,16 +8,18 @@ import { SECTIONS, sectionByKey, sectionOfPreset, presetsOf, sectionPreset, runn
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-test('four sections, each with Create first, a library of its own kind and its own colour', () => {
+test('four sections, each with Create, a library of its own kind and its own colour', () => {
   assert.deepEqual(SECTIONS.map((s) => s.key), ['image', 'video', 'music', 'd3']);
   assert.deepEqual(SECTIONS.map((s) => s.type), ['image', 'video', 'audio', '3d']);
   for (const s of SECTIONS) {
-    assert.equal(s.pages[0][0], 'create');
+    assert.equal(s.pages[0][0], s.key === 'music' ? 'home' : 'create');
+    assert.ok(s.pages.some(([k]) => k === 'create'), s.key);
     assert.ok(s.pages.some(([k]) => k === 'library'), s.key);
   }
   assert.equal(new Set(SECTIONS.map((s) => s.color)).size, 4);
   assert.deepEqual(sectionByKey('image').pages.map(([k]) => k), ['create', 'library', 'loras']);
   assert.deepEqual(sectionByKey('video').pages.map(([k]) => k), ['create', 'library', 'editor']);
+  assert.deepEqual(sectionByKey('music').pages.map(([k]) => k), ['home', 'create', 'library']);
   assert.deepEqual(sectionByKey('d3').pages.map(([k]) => k), ['create', 'library', 'build']);
   assert.equal(sectionByKey('nope').key, 'image');
 });

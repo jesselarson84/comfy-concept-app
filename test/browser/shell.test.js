@@ -48,10 +48,16 @@ test('phone: four sections in a bar at the bottom, the pages as tabs, Settings i
 });
 
 test('a section opens on its own presets, pages and colour; the list holds that section only', async () => {
-  const want = { video: ['Video', 'rgb(155, 123, 255)', ['Create', 'Clips', 'Editor']], music: ['Audio', 'rgb(255, 107, 74)', ['Create', 'Library']], d3: ['3D', 'rgb(63, 207, 111)', ['Create', 'Models', 'Build']], image: ['Image', 'rgb(11, 140, 233)', ['Create', 'Library', 'LoRAs']] };
+  const want = { video: ['Video', 'rgb(155, 123, 255)', ['Create', 'Clips', 'Editor']], music: ['Audio', 'rgb(255, 107, 74)', ['Home', 'Create', 'Library']], d3: ['3D', 'rgb(63, 207, 111)', ['Create', 'Models', 'Build']], image: ['Image', 'rgb(11, 140, 233)', ['Create', 'Library', 'LoRAs']] };
   for (const [key, [group, color, pages]] of Object.entries(want)) {
     await page.click(`#sec-${key}`);
     await page.waitForFunction((k) => document.body.dataset.sec === k, key);
+    if (key === 'music') { // Music opens on its Home page; Create holds the form
+      await page.waitForFunction(() => document.body.classList.contains('music-on'));
+      assert.equal(await page.textContent('#page-title'), 'Home');
+      await page.click('#nav-create');
+      await page.waitForFunction(() => !document.body.classList.contains('music-on'));
+    }
     assert.equal(await sectionOfCurrent(), key, `${key}: a preset of the section is on the form`);
     assert.deepEqual((await pagesShown()).map((x) => x[1]), pages);
     assert.equal(await bg('#btn-generate'), color, `${key}: Run takes the section colour`);
@@ -85,6 +91,13 @@ test('Library shows only the section kind: pictures in Image, clips in Video, so
   for (const [key, [title, file]] of Object.entries(want)) {
     await page.click(`#sec-${key}`);
     await page.click('#nav-library');
+    if (key === 'music') { // Music has its own song list
+      await page.waitForSelector('#music-host .mv-row');
+      assert.equal(await page.textContent('#page-title'), title);
+      assert.equal(await page.locator('#music-host .mv-row').count(), 1);
+      assert.equal(await app(() => window.conceptApp.musicView.songs[0].file.filename), file);
+      continue;
+    }
     await page.waitForSelector('.history-session.unsorted h3');
     assert.equal(await page.textContent('#page-title'), title);
     assert.equal(await page.getAttribute('#nav-library', 'aria-pressed'), 'true');

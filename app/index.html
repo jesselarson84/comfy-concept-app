@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/editor-icons.css">
   <link rel="stylesheet" href="/editor.css">
   <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/music.css">
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
@@ -28,6 +29,9 @@
       </button>
       <!-- Save as preset (node view only): the canvas graph into a picker section (ui/save-preset.js) -->
       <button id="btn-save-graph" class="btn save-graph" type="button" aria-label="Save as preset" title="Save as preset"><i class="i i-save"></i><span>Save preset</span></button>
+      <!-- Music pages only: search the songs, and (wide screens) Create a song -->
+      <label id="music-search" class="music-search"><i class="i i-search" aria-hidden="true"></i><input id="music-q" type="search" placeholder="Search for a song or style" aria-label="Search songs" autocomplete="off" enterkeyhint="search"></label>
+      <button id="music-create" class="btn music-create" type="button" data-act="create-song"><i class="i i-sparkles" aria-hidden="true"></i><span>Create a song</span></button>
       <!-- Settings: in the top bar on a narrow screen, at the foot of the rail on a wide one (ui/shell.js moves it).
            Nodes is a line inside Settings; Library, LoRAs, the editor and 3D builds are pages of their section. -->
       <button id="btn-settings" class="btn icon" type="button" aria-label="Settings" title="Settings"><i class="i i-settings"></i><span class="lbl">Settings</span></button>
@@ -35,6 +39,8 @@
     <section id="history-host" class="history-host" aria-label="Files" hidden></section>
     <section id="lora-host" class="history-host lora-host" aria-label="LoRAs" hidden></section>
     <section id="build3d-host" class="history-host lora-host" aria-label="3D builds" hidden></section>
+    <!-- The Music section's Home and Library (ui/music-view.js) -->
+    <section id="music-host" class="history-host lora-host music-host" aria-label="Music" hidden></section>
     <section id="settings-host" class="settings-host" aria-label="Settings" hidden></section>
     <section id="edit-host" class="edit-host" aria-label="Edits" hidden></section>
     <div id="picker" class="picker-pop" role="listbox" aria-label="Workflow presets" hidden></div>
@@ -149,6 +155,8 @@
       <button id="btn-edit-update" class="btn edit-update" type="button" hidden><i class="i i-check"></i><span id="edit-update-label">Update job</span></button>
     </footer>
   </div>
+  <!-- The player that stays while a song plays (ui/music-bar.js): above the bottom bar, or beside the rail -->
+  <div id="mbar-host" class="mbar-host"></div>
   <nav id="bnav" class="bnav" aria-label="Sections"></nav>
   <!-- Short messages (ui/dom.js toast). Here from the start: a screen reader only reads out what changes in a status it knows. -->
   <div id="toast" role="status" aria-live="polite"></div>

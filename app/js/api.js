@@ -157,3 +157,6 @@ export const launchStatus = () => req('GET', '/api/comfy/launch');
 export const getCoverStatus = () => req('GET', '/api/cover/status');
 export const setCoverAuto = (auto) => req('POST', '/api/cover/settings', { auto });
 export const coverAction = (file, action, from) => req('POST', '/api/cover', { filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output', action, ...(from ? { from: { filename: from.filename, subfolder: from.subfolder || '', type: from.type || 'output' } } : {}) });
+
+// The Music pages: a song was started (its play count; dur: the length the player read)
+export const songPlayed = (f, dur) => req('POST', '/api/music/play', { filename: f.filename, subfolder: f.subfolder || '', type: f.type || 'output', ...(dur > 0 ? { dur } : {}) });

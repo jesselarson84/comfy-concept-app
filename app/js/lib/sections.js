@@ -5,6 +5,7 @@
  * key: the id used in the page (body[data-sec]) and in localStorage.
  * type: the Files type the section's library shows (lib/history-filter.js TYPES).
  * pages: [key, label, icon]. "create" is the form; the others are full pages under the top bar.
+ * Music has its own Home and Library (ui/music-view.js); the other libraries are Files, by type.
  */
 export const SECTIONS = [
   { key: 'image', label: 'Image', icon: 'i-image', type: 'image', color: '#0b8ce9',
@@ -12,7 +13,7 @@ export const SECTIONS = [
   { key: 'video', label: 'Video', icon: 'i-video', type: 'video', color: '#9b7bff',
     pages: [['create', 'Create', 'i-sparkles'], ['library', 'Clips', 'i-film'], ['editor', 'Editor', 'i-film-edit']] },
   { key: 'music', label: 'Music', icon: 'i-music', type: 'audio', color: '#ff6b4a',
-    pages: [['create', 'Create', 'i-sparkles'], ['library', 'Library', 'i-list']] },
+    pages: [['home', 'Home', 'i-house'], ['create', 'Create', 'i-sparkles'], ['library', 'Library', 'i-list']] },
   { key: 'd3', label: '3D', icon: 'i-box', type: '3d', color: '#3fcf6f',
     pages: [['create', 'Create', 'i-sparkles'], ['library', 'Models', 'i-box'], ['build', 'Build', 'i-image-plus']] },
 ];
