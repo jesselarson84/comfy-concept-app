@@ -14,6 +14,8 @@ keep the length of the track unless the job is to change it (tempo).
   Paste Seams Back      puts only the redrawn windows back into the original track,
                         with short crossfades, so the rest stays untouched and the
                         length is the same.
+  Retake Part           two nodes for redoing one part of a song (COMFY-620): a mask from a
+                        start and an end time, and a paste that keeps the rest bit for bit.
   Change Key / Tempo    pitch in semitones and speed in percent, independently
                         (phase vocoder with phase locking, then resampling).
   Split Stems (HDemucs) drums, bass, other, vocals with torchaudio's Hybrid Demucs
@@ -245,6 +247,57 @@ def paste_windows(orig, new, sr, windows, fade_s):
     return y
 
 
+def paste_range(orig, new, sr, start, end, fade_s=0.12, fade_out_s=1.5, end_snap_s=0.25):
+    """Retake (COMFY-620). orig/new [C, N] same rate: new between start and end, orig bit for bit outside.
+
+    The sampler was given the original outside the range, so what it decoded there is the same music
+    at its own level: that sets one gain for the new part, and its own loud and quiet moments stay as
+    they were sung. A range that reaches the end of the song keeps its new ending (faded out like the
+    app's songs) instead of fading back to the old one; one that starts at 0 has no fade in."""
+    y = np.array(orig, dtype=np.float32, copy=True)
+    n = y.shape[-1]
+    new = np.asarray(new, dtype=np.float64)
+    got = min(new.shape[-1], n)      # how much the model really made (the rest is padding)
+    if new.shape[-1] < n:
+        new = np.pad(new, ((0, 0), (0, n - new.shape[-1])))
+    new = new[:, :n]
+    s, e = max(0, int(round(start * sr))), min(n, int(round(end * sr)))
+    to_end = e >= n - int(end_snap_s * sr)
+    if to_end:
+        e = n
+    if e <= s:
+        raise ValueError("The part to redo is outside the song")
+    rms = lambda a: float(np.sqrt(np.mean(np.square(a, dtype=np.float64)))) if a.size else 0.0
+    keep = np.ones(n, dtype=bool)
+    keep[s:e] = False
+    keep[got:] = False
+    ro, rn = (rms(orig[:, keep]), rms(new[:, keep])) if keep.sum() >= sr else (0.0, 0.0)
+    if ro < 1e-3 or rn < 1e-3:       # nothing to compare with outside: match the part itself
+        ro, rn = rms(orig[:, s:e]), rms(new[:, s:e])
+    gain = min(8.0, max(0.125, ro / rn)) if ro > 1e-6 and rn > 1e-6 else 1.0
+    part = new[:, s:e] * gain
+    # never louder than the song's own loudest point, or -1 dB
+    cap = min(1.0, max(10 ** (-1 / 20.0), float(np.abs(orig).max()) if orig.size else 0.0))
+    peak = float(np.abs(part).max()) if part.size else 0.0
+    if peak > cap:
+        part = part * (cap / peak)
+    m = e - s
+    ramp = lambda k: 0.5 - 0.5 * np.cos(np.linspace(0, math.pi, k))
+    g = np.ones(m)
+    f = min(int(fade_s * sr), m // 2)
+    if f > 1 and s > 0:
+        g[:f] = ramp(f)
+    if f > 1 and not to_end:
+        g[m - f:] = ramp(f)[::-1]
+    if to_end:                       # the new ending, faded out where the new sound stops
+        stop = max(0, min(m, got - s))
+        k = min(int(fade_out_s * sr), stop)
+        if k > 1:
+            part[:, stop - k:stop] *= ramp(k)[::-1]
+    y[:, s:e] = (orig[:, s:e] * (1 - g) + part * g).astype(np.float32)
+    return y
+
+
 # --- phase vocoder with identity phase locking (Laroche & Dolson) -------------
 def _stft(x, n_fft, hop):
     win = np.hanning(n_fft + 1)[:-1]
@@ -407,6 +460,16 @@ class ConceptAudioSeamMask:
         return (out, json.dumps(wins))
 
 
+def _same_shape(o, sr, redrawn):
+    """The redrawn clip at the original's sample rate and channel count."""
+    r, sr2 = _wave(redrawn)
+    if sr2 != sr:
+        r = torch.from_numpy(_resample(r.numpy(), sr2, sr))
+    if r.shape[1] != o.shape[1]:
+        r = r.mean(dim=1, keepdim=True).expand(-1, o.shape[1], -1) if r.shape[1] > o.shape[1] or r.shape[1] == 1 else r[:, :1].expand(-1, o.shape[1], -1)
+    return r
+
+
 class ConceptAudioPasteSeams:
     @classmethod
     def INPUT_TYPES(cls):
@@ -424,15 +487,64 @@ class ConceptAudioPasteSeams:
 
     def run(self, original, redrawn, windows, fade_ms):
         o, sr = _wave(original)
-        r, sr2 = _wave(redrawn)
-        if sr2 != sr:
-            r = torch.from_numpy(_resample(r.numpy(), sr2, sr))
-        if r.shape[1] != o.shape[1]:
-            r = r.mean(dim=1, keepdim=True).expand(-1, o.shape[1], -1) if r.shape[1] > o.shape[1] or r.shape[1] == 1 else r[:, :1].expand(-1, o.shape[1], -1)
+        r = _same_shape(o, sr, redrawn)
         n = o.shape[-1]
         r = r[..., :n] if r.shape[-1] >= n else torch.nn.functional.pad(r, (0, n - r.shape[-1]))
         wins = json.loads(windows or "[]")
         outs = [torch.from_numpy(paste_windows(o[b].numpy(), r[min(b, r.shape[0] - 1)].numpy(), sr, wins, fade_ms / 1000).astype(np.float32)) for b in range(o.shape[0])]
+        return (_out(torch.stack(outs), sr),)
+
+
+class ConceptAudioRangeMask:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "latent": ("LATENT",),
+            "audio": ("AUDIO",),
+            "start": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 0.01, "tooltip": "Seconds: where the new part starts."}),
+            "end": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 3600.0, "step": 0.01, "tooltip": "Seconds: where the new part ends."}),
+        }}
+
+    RETURN_TYPES = ("LATENT",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Marks one part of a song so the sampler redraws only that part."
+
+    def run(self, latent, audio, start, end):
+        w, sr = _wave(audio)
+        dur = w.shape[-1] / sr
+        a, b = max(0.0, float(start)), min(dur, float(end))
+        if b - a < 0.5:
+            raise ValueError(f"The part to redo is outside the song or too short ({dur:.1f} s song, {start:.1f} to {end:.1f} s)")
+        T = latent["samples"].shape[-1]
+        mask = torch.zeros((1, 1, T))
+        # (the end reaches the last step: a leftover sliver of the old ending would be sung over)
+        mask[..., int(a / dur * T):T if b >= dur - 0.25 else max(int(a / dur * T) + 1, int(math.ceil(b / dur * T)))] = 1.0
+        out = dict(latent)
+        out["noise_mask"] = mask
+        return (out,)
+
+
+class ConceptAudioPasteRange:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "original": ("AUDIO",),
+            "redrawn": ("AUDIO",),
+            "start": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 0.01}),
+            "end": ("FLOAT", {"default": 10.0, "min": 0.0, "max": 3600.0, "step": 0.01}),
+            "fade_ms": ("FLOAT", {"default": 120.0, "min": 5.0, "max": 1000.0, "step": 5.0}),
+        }}
+
+    RETURN_TYPES = ("AUDIO",)
+    FUNCTION = "run"
+    CATEGORY = "concept/audio"
+    DESCRIPTION = "Puts the redrawn part into the original song. Everything outside it stays the same, bit for bit."
+
+    def run(self, original, redrawn, start, end, fade_ms):
+        o, sr = _wave(original)
+        r = _same_shape(o, sr, redrawn)
+        outs = [torch.from_numpy(paste_range(o[b].numpy(), r[min(b, r.shape[0] - 1)].numpy(), sr, start, end, fade_ms / 1000)) for b in range(o.shape[0])]
         return (_out(torch.stack(outs), sr),)
 
 
@@ -830,6 +942,8 @@ NODE_CLASS_MAPPINGS = {
     "ConceptAudioDeclick": ConceptAudioDeclick,
     "ConceptAudioSeamMask": ConceptAudioSeamMask,
     "ConceptAudioPasteSeams": ConceptAudioPasteSeams,
+    "ConceptAudioRangeMask": ConceptAudioRangeMask,
+    "ConceptAudioPasteRange": ConceptAudioPasteRange,
     "ConceptAudioPitchTempo": ConceptAudioPitchTempo,
     "ConceptStemSplit": ConceptStemSplit,
     "ConceptAudioJoin": ConceptAudioJoin,
@@ -842,6 +956,8 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptAudioDeclick": "Fix Pops and Clicks",
     "ConceptAudioSeamMask": "Seam Mask (audio)",
     "ConceptAudioPasteSeams": "Paste Seams Back",
+    "ConceptAudioRangeMask": "Retake Part: mask (audio)",
+    "ConceptAudioPasteRange": "Retake Part: paste back (audio)",
     "ConceptAudioPitchTempo": "Change Key / Tempo",
     "ConceptStemSplit": "Split Stems (HDemucs)",
     "ConceptAudioJoin": "Join Clip + New Sound",

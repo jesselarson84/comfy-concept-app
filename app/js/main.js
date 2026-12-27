@@ -31,6 +31,8 @@ import { fileKind, resultParts } from './lib/outputs.js';
 import { deleteThumb, thumbKey, clearKidCaches } from './lib/thumb-cache.js';
 import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
+import { RetakeView } from './ui/retake.js';
+import { RETAKE_PRESET, RETAKE_NODES, canRetake } from './lib/retake.js';
 import { FileSheet } from './ui/file-sheet.js';
 import { VideoPlayer } from './ui/video-player.js';
 import { OutputPicker } from './ui/output-picker.js';
@@ -484,7 +486,34 @@ async function deleteFileResult(f, meta) {
   return true;
 }
 const modelViewer = new ModelViewer(fileHooks);
-const audioPlayer = new AudioPlayer(fileHooks);
+const audioPlayer = new AudioPlayer({ ...fileHooks, canRetake, onRetake: (f, meta) => { audioPlayer.audio.pause(); retakeView.open(f, meta); } });
+// COMFY-620: redo one part of a song (ui/retake.js). Its takes run beside the form's own jobs and do not lock Run.
+const retakeView = new RetakeView({
+  comfy,
+  preset: () => workflows.find((w) => w.id === RETAKE_PRESET && w.ok),
+  async before() {
+    if (await trainingBlocksRun()) return false;
+    const w = workflows.find((x) => x.id === RETAKE_PRESET);
+    if (w?.availability?.status === 'unavailable') throw new Error(`ACE-Step 1.5 XL cannot run: ${w.availability.reason}`);
+    for (const n of RETAKE_NODES) if (!(await comfyHasNode(n))) throw new Error('Retake needs ComfyUI running with the app\'s newest add-on: update the add-on, then restart ComfyUI');
+    await beforeComfyQueue(RETAKE_PRESET);
+  },
+  tune: (workflow) => withMemoryOptions(RETAKE_PRESET, [{ workflow, meta: {} }])[0].workflow,
+  async keep(build, meta) {
+    const [it] = await queue.submit([{ workflow: build(config.outputSubfolder || ''), meta }]);
+    const over = () => ['done', 'error', 'cancelled'].includes(it.status);
+    if (!over()) await new Promise((resolve) => { const look = () => { if (over()) { queue.removeEventListener('change', look); resolve(); } }; queue.addEventListener('change', look); });
+    if (it.status !== 'done' || !it.files.length) throw new Error(`The take was not saved: ${it.error || 'stopped'}`);
+    await it.historyReady;
+    return { file: it.files[0], meta: { ...it.meta, historyId: it.historyId } };
+  },
+  async onKept({ file, meta }) {
+    if (historyView.on) historyView.load();
+    retakeView.close();
+    await afterBack(); // the player underneath stays open: the new song takes its place
+    audioPlayer.open(file, meta);
+  },
+});
 const videoPlayer = new VideoPlayer(fileHooks);
 const fileSheet = new FileSheet(fileHooks);
 /** Tap on a 3D / audio / video result (session strip or History). opts: { nav, replace, dir } (swipe-nav.js). */

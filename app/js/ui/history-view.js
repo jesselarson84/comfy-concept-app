@@ -788,7 +788,7 @@ export class HistoryView {
       // counts as one even when pictures (its texture maps) came with it.
       const files = s.entries.filter((e) => mainFile(e));
       const pictures = s.entries.filter((e) => e.images.length && !mainFile(e));
-      const fileMeta = (e) => ({ prompt: e.prompt, seed: e.seed, workflow: e.workflow, tags: e.tags || null, historyId: e.id });
+      const fileMeta = (e) => ({ prompt: e.prompt, seed: e.seed, workflow: e.workflow, legacyWorkflow: e.legacyWorkflow, params: e.params, steps: e.steps, retake: e.retake, tags: e.tags || null, historyId: e.id });
       const byId = new Map(items.map((it) => [it.historyId, it]));
       // Everything in the order of the tiles: pictures, then videos / audio / 3D / other files. Batch 40: a result
       // with several files opens with EVERY one of them (swipe / strip), not just the first. Made on the first tap.

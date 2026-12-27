@@ -73,7 +73,7 @@ export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 1
     let w = findNum(['width']) || 1024, h = findNum(['height']) || 1024;
     const seed = findNum(['seed', 'noise_seed']) || 0;
     const sampler = ids.find((id) => /Sampler(Custom)?Advanced|KSampler$/.test(wf[id].class_type)) || ids[0];
-    const outputs = ids.filter((id) => ['SaveImage', 'PreviewImage', 'SaveGLB', 'Save3DAdvanced', 'SaveVideo', 'SaveAudio'].includes(wf[id].class_type));
+    const outputs = ids.filter((id) => ['SaveImage', 'PreviewImage', 'SaveGLB', 'Save3DAdvanced', 'SaveVideo', 'SaveAudio', 'SaveAudioAdvanced', 'PreviewAudio'].includes(wf[id].class_type));
     try {
       for (const id of ids) {
         if (job.interrupted) throw new Error('interrupted');
@@ -89,14 +89,15 @@ export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 1
       const out = {};
       for (const id of outputs) {
         // GLB, audio and video results are real, tiny files (a cube; a tone; a 2 s clip) so the viewers can load them.
-        const fileOut = { SaveGLB: ['3d', 'glb', GLB], Save3DAdvanced: ['3d', 'glb', GLB], SaveVideo: ['images', 'mp4', VIDEO], SaveAudio: ['audio', 'flac', WAV] }[wf[id].class_type];
+        const fileOut = { SaveGLB: ['3d', 'glb', GLB], Save3DAdvanced: ['3d', 'glb', GLB], SaveVideo: ['images', 'mp4', VIDEO], SaveAudio: ['audio', 'flac', WAV], SaveAudioAdvanced: ['audio', 'mp3', WAV], PreviewAudio: ['audio', 'flac', WAV] }[wf[id].class_type];
         if (fileOut) {
           // Like real ComfyUI 0.46: SaveGLB -> {"3d": [...]}, SaveVideo -> {images: [...], animated: [true]}, SaveAudio -> {audio: [...]}.
           const prefix = String(wf[id].inputs.filename_prefix || 'out');
           const subfolder = prefix.includes('/') ? prefix.split('/').slice(0, -1).join('/') : '';
           const filename = `${prefix.split('/').pop()}_${String(++imgCounter).padStart(5, '0')}_.${fileOut[1]}`;
-          files.set(`output/${subfolder}/${filename}`, Buffer.isBuffer(fileOut[2]) ? fileOut[2] : Buffer.from(fileOut[2]));
-          out[id] = { [fileOut[0]]: [{ filename, subfolder, type: 'output' }] };
+          const kept = wf[id].class_type === 'PreviewAudio' ? 'temp' : 'output'; // a preview goes to ComfyUI's temp folder
+          files.set(`${kept}/${subfolder}/${filename}`, Buffer.isBuffer(fileOut[2]) ? fileOut[2] : Buffer.from(fileOut[2]));
+          out[id] = { [fileOut[0]]: [{ filename, subfolder, type: kept }] };
           if (fileOut[1] === 'mp4') out[id].animated = [true];
           emit(cid, 'executed', { node: id, display_node: id, output: out[id], prompt_id: pid });
           continue;

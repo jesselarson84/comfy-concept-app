@@ -83,6 +83,8 @@ export class HistoryStore {
       origin: trusted && ['desktop', 'schedule'].includes(input.origin) ? input.origin : undefined,
       // Batch 19: made by a one-off workflow Claude built: that workflow, so it can be saved as a preset later.
       claudeGraph: claudeGraphOf(input.claudeGraph),
+      // COMFY-620: a kept retake of a song: the part that was redone, that take's seed, the song's planned length.
+      retake: retakeOf(input.retake),
       // Batch 43: the device that made it (a hash set by the server, see index.js deviceTag): Kid mode shows a
       // kid device the text of its own results only.
       device: typeof input.device === 'string' && /^[\w-]{1,32}$/.test(input.device) ? input.device : undefined,
@@ -223,6 +225,12 @@ function reuseFields(x) {
     corners: str(x.corners, /^([\d.]+,[\d.]+(;[\d.]+,[\d.]+){3})?$/),
     inputs: x.inputs && typeof x.inputs === 'object' && !Array.isArray(x.inputs) ? Object.fromEntries(Object.entries(x.inputs).filter(([k, v]) => k.length <= 80 && str(v, /\S/)).slice(0, 8)) : undefined,
   };
+}
+
+function retakeOf(r) {
+  const n = (v, max) => (Number.isFinite(v) && v >= 0 && v <= max ? v : null);
+  const out = r && typeof r === 'object' ? { from: n(r.from, 3600), to: n(r.to, 3600), seed: n(r.seed, Number.MAX_SAFE_INTEGER), length: n(r.length, 3600) } : null;
+  return out && Object.values(out).every((v) => v !== null) ? out : undefined;
 }
 
 function sanitizeImages(list) {
