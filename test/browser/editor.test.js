@@ -48,7 +48,7 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   const { ctx, page, errors, shot } = await open({ width: 1280, height: 800 });
   // the menu holds Nodes, LoRAs, Settings
   await page.click('#btn-menu');
-  assert.deepEqual(await page.$$eval('.amenu [data-act]', (b) => b.map((x) => x.dataset.act)), ['nodes', 'loras', 'settings']);
+  assert.deepEqual(await page.$$eval('.amenu [data-act]', (b) => b.map((x) => x.dataset.act)), ['nodes', 'loras', 'build3d', 'settings']);
   await shot('menu');
   await page.click('.amenu [data-act="loras"]');
   await page.waitForFunction(() => document.body.classList.contains('lora-on'));

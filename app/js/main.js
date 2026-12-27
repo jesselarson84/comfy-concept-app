@@ -59,6 +59,7 @@ import { aspectLabel } from './lib/aspect.js';
 import { LoraRow, installedLoras } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
+import { Builds3D } from './ui/builds3d.js';
 import { TopMenu } from './ui/top-menu.js';
 import { EditsView } from './ui/editor/edits-view.js';
 import { installFocusScroll } from './ui/viewport.js';
@@ -151,7 +152,7 @@ const refSources = new Map(); // ref value ("subfolder/name.png") -> history id
 const nodeView = new NodeView({
   button: $('#btn-canvas'), host: $('#node-view'),
   graph: () => (current?.ok && current.workflow ? { id: current.id, label: current.label, workflow: current.workflow } : null),
-  beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (editsView.on) await leaveEdits(); },
+  beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (builds3d.on) builds3d.close(true); if (editsView.on) await leaveEdits(); },
   onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
 });
 // Batch 40: warm up the hidden ComfyUI frame after the app has loaded, so Nodes opens fast.
@@ -273,6 +274,7 @@ const viewer = new Viewer({
     return true;
   },
   onUseAsReference: (it) => useAsReference(it.image, it.historyId),
+  onBuild3d: (it) => openBuilds3d({ picture: it.image }), // COMFY-617
   onMove: async (it) => { const ok = await moveToProject([it.historyId]); if (ok) historyDirty = true; return ok; },
   // Batch 10: one Save - the Drive folder sheet, with "Save to this phone instead".
   onSave: (it) => saveToDrive(it.image, 'image', { phone: () => viewer.save() }),
@@ -326,11 +328,12 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
 $('#btn-history').addEventListener('click', async () => {
   if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
   // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
-  const replace = nodeView.on || loraManager.on || editsView.on;
+  const replace = nodeView.on || loraManager.on || builds3d.on || editsView.on;
   if (editsView.on) await leaveEdits();
   await leaveSettings();
   if (nodeView.on) nodeView.hide(true);
   if (loraManager.on) loraManager.close(true);
+  if (builds3d.on) builds3d.close(true);
   historyView.open({ replace });
 });
 
@@ -355,10 +358,32 @@ async function openLoras(o = {}) {
   await leaveSettings();
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
+  if (builds3d.on) { builds3d.close(true); replace = true; }
   if (editsView.on) { await leaveEdits(); replace = true; }
   await loraManager.open({ ...o, replace });
 }
 $('#btn-lora').addEventListener('click', () => (loraManager.on ? loraManager.close() : openLoras()));
+
+// ---- COMFY-617: 3D builds: one item of a picture becomes a Blender model --------------
+const builds3d = new Builds3D({
+  host: $('#build3d-host'), button: $('#btn-build3d'),
+  onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  fromComfy: (onPick) => outputPicker.open({ session: sessionImages, onPick }),
+  chooseFolder: () => driveSheet.choose('3d'), rememberFolder: (folder) => rememberFolder('3d', folder),
+  claude: () => claudeStatus,
+});
+/** Open the 3D builds; picture: start a new one with it (a picture's menu > Build in Blender). */
+async function openBuilds3d({ picture = null } = {}) {
+  let replace = false;
+  if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
+  await leaveSettings();
+  if (historyView.on) { await leaveHistory(); replace = true; }
+  if (nodeView.on) { nodeView.hide(true); replace = true; }
+  if (loraManager.on) { loraManager.close(true); replace = true; }
+  if (editsView.on) { await leaveEdits(); replace = true; }
+  await builds3d.open({ picture, replace });
+}
+$('#btn-build3d').addEventListener('click', () => (builds3d.on ? builds3d.close() : openBuilds3d()));
 
 // ---- the video editor: the Edit tab (a top bar toggle like Files) ---------------------
 const editsView = new EditsView({
@@ -379,13 +404,15 @@ $('#btn-edit').addEventListener('click', async () => {
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
   if (loraManager.on) { loraManager.close(true); replace = true; }
+  if (builds3d.on) { builds3d.close(true); replace = true; }
   await editsView.open({ replace });
 });
-// The three lines: Nodes, LoRAs, Settings.
+// The three lines: Nodes, LoRAs, 3D builds, Settings.
 let topMenu = null;
 topMenu = new TopMenu($('#btn-menu'), [
   { id: 'nodes', icon: 'i-nodes', label: 'Nodes', hidden: () => getComputedStyle($('#btn-canvas')).display === 'none', on: () => nodeView.on, open: () => $('#btn-canvas').click(), close: () => $('#btn-canvas').click() },
   { id: 'loras', icon: 'i-lora-stack', label: 'LoRAs', on: () => loraManager.on, open: () => $('#btn-lora').click(), close: () => $('#btn-lora').click() },
+  { id: 'build3d', icon: 'i-box', label: '3D builds', on: () => builds3d.on, open: () => $('#btn-build3d').click(), close: () => $('#btn-build3d').click() },
   { id: 'settings', icon: 'i-settings', label: 'Settings', on: () => document.body.classList.contains('settings-on'), open: () => $('#btn-settings').click(), close: () => settingsSheet.close() },
 ]);
 
@@ -1183,6 +1210,7 @@ const settingsSheet = new SettingsSheet({
     if (editsView.on) { await leaveEdits(); had = true; }
     if (nodeView.on) { nodeView.hide(true); had = true; }
     if (loraManager.on) { loraManager.close(true); had = true; }
+    if (builds3d.on) { builds3d.close(true); had = true; }
     return had;
   },
 });
@@ -1339,6 +1367,7 @@ async function currentScreen() {
   if (settingsSheet.isOpen) return settingsScreen();
   if (!viewer.root.hidden) return viewerScreen(viewer.current());
   if (loraManager.on) return loraScreen();
+  if (builds3d.on) return builds3d.screen();
   if (editsView.on) return editScreen();
   if (historyView.on) return filesScreen();
   if (nodeView.on) return nodeScreen();
@@ -1385,6 +1414,7 @@ async function openChat({ screen } = {}) {
       if (!viewer.root.hidden) { viewer.close(); await afterBack(); }
       if (nodeView.on) nodeView.hide();
       if (historyView.on) showForm = async () => { if (historyView.on) { historyView.close(); await afterBack(); } };
+      else if (builds3d.on) showForm = async () => { if (builds3d.on) { builds3d.close(); await afterBack(); } };
       else if (loraManager.on) showForm = async () => { if (loraManager.on) { loraManager.close(); await afterBack(); } };
       const res = await applyClaude(rest);
       return { changed: [...changed, ...res.changed], showForm, result, screen: showForm ? null : createScreen() };
@@ -1957,5 +1987,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { loraManager, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

@@ -22,6 +22,7 @@
 //                   /order {ids}, /schedule {at|null}, /start (now), /clear; /api/loras GET, /check, /delete,
 //                   /import (raw .safetensors), /keep {key, step}, /samples/<slug>/<file> (server/lora-library.js)
 //   Batch 41 - the guided LoRA builder: /api/lora-builds GET (list), POST; /api/lora-builds/:id GET, PUT, DELETE (server/lora-builds.js)
+//   COMFY-617 - 3D builds (one item of a picture becomes a Blender model): /api/builds3d..., see server/builds3d.js
 //   /api/qwen       GET status; /api/qwen/{write,describe,variations,rank,review,revise,caption,check} POST (batch 36, server/qwen.js; was Gemma)
 //   /api/memory     GET   detected GPU/RAM, memory profile (always auto, from VRAM) (?fresh=1)
 //   /api/memory/before-queue POST {workflow}  unload Ollama if this profile/free VRAM says so
@@ -75,6 +76,9 @@ import { createQwen } from './qwen.js';
 import { createComfyLauncher } from './comfy-launch.js';
 import { createTrainer } from './trainer.js';
 import { createLoraBuilds, kidBuild, keepBuildText } from './lora-builds.js';
+import { createBuilds3d, kidBuild3d } from './builds3d.js';
+import { createPipeline } from './builds3d/pipeline.js';
+import { createBlender } from './builds3d/blender.js';
 import { createLoraLibrary, LoraMeta, LoraPrefs } from './lora-library.js';
 import { createMemory } from './memory.js';
 import { handleShare } from './share.js';
@@ -354,6 +358,22 @@ export function createApp(cfg, opts = {}) {
       return { data: buf.toString('base64'), media: /webp/.test(ct) ? 'image/webp' : /jpe?g/.test(ct) ? 'image/jpeg' : 'image/png' };
     },
     ...(opts.claude || {}),
+  });
+
+  // COMFY-617: 3D builds. The steps run here, so they go on while the app is closed.
+  const build3dParts = { cfg, claude, ollama, env: env || process.env, log, python: () => findPython(cfg, env || process.env), getComfyUrl: () => cfg.comfyUrl };
+  const pipeline3d = opts.pipeline3d || createPipeline(build3dParts);
+  const builds3d = createBuilds3d({
+    dataDir: cfg.dataDir, driveDir: cfg.driveDir, log, blocked: () => trainingReason(),
+    pipeline: pipeline3d, blender: opts.blender3d || createBlender(build3dParts), askClaude: (o) => pipeline3d.ask(o),
+    fetchPicture: async (img) => {
+      const f = { filename: String(img?.filename || ''), subfolder: String(img?.subfolder || ''), type: ['output', 'input', 'temp'].includes(img?.type) ? img.type : 'output' };
+      const ext = /\.(png|jpe?g|webp)$/i.exec(f.filename)?.[1].toLowerCase().replace('jpeg', 'jpg');
+      if (!ext || /[\\/]|\.\./.test(f.filename) || /\.\.|:|^[\\/]/.test(f.subfolder)) throw Object.assign(new Error('Choose a picture from Files'), { status: 400 });
+      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/view?${new URLSearchParams(f)}`, { signal: AbortSignal.timeout(30000) }).catch((e) => { throw Object.assign(new Error(`ComfyUI did not send the picture: ${e.message}`), { status: 502 }); });
+      if (!r.ok) throw Object.assign(new Error('ComfyUI does not have that picture any more'), { status: 404 });
+      return { buf: Buffer.from(await r.arrayBuffer()), ext };
+    },
   });
 
   workflows.on('change', () => { for (const r of sseClients) r.write('event: workflows\ndata: {}\n\n'); });
@@ -801,6 +821,25 @@ export function createApp(cfg, opts = {}) {
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
+    // ---- COMFY-617: 3D builds (server/builds3d.js)
+    if (p === '/api/builds3d' || p.startsWith('/api/builds3d/')) {
+      const tag = deviceTag(req.deviceId), fm = /^\/api\/builds3d\/(\w+)\/f\/([\w.]+)$/.exec(p);
+      try {
+        if (fm && (req.method === 'GET' || req.method === 'HEAD')) return await build3dFile(req, res, url, builds3d.fileOf(fm[1], fm[2]));
+        let body = {};
+        if (req.method === 'POST' || req.method === 'PATCH') { const t = (await readBody(req, 64 * 1024)).toString('utf8'); try { body = t ? parseJsonBody(t) : {}; } catch { return json(res, 400, { error: 'Bad JSON' }); } }
+        if (req.kid) {
+          // Kid mode: the same word list and picture check as a prompt and its picture.
+          const said = [body.what, body.name, body.note, body.change, body.text].filter((x) => typeof x === 'string' && x.trim()).join('\n');
+          if (said) { const v = await kidsafe.checkText(said, req.deviceId); if (!v.ok) return json(res, 403, { error: v.message, kidMode: true }); }
+          if (body.picture && !(await kidsafe.sourceAllowed(new URLSearchParams({ filename: String(body.picture.filename || ''), subfolder: String(body.picture.subfolder || ''), type: String(body.picture.type || 'output') }), req.deviceId)).ok) return json(res, 403, { error: 'Hidden by Kid mode', kidMode: true });
+        }
+        const out = await builds3d.handle(req.method, p.slice('/api/builds3d'.length).replace(/^\//, ''), body, { device: tag });
+        if (!out) return json(res, 404, { error: 'Unknown API route' });
+        // A kid device reads the texts of its own builds only.
+        return json(res, 200, req.kid && out.id && builds3d.deviceOf(out.id) !== tag ? kidBuild3d(out) : out);
+      } catch (e) { return json(res, e.status || 500, { error: e.message, code: e.code }); }
+    }
     // ---- Batch 30: LoRA training (AI Toolkit); batch 31: a queue with a start time ----
     // Kid devices: the preview prompts of the LoRAs they queued themselves only.
     const ownText = (o, device) => (req.kid && o?.samplePrompts && device !== deviceTag(req.deviceId) ? { ...o, samplePrompts: [] } : o);
@@ -1065,6 +1104,17 @@ export function createApp(cfg, opts = {}) {
     if (get && /^\/(api\/)?(history(\/[\w-]+)?|queue|models(\/[\w-]+)?)$/.test(sub)) { await kidComfyJson(req, res, url, devId, sub); return true; }
     return false;
   }
+  /** COMFY-617: a picture or model of a 3D build. Kid devices: pictures pass the picture check; a model by its render. */
+  async function build3dFile(req, res, url, f) {
+    if (req.kid) {
+      const look = f.type.startsWith('image/') ? f.path : path.join(path.dirname(f.path), 'render.png');
+      if (!(await kidsafe.scanPath(look)).ok) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Kid-Mode': 'hidden' }); return res.end(HIDDEN_SVG); }
+    }
+    const st = fs.statSync(f.path);
+    res.writeHead(200, { 'Content-Type': f.type, 'Content-Length': st.size, 'Cache-Control': url.searchParams.has('v') && !req.kid ? 'private, max-age=31536000, immutable' : 'no-store' });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(f.path).on('error', () => res.destroy()).pipe(res);
+  }
   /** Batch 43: a .txt / .json result for a kid device: shown only without a listed word (at most 2 MB). */
   async function kidTextFile(req, res, url) {
     let r;
@@ -1204,6 +1254,7 @@ export function createApp(cfg, opts = {}) {
     posters.close(); covers.close();
     modelLite.close();
     editor.stop();
+    builds3d.close();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
@@ -1212,7 +1263,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, loraBuilds, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, covers, modelLite, editor };
+  return { server, loraBuilds, builds3d, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, covers, modelLite, editor };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat

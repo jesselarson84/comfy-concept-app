@@ -341,6 +341,8 @@ export class Viewer {
       { title: 'Make more', items: [
         // Use as reference: this picture, full resolution, into an image slot.
         { act: 'reference', icon: 'i-image-plus', label: 'Use as reference', sub: 'This picture into an image slot', hidden: !this.hooks.onUseAsReference, fn: run((cur) => this.hooks.onUseAsReference(cur)) },
+        // COMFY-617: one item of it as a Blender model (3D builds).
+        { act: 'build3d', icon: 'i-box', label: 'Build in Blender', sub: 'Turn one item in it into a 3D model', hidden: !it.image || !this.hooks.onBuild3d, fn: run((cur) => this.hooks.onBuild3d(cur)) },
         // Reuse: its prompt, seed and settings back into the form.
         { act: 'reuse', icon: 'i-rotate-ccw', label: 'Reuse settings', sub: 'Its prompt, seed and model', hidden: !this.hooks.onReuse, fn: run((cur) => { this.close(); this.hooks.onReuse(cur); }) },
         // Batch 16: only while Use Claude is on (Settings).

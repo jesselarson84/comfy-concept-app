@@ -79,7 +79,7 @@ test('History tiles have no times; the full-screen view: ✕ count ⋮ on top, p
 test('⋮ menu: Favorite / Keep & send (Save…, Share) / Make more (Use as reference, Reuse settings) / Delete - no Discuss', async () => {
   await page.click('.viewer [data-act="more"]');
   await page.waitForSelector('.amenu');
-  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['favorite', 'save', 'share', 'editor', 'move', 'reference', 'reuse', 'change-it', 'delete']);
+  assert.deepEqual(await page.$$eval('.amenu .amenu-row', (r) => r.map((x) => x.dataset.act)), ['favorite', 'save', 'share', 'editor', 'move', 'reference', 'build3d', 'reuse', 'change-it', 'delete']);
   assert.deepEqual(await page.$$eval('.amenu .amenu-title', (r) => r.map((x) => x.textContent)), ['Keep & send', 'Make more']);
   assert.equal(await page.$$eval('.amenu .amenu-sep', (r) => r.length), 3);
   assert.equal(await page.isVisible('.amenu [data-act="save"] .drive-logo'), true, 'Drive logo on Save');
