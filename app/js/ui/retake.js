@@ -12,7 +12,7 @@ import { Overlay, overlayTop } from './overlay.js';
 import { fmtTime, peaks } from './audio-player.js';
 import { splitOutputs, stampOutputs } from '../lib/outputs.js';
 import { randomSeed } from '../lib/seed.js';
-import { MIN_PART, MAX_TAKES, MAX_SHOWN, clampPart, firstPart, readTime, takeTime, isInstrumental, buildRetake, buildKeep, keptMeta } from '../lib/retake.js';
+import { MIN_PART, MAX_TAKES, MAX_SHOWN, clampPart, typedPart, firstPart, readTime, takeTime, isInstrumental, buildRetake, buildKeep, keptMeta } from '../lib/retake.js';
 
 const STORE = 'conceptRetake.v1';
 const POLL_MS = 4000;
@@ -161,7 +161,7 @@ export class RetakeView {
     this.grips = { from: grip('from', 'Start of the part'), to: grip('to', 'End of the part') };
     const time = (end, label) => {
       const el = h('input.lt-input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', 'aria-label': label, dataset: { act: `retake-${end}` },
-        onchange: () => { const v = readTime(el.value); if (v === null) toast('Type a time like 0:19'); this.#setPart(v === null ? this.part : { ...this.part, [end]: v }, end); } });
+        onchange: () => { const v = readTime(el.value); if (v === null) toast('Type a time like 0:19'); this.#setPart(v === null ? this.part : typedPart(this.part, end, v, this.duration), end); } });
       return el;
     };
     this.times = { from: time('from', 'From'), to: time('to', 'To') };

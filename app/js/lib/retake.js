@@ -47,6 +47,13 @@ export function clampPart({ from, to }, duration, moved = 'to') {
   }
   return { from: r2(a), to: r2(b) };
 }
+/** A typed time counts as typed: past the other end, the whole part moves there and keeps its length. */
+export function typedPart(part, end, time, duration) {
+  const crosses = end === 'from' ? time > part.to - MIN_PART : time < part.from + MIN_PART;
+  if (!crosses) return clampPart({ ...part, [end]: time }, duration, end);
+  const d = Math.max(0, Number(duration) || 0), len = part.to - part.from;
+  return clampPart(end === 'from' ? { from: Math.min(time, d - MIN_PART), to: time + len } : { from: time - len, to: Math.max(time, MIN_PART) }, d, end);
+}
 /** Where the handles start: about a quarter of the song, a third of the way in. */
 export function firstPart(duration) {
   const d = Number(duration) || 0;

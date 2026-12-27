@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { presetFile, ROOT } from './helpers.js';
 import { validatePreset, resolveAutoKey } from '../../app/js/lib/presets.js';
 import { detectControls } from '../../app/js/lib/workflow-detect.js';
-import { canRetake, songLength, clampPart, firstPart, readTime, takeTime, annotated, buildRetake, buildKeep, keptMeta, isInstrumental } from '../../app/js/lib/retake.js';
+import { canRetake, songLength, clampPart, typedPart, firstPart, readTime, takeTime, annotated, buildRetake, buildKeep, keptMeta, isInstrumental } from '../../app/js/lib/retake.js';
 import { HistoryStore } from '../../server/history.js';
 
 const v = validatePreset('ace-step-15', JSON.parse(fs.readFileSync(presetFile('ace-step-15'), 'utf8')));
@@ -75,6 +75,13 @@ test('the part stays inside the song and at least 2 s long; times are read', () 
   assert.deepEqual(clampPart({ from: 0, to: 0 }, 60, 'from'), { from: 0, to: 2 });
   assert.deepEqual(firstPart(60), { from: 20, to: 35 });
   assert.deepEqual(clampPart({ from: 0, to: 9 }, 1), { from: 0, to: 1 });
+  // a typed time is kept; past the other end, the part moves there
+  assert.deepEqual(typedPart({ from: 19, to: 33 }, 'from', 40, 60), { from: 40, to: 54 });
+  assert.deepEqual(typedPart({ from: 19, to: 33 }, 'from', 50, 60), { from: 50, to: 60 });
+  assert.deepEqual(typedPart({ from: 19, to: 33 }, 'from', 99, 60), { from: 58, to: 60 });
+  assert.deepEqual(typedPart({ from: 19, to: 33 }, 'to', 16, 60), { from: 2, to: 16 });
+  assert.deepEqual(typedPart({ from: 19, to: 33 }, 'to', 0, 60), { from: 0, to: 2 });
+  assert.deepEqual(typedPart({ from: 19, to: 33 }, 'from', 25, 60), { from: 25, to: 33 });
   assert.deepEqual(['0:19', '19', '1:05.5', '1:00:01', 'x', '', '1:'].map(readTime), [19, 19, 65.5, 3601, null, null, null]);
   assert.equal(takeTime(60), 'About 20 seconds'); assert.equal(takeTime(120), 'About a minute'); assert.equal(takeTime(240), 'About 3 minutes');
 });
