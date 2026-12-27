@@ -587,12 +587,12 @@ Nothing to install beyond `npm install` (it adds glTF-Transform and meshoptimize
 After a song or voice clip is made, the PC makes a square cover for it. Nothing new to download for it if you already use Z-Image Turbo and Qwen:
 
 - Qwen 4 (section 10) writes the picture prompt, Z-Image Turbo paints it (it is a ComfyUI job that only previews, so no extra picture lands in Files).
-- A clip with no saved prompt (an upload) is listened to on the CPU in ComfyUI's own Python: **Whisper large-v3-turbo** (`openai/whisper-large-v3-turbo`) for any words, **CLAP** (`laion/larger_clap_music_and_speech`) for genre, mood and instruments. Both are Hugging Face models that download once into ComfyUI's Hugging Face cache (`%USERPROFILE%\.cache\huggingface`) the first time you run them there, then run offline. It needs `transformers`, `torch` and `librosa` in that Python (ComfyUI Desktop has them). Only clips made after the setting was first on are covered automatically; use the player's **Cover** button for older ones.
+- A clip with no saved prompt (an upload) is listened to on the CPU in ComfyUI's own Python: **Whisper large-v3-turbo** (`openai/whisper-large-v3-turbo`) for any words, **CLAP** (`laion/larger_clap_music_and_speech`) for genre, mood and instruments. Both are Hugging Face models that download once into ComfyUI's Hugging Face cache (`%USERPROFILE%\.cache\huggingface`) the first time you run them there, then run offline. It needs `transformers`, `torch` and `librosa` in that Python (ComfyUI Desktop has them). Older clips are covered too, in the background (see below).
 - ffmpeg (same as Fast thumbnails above) writes the cover into a copy of the file for **Download** and **Share**.
 
-**Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off.
+**Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off. *Cover older audio too* (on by default) also makes covers for the audio made before, newest first, one at a time while the graphics card is free; turn it off if you do not want the PC to work through a large library.
 
-**Music pages:** nothing to install. Song lengths are read with `ffprobe` (it comes with the ffmpeg the app already uses); play counts and lengths are kept in `data/music.json` (git-ignored, made on first use). Without ffprobe a song shows the length its preset was asked for until it has been played once. The app shell is `shell-v122`, so open the app once online to update.
+**Music pages:** nothing to install. Song lengths are read with `ffprobe` (it comes with the ffmpeg the app already uses); play counts and lengths are kept in `data/music.json` (git-ignored, made on first use). Without ffprobe a song shows the length its preset was asked for until it has been played once. The app shell is `shell-v123`, so open the app once online to update.
 
 ## 3D builds (Blender)
 

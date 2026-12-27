@@ -8,14 +8,21 @@ const words = (s, n) => String(s || '').trim().split(/\s+/).filter(Boolean).slic
 
 /**
  * A song's name: the one it was given (entry.title), else its first sung line, else the
- * start of its prompt. Lyrics tags like [Verse] are not lines; an instrumental has none.
+ * start of its prompt (for a song made straight in ComfyUI: the lyrics and style tags saved
+ * inside the file, f.saved), else its file name. Lyrics tags like [Verse] are not lines; an instrumental has none.
  */
-export function titleOf(e) {
+export function titleOf(e, f) {
   if (e?.title) return String(e.title);
-  const lyric = String(e?.params?.lyrics || '').split(/\r?\n/).map((l) => l.replace(/\[[^\]]*\]/g, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l));
+  const lyric = String(e?.params?.lyrics || f?.saved?.lyrics || '').split(/\r?\n/).map((l) => l.replace(/\[[^\]]*\]/g, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l));
   if (lyric) return cap(words(lyric.replace(/[.,;:!?…"“”]+$/u, ''), 5));
-  const first = String(e?.prompt || '').split(/[,.;\n]/).map((s) => s.trim()).find(Boolean);
-  return first ? cap(words(first, 4)) : 'Untitled';
+  const first = String(e?.prompt || f?.saved?.tags || '').split(/[,.;\n]/).map((s) => s.trim()).find(Boolean);
+  return first ? cap(words(first, 4)) : nameFromFile(f) || 'Untitled';
+}
+
+/** "acestep_song_00012_.mp3" -> "Acestep song 12": the last resort for a song the app knows nothing about. */
+export function nameFromFile(f) {
+  const base = String(f?.filename || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_\-.]+/g, ' ').replace(/\b0+(\d)/g, '$1').replace(/\s+/g, ' ').trim();
+  return base ? cap(base).slice(0, 60) : '';
 }
 
 /** The length to show: the file's real one, else the one the preset was asked for (ACE-Step), else null. */
@@ -35,11 +42,11 @@ export function songsOf(entries, { labelOf = () => '' } = {}) {
   for (const e of entries || []) {
     const files = (e.files || []).filter((f) => AUDIO_EXT.test(f.filename || ''));
     files.forEach((f, i) => {
-      const title = titleOf(e);
+      const title = titleOf(e, f);
       out.push({
         key: `${e.id}:${f.subfolder || ''}/${f.filename}`, id: e.id, entry: e, file: f,
         title: files.length > 1 ? `${title} · ${i + 1}` : title,
-        tags: e.other ? '' : String(e.prompt || '').replace(/\s+/g, ' ').trim(),
+        tags: e.other ? '' : String(e.prompt || f.saved?.tags || '').replace(/\s+/g, ' ').trim(),
         model: labelOf(e.workflow) || '', retake: !!e.retake,
         dur: lengthOf(e, f), favorite: !!e.favorite, plays: Number(f.plays) || 0, playedAt: Number(f.playedAt) || 0,
         project: e.project || null, at: Number(e.createdAt) || 0, cover: !!f.cover,

@@ -9,6 +9,7 @@ import { titleOf, songsOf, playlistsOf, homeOf, searchSongs, playOrder, stepInde
 import { createMusic, songKey } from '../../server/music.js';
 import { startStack } from './helpers.js';
 
+const SAVED = { tags: 'surf rock, twangy guitar', lyrics: '[Verse]\nwaves keep rolling in' };
 const f = (name) => ({ filename: name, subfolder: 'concept-app', type: 'output' });
 const entry = (id, o = {}) => ({ id, prompt: 'rock, guitar', workflow: 'ai:ace-step-15', createdAt: id * 1000, files: [f(`s${id}.mp3`)], ...o });
 
@@ -17,6 +18,11 @@ test('a song is named by its given name, else its first sung line, else the star
   assert.equal(titleOf({ params: { lyrics: '[Verse 1]\n\nriding out past the county line tonight.\nmore' } }), 'Riding out past the county');
   assert.equal(titleOf({ prompt: 'synthwave drive at night, 110 BPM', params: { lyrics: '[instrumental]' } }), 'Synthwave drive at night');
   assert.equal(titleOf({}), 'Untitled');
+  // a song made straight in ComfyUI: named from the lyrics or tags saved in the file, else from the file name
+  assert.equal(titleOf({ prompt: '' }, { filename: 'x.mp3', saved: SAVED }), 'Waves keep rolling in');
+  assert.equal(titleOf({}, { filename: 'x.mp3', saved: { tags: 'surf rock, twangy guitar' } }), 'Surf rock');
+  assert.equal(titleOf({}, { filename: 'acestep_song_00012_.mp3' }), 'Acestep song 12');
+  assert.equal(songsOf([{ id: 1, files: [{ filename: 'x.mp3', saved: SAVED }] }])[0].tags, 'surf rock, twangy guitar');
 });
 
 test('songs come from the audio files of Files, newest first, with length, plays and favorite', () => {
@@ -81,25 +87,30 @@ test('the PC keeps a song\'s play count and length; lengths are read in the back
   const out = path.join(dir, 'out'); fs.mkdirSync(path.join(out, 'concept-app'), { recursive: true });
   fs.writeFileSync(path.join(out, 'concept-app', 'a.mp3'), 'x'); fs.writeFileSync(path.join(out, 'concept-app', 'bad.mp3'), 'x');
   const calls = [];
-  const make = () => createMusic({ dataDir: dir, outputDirOf: async () => out, run: async (cmd, args) => { calls.push([cmd, args.at(-1)]); if (/bad/.test(args.at(-1))) throw new Error('no'); return '183.456\n'; } });
+  const make = () => createMusic({ dataDir: dir, outputDirOf: async () => out, run: async (cmd, args) => { calls.push([cmd, args.at(-1)]); if (/bad/.test(args.at(-1))) throw new Error('no'); return JSON.stringify({ format: { duration: '183.456', tags: /a\.mp3/.test(args.at(-1)) ? { PROMPT: JSON.stringify({ 1: { inputs: { tags: 'surf rock, twangy guitar', lyrics: '[Verse]\nwaves keep rolling in', seed: 4 } } }) } : {} } }); } });
   const m = make();
   assert.deepEqual(m.info(f('a.mp3')), {});
   m.kick([f('a.mp3'), f('bad.mp3'), f('gone.mp3'), f('pic.png'), { filename: '../x.mp3', subfolder: '' }]);
   await m.settled();
-  assert.deepEqual(m.info(f('a.mp3')), { dur: 183.46 });
+  assert.deepEqual(m.info(f('a.mp3')), { dur: 183.46, saved: { tags: 'surf rock, twangy guitar', lyrics: '[Verse]\nwaves keep rolling in' } });
   assert.deepEqual(m.info(f('bad.mp3')), {});
   assert.deepEqual(calls.map((c) => c[0]), ['ffprobe', 'ffprobe']);
   m.kick([f('a.mp3'), f('bad.mp3')]); await m.settled();
   assert.equal(calls.length, 2, 'a known length and a file that could not be read are not read again');
-  assert.deepEqual(await m.play(f('a.mp3'), { now: 5 }), { dur: 183.46, plays: 1, playedAt: 5 });
-  assert.deepEqual(await m.play(f('a.mp3'), { now: 9, dur: 12 }), { dur: 183.46, plays: 2, playedAt: 9 });
+  // a length a device reported is read properly once (for the text inside the file)
+  fs.writeFileSync(path.join(out, 'concept-app', 'dev.mp3'), 'x');
+  await m.play(f('dev.mp3'), { now: 1, dur: 10 });
+  m.kick([f('dev.mp3')]); await m.settled();
+  assert.equal(m.info(f('dev.mp3')).dur, 183.46); assert.equal(calls.length, 3);
+  assert.deepEqual(await m.play(f('a.mp3'), { now: 5 }), { dur: 183.46, saved: SAVED, plays: 1, playedAt: 5 });
+  assert.deepEqual(await m.play(f('a.mp3'), { now: 9, dur: 12 }), { dur: 183.46, saved: SAVED, plays: 2, playedAt: 9 });
   assert.deepEqual(await m.play(f('new.mp3'), { now: 9, dur: 12.345 }), { dur: 12.35, plays: 1, playedAt: 9 }, 'the device\'s length is kept when the PC has none');
   assert.equal(await m.play(f('pic.png')), null);
   assert.equal(await m.play({ filename: 'a.mp3', subfolder: '../..', type: 'output' }), null);
   assert.equal(songKey(f('a.mp3')), 'concept-app/a.mp3');
   // kept in data/music.json: a restart knows it
   const again = make();
-  assert.deepEqual(again.info(f('a.mp3')), { dur: 183.46, plays: 2, playedAt: 9 });
+  assert.deepEqual(again.info(f('a.mp3')), { dur: 183.46, saved: SAVED, plays: 2, playedAt: 9 });
   await again.forget([f('a.mp3')]);
   assert.deepEqual(make().info(f('a.mp3')), {});
 });

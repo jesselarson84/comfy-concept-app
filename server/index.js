@@ -461,7 +461,7 @@ export function createApp(cfg, opts = {}) {
       const songs = [];
       for (const ss of sessions) ss.entries = ss.entries.map((e) => {
         if (!(e.files || []).some((f) => AUD.test(f.filename || ''))) return e;
-        return { ...e, files: e.files.map((f) => { if (!AUD.test(f.filename || '')) return f; const i = music.info(f); if (i.dur === undefined) songs.push(f); return Object.keys(i).length ? { ...f, ...i } : f; }) };
+        return { ...e, files: e.files.map((f) => { if (!AUD.test(f.filename || '')) return f; const i = music.info(f); songs.push(f); if (req.kid) delete i.saved; return Object.keys(i).length ? { ...f, ...i } : f; }) };
       });
       music.kick(songs);
       // lqip: a 24 px blur of its first result, shown while the tile's poster loads (not on kid devices)
@@ -499,7 +499,8 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/cover/settings' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
       let body; try { body = parseJsonBody((await readBody(req, 4096)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
-      return json(res, 200, covers.setAuto(body.auto !== false));
+      if (typeof body.older === 'boolean') covers.setOlder(body.older);
+      return json(res, 200, typeof body.auto === 'boolean' || body.older === undefined ? covers.setAuto(body.auto !== false) : covers.status());
     }
     if (p === '/api/cover' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });

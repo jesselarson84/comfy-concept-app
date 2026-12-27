@@ -3,7 +3,9 @@
 // device shows the same "Most played" and "Jump back in".
 // -----------------------------------------------------------------------------
 //   plays  { "<subfolder>/<filename>": { n, at } }   counted when a device starts a song
-//   dur    { "<subfolder>/<filename>": { sec, mtime } }  read once with ffprobe, in the background
+//   dur    { "<subfolder>/<filename>": { sec, mtime, t, tags?, lyrics? } }  read once with ffprobe, in the
+//          background: the length, and the style tags and lyrics ComfyUI saved inside the file (a song made
+//          straight in ComfyUI has no prompt in Files, so this is what names it)
 // A song whose length is not known yet is simply sent without one: the app shows the
 // length the preset was asked for until the real one is there.
 // -----------------------------------------------------------------------------
@@ -13,6 +15,7 @@ import { execFile } from 'node:child_process';
 import { JsonStore } from './json-store.js';
 import { safeFileName, safeSubfolder } from './outputs.js';
 import { fileKind } from '../app/js/lib/outputs.js';
+import { textsFromPrompt } from './covers.js';
 
 const execP = (cmd, args, timeout = 20000) => new Promise((resolve, reject) => execFile(cmd, args, { timeout, windowsHide: true }, (e, out) => (e ? reject(e) : resolve(String(out)))));
 const MAX_SONG = 6 * 3600; // seconds: anything longer is not a length a device may report
@@ -48,15 +51,20 @@ export function createMusic({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async ()
       try {
         const s = await source(ref);
         if (!s) { failed.add(key); continue; }
-        const sec = Number((await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', s.src], 20000)).trim());
-        if (Number.isFinite(sec) && sec > 0 && sec < MAX_SONG) { store.data.dur[key] = { sec: Math.round(sec * 100) / 100, mtime: s.mtime }; dirty = true; } else failed.add(key);
+        const o = JSON.parse(await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration:format_tags', '-of', 'json', s.src], 20000));
+        const sec = Number(o.format?.duration);
+        const low = Object.fromEntries(Object.entries(o.format?.tags || {}).map(([k, v]) => [k.toLowerCase(), v]));
+        const x = low.prompt ? textsFromPrompt(low.prompt) : {};
+        const cut = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
+        const tags = cut(x.tags || x.prompt || x.caption || x.style || x.description, 400), lyrics = cut(x.lyrics || x.text, 400);
+        if (Number.isFinite(sec) && sec > 0 && sec < MAX_SONG) { store.data.dur[key] = { sec: Math.round(sec * 100) / 100, mtime: s.mtime, t: 1, ...(tags ? { tags } : {}), ...(lyrics ? { lyrics } : {}) }; dirty = true; } else failed.add(key);
       } catch { failed.add(key); }
     }
   }
   /** Read the lengths of these songs in the background (the ones not known yet). */
   function kick(refs = []) {
     if (store.locked) return;
-    for (const ref of refs) { if (!ok(ref)) continue; const k = songKey(ref); if (!store.data.dur[k] && !failed.has(k)) waiting.set(k, ref); }
+    for (const ref of refs) { if (!ok(ref)) continue; const k = songKey(ref); if (!store.data.dur[k]?.t && !failed.has(k)) waiting.set(k, ref); }
     if (!waiting.size || idle) return;
     idle = (async () => {
       const jobs = [];
@@ -69,11 +77,11 @@ export function createMusic({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async ()
     })();
   }
 
-  /** { dur, plays, playedAt }: only what is known. */
+  /** { dur, plays, playedAt, saved: { tags, lyrics } }: only what is known. saved = the text inside the file. */
   function info(ref) {
     if (!ok(ref)) return {};
     const k = songKey(ref), d = store.data.dur[k], p = store.data.plays[k];
-    return { ...(d ? { dur: d.sec } : {}), ...(p ? { plays: p.n, playedAt: p.at } : {}) };
+    return { ...(d ? { dur: d.sec } : {}), ...(d && (d.tags || d.lyrics) ? { saved: { ...(d.tags ? { tags: d.tags } : {}), ...(d.lyrics ? { lyrics: d.lyrics } : {}) } } : {}), ...(p ? { plays: p.n, playedAt: p.at } : {}) };
   }
 
   /** A device started this song. dur: the length its player read, kept when the PC has none yet. */
