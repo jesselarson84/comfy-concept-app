@@ -90,3 +90,6 @@ body.settings-on .rail #btn-settings { color: #fff; background: var(--c-card); }
 body.shell-wide #project-row { display: none; }
 /* The preset list drops down beside the rail, not under it. */
 body.shell-wide .picker-pop { left: calc(var(--rail) + var(--sal) + 8px); }
+
+/* an empty Library, Clips or Models page: the message lines up with the search box instead of touching the edge */
+.history-list > p.muted { margin: 0; padding: 14px 12px; }
