@@ -52,6 +52,9 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
     const meta = getMeta() || {};
     menu.open(btn, [{ items: [
       { act: 'favorite', icon: meta.favorite ? 'i-star-fill' : 'i-star', label: meta.favorite ? 'Remove from Favorites' : 'Favorite', on: !!meta.favorite, hidden: !(meta.historyId && hooks.onFavorite), fn: () => hooks.onFavorite(meta) },
+    ] }, { items: [
+      // COMFY-620: songs the app knows how it made (lib/retake.js canRetake)
+      { act: 'retake', icon: 'i-repeat', label: 'Retake a part', sub: 'Sing or play one part again, keep the rest', hidden: !(hooks.onRetake && hooks.canRetake?.(f, meta)), fn: () => hooks.onRetake(f, meta) },
     ] }, { title: 'Keep & send', items: [
       { act: 'save', icon: driveLogo(), label: 'Save…', sub: 'Google Drive or this phone', hidden: !hooks.onSave, fn: () => hooks.onSave(f) },
       { act: 'share', icon: 'i-share-2', label: 'Share', hidden: !hooks.onShare, fn: () => hooks.onShare(f) },
