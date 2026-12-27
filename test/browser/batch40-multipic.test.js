@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { startStack, pngBytes } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 let s, browser, page;
 before(async () => {
@@ -25,7 +25,7 @@ before(async () => {
 after(async () => { await browser?.close(); await s?.close(); });
 
 test('count badge, every picture in the viewer, exact delete confirm', async () => {
-  await page.click('#btn-history');
+  await allFiles(page);
   await page.waitForSelector('.history-session h3');
   if (!(await page.$('.history-session .thumb'))) await page.click('.history-session h3');
   await page.waitForSelector('.history-session .thumb-count');

@@ -43,7 +43,7 @@ before(async () => {
 after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.evaluate((x) => window.conceptApp.goSection(window.conceptApp.sectionOf(x)), id); await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const doneCount = () => page.$$eval('#thumbs .thumb', (els) => els.filter((e) => e.className.includes('s-done')).length);
 async function runAndWait() {
   const n = await doneCount();
@@ -87,6 +87,9 @@ test('picker: rows are names only; a grayed-out (missing) row says what is missi
   await page.click('#preset-btn');
   assert.equal(await page.locator('#picker .tg').count(), 0);
   assert.doesNotMatch(await page.textContent('#picker'), /same list|tight on|RAM offload|needs download/);
+  // the list shows the open section (Image); a search finds the other sections' presets too
+  assert.equal(await page.locator('#picker .ent[data-preset="ai:wan22-5b-ti2v"]').count(), 0);
+  await page.fill('#picker .picker-search', 'wan');
   const wan = page.locator('#picker .ent[data-preset="ai:wan22-5b-ti2v"]');
   assert.equal(await wan.getAttribute('aria-disabled'), 'true');
   await shot('picker');

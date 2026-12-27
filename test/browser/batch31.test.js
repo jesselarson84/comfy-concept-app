@@ -48,9 +48,9 @@ before(async () => {
 after(async () => { await browser?.close(); await s?.close(); });
 
 test('the LoRA button opens the LoRA Manager: Library lists ComfyUI\'s LoRAs (no Lightning helpers); the form hides', async () => {
-  await page.$eval('#btn-lora', (b) => b.click());
+  await page.$eval('#nav-loras', (b) => b.click());
   await page.waitForSelector('.lora-manager .lm-row');
-  assert.equal(await page.getAttribute('#btn-lora', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('#nav-loras', 'aria-pressed'), 'true');
   assert.deepEqual(await page.$$eval('.lora-manager .lm-tab', (b) => b.map((x) => x.textContent)), ['Library', 'Build', 'Train', 'Queue']);
   assert.deepEqual(await page.$$eval('.lora-manager .lm-name', (b) => b.map((x) => x.textContent)), ['FLUX-dev-lora-Logo-Design', 'Remove Lighting']); // the Union Control IC-LoRA is hidden like Lightning
   assert.equal(await page.isVisible('#btn-generate'), false, 'Run hides while it is open');
@@ -118,7 +118,7 @@ test('Add to queue sends the job with its settings and prompts, then shows the Q
   await page.waitForSelector('.lora-manager .lm-job[data-state="waiting"]');
   assert.match(await page.textContent('.lora-manager .lm-tab[data-tab="queue"]'), /Queue \(1\)/);
   await page.screenshot({ path: path.join(SHOTS, 'b31-queue.png') });
-  await page.$eval('#btn-lora', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.goPage('create'));
   await page.waitForSelector('.lora-manager', { state: 'hidden' });
   assert.equal(await page.isVisible('#btn-generate'), true);
 });

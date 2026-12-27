@@ -115,8 +115,8 @@ test('project box: clipboard icon, name not bold; Files: no Folders, renamed; No
   assert.match(hv, /h\('h2', \{\}, 'Files'\)/);
   assert.doesNotMatch(hv, /favOnly/, 'batch 19: Favorites is a filter, not its own view');
   const html = read('app/index.html');
-  assert.match(html, /id="btn-history"[^>]*aria-label="Files" title="Files"/);
-  assert.match(html, /id="btn-canvas"[^>]*><i class="i i-nodes"><\/i>/);
+  assert.doesNotMatch(html, /id="btn-history"|id="btn-menu"|id="btn-canvas"/, 'the frame: Files, the menu and Nodes left the top bar');
+  assert.match(read('app/js/main.js'), /id: 'btn-canvas'[^\n]*\n\s*h\('i\.i\.i-nodes'/, 'Nodes is a line in Settings');
   const icons = read('app/icons.css');
   for (const n of ['clipboard-list', 'nodes', 'pencil', 'square']) assert.match(icons, new RegExp(`\\.i-${n}\\{--svg:url`));
   assert.ok(!TAG_GROUPS.includes('colors'));

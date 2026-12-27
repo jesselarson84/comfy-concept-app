@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startStack, ROOT, pngBytes } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 const SHOTS = path.join(ROOT, 'test/browser/screenshots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -50,7 +50,7 @@ test('picker: no hint text in the rows; the ⓘ sits right after the name', asyn
 });
 
 test('Files: folders have no guide line or dividers; thumbnails have no prompt tooltip', async () => {
-  await page.click('#btn-history');
+  await allFiles(page);
   const top = page.locator(`.history-session[data-project="${proj.id}"]`).first();
   await top.locator(':scope > h3').click();
   await page.waitForSelector('.history-session.hfolder');
@@ -108,7 +108,7 @@ test('touch (phone): long-press then drag onto a folder moves it, the page does 
   const p = await ctx.newPage();
   await p.goto(s.base + '/');
   await p.waitForFunction(() => (window.conceptApp?.workflows?.length || 0) > 10 && window.conceptApp.current);
-  await p.click('#btn-history');
+  await allFiles(p);
   await p.click('.history-session.unsorted > h3');
   await p.click(`.history-session[data-project="${proj.id}"] > h3`);
   const tile = p.locator('.history-session.unsorted .thumb').first();

@@ -222,7 +222,7 @@ test('small ones: batch 1 by default, Gallery opens the photos, models tab order
   const java = read('android/app/src/main/java/app/jesse/comfyconcept/MainActivity.java');
   assert.match(java, /MediaStore\.ACTION_PICK_IMAGES/);
   assert.match(read('android/app/src/main/java/app/jesse/comfyconcept/NativeBridge.java'), /public void galleryNext\(\)/);
-  assert.match(read('app/index.html'), /id="btn-lora"[^>]*><i class="i i-lora-stack">/);
+  assert.match(read('app/js/lib/sections.js'), /'LoRAs', 'i-lora-stack'/);
   assert.match(read('app/icons.css'), /\.i-lora-stack\{--svg:/);
   assert.match(read('app/js/ui/lora-manager.js'), /addFromComfy\(\)/);
   assert.match(read('app/js/ui/output-picker.js'), /multi = false, max = 100, onPickMany/);

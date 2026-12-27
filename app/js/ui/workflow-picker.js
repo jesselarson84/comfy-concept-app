@@ -119,6 +119,9 @@ export class WorkflowPicker {
     arrowKeys(this.pop, '.ent[data-preset]:not(.dis):not(.editing)');
   }
 
+  /** The presets the list shows: the open section's (o.scope(w), ui/shell.js); a search looks in every section. */
+  get scoped() { return this.scope ? this.items.filter((w) => this.scope(w)) : this.items; }
+
   setItems(items) { this.items = items; if (!this.pop.hidden) this.render(); }
 
   setCurrent(w) {
@@ -142,7 +145,7 @@ export class WorkflowPicker {
     const tabs = h('div.picker-tabs', { role: 'tablist' }, ...TABS.map((t) => h('button.picker-tab', {
       type: 'button', role: 'tab', 'aria-selected': String(this.tab === t.key), dataset: { tab: t.key },
       onclick: () => { this.tab = t.key; this.editing = null; this.render(); this.pop.scrollTop = 0; },
-    }, t.label, h('span.cnt', {}, String(this.items.filter((w) => tabOf(w) === t.key).length)))));
+    }, t.label, h('span.cnt', {}, String(this.scoped.filter((w) => tabOf(w) === t.key).length)))));
     const searching = !!this.query.trim();
     // Keyboard sweep: the title and the search row are built once and never taken out of the page, so typing in the
     // search box keeps its focus and keyboard (a removed-and-reinserted input made the keyboard flicker on Android).
@@ -150,7 +153,7 @@ export class WorkflowPicker {
     const els = [...this.headEls];
     // While searching: matches from both tabs, and no tabs.
     if (!searching) els.push(tabs);
-    const layout = searching ? pickerLayout(this.items.filter((w) => matchPreset(w, this.query))) : pickerLayout(this.items, this.tab);
+    const layout = searching ? pickerLayout(this.items.filter((w) => matchPreset(w, this.query))) : pickerLayout(this.scoped, this.tab);
     if (searching && !layout.length) els.push(h('div.ent.dis', {}, h('span.nm', {}, 'No matches')));
     if (!searching && !layout.length && this.items.length) els.push(h('div.ent.dis', {}, h('span.nm', {}, this.tab === 'workflow' ? 'No workflows yet' : 'No models found')));
     for (const { sec, rows, subs, count } of layout) {

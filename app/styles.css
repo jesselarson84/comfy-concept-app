@@ -581,7 +581,6 @@ body.node-view-on #panel, body.node-view-on #results, body.node-view-on .actionb
 .seed.full .toggle.icon-only { width: 40px; padding: 0; justify-content: center; }
 
 /* Top bar: the toggles stay on the right when the dropdown is hidden. */
-#btn-canvas { margin-left: auto; }
 body.node-view-on #preset-btn, body.history-on #preset-btn { display: none; }
 
 /* History as a top bar toggle: it fills the area under the top bar (like the node view). */
@@ -612,7 +611,6 @@ body.history-on #panel, body.history-on #results, body.history-on .actionbar, bo
 /* ---- Save as preset (node view) ---- */
 #btn-save-graph { display: none; }
 body.node-view-on #btn-save-graph { display: inline-flex; margin-left: auto; }
-body.node-view-on #btn-canvas { margin-left: 0; }
 .btn.save-graph { gap: 6px; padding: 0 14px; background: var(--c-card); border-color: transparent; color: var(--c-fg); font-weight: 500; }
 .save-preset { gap: 10px; }
 .save-preset .sp-row { display: grid; gap: 4px; }

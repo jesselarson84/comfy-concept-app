@@ -74,7 +74,7 @@ test('node view: subgraph ids ("75:68") become plain numbers with links renumber
 test('index.html: no ⋮ menu or import input; folder History toggle; gear Settings; icon-only seed lock', () => {
   const html = read('app/index.html');
   for (const re of [/details class="menu"/, /id="btn-import"/, /id="import-file"/, /id="builder-model"/, /id="mem-te-cpu"/, /id="mem-ollama-cpu"/, /i-history/, /i-sliders-horizontal/, /<span>Lock<\/span>/]) assert.doesNotMatch(html, re);
-  assert.match(html, /id="btn-history"[^>]*aria-pressed="false"[^>]*><i class="i i-folder">/);
+  assert.match(html, /id="rail"/);
   assert.match(html, /<i class="i i-settings" aria-hidden="true"><\/i><span>Settings<\/span>/);
   // batch 15: the app's own dropdown (ui/dropdown.js), filled by the prompt panel
   assert.match(html, /<div id="res-select" class="res-select" hidden><\/div>/);

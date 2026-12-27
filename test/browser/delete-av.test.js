@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { startStack } from '../unit/helpers.js';
-import { launch, menuAct } from './launch.js';
+import { allFiles, launch, menuAct } from './launch.js';
 
 let s, browser, page, outDir;
 const errors = [];
@@ -26,7 +26,7 @@ before(async () => {
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.goto(s.base + '/');
   await page.waitForFunction(() => window.conceptApp?.current);
-  await page.click('#btn-history');
+  await allFiles(page);
   await page.click('.history-session.unsorted h3');
   await page.waitForSelector('.thumb.is-file');
 });

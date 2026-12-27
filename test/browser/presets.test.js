@@ -33,7 +33,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const comfyReqs = async () => (await (await fetch(s.mockBase + '/mock/requests')).json());
 const comfyGraph = async (pid) => (await (await fetch(`${s.mockBase}/history/${pid}`)).json())[pid].prompt[2];
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.evaluate((x) => window.conceptApp.goSection(window.conceptApp.sectionOf(x)), id); await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const doneCount = () => page.$$eval('#thumbs .thumb', (els) => els.filter((e) => e.className.includes('s-done')).length);
 async function runAndWait() {
   const n = await doneCount();
@@ -61,19 +61,21 @@ test('header says Comfy UI; Run button is the only blue element; picker has 3D /
   assert.match(await page.textContent('#preset-crumb'), /Image/);
   await page.click('#preset-btn');
   const sections = await page.$$eval('#picker .grp', (els) => els.map((e) => e.dataset.section));
-  assert.deepEqual(sections, ['Image', 'Video', '3D', 'Audio'], 'no App presets section');
+  assert.deepEqual(sections, ['Image'], 'the frame: the open section only; no App presets section');
   assert.doesNotMatch(await page.textContent('#picker'), /App presets|Fast concept|From reference image/);
-  const wan = page.locator('#picker .ent[data-preset="ai:wan22-5b-ti2v"]');
-  // Rows show the name (+ batch 8: a short hint of what it needs, not on unavailable rows); no tags, no header note; unavailable rows are grayed out.
-  assert.equal((await wan.textContent()).trim(), 'Wan 2.2 5B'); // batch 27: under Video › Text to Video, short name
-  assert.equal(await wan.getAttribute('aria-disabled'), 'true');
-  assert.ok(await wan.evaluate((e) => e.classList.contains('dis') && Number(getComputedStyle(e).opacity) < 1));
   // Batch 4: Image rows sit in sub sections and show their short name there.
   assert.equal((await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .nm').textContent()).trim(), 'Qwen 2512');
   assert.equal(await page.locator('#picker .ent[data-preset="ai:qwen-2512-t2i"] .hint').count(), 0); // batch 33: no hint text
   assert.equal(await page.locator('#picker .tg').count(), 0);
   assert.equal((await page.textContent('#picker .mt')).trim(), 'AI Workflow');
   assert.doesNotMatch(await page.textContent('#picker'), /tight on|RAM offload|needs download|same list/);
+  // A search looks in every section: Video's Wan row shows up, grayed out (its model is not downloaded).
+  await page.fill('#picker .picker-search', 'wan 2.2 5b');
+  const wan = page.locator('#picker .ent[data-preset="ai:wan22-5b-ti2v"]');
+  // Rows show the name; no tags, no header note; unavailable rows are grayed out.
+  assert.equal((await wan.textContent()).trim(), 'Wan 2.2 5B'); // batch 27: under Video › Text to Video, short name
+  assert.equal(await wan.getAttribute('aria-disabled'), 'true');
+  assert.ok(await wan.evaluate((e) => e.classList.contains('dis') && Number(getComputedStyle(e).opacity) < 1));
   await page.screenshot({ path: path.join(SHOTS, 'b1-picker.png') });
   await wan.click({ force: true }); // aria-disabled: Playwright would wait forever
   await page.waitForFunction(() => /needs download/.test(document.getElementById('toast')?.textContent || ''));

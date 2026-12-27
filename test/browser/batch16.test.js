@@ -66,7 +66,7 @@ async function ensureResult() {
 }
 const claudeReqs = async () => (await fetch(s.claudeBase + '/mock/requests')).json();
 const resetClaude = () => fetch(s.claudeBase + '/mock/reset', { method: 'POST' });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.evaluate((x) => window.conceptApp.goSection(window.conceptApp.sectionOf(x)), id); await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 async function reload() { await page.reload(); await page.waitForFunction(() => (window.conceptApp?.workflows?.length || 0) > 10 && window.conceptApp.current && window.conceptApp.claude?.status); }
 /** Batch 31: the Claude button's chat: type, send; resolves on the answer or an error. */
 async function chatSend(text) {
@@ -82,7 +82,7 @@ const closeSheet = () => app(() => { window.conceptApp.claude.sheet.close(); win
 const frameInPlace = () => app(() => ({ scrolled: document.scrollingElement.scrollTop, topBar: Math.round(document.querySelector('.topbar').getBoundingClientRect().top) }));
 
 test('off by default: no floating button, no Claude in the prompt ⋮, the viewer or Files; nothing sent', async () => {
-  assert.equal(await page.isVisible('#btn-menu'), true, 'gear in the top bar');
+  assert.equal(await page.isVisible('#btn-settings'), true, 'gear in the top bar');
   assert.equal(await page.isVisible('.claude-fab'), false);
   await page.click('#prompt-more');
   assert.equal(await page.locator('.amenu [data-act="write-prompt"]').count(), 0);
@@ -328,7 +328,7 @@ test('switching Claude off hides everything again', async () => {
 
 test('the node view fits the whole graph into view when it is loaded or shown', async () => {
   await pick('ai:z-image-turbo');
-  await page.$eval('#btn-canvas', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.nodesBtn.click());
   await page.waitForSelector('#node-view iframe');
   const frame = await (await page.$('#node-view iframe')).contentFrame();
   await frame.waitForLoadState('domcontentloaded');
@@ -350,11 +350,11 @@ test('the node view fits the whole graph into view when it is loaded or shown', 
   assert.ok(n.all >= 5, `nodes loaded: ${n.all}`);
   assert.equal(n.inView, n.all, 'every node within the visible canvas');
   // shown again after being scrolled away: fitted again
-  await page.$eval('#btn-canvas', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.nodesBtn.click());
   await frame.evaluate(() => { window.app.canvas.ds.offset = [-9000, -9000]; });
-  await page.$eval('#btn-canvas', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.nodesBtn.click());
   await frame.waitForFunction(() => window.inView() === window.app.graph._nodes.length, null, { timeout: 5000 });
-  await page.$eval('#btn-canvas', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.nodesBtn.click());
 });
 
 test('no page errors in the batch 16 run', () => { assert.deepEqual(errors, []); });

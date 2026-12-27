@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { startStack, pngBytes } from '../unit/helpers.js';
-import { launch, menuAct } from './launch.js';
+import { allFiles, launch, menuAct } from './launch.js';
 
 const sub = 'concept-app';
 let s, browser, out;
@@ -57,7 +57,7 @@ for (const [preset, file, kind] of [['ai:ltx25-extend', 'walk.mp4', 'video'], ['
 test('Reuse in a picture from Files: a phone goes to the form, a tablet stays in Files', async () => {
   for (const [viewport, stays] of [[{ width: 412, height: 860 }, false], [{ width: 1280, height: 800 }, true]]) {
     const page = await open(viewport);
-    await page.click('#btn-history'); await page.click('.history-session.unsorted h3');
+    await allFiles(page); await page.click('.history-session.unsorted h3');
     await page.click('.history .thumb[data-id] img');
     await page.waitForSelector('.viewer:not([hidden])');
     await page.evaluate(() => { const v = window.conceptApp.viewer; const i = v.items().findIndex((x) => x.image.filename === 'a.png'); v.open(v.getItems, i); });

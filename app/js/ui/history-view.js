@@ -17,7 +17,7 @@
 import { h, toast, sheetHead } from './dom.js';
 import { warmThree } from '../lib/glb.js';
 import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope, kidHides, kidDevice } from '../api.js';
-import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords, sameSearch } from '../lib/history-filter.js';
+import { TYPES, DATES, entryType, entryTypes, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords, sameSearch } from '../lib/history-filter.js';
 import { clipSheet } from './qwen.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
@@ -431,7 +431,22 @@ export class HistoryView {
 
   // ---- batch 9: search, filters, stats ----------------------------------------
   /** Everything in Files, newest first. */
-  allEntries() { return this.sessions.flatMap((s) => s.entries).filter((e) => e.images?.length || e.files?.length).sort((a, b) => b.createdAt - a.createdAt); }
+  allEntries() {
+    const all = this.sessions.flatMap((s) => s.entries).filter((e) => e.images?.length || e.files?.length).sort((a, b) => b.createdAt - a.createdAt);
+    return this.kind ? all.filter((e) => entryTypes(e).includes(this.kind)) : all;
+  }
+
+  /**
+   * What this page is showing (the frame's sections, ui/shell.js): kind = only that type of
+   * result ('image', 'video', 'audio', '3d'; null = everything), title = its heading,
+   * openKey = a project id (or 'unsorted') to show opened.
+   */
+  setScope({ kind = null, title = 'Files', openKey = null } = {}) {
+    if (kind !== (this.kind ?? null)) { this.built.clear(); if (this.selecting) this.endSelect(); }
+    this.kind = kind;
+    this.title.textContent = title;
+    if (openKey) this.openProjects.add(openKey);
+  }
 
   /** History searched for one tag (a tag tapped in the viewer or the stats). */
   async searchTag(tag) {

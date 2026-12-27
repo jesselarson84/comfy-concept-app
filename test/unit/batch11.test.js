@@ -279,7 +279,7 @@ test('UI wiring: chip at the top of the form, Move in the selection bar and the 
   const html = read('app/index.html');
   assert.ok(html.indexOf('id="project-row"') < html.indexOf('id="prompt"'), 'chip above the prompt');
   const main = read('app/js/main.js');
-  assert.match(main, /new ProjectChip\(\$\('#project-row'\)\)/);
+  assert.match(main, /new ProjectChip\(\$\('#project-row'\)/);
   assert.match(main, /source: Object\.values\(refs\.values\)/, 'Use as reference sends its source picture');
   const hv = read('app/js/ui/history-view.js');
   assert.match(hv, /act: 'move'/); assert.doesNotMatch(hv, /'By date'|groupBy/); assert.match(hv, /byProject\(shown, projectsCache\(\)[,)]/);

@@ -46,28 +46,26 @@ const clips = (page, row) => page.$$eval(`.ed-row.${row} .ed-clip`, (els) => els
 
 test('tablet landscape: make an edit, cut it, add music and a title, export', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 180000 }, async () => {
   const { ctx, page, errors, shot } = await open({ width: 1280, height: 800 });
-  // the menu holds Nodes, LoRAs, Settings
-  await page.click('#btn-menu');
-  assert.deepEqual(await page.$$eval('.amenu [data-act]', (b) => b.map((x) => x.dataset.act)), ['nodes', 'loras', 'build3d', 'settings']);
-  await shot('menu');
-  await page.click('.amenu [data-act="loras"]');
+  // the rail: LoRAs is a page of Image, Create goes back to the form
+  assert.deepEqual(await page.$$eval('#rail #pages [data-page]', (b) => b.map((x) => x.dataset.page)), ['create', 'library', 'loras']);
+  await shot('rail');
+  await page.click('#nav-loras');
   await page.waitForFunction(() => document.body.classList.contains('lora-on'));
-  assert.equal(await page.getAttribute('#btn-menu', 'aria-label'), 'LoRAs');
-  await page.click('#btn-menu'); // tapping it again goes back
+  assert.equal(await page.textContent('#page-title'), 'LoRAs');
+  await page.click('#nav-create');
   await page.waitForFunction(() => !document.body.classList.contains('lora-on'));
 
   // Settings is a page like the others: the button takes its icon, Back leaves it
-  await page.click('#btn-menu');
-  await page.click('.amenu [data-act="settings"]');
+  await page.click('#rail #btn-settings');
   await page.waitForSelector('#settings-host .settings-sheet');
-  assert.equal(await page.getAttribute('#btn-menu', 'aria-label'), 'Settings');
+  assert.equal(await page.textContent('#page-title'), 'Settings');
   assert.equal(await page.isVisible('#panel'), false);
   await shot('settings');
   await page.goBack();
   await page.waitForSelector('.settings-sheet', { state: 'detached' });
   assert.equal(await page.isVisible('#panel'), true);
 
-  await page.click('#btn-edit');
+  await page.click('#sec-video'); await page.click('#nav-editor');
   await page.waitForSelector('.ed-home:not([hidden]) [data-act="new-edit"]');
   await page.click('[data-act="new-edit"]');
   await page.fill('input[aria-label="Edit name"]', 'Trailer');
@@ -223,15 +221,15 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.waitForSelector('.ed-card');
   await shot('edit-tab');
   // Batch 42: Files never shows edit projects (they only show on the Edit page)
-  await page.click('#btn-history');
+  await page.click('#nav-library');
   await page.waitForSelector('.history');
   await expandFiles(page);
   assert.equal(await page.locator('.thumb.is-edit').count(), 0);
   await shot('files');
   // Files took over the Edit tab's Back entry (sections swap, they don't stack), so tap Edit to go back to it
-  await page.click('#btn-edit');
+  await page.click('#sec-video'); await page.click('#nav-editor');
   await page.waitForSelector('.ed-card');
-  await page.click('#btn-edit');
+  await page.click('#nav-create'); // Create leaves the editor page
   await page.waitForFunction(() => !document.body.classList.contains('edit-on'));
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -240,7 +238,7 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
 for (const [name, viewport] of [['tablet portrait', { width: 800, height: 1280 }], ['phone', { width: 384, height: 832 }], ['phone sideways', { width: 832, height: 384 }]]) {
   test(`${name}: the editor fits, and media comes from a sheet`, { skip: !hasFfmpeg && 'no ffmpeg', timeout: 120000 }, async () => {
     const { ctx, page, errors, shot } = await open(viewport);
-    await page.click('#btn-edit');
+    await page.click('#sec-video'); await page.click('#nav-editor');
     await page.click('.ed-card-open');
     await page.waitForSelector('.ed-row.video .ed-clip');
     await page.waitForFunction(() => !document.querySelector('.ed-clip.busy'), null, { timeout: 60000 });
@@ -260,7 +258,9 @@ for (const [name, viewport] of [['tablet portrait', { width: 800, height: 1280 }
 test('a result sends into the editor', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 120000 }, async () => {
   const { ctx, page, errors } = await open({ width: 800, height: 1280 });
   const made = (await (await fetch(`${s.base}/api/editor/edits`)).json()).edits.length;
-  await page.click('#btn-history');
+  await page.click('#sec-video'); // clips are in the Video section's library
+  await page.click('#nav-library');
+  assert.equal(await page.textContent('#page-title'), 'Clips');
   await page.waitForSelector('.history');
   await expandFiles(page);
   await page.click('.thumb[data-file="street.mp4"]');
@@ -282,12 +282,12 @@ test('a result sends into the editor', { skip: !hasFfmpeg && 'no ffmpeg', timeou
 
 test('leaving an open edit for Files and coming back shows the edits, not a blank page', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 60000 }, async () => {
   const { ctx, page, errors } = await open({ width: 800, height: 1280 });
-  await page.click('#btn-edit');
+  await page.click('#sec-video'); await page.click('#nav-editor');
   await page.click('.ed-card-open >> nth=0');
   await page.waitForSelector('.ed-head');
-  await page.click('#btn-history');
+  await page.click('#nav-library');
   await page.waitForSelector('.history');
-  await page.click('#btn-edit');
+  await page.click('#sec-video'); await page.click('#nav-editor');
   await page.waitForSelector('.ed-card', { timeout: 10000 });
   await page.click('.ed-card-open >> nth=0'); // and it opens again
   await page.waitForSelector('.ed-head');
@@ -301,7 +301,7 @@ test('phone: the frame shape menu is all on screen; Back closes a sheet that rep
   // batch 43
   const viewport = { width: 360, height: 780 };
   const { ctx, page, errors } = await open(viewport);
-  await page.click('#btn-edit');
+  await page.click('#sec-video'); await page.click('#nav-editor');
   await page.click('.ed-card-open >> nth=0');
   await page.waitForSelector('.ed-head');
   await page.click('.ed-head [data-act="shape"]');

@@ -1,9 +1,5 @@
-/* editor.css - the Edit tab and the video editor, and the top bar's menu button. */
+/* editor.css - the Edit tab and the video editor. */
 
-/* Nodes, LoRAs and Settings are reached through the menu button; their own
-   buttons stay in the page (the menu presses them) but are not shown. */
-.topbar > .menu-item { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); opacity: 0; border: 0; }
-#btn-menu .i { width: 16px; height: 16px; }
 .topbar .i-film-edit { width: 19px; height: 19px; }
 #preset-btn { margin-right: auto; }
 body.node-view-on #btn-save-graph { margin-right: auto; }

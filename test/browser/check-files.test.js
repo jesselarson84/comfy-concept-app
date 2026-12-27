@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { startStack, pngBytes } from '../unit/helpers.js';
 import { makeGlb } from '../fixtures/media.js';
 import { findFfmpeg } from '../../server/kidsafe.js';
-import { launch, menuAct } from './launch.js';
+import { allFiles, launch, menuAct } from './launch.js';
 
 const ffmpeg = findFfmpeg({});
 const hasFfmpeg = (() => { try { execFileSync(ffmpeg, ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -36,7 +36,7 @@ async function open({ files = true, viewport = { width: 412, height: 860 }, init
   if (init) await page.addInitScript(init);
   await page.goto(s.base + '/');
   await page.waitForFunction(() => window.conceptApp?.current);
-  if (files) { await page.click('#btn-history'); await page.click('.history-session.unsorted h3'); await page.waitForSelector('.history .thumb[data-id]'); }
+  if (files) { await allFiles(page); await page.click('.history-session.unsorted h3'); await page.waitForSelector('.history .thumb[data-id]'); }
   return page;
 }
 const toast = (page, re) => page.waitForFunction((r) => { const t = document.querySelector('#toast'); return t?.classList.contains('show') && new RegExp(r).test(t.textContent); }, re, { timeout: 15000 });
@@ -158,7 +158,7 @@ test('the PC does not answer: a drawn list stays, a first open can be tried agai
   await page.context().close();
   const fresh = await open({ files: false });
   await fresh.route('**/api/history', (r) => r.abort());
-  await fresh.click('#btn-history');
+  await allFiles(fresh);
   await fresh.waitForSelector('.history [data-act="try-again"]');
   assert.match(await fresh.textContent('.history-list'), /^The PC did not answer\./);
   await fresh.unroute('**/api/history');
@@ -180,7 +180,7 @@ test('4000 results: tiles and strip come in parts, everything is still reachable
   const big = Array.from({ length: 4000 }, (_, i) => ({ id: `big${i}`, createdAt: 1e12 + i, status: 'done', images: [ref('p.png')], files: [], prompt: `n${i}`, workflow: 'w', project: null, folder: '', tags: null, favorite: false }));
   const page = await open({ files: false });
   await page.route('**/api/history', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { sessions: [{ entries: big }] } }) : r.continue()));
-  await page.click('#btn-history');
+  await allFiles(page);
   await page.click('.history-session.unsorted h3');
   await page.waitForSelector('.history .thumb[data-id]');
   const tiles = () => page.$$eval('.history .thumb[data-id]', (t) => t.length);
@@ -221,7 +221,7 @@ test('4000 results: tiles and strip come in parts, everything is still reachable
 test('stats: 1 output, not 1 outputs', async () => {
   const page = await open({ files: false });
   await page.route('**/api/history', (r) => r.fulfill({ json: { sessions: [{ entries: [{ id: 'a', createdAt: Date.now(), images: [ref('p.png')], files: [], prompt: '', workflow: 'w' }] }] } }));
-  await page.click('#btn-history');
+  await allFiles(page);
   await page.waitForSelector('.hstats span');
   assert.match(await page.textContent('.hstats'), /^1output(?!s)/);
   await page.click('.hstats');
@@ -244,7 +244,7 @@ test('editor: music that arrives late joins in; Split beside a crossfade says wh
   } });
   let release; const held = new Promise((r) => { release = r; });
   await page.route('**/audio.m4a', async (r) => { await held; await r.continue(); });
-  await page.click('#btn-edit');
+  await page.click('#sec-video'); await page.click('#nav-editor');
   await page.click('.ed-card-open[aria-label="Open Film"]');
   await page.waitForSelector('.ed-row.music .ed-clip.busy');
   assert.match(await page.textContent('.ed-row.music .ed-clip'), /getting ready/);

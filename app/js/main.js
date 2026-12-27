@@ -21,7 +21,7 @@ import { HistoryView, confirmDialog, firstFrame } from './ui/history-view.js';
 import { setKeepAwake, setRunStatus, bridge as nativeBridge, has as hasNative, absoluteUrl } from './native.js';
 import { clampPresetValues, applyPresetParams, formatPrompt, dropEmptyOptional, outputFactor, isLightRun } from './lib/presets.js';
 import { detectControls } from './lib/workflow-detect.js';
-import { WorkflowPicker } from './ui/workflow-picker.js';
+import { pickerLayout, WorkflowPicker } from './ui/workflow-picker.js';
 import { resolvePresetId, remapReference, isLegacyPreset } from './lib/legacy-presets.js';
 import { choosePreset, isUsable, isAiWorkflow } from './lib/preset-choice.js';
 import { FileInputs, FILE_NAME } from './ui/file-inputs.js';
@@ -62,7 +62,8 @@ import { LoraRow, installedLoras } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
 import { Builds3D } from './ui/builds3d.js';
-import { TopMenu } from './ui/top-menu.js';
+import { Shell } from './ui/shell.js';
+import { SECTIONS, sectionByKey, sectionOfPreset, sectionPreset, runningSections } from './lib/sections.js';
 import { EditsView } from './ui/editor/edits-view.js';
 import { installFocusScroll } from './ui/viewport.js';
 installFocusScroll();
@@ -120,7 +121,7 @@ const lock = new RunLock();
 const isLocked = () => lock.locked() || queue.active.length > 0;
 const busy = () => { toast('Running'); };
 // Batch 11: the project chip (top of the form) and "Move to project".
-const projectChip = new ProjectChip($('#project-row'));
+const projectChip = new ProjectChip($('#project-row'), { onPaint: () => paintShell() });
 const projectSheet = new ProjectSheet();
 /** Move History entries (and what was made from them) to a project picked in the sheet. */
 /** Batch 33: presets that render at a fraction of the size and upscale in the graph (LTX-2.5: half, then 2x). */
@@ -151,11 +152,16 @@ const refSources = new Map(); // ref value ("subfolder/name.png") -> history id
 // kept alive between toggles. Batch 5: the workflow dropdown is hidden while it
 // is shown, it opens the selected preset's graph, and it switches straight
 // over to / from History (one or the other, never both).
+// The frame (ui/shell.js) is made further down; until then nothing paints it.
+let shell = null;
+// Nodes is one line inside Settings (ui/settings-sheet.js shows this button there).
+const nodesBtn = h('button.btn.st-nodes', { type: 'button', id: 'btn-canvas', 'aria-pressed': 'false', 'aria-controls': 'node-view', title: 'Node view (ComfyUI canvas)' },
+  h('i.i.i-nodes', { 'aria-hidden': 'true' }), h('span', {}, h('b', {}, 'Open the node view'), h('small', {}, "ComfyUI's own graph for the preset on the form.")), h('i.i.i-chevron-right', { 'aria-hidden': 'true' }));
 const nodeView = new NodeView({
-  button: $('#btn-canvas'), host: $('#node-view'),
+  button: nodesBtn, host: $('#node-view'),
   graph: () => (current?.ok && current.workflow ? { id: current.id, label: current.label, workflow: current.workflow } : null),
   beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (builds3d.on) builds3d.close(true); if (editsView.on) await leaveEdits(); },
-  onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
 });
 // Batch 40: warm up the hidden ComfyUI frame after the app has loaded, so Nodes opens fast.
 // Tablet: always. Phone: only on Wi-Fi without Data Saver (the download is several MB).
@@ -294,7 +300,7 @@ const viewer = new Viewer({
   // Batch 19: a result of a Claude workflow that is not saved yet -> Save workflow as preset.
   claudeUnsaved: (it) => !!it?.meta?.claudeGraph?.graph && !claudeSaved(it.meta.claudeGraph.key),
   onSaveWorkflow: (it) => saveClaudeWorkflow(it.meta.claudeGraph),
-  onTag: (tag) => { if (!historyView.on) $('#btn-history').click(); historyView.searchTag(tag); },
+  onTag: (tag) => { (historyView.on ? Promise.resolve() : openFiles()).then(() => historyView.searchTag(tag)); },
   // Trash in the viewer: this one picture, from the PC (History entries hold one picture each).
   onSendToEditor: (it) => editsView.send(it.image, { historyId: it.historyId }),
   onDelete: async (it) => {
@@ -316,9 +322,9 @@ const postersSent = new Set();
 modelThumbs.onPoster = (f, blob) => { const k = `${f.subfolder || ''}/${f.filename}`; if (postersSent.has(k) || (f.type || 'output') !== 'output') return; postersSent.add(k); api.uploadPoster(f, blob).catch(() => {}); };
 // History (batch 5): a top bar toggle like the node view; the top bar stays put.
 const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (f, meta) => openFile(f, meta), {
-  modelThumbs, browse: (list, i) => browse(list, i), host: $('#history-host'), button: $('#btn-history'),
+  modelThumbs, browse: (list, i) => browse(list, i), host: $('#history-host'),
   onOpenEdit: async (id) => { await leaveHistory(); await editsView.open({ replace: true }); await editsView.openEdit(id); },
-  onChange: () => { picker.close(); paintThumbs(); },
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
   // Batch 9: model names for History search / filters / stats (old ids map to today's presets).
   labelOf: (id) => labelOf(id),
   // Batch 11: selection bar "Move to project".
@@ -327,22 +333,32 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   onScopeDeleted: () => loadProjects().catch(() => {}).then(() => projectChip.paint()),
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
-$('#btn-history').addEventListener('click', async () => {
-  if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
-  // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
+/**
+ * Open Files under the top bar. mode 'library' (default): the open section's own kind
+ * (pictures in Image, clips in Video, songs in Music, models in 3D). mode 'project':
+ * everything, of every kind, with the project being worked in opened.
+ */
+let filesMode = 'library';
+async function openFiles({ mode = 'library' } = {}) {
+  filesMode = mode;
+  const sec = sectionByKey(section);
+  const p = mode === 'project' ? getCurrentProject() : null;
+  historyView.setScope({ kind: mode === 'project' ? null : sec.type, title: mode === 'project' ? (p ? projectLabel(p) : 'Not in a project') : sec.pages.find(([k]) => k === 'library')[1], openKey: p });
+  if (historyView.on) { historyView.render(); paintShell(); return; }
+  // Switching over from another page: take over its Back entry instead of stacking a new one.
   const replace = nodeView.on || loraManager.on || builds3d.on || editsView.on;
   if (editsView.on) await leaveEdits();
   await leaveSettings();
   if (nodeView.on) nodeView.hide(true);
   if (loraManager.on) loraManager.close(true);
   if (builds3d.on) builds3d.close(true);
-  historyView.open({ replace });
-});
+  await historyView.open({ replace });
+}
 
 // ---- Batch 31: the LoRA Manager (top bar toggle like Files) ---------------------------
 const loraManager = new LoraManager({
-  host: $('#lora-host'), button: $('#btn-lora'), toast: (m, ms) => toast(m, ms),
-  onChange: () => { picker.close(); paintThumbs(); pollTraining(); topMenu?.paint(); },
+  host: $('#lora-host'), toast: (m, ms) => toast(m, ms),
+  onChange: () => { picker.close(); paintThumbs(); pollTraining(); paintShell(); },
   onLorasChanged: () => loraRow.setWorkflow(current),
   claudeOn: () => claudeOn(),
   // batch 32: training pictures from ComfyUI's results (several at once)
@@ -364,12 +380,11 @@ async function openLoras(o = {}) {
   if (editsView.on) { await leaveEdits(); replace = true; }
   await loraManager.open({ ...o, replace });
 }
-$('#btn-lora').addEventListener('click', () => (loraManager.on ? loraManager.close() : openLoras()));
 
 // ---- COMFY-617: 3D builds: one item of a picture becomes a Blender model --------------
 const builds3d = new Builds3D({
-  host: $('#build3d-host'), button: $('#btn-build3d'),
-  onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  host: $('#build3d-host'),
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
   fromComfy: (onPick) => outputPicker.open({ session: sessionImages, onPick }),
   chooseFolder: () => driveSheet.choose('3d'), rememberFolder: (folder) => rememberFolder('3d', folder),
   claude: () => claudeStatus,
@@ -385,12 +400,11 @@ async function openBuilds3d({ picture = null } = {}) {
   if (editsView.on) { await leaveEdits(); replace = true; }
   await builds3d.open({ picture, replace });
 }
-$('#btn-build3d').addEventListener('click', () => (builds3d.on ? builds3d.close() : openBuilds3d()));
 
 // ---- the video editor: the Edit tab (a top bar toggle like Files) ---------------------
 const editsView = new EditsView({
-  host: $('#edit-host'), button: $('#btn-edit'),
-  onChange: () => { picker.close(); paintThumbs(); },
+  host: $('#edit-host'),
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
   openResult: (f, meta) => openFile(f, meta),
   onExported: () => { if (historyView.on) historyView.load(); },
 });
@@ -399,8 +413,9 @@ async function leaveEdits() {
   if (editsView.editor.isOpen) { editsView.backToList(); await afterBack(); }
   editsView.close(true);
 }
-$('#btn-edit').addEventListener('click', async () => {
-  if (editsView.on) { editsView.close(); return; }
+/** Open the video editor's list of edits (switching over from another page takes over its Back entry). */
+async function openEdits() {
+  if (editsView.on) return;
   let replace = false;
   await leaveSettings();
   if (historyView.on) { await leaveHistory(); replace = true; }
@@ -408,15 +423,85 @@ $('#btn-edit').addEventListener('click', async () => {
   if (loraManager.on) { loraManager.close(true); replace = true; }
   if (builds3d.on) { builds3d.close(true); replace = true; }
   await editsView.open({ replace });
+}
+
+// ---- The frame: four sections, their pages, the project card (ui/shell.js) ------------
+// A section is what you are making (Image, Video, Music, 3D). It follows the preset on the
+// form, and picking a section puts that section's last-used preset on the form.
+let section = 'image';
+const sectionKey = (key) => `preset:${key}`;
+/** The page on screen: 'create' (the form) or the full page that covers it. */
+function activePage() {
+  if (document.body.classList.contains('settings-on')) return 'settings';
+  if (nodeView.on) return 'nodes';
+  if (historyView.on) return filesMode === 'project' ? 'project' : 'library';
+  if (loraManager.on) return 'loras';
+  if (editsView.on) return 'editor';
+  if (builds3d.on) return 'build';
+  return 'create';
+}
+function shellStatus() {
+  const n = queue.active.length;
+  if (n) return { text: n === 1 ? 'Making 1 result' : `Making ${n} results`, tone: 'busy' };
+  if (training?.running) return { text: 'Training a LoRA', tone: 'busy' };
+  if (config && config.comfyReachable === false && !comfy.connected) return { text: 'The PC is not answering', tone: 'off' };
+  return { text: 'PC ready', tone: '' };
+}
+function paintShell() {
+  if (!shell) return;
+  const p = getCurrentProject();
+  shell.paint({ section, page: activePage(), project: p ? { name: projectLabel(p, getCurrentFolder()).split(' › ').at(-1) } : null,
+    running: runningSections(queue.active.map((i) => ({ workflow: i.meta?.workflow })), workflows), status: shellStatus() });
+}
+/** Back to the form: close whichever full page is open. */
+async function goCreate() {
+  if (settingsSheet.isOpen) settingsSheet.close();
+  else if (nodeView.on) nodeView.hide();
+  else if (historyView.on) historyView.close();
+  else if (loraManager.on) loraManager.close();
+  else if (builds3d.on) builds3d.close();
+  else if (editsView.on) editsView.close();
+  else return;
+  await afterBack();
+}
+/** The form shows a preset of another section and a run holds it there (no preset switching while it runs). */
+const formElsewhere = () => !!current && sectionOfPreset(current) !== section;
+async function goPage(page) {
+  if (page === 'create') {
+    if (formElsewhere()) { if (isLocked()) return busy(); if (!pickSectionPreset(section)) return; }
+    return goCreate();
+  }
+  if (page === 'library') return openFiles();
+  if (page === 'loras') return loraManager.on ? null : openLoras();
+  if (page === 'editor') return openEdits();
+  if (page === 'build') return builds3d.on ? null : openBuilds3d();
+}
+/** Put the section's preset on the form (the one last used there). false: it has none that can run. */
+function pickSectionPreset(key) {
+  // first choice: the one last used there; else the first in the order the list shows them
+  const listed = pickerLayout(workflows).flatMap((l) => [...l.subs.flatMap((x) => x.rows), ...l.rows]);
+  const w = sectionPreset(listed, key, localStorage.getItem(sectionKey(key)), usable);
+  if (!w) { toast(`No ${sectionByKey(key).label} preset is installed yet`, 5000); return false; }
+  selectPreset(w.id);
+  return true;
+}
+async function goSection(key) {
+  if (key === section && activePage() === 'create') return;
+  const had = current && sectionOfPreset(current) === key;
+  section = key;
+  picker.close();
+  // While a run holds the form on another section's preset, the section opens on its library.
+  if (!had && (isLocked() || !pickSectionPreset(key))) { paintShell(); return openFiles(); }
+  paintShell();
+  await goCreate();
+}
+shell = new Shell({
+  rail: $('#rail'), bnav: $('#bnav'), topbar: $('.topbar'), settings: $('#btn-settings'),
+  onSection: (key) => goSection(key), onPage: (page) => goPage(page),
+  onProject: () => openFiles({ mode: 'project' }),
+  onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on && filesMode === 'project') openFiles({ mode: 'project' }); },
 });
-// The three lines: Nodes, LoRAs, 3D builds, Settings.
-let topMenu = null;
-topMenu = new TopMenu($('#btn-menu'), [
-  { id: 'nodes', icon: 'i-nodes', label: 'Nodes', hidden: () => getComputedStyle($('#btn-canvas')).display === 'none', on: () => nodeView.on, open: () => $('#btn-canvas').click(), close: () => $('#btn-canvas').click() },
-  { id: 'loras', icon: 'i-lora-stack', label: 'LoRAs', on: () => loraManager.on, open: () => $('#btn-lora').click(), close: () => $('#btn-lora').click() },
-  { id: 'build3d', icon: 'i-box', label: '3D builds', on: () => builds3d.on, open: () => $('#btn-build3d').click(), close: () => $('#btn-build3d').click() },
-  { id: 'settings', icon: 'i-settings', label: 'Settings', on: () => document.body.classList.contains('settings-on'), open: () => $('#btn-settings').click(), close: () => settingsSheet.close() },
-]);
+queue.addEventListener('change', (() => { let n = -1; return () => { if (queue.active.length !== n) { n = queue.active.length; paintShell(); } }; })());
 
 // The graphics card is shared: while a LoRA trains, a banner says so and Run explains
 // why it waits instead of failing (ComfyUI would run out of memory next to AI Toolkit).
@@ -681,6 +766,8 @@ const picker = new WorkflowPicker({
   onEditGraph: async (w, patch) => { try { const g = await api.updateGraphPreset(w.graph.id, patch); toast(`Saved "${g.name}"`); await loadWorkflows(current?.id, { fresh: false }); } catch (e) { toast(e.message, 6000); } },
   onDelete: async (w) => { try { await api.deleteGraphPreset(w.graph.id); toast(`Deleted "${w.label}"`); await loadWorkflows(current?.id === w.id ? undefined : current?.id); } catch (e) { toast(e.message, 6000); } },
 });
+// The list shows the open section's presets; a search still finds every preset, and picking one goes to its section.
+picker.scope = (w) => sectionOfPreset(w) === section;
 const usable = isUsable;
 // remember: true only when keepId is a real user choice (just imported / saved).
 // Otherwise nothing is written: the remembered pick stays what the user last
@@ -760,6 +847,14 @@ function selectPreset(id, { remember = true } = {}) {
   importSheet.setKinds(kinds);
   $('#btn-attach').hidden = !kinds.size;
   paintClaudeBar(); // batch 19: the Save bar belongs to a Claude workflow on the form
+  // The section follows the preset on the form, and remembers it as its own last pick.
+  if (current) {
+    const was = section;
+    section = sectionOfPreset(current);
+    if (remember && !current.oneOff && !panel.held?.()) localStorage.setItem(sectionKey(section), current.id);
+    if (section !== was && historyView.on && filesMode === 'library') openFiles();
+  }
+  paintShell();
 }
 
 // ---- GPU sharing with Ollama ---------------------------------------------------
@@ -1156,7 +1251,7 @@ function banner(text) { const b = $('#banner'); b.textContent = text || ''; b.hi
 // gets the "ComfyUI isn't running" card with Launch ComfyUI (ui/comfy-launch.js).
 const launchOverlay = new LaunchOverlay({
   onReady: async () => { await loadWorkflows(current?.id, { fresh: true }); comfy.reconnectNow({ force: true }); },
-  onFiles: () => { if (!historyView.on) $('#btn-history').click(); },
+  onFiles: () => { if (!historyView.on) openFiles(); },
 });
 /** Is ComfyUI answering? If not, the Launch card instead of the "retrying" banner. */
 async function checkComfy() {
@@ -1230,8 +1325,8 @@ const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); i
 document.body.classList.add('kid-pending');
 ask('kid', async () => { const s = await api.getKidSafe(); setKidMode(s?.device?.kid); document.body.classList.remove('kid-pending'); }).catch(() => {});
 const settingsSheet = new SettingsSheet({
-  button: $('#btn-settings'), host: $('#settings-host'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
-  onShow: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  button: $('#btn-settings'), host: $('#settings-host'), nodes: nodesBtn, onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
+  onShow: () => { picker.close(); paintThumbs(); paintShell(); },
   // true: a section was open, and Settings takes over its Back entry
   leave: async () => {
     let had = false;
@@ -1259,7 +1354,7 @@ const chatSheet = new ChatSheet();
 // a picture, text or a control. claudeHost() picks that bar; a watcher moves
 // the one button there whenever a screen opens or closes.
 const claudeFab = h('button.btn.icon.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(20));
-$('#btn-history').before(claudeFab);
+$('#btn-settings').before(claudeFab);
 const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
 /** Where the button goes now: { bar, before } (insert before that child), or null = nowhere (hidden). */
 function claudeHost() {
@@ -1274,7 +1369,8 @@ function claudeHost() {
     const spacer = bar.querySelector(':scope > .spacer');
     return { bar, before: spacer ? spacer.nextElementSibling : null };
   }
-  return { bar: $('.topbar'), before: $('#btn-history') };
+  const bar = $('.topbar'); // before Settings (narrow) or the page tabs; at the end on a wide screen
+  return { bar, before: bar.querySelector(':scope > #btn-settings, :scope > #pages') };
 }
 function placeClaude() {
   const host = claudeOn() ? claudeHost() : null;
@@ -2016,5 +2112,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { nodesBtn, openFiles, goSection, goPage, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

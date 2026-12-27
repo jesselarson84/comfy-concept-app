@@ -13,9 +13,12 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/editor-icons.css">
   <link rel="stylesheet" href="/editor.css">
+  <link rel="stylesheet" href="/shell.css">
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
+  <!-- The frame (ui/shell.js): the rail on a wide screen; the section bar at the bottom on a narrow one -->
+  <aside id="rail" class="rail" aria-label="Sections and project"></aside>
   <div id="app">
     <header class="topbar">
       <!-- Workflow picker: ComfyUI's right-click "AI Workflow" menu (3D / Image / Video / Audio) plus My presets -->
@@ -25,20 +28,9 @@
       </button>
       <!-- Save as preset (node view only): the canvas graph into a picker section (ui/save-preset.js) -->
       <button id="btn-save-graph" class="btn save-graph" type="button" aria-label="Save as preset" title="Save as preset"><i class="i i-save"></i><span>Save preset</span></button>
-      <!-- Node view toggle: ComfyUI's graph in the app (ui/node-view.js); pressed = node view shown -->
-      <button id="btn-canvas" class="btn icon toggle-btn menu-item" type="button" aria-pressed="false" aria-controls="node-view" aria-label="Node view (ComfyUI canvas)" title="Node view (ComfyUI canvas)"><i class="i i-nodes"></i></button>
-      <!-- Files toggle (batch 5 History; batch 13 renamed it Files): like the node view, it swaps what is under the top bar -->
-      <button id="btn-history" class="btn icon toggle-btn" type="button" aria-pressed="false" aria-controls="history-host" aria-label="Files" title="Files"><i class="i i-folder"></i></button>
-      <!-- The video editor: the Edit tab (ui/editor/); a toggle like Files -->
-      <button id="btn-edit" class="btn icon toggle-btn" type="button" aria-pressed="false" aria-controls="edit-host" aria-label="Edit" title="Edit"><i class="i i-film-edit"></i></button>
-      <!-- Batch 31: the LoRA Manager (ui/lora-manager.js): Library, Train, overnight Queue; a toggle like Files -->
-      <button id="btn-lora" class="btn icon toggle-btn menu-item" type="button" aria-pressed="false" aria-controls="lora-host" aria-label="LoRAs" title="LoRAs"><i class="i i-lora-stack"></i></button>
-      <!-- COMFY-617: 3D builds (ui/builds3d.js): one item of a picture becomes a Blender model -->
-      <button id="btn-build3d" class="btn icon toggle-btn menu-item" type="button" aria-pressed="false" aria-controls="build3d-host" aria-label="3D builds" title="3D builds"><i class="i i-box"></i></button>
-      <!-- Batch 16: Settings (Claude: on/off, API key on the PC, monthly limit, default model; ui/settings-sheet.js) -->
-      <button id="btn-settings" class="btn icon menu-item" tabindex="-1" type="button" aria-label="Settings" title="Settings"><i class="i i-settings"></i></button>
-      <!-- Nodes, LoRAs and Settings: the three lines menu (ui/top-menu.js) -->
-      <button id="btn-menu" class="btn icon toggle-btn" type="button" aria-haspopup="menu" aria-pressed="false" aria-label="Menu" title="Menu"><i class="i i-menu"></i></button>
+      <!-- Settings: in the top bar on a narrow screen, at the foot of the rail on a wide one (ui/shell.js moves it).
+           Nodes is a line inside Settings; Library, LoRAs, the editor and 3D builds are pages of their section. -->
+      <button id="btn-settings" class="btn icon" type="button" aria-label="Settings" title="Settings"><i class="i i-settings"></i><span class="lbl">Settings</span></button>
     </header>
     <section id="history-host" class="history-host" aria-label="Files" hidden></section>
     <section id="lora-host" class="history-host lora-host" aria-label="LoRAs" hidden></section>
@@ -157,6 +149,7 @@
       <button id="btn-edit-update" class="btn edit-update" type="button" hidden><i class="i i-check"></i><span id="edit-update-label">Update job</span></button>
     </footer>
   </div>
+  <nav id="bnav" class="bnav" aria-label="Sections"></nav>
   <!-- Short messages (ui/dom.js toast). Here from the start: a screen reader only reads out what changes in a status it knows. -->
   <div id="toast" role="status" aria-live="polite"></div>
 </body>

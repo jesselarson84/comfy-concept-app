@@ -496,7 +496,7 @@ It uses **Opus 5.6** through the **Anthropic API**, which is billed separately f
 - [ ] **Buy credits** on the console's Billing page. Requests stop when they run out.
 - [ ] Make a **separate Workspace** for this app and give it a **monthly spend limit**. This is your backstop.
 - [ ] Create an **API key in that Workspace** and copy it (it starts with `sk-ant-`).
-- [ ] In the app: **Settings** (in the three-lines menu, top right) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
+- [ ] In the app: **Settings** (the gear: top right on a phone, bottom of the left rail on a tablet or PC) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
   - The key is stored only on the PC, in `data\claude-key.json` (git-ignored). The phone never sees it.
   - Alternatively, set the `ANTHROPIC_API_KEY` environment variable on the PC before starting the app.
 - [ ] Set the app's **Monthly limit** in the same card (default **$50**). The app adds up the real cost of each request and pauses Claude for the rest of the month once the limit is reached.
@@ -533,7 +533,7 @@ Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). I
 
 ## 11. LoRA training (AI Toolkit)
 
-The **LoRA Manager** (**LoRAs** in the three-lines menu, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word; every LoRA has an ⓘ card (`app/js/lib/lora-info.js`: add one when you install a new LoRA). Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (the **LoRAs** page of the **Image** section, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word; every LoRA has an ⓘ card (`app/js/lib/lora-info.js`: add one when you install a new LoRA). Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
