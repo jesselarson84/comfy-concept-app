@@ -7,7 +7,7 @@
 //
 //   <build>/work/model/   in/ (picture, views, outlines), build.py, spec.json, r/ (the last round), good/ (the last that worked)
 //
-// Who does the talking: the API (Build it now, API credit) or Claude Code on this PC (Build on my plan; plan.js).
+// Who does the talking: the API (API Build, API credit) or Claude Code on this PC (PC Build; plan.js).
 // Both get the same instructions, pictures and tools.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
@@ -196,7 +196,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
   async function work({ dir, b, change, plan = false, signal, progress, spent = () => {} }) {
     const t0 = now();
     ready({ plan });
-    progress({ stage: 0, label: 'Studying the picture and views', frac: 0.03 });
+    progress({ stage: 0, label: 'Studying the picture and views', phase: 0 });
     const scriptThere = fs.existsSync(path.join(dir, 'work/model/final/build.py'));
     if (change && !scriptThere) throw plain('The script of this model is not on the PC any more. Build it again first.');
     const { W, spec, metres } = await prepare(dir, b, { keep: !!change, signal });
@@ -227,12 +227,13 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
       const closeups = (Array.isArray(input.closeups) ? input.closeups : []).filter((c) => nums(c?.at, 3) && nums(c?.from, 3) && c.from.some((v) => v) && c.width > 0).slice(0, 3);
       fs.writeFileSync(path.join(W, 'build.py'), script); fs.writeFileSync(path.join(W, 'spec.json'), JSON.stringify({ ...spec, allow, closeups }));
       tries++;
-      progress({ stage: round ? 2 : 1, round: round + 1, label: `Round ${round + 1}: Blender is building it`, frac: 0.2 + 0.7 * (round / rounds) });
+      progress({ stage: round ? 2 : 1, round: round + 1, label: `Round ${round + 1}: Blender is building it`, phase: 2 * round + 1 });
       const r = await oneRound(W, { signal });
+      if (!r.ok) progress({ label: `Round ${round + 1}: Claude corrects the script` });
       if (!r.ok) return { err: `The script did not work: ${r.error}\nThis did not count as a round. The script is kept as you sent it; correct it with edits.` };
       round++; worked = true; keepGood(W, r);
       if (!change) fs.copyFileSync(path.join(W, 'r/q1.png'), path.join(dir, 'render.png')); // a finished model keeps its picture until the change is done
-      progress({ stage: 2, round, rendered: true, label: `Round ${round}: Claude compares it`, frac: 0.2 + 0.7 * (round / rounds) });
+      progress({ stage: 2, round, rendered: true, label: `Round ${round}: Claude compares it`, phase: 2 * round });
       const content = [{ type: 'text', text: `Round ${round} of ${rounds}.\n${told(r, spec, metres)}` }];
       content.push(...await show('The original picture, and the model from the corner the picture was taken from and from the opposite one:', 'see/corner.jpg', 1700), ...await show('Beside the views:', 'see/round0.jpg'), picture(await jpg('see/round1.jpg', 1500)));
       for (let i = 0; i < closeups.length; i++) content.push(...await show(`Close-up ${i + 1}:`, `see/near${i}.jpg`, 1000));
@@ -279,7 +280,7 @@ export function createBlender({ cfg, claude, env = process.env, log = () => {}, 
     }
     if (!worked) throw plain('Claude did not get a working model out of this one. Look at the views again, then build it again.');
     if (signal?.aborted) throw new Error('stopped');
-    progress({ stage: 3, label: 'Saving the model', frac: 0.96 });
+    progress({ stage: 3, label: 'Saving the model', frac: 0.97 });
     return { ...handOver(dir, W, notes), costUsd: cost, seconds: Math.round((now() - t0) / 1000) };
   }
 

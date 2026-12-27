@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { VIEWS, FORMATS, cleanBox, cleanFields, progressOf } from '../app/js/lib/build3d.js';
+import { VIEWS, FORMATS, MAX_ROUNDS, TIMES, cleanBox, cleanFields, progressOf, timesFrom, timesOf } from '../app/js/lib/build3d.js';
 import { driveRoot, resolveDriveFolder, relDriveFolder, openUnique } from './drive.js';
 
 const ID = /^b3[a-z0-9]{10}$/;
@@ -80,7 +80,7 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
   function summary(b) {
     const v = view(b), has = (n) => (v.files[n] ? n : null);
     return { id: b.id, name: b.name, step: b.step, error: b.error || '', job: b.job, height: b.height, model: b.model ? { parts: b.model.parts } : null, updatedAt: b.updatedAt,
-      thumb: (b.step === 'model' && has('render.png')) || has('whole.png') || has(b.pictureFile), files: v.files, progress: progressOf(b) };
+      thumb: (b.step === 'model' && has('render.png')) || has('whole.png') || has(b.pictureFile), files: v.files, progress: progressOf(b, now()) };
   }
   function ids() { try { return fs.readdirSync(root).filter((n) => ID.test(n)); } catch { return []; } }
   const list = () => ({ builds: ids().map(read).filter(Boolean).map(summary).sort((a, b) => b.updatedAt - a.updatedAt) });
@@ -186,6 +186,15 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
     return view(save(b));
   }
 
+  /** What earlier builds on this PC took, for the bar: { build: [...], change: [...] }, the last ten of each. */
+  const timesFile = path.join(root, 'times.json');
+  function took() { try { const t = JSON.parse(fs.readFileSync(timesFile, 'utf8')); return { build: t.build || [], change: t.change || [] }; } catch { return { build: [], change: [] }; } }
+  function remember(kind, t) {
+    if (!t) return;
+    const all = took(); all[kind] = [...all[kind], t].slice(-10);
+    try { fs.writeFileSync(timesFile, JSON.stringify(all)); } catch (e) { log(`builds3d: times: ${e.message}`); }
+  }
+
   /** change: null = build it from the views; a text = change the finished model. */
   function build(id, { text, plan: own } = {}, changing = false) {
     const b = get(id), plan = own === true, change = changing ? line(text, 600) : '';
@@ -193,13 +202,21 @@ export function createBuilds3d({ dataDir, pipeline, blender, askClaude, fetchPic
     if (changing && !b.model) throw bad(409, 'There is no finished model yet');
     if (!changing && !VIEWS.every((v) => b.views[v])) throw bad(409, 'The six views are not all there yet');
     blender.ready({ plan });
+    const kind = change ? 'change' : 'build';
     return start(b, 'build', async (ctx) => {
+      const marks = [];
       const before = b.costUsd || 0;
       const spent = (usd) => { b.costUsd = before + usd; };
-      const r = await blender.build({ ...ctx, change, plan, spent, progress: (p) => { if (p.costUsd !== undefined) spent(p.costUsd); ctx.progress(p); } });
+      const r = await blender.build({ ...ctx, change, plan, spent, progress: (p) => {
+        if (p.costUsd !== undefined) spent(p.costUsd);
+        const next = p.phase !== undefined && p.phase !== marks.at(-1)?.[0]; // a script that failed is run again in the same phase
+        if (next) marks.push([p.phase, now()]);
+        ctx.progress(next ? { ...p, phaseAt: now() } : p);
+      } });
+      remember(kind, timesFrom(marks, now()));
       finish(b, { ...r, by: plan ? 'plan' : 'app' });
       if (change) b.model.changes = [...(b.model.changes || []), change].slice(-10);
-    }, { stage: 0, round: 0, costUsd: 0, plan, ...(change ? { change } : {}) });
+    }, { stage: 0, round: 0, phase: 0, costUsd: 0, plan, times: timesOf(TIMES[kind], took()[kind]), maxRounds: change ? 3 : MAX_ROUNDS, ...(change ? { change } : {}) });
   }
   function finish(b, r) {
     const height = b.model?.changes ? { changes: b.model.changes } : {};

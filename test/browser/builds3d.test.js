@@ -44,6 +44,7 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     await p.waitForSelector('[data-act="b3-remake"]');
     await p.click('[data-act="b3-views"]'); await p.waitForSelector('[data-act="b3-accept"]'); assert.ok(await wide() <= 0);
     await p.click('[data-act="b3-accept"]'); await p.click(`[data-act="${name === 'phone' ? 'b3-plan' : 'b3-build'}"]`);
+    await p.waitForFunction(() => /^\d+%$/.test(document.querySelector('.b3-pct')?.textContent) && /left$/.test(document.querySelector('.b3-left').textContent));
     await p.waitForSelector('[data-act="b3-export"]'); assert.ok(await wide() <= 0);
     await p.waitForSelector('.b3-stage[data-state="ready"]');
     assert.match(await p.locator('.b3-stats').textContent(), name === 'phone' ? /\d vertices · \d+ triangles/ : /^4 vertices · 1 faces · 100% quads$/);
@@ -55,7 +56,7 @@ for (const [name, viewport] of [['tablet', { width: 1280, height: 800 }], ['phon
     assert.ok((await p.locator('.b3-fullview .b3-stage').boundingBox()).width >= viewport.width - 1);
     await p.evaluate(() => window.conceptApp.builds3d.paint()); assert.equal(await p.locator('.b3-fullview .b3-stage').count(), 1); // a repaint behind it leaves it full screen
     await p.goBack(); await p.waitForSelector('.b3-slot .b3-stage canvas'); assert.ok(await wide() <= 0);
-    await p.click('[data-act="b3-ask"]'); assert.equal(await p.locator('.b3-cl .lb-chip.on').textContent(), name === 'phone' ? 'My plan' : 'API credit'); await p.click('[data-act="b3-ask"]');
+    await p.click('[data-act="b3-ask"]'); assert.equal(await p.locator('.b3-cl .lb-chip.on').textContent(), name === 'phone' ? 'PC Build' : 'API Build'); await p.click('[data-act="b3-ask"]');
     await p.click('.lb-chip[data-format="fbx"]'); await p.click('[data-act="b3-export"]');
     await p.waitForSelector('.drive-sheet .df-crumb.on');
     if (!(await p.locator('.drive-sheet [data-folder="Props"]').count())) await p.locator('.df-crumb').first().click();

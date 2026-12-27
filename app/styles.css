@@ -1993,6 +1993,7 @@ button.lb-seg:disabled { cursor: default; }
 .b3-size .lt-seg { height: 46px; box-sizing: border-box; }
 .b3-model { background: radial-gradient(circle at 50% 38%, #4b4e55, #232427 75%); }
 .b3-modelpage { margin-top: 10px; }
+.b3-sofar { font-size: 13.5px; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .b3-slot, .b3-slot .b3-stage { height: min(620px, 60dvh); }
 .b3-fullview .b3-stage { flex: 1; min-height: 0; border-radius: 0; }
 .b3-fullview .b3-full { display: none; }

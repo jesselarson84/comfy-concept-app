@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startStack, ROOT } from './helpers.js';
 import { createMock3d } from '../mock-builds3d.js';
-import { cleanBox, cleanFields, heightMetres, heightText, nameOf, progressOf, VIEWS } from '../../app/js/lib/build3d.js';
+import { cleanBox, cleanFields, heightMetres, heightText, nameOf, progressOf, buildAt, leftText, timesFrom, timesOf, TIMES, VIEWS } from '../../app/js/lib/build3d.js';
 import { createBuilds3d } from '../../server/builds3d.js';
 import { createPipeline, cropBox, hiddenText } from '../../server/builds3d/pipeline.js';
 import { createBlender, applyEdits, MAX_USD } from '../../server/builds3d/blender.js';
@@ -19,6 +19,20 @@ const wait = async (fn, ms = 5000) => { for (const end = Date.now() + ms; Date.n
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const NEW = { picture: { filename: 'a.png' }, box: { x: 0.1, y: 0.1, w: 0.5, h: 0.8 }, what: 'Wooden armchair, green', height: { value: '110', unit: 'cm' } };
 
+test('the bar of the Blender step: it moves on, never back, and learns from finished builds', () => {
+  for (const [write, look, rounds] of [[200, 90, 3], [40, 20, 1], [600, 300, 5]]) { // as usual, much faster, much slower
+    const job = { state: 'running', startedAt: 0, phase: 0, phaseAt: 0, times: TIMES.build, maxRounds: 5 }; let last = -1, t = 0;
+    for (let p = 0; p <= rounds * 2; p++) {
+      Object.assign(job, { phase: p, phaseAt: t * 1000 });
+      for (const end = t + (p === 0 ? write : p % 2 ? 15 : look); t < end; t += 5) { const { fraction, left } = buildAt(job, t * 1000); assert.ok(fraction >= last && fraction <= 0.97 && left > 0, `${p} ${t} ${fraction} ${last}`); last = fraction; }
+    }
+    if (rounds > 1) assert.ok(last > 0.75, String(last)); // done after one round: nobody could know, so the bar leaps
+  }
+  const start = buildAt({ state: 'running', startedAt: 0, times: TIMES.build, maxRounds: 5 }, 0); assert.deepEqual([start.fraction, leftText(start.left)], [0, 'about 9 min left']);
+  assert.deepEqual([buildAt({ state: 'running', frac: 0.4 }, 5).fraction, buildAt({ state: 'waiting', times: TIMES.build }, 5).fraction, leftText(null), leftText(20)], [0.4, 0, '', 'less than a minute left']);
+  const took = timesFrom([[0, 0], [1, 100000], [2, 110000], [3, 170000], [4, 190000]], 230000); assert.deepEqual(took, { write: 100, blender: 15, compare: 50, rounds: 2 });
+  assert.equal(timesFrom([[0, 0], [1, 5000]], 9000), null); assert.deepEqual(timesOf(TIMES.build, [took]), { write: 150, blender: 15, compare: 70, rounds: 2.5 });
+});
 test('the shared rules: box, height, name, progress', () => {
   assert.deepEqual(cleanBox({ x: 0.8, y: 0.9, w: -0.5, h: 0.4 }), { x: 0.3, y: 0.9, w: 0.5, h: 0.1 });
   assert.equal(cleanBox({ x: 0.1, y: 0.1, w: 0.01, h: 0.5 }), null);
@@ -51,7 +65,7 @@ test('a build goes through its five steps and is exported to Drive, never over a
   await go(id, 'accept'); await go(id, 'build'); b = await until(id, 'model');
   await go(id, 'change', { text: 'plain legs', plan: true }); b = await until(id, 'model'); assert.deepEqual([b.model.by, b.model.changes], ['plan', ['plain legs']]);
   await go(id, 'views', { only: 'top' }); b = await until(id, 'model'); // one view again leaves the finished model on the screen
-  assert.equal(b.model.parts, 28); assert.equal(Math.round(b.costUsd * 100), 256);
+  assert.equal(b.model.parts, 28); assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'builds3d/times.json'), 'utf8')).build.length, 1); assert.equal(Math.round(b.costUsd * 100), 256);
   const want = { folder: 'Props', formats: ['blend', 'glb'] };
   assert.deepEqual((await go(id, 'export', want)).names, ['Wooden armchair.blend', 'Wooden armchair.glb']);
   assert.deepEqual((await go(id, 'export', want)).names, ['Wooden armchair (2).blend', 'Wooden armchair (2).glb']);

@@ -39,7 +39,7 @@ export function createMock3d(pics, { stepMs = 20 } = {}) {
       calls.push([plan ? 'build on plan' : 'build', change || '']);
       for (let stage = 0; stage < 4; stage++) {
         if (stage === 2) put(dir, 'render.png', 'render');
-        progress({ stage, round: stage === 2 ? 3 : 0, rendered: stage >= 2, frac: 0.2 + stage * 0.2, costUsd: plan ? 0 : 0.6 * (stage + 1) + 0.14 }); await sleep(stepMs, signal);
+        progress({ stage, round: stage === 2 ? 3 : 0, rendered: stage >= 2, phase: [0, 1, 6, 6][stage], costUsd: plan ? 0 : 0.6 * (stage + 1) + 0.14 }); await sleep(stepMs, signal);
       }
       put(dir, 'render.png', 'render'); put(dir, 'model.glb', 'model.glb');
       if (pics['model.edges'] && !plan) put(dir, 'model.edges'); // on the plan without it, like a model from before it existed

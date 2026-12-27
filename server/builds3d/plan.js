@@ -73,7 +73,7 @@ export async function onPlan({ exe, dir, system, tools, content, call, signal, t
     if (m.type === 'result') { done = m; log(`builds3d: Claude Code ended: ${m.subtype}, ${m.num_turns} turns, ${Math.round((m.duration_ms || 0) / 1000)} s`); }
     if (m.type === 'system' && m.subtype === 'init') log(`builds3d: Claude Code started: ${m.model}, key source ${m.apiKeySource}, tools ${(m.tools || []).join(' ')}`);
     // An API key saved in Claude Code would be billed. That is not what the button says, so it does not run.
-    if (m.type === 'system' && m.subtype === 'init' && /key/i.test(m.apiKeySource || '')) { wrong = plain('Claude Code on the PC is signed in with an API key, not with your Claude plan. Sign in with the plan there, or use Build it now.'); own.abort(); }
+    if (m.type === 'system' && m.subtype === 'init' && /key/i.test(m.apiKeySource || '')) { wrong = plain('Claude Code on the PC is signed in with an API key, not with your Claude plan. Sign in with the plan there, or use API Build.'); own.abort(); }
   };
   try {
     fs.writeFileSync(path.join(dir, 'system.md'), system);

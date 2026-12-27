@@ -65,10 +65,46 @@ export function cleanFields(p = {}) {
 export const clock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const money = (usd) => `$${(Number(usd) || 0).toFixed(2)}`;
 
+/** How long the parts of the Blender step take, in seconds, until this PC has finished builds to go by: writing the first script, one run in
+ *  Blender, one look at it with the corrections, and how many rounds Claude needs. A change to a finished model is shorter. */
+export const TIMES = { build: { write: 200, blender: 15, compare: 90, rounds: 3 }, change: { write: 70, blender: 15, compare: 45, rounds: 1.5 } };
+
+/** The usual times and those of earlier builds ([{ write, blender, compare, rounds }]) together: the more builds, the more they count. */
+export function timesOf(usual, earlier = []) {
+  const all = [usual, ...earlier.slice(-10)];
+  return Object.fromEntries(Object.keys(usual).map((k) => [k, all.reduce((n, t) => n + t[k], 0) / all.length]));
+}
+
+/** What one build took: marks is [[phase, ms], ...], the moment each phase began. Phase 0 is writing the script, 1 and 2 are round 1 in Blender
+ *  and Claude's look at it, 3 and 4 round 2, and so on. null: it never got to a round. */
+export function timesFrom(marks, end) {
+  const took = marks.map(([p, at], i) => [p, ((marks[i + 1]?.[1] ?? end) - at) / 1000]);
+  const mean = (a) => a.reduce((n, [, s]) => n + s, 0) / a.length, runs = took.filter(([p]) => p % 2), looks = took.filter(([p]) => p && p % 2 === 0);
+  return runs.length && looks.length && took[0][0] === 0 ? { write: took[0][1], blender: mean(runs), compare: mean(looks), rounds: looks.length } : null;
+}
+
+/** How far a Blender step is: { fraction, left (seconds) }. It moves on with the clock inside a phase, but never past the end of it, and never back:
+ *  how many rounds Claude needs is only known when it stops. */
+export function buildAt(job, now) {
+  const t = job?.times;
+  if (!t || job.state === 'waiting') return { fraction: job?.frac || 0, left: null };
+  const phase = job.phase || 0, spent = Math.max(0, now - (job.phaseAt ?? job.startedAt ?? now)) / 1000, one = t.blender + t.compare;
+  const usual = (p) => (p === 0 ? t.write : p % 2 ? t.blender : t.compare);
+  /** from the start of phase p to the end of the build */
+  const toGo = (p) => (p === 0 ? t.write + t.rounds * one : (p % 2 ? one : t.compare) + Math.max(0, t.rounds - Math.ceil(p / 2)) * one);
+  let at = 0;
+  const share = (p) => (1 - at) * Math.min(Math.ceil(p / 2) >= job.maxRounds ? 0.95 : 0.7, usual(p) / toGo(p));
+  for (let p = 0; p < phase; p++) at += share(p);
+  const x = spent / usual(phase), done = x < 0.8 ? x : 1 - 0.2 * Math.exp((0.8 - x) / 0.4); // slower and slower when it takes longer than usual
+  return { fraction: Math.max(job.frac || 0, Math.min(0.97, at + share(phase) * done)), left: toGo(phase) - usual(phase) * done };
+}
+/** "about 4 min left" */
+export const leftText = (s) => (s === null ? '' : s < 50 ? 'less than a minute left' : `about ${Math.max(1, Math.round(s / 60))} min left`);
+
 /** Where a build stands: { who: 'pc' | 'you', label, fraction } for its thin bar in the list. */
-export function progressOf(b) {
+export function progressOf(b, now = Date.now()) {
   const at = Math.max(0, STEPS.indexOf(b.step));
-  if (b.job) return { who: 'pc', label: b.job.state === 'waiting' ? 'Waiting for the PC' : 'The PC is working', fraction: Math.min(0.97, (at + 0.2 + 0.6 * (b.job.frac || 0)) / 5) };
+  if (b.job) return { who: 'pc', label: b.job.state === 'waiting' ? 'Waiting for the PC' : 'The PC is working', fraction: Math.min(0.97, (at + 0.2 + 0.6 * buildAt(b.job, now).fraction) / 5) };
   if (b.error) return { who: 'you', label: 'Needs a look', fraction: (at + 0.2) / 5 };
   if (b.step === 'model') return { who: 'you', label: 'Model ready', fraction: 1 };
   const label = { item: 'Pick the item', whole: 'Check the whole item', views: 'Check the views', blender: 'Ready to build' }[b.step] || '';

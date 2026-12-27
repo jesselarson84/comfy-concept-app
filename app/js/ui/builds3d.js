@@ -5,7 +5,7 @@
 //   item     drag a box around the item; what it is, its real height, what to get right
 //   whole    the picture next to the completed item; tell Claude what is wrong, it says what it would change
 //   views    the six flat views, each with a check mark and Remake
-//   blender  Build it now (Claude Opus 5.6, API credit) or Build on my plan (Claude Code on the PC); then its progress
+//   blender  PC Build (Claude Code on the PC, on the Claude plan) or API Build (API credit), both Claude Opus 5.6; then its progress
 //   model    turn the model, ask for a change, export it to Google Drive
 // The PC does the work and keeps the builds (server/builds3d.js), so the app may be closed meanwhile.
 // The look (steps, cards, buttons) is the LoRA builder's: the lb- and lt- classes.
@@ -17,7 +17,7 @@ import { claudeLogo, TalkInput, openFullPicture } from './claude.js';
 import { confirmDialog } from './history-view.js';
 import { ModelStage } from './model-stage.js';
 import { viewUrl } from '../comfy-client.js';
-import { STEPS, STEP_NAMES, VIEWS, VIEW_NAMES, FORMATS, USUAL, MAX_ROUNDS, cleanBox, nameOf, heightText, clock, money } from '../lib/build3d.js';
+import { STEPS, STEP_NAMES, VIEWS, VIEW_NAMES, FORMATS, USUAL, MAX_ROUNDS, cleanBox, nameOf, heightText, clock, money, buildAt, leftText } from '../lib/build3d.js';
 
 const BUILD_STAGES = [
   ['Study the picture and views', 'Lists the parts and sizes'],
@@ -180,7 +180,9 @@ export class Builds3D {
     const set = (sel, v) => { const el = this.body.querySelector(sel); if (el) el.textContent = v; };
     set('.b3-clock', j.startedAt ? clock(Date.now() + (this.skew || 0) - j.startedAt) : '');
     set('.b3-cost', j.costUsd ? `${money(j.costUsd)} so far` : '');
-    const bar = this.body.querySelector('.b3-bar i'); if (bar) bar.style.width = `${Math.round((j.frac || 0) * 100)}%`;
+    const { fraction, left } = buildAt(j, Date.now() + (this.skew || 0));
+    set('.b3-pct', `${Math.floor(fraction * 100)}%`); set('.b3-left', leftText(left));
+    const bar = this.body.querySelector('.b3-bar i'); if (bar) bar.style.width = `${(fraction * 100).toFixed(1)}%`;
   }
   cta(...btns) { return h('div.lb-cta', {}, ...btns.filter(Boolean)); }
   btn(label, onclick, { act, primary, ic, disabled } = {}) { return h(`button.btn${primary ? '.primary' : ''}`, { type: 'button', dataset: { act }, disabled, onclick }, ic ? icon(ic) : null, label); }
@@ -358,16 +360,15 @@ export class Builds3D {
   }
 
   paintBlender() {
-    const b = this.b, c = this.claude?.() || {}, why = !c.hasKey ? 'Add the Claude API key in Settings to build it from here.' : !c.enabled ? 'Claude is switched off in Settings.' : c.limitReached ? `The monthly Claude limit is reached. It is back on ${c.resetsOn}.` : '';
+    const b = this.b, c = this.claude?.() || {}, why = !c.hasKey ? 'API Build needs the Claude API key in Settings.' : !c.enabled ? 'API Build is off: Claude is switched off in Settings.' : c.limitReached ? `API Build has to wait: the monthly Claude limit is reached. It is back on ${c.resetsOn}.` : '';
     const pics = [[b.pictureFile, 'Picture', true], ['whole.png', 'Whole'], ...VIEWS.map((v) => [`view_${v}.png`, VIEW_NAMES[v]])];
-    const again = !!b.model;
     return [head('Build it in Blender', `Claude builds it on your PC, compares it with the views and corrects it, up to ${MAX_ROUNDS} rounds.`),
       h('div.b3-two.even', {}, h('div.lb-card', {}, h('b', {}, 'What Claude gets'), h('div.b3-inc', {}, ...pics.map(([n, l, full]) => h(`div${full ? '.full' : ''}`, {}, h('img', { src: this.url(n), alt: l, onclick: () => openFullPicture(this.url(n), l) }), h('small', {}, l)))),
         kv('Real height', b.height ? `${b.height.value} ${b.height.unit}` : 'Not known'), b.note ? kv('Get right', b.note) : null),
-      h('div.b3-col', {}, h('div.b3-cl.b3-usual', {}, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Claude Opus 5.6')), kv('Usually takes', USUAL.minutes), kv('Build it now', USUAL.cost), kv('On my plan', 'No API credit')),
-        this.cta(this.btn(again ? 'Build it again' : 'Build it now', () => this.build(), { act: 'b3-build', primary: true, ic: 'box', disabled: !!why }), this.btn('Build on my plan', () => this.build(true), { act: 'b3-plan', ic: 'box' })),
+      h('div.b3-col', {}, h('div.b3-cl.b3-usual', {}, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Claude Opus 5.6')), kv('Usually takes', USUAL.minutes), kv('PC Build', 'Your Claude plan'), kv('API Build', USUAL.cost)),
+        this.cta(this.btn('API Build', () => this.build(), { act: 'b3-build', primary: true, ic: 'box', disabled: !!why }), this.btn('PC Build', () => this.build(true), { act: 'b3-plan', ic: 'box' })),
         why ? h('p.lb-next.muted', {}, why) : null,
-        h('p.lb-next.muted', {}, 'On your plan, Claude Code on the PC does the same build. No API credit, but it counts toward your plan\'s limits.')))];
+        h('p.lb-next.muted', {}, 'Both make the same build on your PC. PC Build uses Claude Code there: no API credit, but it counts toward your plan\'s limits.')))];
   }
   async build(plan = false) {
     if (this.b.model && !(await confirmDialog('Build it again from the views? The model you have now is replaced when the new one is ready.', 'Build again'))) return;
@@ -381,18 +382,18 @@ export class Builds3D {
     };
     return [this.top(this.b.name, 3, 'Saved'), head(wait ? 'Waiting for the PC' : j.change ? 'Claude is changing it' : 'Claude is building it', wait && j.label ? j.label : 'You can close this. It keeps going on your PC and shows up under 3D builds.'),
       h('div.b3-two.even', {}, render && j.rendered ? this.pic('render.png', j.round ? `Latest render, round ${j.round}` : 'Latest render', '.b3-model.b3-latest') : this.pic('view_front.png', 'Front view', '.b3-grey.b3-latest'),
-        h('div.b3-col', {}, h('div.lb-card.lb-timeline', {}, ...BUILD_STAGES.map(line)), h('div.lb-card', {}, h('div.lb-row2', {}, h('span.b3-clock'), h('b.b3-cost')), h('div.lb-bar.big.good.b3-bar', {}, h('i'))),
+        h('div.b3-col', {}, h('div.lb-card.lb-timeline', {}, ...BUILD_STAGES.map(line)), h('div.lb-card', {}, h('div.lb-row2', {}, h('b.b3-pct'), h('span.b3-left')), h('div.lb-bar.big.good.b3-bar', {}, h('i')), h('div.lb-row2.b3-sofar.muted', {}, h('span.b3-clock'), h('span.b3-cost'))),
           this.cta(this.btn('Stop the build', () => this.stopBuild(), { act: 'b3-stop' }))))];
   }
   async stopBuild() { if (await confirmDialog(`Stop the build? ${this.b.job?.plan ? 'T' : 'What it cost so far is spent, and t'}he unfinished model is thrown away.`, 'Stop')) this.act('/stop'); }
 
   paintModel() {
     const b = this.b, m = b.model, facts = [m.heightM ? kv('Height', heightText(m.heightM)) : null, kv('Separate parts', String(m.parts)), kv('Faces', Number(m.faces).toLocaleString('en-US')),
-      m.match ? kv('Outline match', m.match[0] === m.match[1] ? `${m.match[0]}%` : `${m.match[0]} to ${m.match[1]}%`) : null, m.costUsd ? kv('Cost', `${money(m.costUsd)} of API credit`) : m.by === 'plan' ? kv('Built on', 'Your Claude plan') : null];
+      m.match ? kv('Outline match', m.match[0] === m.match[1] ? `${m.match[0]}%` : `${m.match[0]} to ${m.match[1]}%`) : null, m.costUsd ? kv('Cost', `${money(m.costUsd)} of API credit`) : m.by === 'plan' ? kv('Built with', 'PC Build') : null];
     const talk = new TalkInput({ placeholder: 'For example: make the back legs plain', onSend: (text) => this.act('/change', { text, plan: this.onPlan ?? m.by === 'plan' }) });
-    const pay = h('div.lb-chips', { role: 'group', 'aria-label': 'What it uses' }), paintPay = () => pay.replaceChildren(...[[true, 'My plan'], [false, 'API credit']].map(([v, name]) => { const on = (this.onPlan ?? m.by === 'plan') === v; return h(`button.lb-chip${on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(on), dataset: { plan: String(v) }, onclick: () => { this.onPlan = v; paintPay(); } }, name); }));
+    const pay = h('div.lb-chips', { role: 'group', 'aria-label': 'PC Build or API Build' }), paintPay = () => pay.replaceChildren(...[[true, 'PC Build'], [false, 'API Build']].map(([v, name]) => { const on = (this.onPlan ?? m.by === 'plan') === v; return h(`button.lb-chip${on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(on), dataset: { plan: String(v) }, onclick: () => { this.onPlan = v; paintPay(); } }, name); }));
     paintPay();
-    const ask = h('div.b3-cl', { hidden: !this.asking }, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Ask for a change')), h('p.lb-hint.muted.left', {}, 'Claude Opus 5.6 changes this model in Blender. Choose what it uses:'), pay, talk.root);
+    const ask = h('div.b3-cl', { hidden: !this.asking }, h('div.b3-clh', {}, claudeLogo(18), h('b', {}, 'Ask for a change')), h('p.lb-hint.muted.left', {}, 'Claude Opus 5.6 changes this model in Blender. Choose how:'), pay, talk.root);
     return h('div.b3-two.b3-modelpage', {}, this.stage.show(this.url('model.glb'), m.corner, b.name, this.url('model.edges')),
       h('div.b3-col', {}, this.mine('.b3-small'), h('div.lb-card', {}, ...facts), m.notes ? h('p.lb-hint.muted.left', {}, m.notes) : null, this.exportCard(),
         this.cta(this.btn('Ask for a change', () => { this.asking = !this.asking; ask.hidden = !this.asking; if (this.asking) talk.ta.focus(); }, { act: 'b3-ask', ic: 'pencil' })), ask));
