@@ -93,3 +93,17 @@ body.shell-wide .picker-pop { left: calc(var(--rail) + var(--sal) + 8px); }
 
 /* an empty Library, Clips or Models page: the message lines up with the search box instead of touching the edge */
 .history-list > p.muted { margin: 0; padding: 14px 12px; }
+
+/* Library, Clips, Models and Editor: the page's button (New folder, New edit) sits beside the search box,
+   like Select and Add on the LoRAs page. Its old strip only held the page name, which is in the top bar now.
+   While items are selected the selection bar covers that same row, so the tiles under the finger do not move. */
+.history-host .history:not([hidden]), .edit-host .ed-home { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
+.history-host .history > *, .edit-host .ed-home > * { grid-column: 1 / -1; min-width: 0; }
+.history-host .history > .history-tools, .edit-host .ed-home > .history-tools { grid-column: 1; grid-row: 1; grid-template-columns: minmax(0, 1fr); padding-bottom: 6px; }
+.history-host .history > .history-tools .hsearch, .edit-host .ed-home > .history-tools .hsearch { min-width: 0; }
+/* the search box takes the button's height (44, the same as on the LoRAs page) */
+.history-host .history > .history-tools .hsearch-row, .edit-host .ed-home > .history-tools .hsearch-row { height: 44px; }
+.history-host .history > .history-top:not(.sel-bar), .edit-host .ed-home > .history-top { grid-column: 2; grid-row: 1; position: static; align-self: start; padding: 10px 12px 6px 0; background: none; border: 0; }
+.history-host .history > .history-top:not(.sel-bar) > .spacer, .edit-host .ed-home > .history-top > .spacer { display: none; }
+.history-host .history > .history-top.sel-bar { grid-column: 1 / -1; grid-row: 1; z-index: 2; }
+.history-host .history.selecting > .history-tools { grid-column: 1 / -1; visibility: hidden; }

@@ -192,6 +192,9 @@ test('New folder, New edit and New build are the same button', async () => {
   const look = (sel) => phone.$eval(sel, (e) => { const c = getComputedStyle(e); return [Math.round(e.getBoundingClientRect().height), c.backgroundColor, c.fontSize, c.borderRadius]; });
   await openFiles(phone);
   const folder = await look('.hnew-folder');
+  // the button sits beside the search box, on the same line and at the same height
+  const row = await phone.evaluate(() => { const b = document.querySelector('.hnew-folder').getBoundingClientRect(), r = document.querySelector('.history-host .hsearch-row').getBoundingClientRect(); return [Math.round(b.top - r.top), Math.round(b.height - r.height), b.left >= r.right]; });
+  assert.deepEqual(row, [0, 0, true]);
   await phone.click('#sec-video'); await phone.click('#nav-editor');
   await phone.waitForSelector('[data-act="new-edit"]');
   assert.deepEqual(await look('[data-act="new-edit"]'), folder);
