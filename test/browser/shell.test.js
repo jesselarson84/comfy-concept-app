@@ -171,6 +171,9 @@ test('tablet landscape: the rail holds the project card, sections, pages, the PC
   assert.equal(await page.textContent('#rail-status'), 'PC ready');
   const g = await app(() => { const r = document.querySelector('#rail').getBoundingClientRect(), a = document.querySelector('#app').getBoundingClientRect(), p = document.querySelector('#panel').getBoundingClientRect(), q = document.querySelector('#results').getBoundingClientRect(); return { rail: r.right, app: a.left, panel: p.left, res: q.left, pr: p.right, vw: innerWidth, sw: document.documentElement.scrollWidth }; });
   assert.ok(g.rail > 150 && Math.abs(g.app - g.rail) < 1 && g.panel >= g.rail && g.res >= g.pr - 1 && g.sw <= g.vw, JSON.stringify(g));
+  // icon and label sit in the middle of every section tile (the label must fit inside it)
+  const off = await app(() => [...document.querySelectorAll('#rail .sec:not(.sec-project)')].map((t) => { const r = t.getBoundingClientRect(), c = r.x + r.width / 2, i = t.querySelector('.i').getBoundingClientRect(), l = t.querySelector('span').getBoundingClientRect(); return [Math.abs(i.x + i.width / 2 - c), Math.abs(l.x + l.width / 2 - c), l.width <= r.width - 6]; }));
+  for (const [icon, label, fits] of off) assert.ok(icon < 0.6 && label < 0.6 && fits, JSON.stringify(off));
   // the card: everything that is not in a project, of every kind
   await page.click('#proj-card');
   await page.waitForSelector('.history-session.unsorted h3');
