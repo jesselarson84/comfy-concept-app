@@ -39,9 +39,15 @@ test('changed lyrics are sung, but the song keeps its length', () => {
   assert.equal(songLength({ lyrics: 'a'.repeat(4000), seconds: 60 }), 240);
   const t = node(buildRetake(preset, { file, song, from: 1, to: 9, lyrics: long, seed: 1 }), 'TextEncodeAceStepAudio1.5').inputs;
   assert.equal(t.lyrics, long); assert.equal(t.duration, 60);
+  assert.equal(t.generate_audio_codes, false, 'no plan: the one for other words does not fit the kept music');
+  const plan = (s, l) => node(buildRetake(preset, { file, song: s, from: 1, to: 9, lyrics: l, seed: 1 }), 'TextEncodeAceStepAudio1.5').inputs.generate_audio_codes;
+  assert.equal(plan(song, `${song.params.lyrics}\n`), true, 'the same words keep the song\'s plan');
   // a retake of a kept retake still uses the first song's length and text seed
   const kept = keptMeta(song, { from: 1, to: 9, lyrics: long, seed: 5 });
-  assert.equal(kept.seed, 77); assert.equal(kept.params.lyrics, long); assert.deepEqual(kept.retake, { from: 1, to: 9, seed: 5, length: 60 });
+  assert.equal(kept.seed, 77); assert.equal(kept.params.lyrics, long); assert.deepEqual(kept.retake, { from: 1, to: 9, seed: 5, length: 60, words: true });
+  assert.equal(plan(kept, long), false, 'also when the kept song is retaken with its new words');
+  const again = keptMeta(song, { from: 1, to: 9, lyrics: song.params.lyrics, seed: 5 });
+  assert.equal(again.retake.words, undefined); assert.equal(plan(again, song.params.lyrics), true);
   assert.ok(canRetake(file, kept));
   assert.equal(node(buildRetake(preset, { file, song: kept, from: 1, to: 9, lyrics: long, seed: 1 }), 'TextEncodeAceStepAudio1.5').inputs.duration, 60);
 });
@@ -76,7 +82,7 @@ test('the part stays inside the song and at least 2 s long; times are read', () 
 test('History keeps what was redone, and drops anything else sent there', async () => {
   const st = new HistoryStore(fs.mkdtempSync(path.join(os.tmpdir(), 'cc-rt-')));
   const e = await st.add({ ...keptMeta(song, { from: 1, to: 9, lyrics: 'x', seed: 5 }), images: [] });
-  assert.deepEqual(e.retake, { from: 1, to: 9, seed: 5, length: 60 });
+  assert.deepEqual(e.retake, { from: 1, to: 9, seed: 5, length: 60, words: true });
   assert.equal((await st.add({ workflow: 'x', retake: { from: 'a', to: 1, seed: 1, length: 2 } })).retake, undefined);
 });
 

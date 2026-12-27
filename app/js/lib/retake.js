@@ -6,7 +6,8 @@
 //   - the sampler starts from the song itself (LoadAudio > VAEEncodeAudio) with a
 //     mask over the chosen part (ConceptAudioRangeMask), not from an empty latent;
 //   - the text step keeps the SONG's seed (it writes the plan of the whole song: a new
-//     one sang the wrong lines) and only the sampler gets a new seed per take;
+//     one sang the wrong lines) and only the sampler gets a new seed per take; with changed
+//     lyrics it writes no plan at all (see newWords);
 //   - the length is the song's, also when the lyrics were changed;
 //   - ConceptAudioPasteRange puts only the new part into the original.
 // A take is a preview file (ComfyUI's temp folder), so Files and Drive stay clean;
@@ -94,6 +95,7 @@ export function buildRetake(preset, { file, song, from, to, lyrics, seed }) {
   if (!sampler || !text || !decode) throw new Error('The ACE-Step preset has changed: Retake cannot use it');
   wf[text].inputs.lyrics = String(lyrics ?? '').trim() || '[instrumental]';
   wf[text].inputs.duration = songLengthOf(song);
+  if (newWords(song, lyrics)) wf[text].inputs.generate_audio_codes = false;
   const add = (id, class_type, inputs, title) => { wf[id] = { class_type, inputs, _meta: { title } }; };
   add('rt_song', 'LoadAudio', { audio: annotated(file) }, 'The song');
   add('rt_encode', 'VAEEncodeAudio', { audio: ['rt_song', 0], vae: wf[decode].inputs.vae }, 'VAE Encode Audio');
@@ -103,6 +105,13 @@ export function buildRetake(preset, { file, song, from, to, lyrics, seed }) {
   add('rt_take', 'PreviewAudio', { audio: ['rt_paste', 0] }, 'Take');
   return only(wf, 'rt_take');
 }
+const words = (t) => String(t ?? '').trim() || '[instrumental]';
+/**
+ * Were the words changed since the song was first made? Then the song's seed writes a different plan, with the lines at
+ * other moments than in the kept music, and the new line was not sung (0 of 5 takes). Without a plan the model goes by
+ * the lyrics and the music around the part.
+ */
+export const newWords = (song, lyrics) => !!song.retake?.words || words(lyrics) !== words(song.params.lyrics);
 /** The planned length of a song; a kept retake carries the first song's (its lyrics may have changed since). */
 export const songLengthOf = (song) => (Number(song.retake?.length) > 0 ? Number(song.retake.length) : songLength(song.params));
 
@@ -121,7 +130,7 @@ export function keptMeta(song, { from, to, lyrics, seed }) {
   return {
     workflow: RETAKE_PRESET, prompt: song.prompt, seed: song.seed, output: 'audio', steps: song.steps,
     params: { ...song.params, lyrics: String(lyrics ?? '').trim() || '[instrumental]' },
-    retake: { from, to, seed, length: songLengthOf(song) },
+    retake: { from, to, seed, length: songLengthOf(song), ...(newWords(song, lyrics) ? { words: true } : {}) },
     parent: song.historyId ? { historyId: song.historyId } : undefined,
   };
 }
