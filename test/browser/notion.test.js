@@ -7,6 +7,7 @@ import { launch } from './launch.js';
 
 let s, m, browser, page, tick;
 const errors = [];
+const shot = (name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null);
 const post = (p, b) => fetch(s.base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
 const txt = (sel) => page.textContent(sel);
 const row = (name) => page.locator('.nr', { has: page.locator('.m b', { hasText: name }) });
@@ -78,6 +79,7 @@ test('a row without a description cannot start; Claude writes one; counts and ti
 });
 
 test('fix one row: words, an added step, and back to Notion only when asked', async () => {
+  await shot('notion-check');
   await row('Harbor at night').click();
   await page.waitForSelector('.nl-side');
   await page.fill('.nl-side .ta', 'A quiet harbor at night');
@@ -100,6 +102,7 @@ test('Start: the rows run by themselves, one line each in the Batch sheet, and N
   assert.equal(await page.isVisible('.overlay.notion-lists'), false);
   assert.equal(await page.locator('.bs-step.nrun').count(), 2, 'a line per row');
   assert.match(await txt('.bs-src'), /Asset list.*Open in Notion/);
+  await shot('notion-run');
   tick = setInterval(() => s.app.scheduler.tick(), 100);
   for (let i = 0; i < 150 && s.app.scheduler.view().jobs.some((j) => !['done', 'failed'].includes(j.status)); i++) await page.waitForTimeout(200);
   assert.deepEqual(s.app.scheduler.view().jobs.map((j) => j.error).filter(Boolean), []);
