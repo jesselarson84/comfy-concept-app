@@ -93,14 +93,13 @@ test('a reload in the middle keeps the run its own, with its progress', async ()
 test('the player shows the name and renames it, and the new name is everywhere', async () => {
   await tablet.evaluate(() => { const q = window.conceptApp.queue, it = q.items.find((i) => i.meta.title === 'Neon Highway'); window.conceptApp.openFile(it.files[0], { ...it.meta, historyId: it.historyId }); });
   await tablet.waitForSelector('.audio-player');
-  assert.equal(await tablet.textContent('.audio-player .ov-title'), 'Neon Highway');
-  assert.match(await tablet.textContent('.audio-player .ap-file'), /\.(mp3|flac|wav)$/);
+  assert.equal(await tablet.textContent('.audio-player .ap-name'), 'Neon Highway');
   await tablet.click('.audio-player [data-act="more"]'); await tablet.click('.amenu [data-act="rename"]');
   assert.equal(await tablet.inputValue('.name-input'), 'Neon Highway');
   await tablet.fill('.name-input', 'Glass Hearts');
   assert.equal(await tablet.evaluate(() => { const r = document.querySelector('.name-dialog').getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + 20).closest('.name-dialog'); }), true, 'the box is above the player');
   await tablet.click('[data-act="save-name"]');
-  await tablet.waitForFunction(() => document.querySelector('.audio-player .ov-title').textContent === 'Glass Hearts');
+  await tablet.waitForFunction(() => document.querySelector('.audio-player .ap-name').textContent === 'Glass Hearts');
   await tablet.click('.audio-player [data-act="close"]');
   await tablet.waitForFunction(() => /Glass Hearts/.test(document.querySelector('#sec-recent').textContent));
   // Qwen names one that has none: the open pages hear of it

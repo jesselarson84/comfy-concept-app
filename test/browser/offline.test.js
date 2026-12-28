@@ -99,6 +99,17 @@ test('a kept song plays, by name, and can be moved through (parts of the file)',
     return { title: e.title, status: part.status, n: (await part.arrayBuffer()).byteLength, range: part.headers.get('content-range'), dur: Math.round(a.duration) };
   });
   assert.deepEqual(r, { title: 'Harbor Song', status: 206, n: 100, range: `bytes 100-199/${wav().length}`, dur: 2 });
+  // COMFY-633: the big player opens on the song that plays, also with the PC away
+  const big = await page.evaluate(async () => {
+    const c = window.conceptApp; await c.openMusic({ page: 'library', list: 'all' });
+    const song = c.musicView.songs.find((x) => x.title === 'Harbor Song'); c.musicBar.repeat = 'one'; c.musicBar.play([song], song.key);
+    const until = async (f) => { for (let i = 0; i < 80 && !f(); i++) await new Promise((r) => setTimeout(r, 50)); };
+    await until(() => c.musicBar.audio.currentTime > 0); c.audioPlayer.openSong(); await until(() => document.querySelector('.audio-player .ap-name')?.textContent);
+    const r = { name: document.querySelector('.audio-player .ap-name').textContent, playing: c.musicBar.playing, failed: !!c.musicBar.failed };
+    c.audioPlayer.close(); await new Promise((r) => setTimeout(r, 200)); r.after = c.musicBar.playing; c.musicBar.repeat = 'off'; c.musicBar.stop(); return r;
+  });
+  assert.deepEqual(big, { name: 'Harbor Song', playing: true, failed: false, after: true });
+  await page.goBack().catch(() => {});
 });
 
 test('Settings open too; how much is kept can be changed there', async () => {

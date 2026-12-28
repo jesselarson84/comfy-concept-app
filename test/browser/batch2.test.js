@@ -242,24 +242,20 @@ test('3D viewer: Hunyuan run -> tap the 3D tile -> clay model, counts, Shaded / 
   assert.equal(await app(() => window.conceptApp.modelViewer.state), 'closed');
 });
 
-test('audio player: duration, waveform, play/pause, scrub; Save to Drive -> Comfy UI/Audio', async () => {
+test('audio player: duration, play/pause, scrub; Save to Drive -> Comfy UI/Audio', async () => {
   await app(() => window.conceptApp.openFile({ filename: 'tone_00001.flac', subfolder: 'concept-app', type: 'output' }, { prompt: 'a short tone' }));
   await page.waitForSelector('.audio-player:not([hidden])');
-  await page.waitForFunction(() => window.conceptApp.audioPlayer.waveState !== 'loading', null, { timeout: 10000 });
-  assert.equal(await app(() => window.conceptApp.audioPlayer.waveState), 'ready');
   await page.waitForFunction(() => window.conceptApp.audioPlayer.duration > 0);
   assert.equal(Math.round(await app(() => window.conceptApp.audioPlayer.duration)), 2);
-  assert.match(await page.textContent('.audio-player .ap-time'), /^0:00 \/ 0:02$/);
+  assert.deepEqual(await page.$$eval('.audio-player .ap-time', (t) => t.map((x) => x.textContent)), ['0:00', '0:02']);
   assert.notEqual(await page.$eval('.audio-player .ap-play', (b) => getComputedStyle(b).backgroundColor), 'rgb(11, 140, 233)', 'Run stays the only blue button');
-  const peaks = await app(() => [...window.conceptApp.audioPlayer.peaks]);
-  assert.ok(peaks.length > 50 && Math.max(...peaks) > 0.8 && peaks[0] < 0.2, 'waveform from the decoded audio');
   await page.click('.audio-player .ap-play');
   await page.waitForFunction(() => !window.conceptApp.audioPlayer.audio.paused || window.conceptApp.audioPlayer.audio.ended, null, { timeout: 5000 }).catch(() => {});
   await page.click('.audio-player .ap-play');
   assert.equal(await app(() => window.conceptApp.audioPlayer.audio.paused), true);
   await page.$eval('.audio-player .ap-scrub', (r) => { r.value = '1'; r.dispatchEvent(new Event('input')); });
   assert.ok(Math.abs((await app(() => window.conceptApp.audioPlayer.audio.currentTime)) - 1) < 0.05);
-  assert.match(await page.textContent('.audio-player .ap-time'), /^0:01 \/ 0:02$/);
+  assert.deepEqual(await page.$$eval('.audio-player .ap-time', (t) => t.map((x) => x.textContent)), ['0:01', '0:02']);
   await shot('audio');
   await menuAct(page, '.audio-player', 'save');
   await page.click('.drive-sheet [data-act="save-here"]'); // batch 8: asks where (starts in Comfy UI/<kind>)
