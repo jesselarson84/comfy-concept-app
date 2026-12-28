@@ -125,7 +125,7 @@ test('Keep: a new song next to the original, opened in the player; it can be ret
   await page.click('.rt-versions button:nth-child(2)');
   await page.click('[data-act="keep"]');
   await page.waitForSelector('.retake-view', { state: 'hidden' });
-  await page.waitForFunction(() => /^ace_step15/.test(document.querySelector('.audio-player .ov-title').textContent));
+  await page.waitForFunction(() => /^ace_step15/.test(document.querySelector('.audio-player .ap-file').textContent));
   assert.ok(await page.isVisible('.audio-player'));
   const e = s.app.history.data.entries;
   assert.equal(e.length, 3);

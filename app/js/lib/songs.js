@@ -6,13 +6,28 @@ import { songLength } from './retake.js';
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const words = (s, n) => String(s || '').trim().split(/\s+/).filter(Boolean).slice(0, n).join(' ');
 
+const LONGEST = 80;
+/** A song's name as it is kept: one line, at most 80 characters. */
+export const cleanTitle = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, LONGEST);
+/** The names of n songs made in one go: "Upbeat Rock", "Upbeat Rock 2", "Upbeat Rock 3" ('' stays ''). */
+export function titlesFor(name, n) {
+  const t = cleanTitle(name);
+  return Array.from({ length: n }, (_, i) => (t && i ? `${t.slice(0, LONGEST - String(i + 1).length - 1).trimEnd()} ${i + 1}` : t));
+}
+/** Does this preset make songs (not voices or sound effects)? Those have a name box on the form, and Qwen names what is left blank. */
+export const makesSongs = (w) => !!w && ((w.group === 'Audio' && w.subgroup === 'Music') || (w.group === 'Sound' && /\bmusic\b/i.test(w.label || '')));
+/** The same for a History entry. One made straight in ComfyUI ("desktop:<model>") has no preset, so its model tells. */
+const SONG_MODEL = /^desktop:(ace[_-]?step|ace[_-]?music|stable_audio_3_(medium|small_music))/i;
+export const isSongEntry = (e, presetOf = () => null) => SONG_MODEL.test(e?.workflow || '') || makesSongs(presetOf(e?.workflow));
+
 /**
- * A song's name: the one it was given (entry.title), else its first sung line, else the
+ * A song's name: the one it was given (entry.title), else the one Qwen wrote for it (entry.autoTitle,
+ * server/covers.js), else its first sung line, else the
  * start of its prompt (for a song made straight in ComfyUI: the lyrics and style tags saved
  * inside the file, f.saved), else its file name. Lyrics tags like [Verse] are not lines; an instrumental has none.
  */
 export function titleOf(e, f) {
-  if (e?.title) return String(e.title);
+  if (e?.title || e?.autoTitle) return String(e.title || e.autoTitle);
   const lyric = String(e?.params?.lyrics || f?.saved?.lyrics || '').split(/\r?\n/).map((l) => l.replace(/\[[^\]]*\]/g, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l));
   if (lyric) return cap(words(lyric.replace(/[.,;:!?…"“”]+$/u, ''), 5));
   const first = String(e?.prompt || f?.saved?.tags || '').split(/[,.;\n]/).map((s) => s.trim()).find(Boolean);
@@ -58,7 +73,7 @@ export function songsOf(entries, { labelOf = () => '' } = {}) {
 
 /** What the players are handed with a song (the same fields Files passes). */
 export const songMeta = (s) => ({ prompt: s.entry.prompt, seed: s.entry.seed, workflow: s.entry.workflow, legacyWorkflow: s.entry.legacyWorkflow, params: s.entry.params, steps: s.entry.steps,
-  retake: s.entry.retake, tags: s.entry.tags || null, historyId: s.id, favorite: s.favorite, title: s.title });
+  retake: s.entry.retake, tags: s.entry.tags || null, historyId: s.id, favorite: s.favorite, title: s.title, other: s.entry.other });
 
 /** "36 min", "1 h 5 min", "48 sec". */
 export function fmtTotal(sec) {

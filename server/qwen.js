@@ -46,6 +46,13 @@ const PROMPT_RULES = [
 ].join('\n');
 
 const SCHEMA_PROMPT = { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'] };
+const SCHEMA_TITLE = { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] };
+const SCHEMA_COVER = { type: 'object', properties: { prompt: { type: 'string' }, title: { type: 'string' } }, required: ['prompt', 'title'] };
+/** COMFY-625: a song title out of Qwen's answer: no quotes, no full stop, "" when it wrote a sentence instead of a title. */
+export function songTitle(t) {
+  const s = clip(String(t ?? '').replace(/\s+/g, ' ').replace(/^\s*(?:title\s*:\s*)?["'“”‘]+|["'“”]+\s*[.]?\s*$/gi, ''), 200).replace(/[.,;:]+$/, '').trim();
+  return s && s.length <= 60 && s.split(' ').length <= 8 ? s : '';
+}
 const SCHEMA_MODERATE = { type: 'object', properties: { ok: { type: 'boolean' }, category: { type: 'string' }, reason: { type: 'string' } }, required: ['ok', 'category', 'reason'] };
 
 /** A model answer -> object (tolerates ```json fences, a <think> block and prose around the JSON). */
@@ -408,11 +415,15 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     return { ok: o.ok === true, category: clip(o.category, 40), reason: clip(o.reason, 200) };
   }
 
+  const TITLE_RULES = 'The title is a real song title of 2 to 4 words, taken from what the song is about, its best line or its mood. It is not a genre or a list of styles, and has no quotes, no artist name and no punctuation at the end.';
+  const notThese = (avoid) => { const list = (Array.isArray(avoid) ? avoid : []).map((t) => clip(t, 80)).filter(Boolean).slice(0, 40); return list.length ? `These titles are taken, write a different one: ${list.join('; ')}.` : ''; };
+
   /**
    * Batch 44: the picture prompt for an audio clip's cover art (server/covers.js).
    * text: what the clip is (style tags, lyrics or spoken words, a rough sound description). -> { prompt }
+   * COMFY-625: title: true = also a name for the song (avoid: names in use) -> { prompt, title } in the one answer.
    */
-  async function cover({ text }) {
+  async function cover({ text, title = false, avoid = [] }) {
     const t = clip(text, 4000);
     if (!t) throw err(400, 'Nothing is known about this clip');
     const system = [
@@ -420,12 +431,24 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
       PROMPT_RULES,
       'No text, letters, words, numbers, logos or watermarks in the picture, and nothing that carries writing (no signs, neon signs, billboards, posters, books or screens), and no real people or celebrities.',
       'Songs: one striking scene or symbol that fits the mood, genre and lyrics, like an album sleeve. Speech: a calm illustration of what is talked about, or a soft abstract picture that fits the voice and topic.',
-      'Answer with JSON {"prompt": "..."} only.',
+      ...(title ? [`Also name the song. ${TITLE_RULES}`, notThese(avoid)].filter(Boolean) : []),
+      `Answer with JSON {"prompt": "..."${title ? ', "title": "..."' : ''}} only.`,
     ].join('\n');
-    const p = cleanPrompt((await ask({ system, user: t, format: SCHEMA_PROMPT, temperature: 0.7, think: THINK.cover })).prompt, 900);
+    const o = await ask({ system, user: t, format: title ? SCHEMA_COVER : SCHEMA_PROMPT, temperature: 0.7, think: THINK.cover });
+    const p = cleanPrompt(o.prompt, 900);
     if (!p) throw err(502, 'Qwen wrote an empty prompt. Try again.');
-    return { prompt: p };
+    return title ? { prompt: p, title: songTitle(o.title) } : { prompt: p };
   }
 
-  return { status, write, describe, variations, rank, review, revise, caption, check, moderate, cover, unload, model };
+  /** COMFY-625: only the name, for a song that has its cover already. -> { title } */
+  async function nameSong({ text, avoid = [] }) {
+    const t = clip(text, 4000);
+    if (!t) throw err(400, 'Nothing is known about this song');
+    const system = ['You name songs.', TITLE_RULES, notThese(avoid), 'Answer with JSON {"title": "..."} only.'].filter(Boolean).join('\n');
+    const title = songTitle((await ask({ system, user: t, format: SCHEMA_TITLE, temperature: 0.7, think: THINK.cover })).title);
+    if (!title) throw err(502, 'Qwen wrote no title');
+    return { title };
+  }
+
+  return { status, write, describe, variations, rank, review, revise, caption, check, moderate, cover, nameSong, unload, model };
 }

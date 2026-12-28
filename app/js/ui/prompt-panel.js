@@ -19,6 +19,7 @@ import { infoButton } from './info-tip.js';
 import { dropdown, tapOutScrim, closeDropdownIn } from './dropdown.js';
 import { openLayer } from './layers.js';
 import { onViewport } from './viewport.js';
+import { makesSongs, cleanTitle } from '../lib/songs.js';
 
 const STORE = 'conceptPanel.v1';
 const OPEN_KEY = 'conceptSettingsOpen';
@@ -42,14 +43,14 @@ export class PromptPanel {
     res.pop.classList.add('res-pop'); // batch 19: a plain list (no outlined boxes); the picked size gets a grey fill
     $('#res-select').append(res);
     this.el = {
-      prompt: $('#prompt'), negAdd: $('#neg-add'), negRow: $('#neg-row'), negative: $('#negative'),
+      songName: $('#song-name'), prompt: $('#prompt'), negAdd: $('#neg-add'), negRow: $('#neg-row'), negative: $('#negative'),
       msg: $('#preset-msg'), strengthField: $('#strength-field'), strength: $('#strength'), strengthOut: $('#strength-out'),
       aspectField: $('#aspect-field'), aspectSize: $('#aspect-size'), aspectBtn: $('#aspect-btn'), aspectLabel: $('#aspect-label'), aspectShape: $('#aspect-shape'), aspectPop: $('#aspect-pop'), resSelect: $('#res-select'), batch: $('#batch'), batchMinus: $('#batch-minus'), batchPlus: $('#batch-plus'),
       res, seedField: $('#seed-field'), seedLock: $('#seed-lock'), seed: $('#seed'), seedDice: $('#seed-dice'),
       params: $('#params'), paramsOpen: $('#params-open'), settings: $('#settings'), batchField: $('#batch-field'),
     };
     const saved = this.#load();
-    this.state = { prompt: '', negative: '', negOn: false, batch: 1, aspect: '1:1', res: '1k', seedMode: 'random', seed: 0, strength: null, steps: {}, expose: {}, params: {}, b32: !Object.keys(saved).length, ...saved };
+    this.state = { songName: '', prompt: '', negative: '', negOn: false, batch: 1, aspect: '1:1', res: '1k', seedMode: 'random', seed: 0, strength: null, steps: {}, expose: {}, params: {}, b32: !Object.keys(saved).length, ...saved };
     // Saved state from before the ratio chips: square/portrait/landscape -> chips.
     this.state.aspect = aspectKey(parseAspect(this.state.aspect));
     this.state.res = normRes(this.state.res);
@@ -67,6 +68,7 @@ export class PromptPanel {
   #wire() {
     const e = this.el; // Batch 42: handlers read this.state at call time (restore() used to swap the object)
     e.prompt.addEventListener('input', () => { this.state.prompt = e.prompt.value; this.fit(e.prompt); this.save(); });
+    e.songName.addEventListener('input', () => { this.state.songName = e.songName.value; this.save(); });
     e.negative.addEventListener('input', () => { this.state.negative = e.negative.value; this.fit(e.negative); this.save(); });
     // Batch 17: "+ Negative prompt" turns it on (and puts the cursor in it); its ⋮ Remove turns it off.
     e.negAdd.addEventListener('click', () => { this.setNegOn(true); e.negative.focus(); });
@@ -239,7 +241,7 @@ export class PromptPanel {
 
   #paint() {
     const e = this.el, s = this.state;
-    e.prompt.value = s.prompt; e.negative.value = s.negative;
+    e.prompt.value = s.prompt; e.negative.value = s.negative; e.songName.value = s.songName || '';
     this.#paintBatch(); // Batch 43: the count that will really run
     this.fitAll();
     this.#paintAspect();
@@ -275,6 +277,7 @@ export class PromptPanel {
     e.msg.hidden = !msgs.length;
     e.msg.classList.toggle('warn', !!msgs.length);
     this.#staticInfo();
+    show(e.songName.closest('.field'), !!c && makesSongs(wf));
     show(e.prompt.closest('.field'), !!c?.prompt.length || !c);
     // Workflows with a built-in instruction: shown as the placeholder; an empty prompt uses it.
     e.prompt.placeholder = wf?.ai?.promptDefault ? `${wf.ai.promptDefault} (or type your own)` : this.promptHint();
@@ -548,6 +551,7 @@ export class PromptPanel {
   values() {
     const s = this.state, c = this.wf?.controls;
     return {
+      songName: makesSongs(this.wf) ? cleanTitle(s.songName) : '', // COMFY-625
       prompt: s.prompt, negative: c?.negative.length && s.negOn ? s.negative : (c?.negative.length ? '' : undefined),
       batch: this.seedMatters() ? Math.min(s.batch, this.maxBatch()) : 1, aspect: s.aspect, res: this.usesResolution() ? this.res() : undefined, seedMode: s.seedMode, seed: s.seed,
       strength: c?.strength.length ? Number(this.el.strength.value) : undefined,
@@ -561,6 +565,7 @@ export class PromptPanel {
   reuse(meta, opts = {}) {
     const s = this.state;
     if (meta.prompt !== undefined) s.prompt = meta.prompt;
+    if (!opts.keepRandom) s.songName = meta.title || '';
     // Batch 42: no negative in the old picture -> no negative now (it used to keep the current one).
     if (meta.negative) { s.negative = meta.negative; s.negOn = true; } else { s.negative = ''; s.negOn = false; }
     if (meta.seed !== undefined && meta.seed !== null && !opts.keepRandom && Number.isFinite(Number(meta.seed))) { s.seed = clampSeed(meta.seed); s.seedMode = 'locked'; }
@@ -577,6 +582,7 @@ export class PromptPanel {
     if (this.wf) this.setWorkflow(this.wf);
   }
 
+  setSongName(text) { this.state.songName = text || ''; this.el.songName.value = this.state.songName; this.save(); }
   setPrompt(text) { this.state.prompt = text; this.#paint(); this.save(); }
 
   /**

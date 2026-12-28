@@ -14,7 +14,7 @@
 //   /api/history/:id/preview POST image bytes: 3D still / video first frame for the tagger (batch 9);
 //                   ?clip=1: a grid of frames from the whole video (batch 36: motion and camera tags)
 //   /api/tagger     GET status, POST {enabled}  background History tags (server/tagger.js)
-//   /api/events     GET   Server-Sent Events ("workflows" when the folder changes)
+//   /api/events     GET   Server-Sent Events ("workflows" when the folder changes, "songs" when Qwen named a song)
 //   /share          POST  Android share target
 //   /api/ollama/unload POST  unload Ollama models (keep_alive 0) now
 //   /api/comfy/launch POST  start Comfy Desktop on this PC when ComfyUI is not running (batch 24)
@@ -91,7 +91,8 @@ import { detectControls } from '../app/js/lib/workflow-detect.js';
 import { isHeavy } from '../app/js/lib/memory-options.js';
 import { isLightRun } from '../app/js/lib/presets.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
-import { isLegacyPreset, migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
+import { isSongEntry } from '../app/js/lib/songs.js';
+import { isLegacyPreset, migrateHistoryEntry, resolvePresetId } from '../app/js/lib/legacy-presets.js';
 import { defaultPreset } from '../app/js/lib/preset-choice.js';
 import { historyOutputs, createOutputDirMemo, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
 import { FolderStore } from './folders.js';
@@ -155,6 +156,14 @@ export function kidEntry(e, tag) {
   if (rest.tags) out.tags = {}; // "tagged" (so the app sends no still for it), but no tags or caption
   out.other = true;
   return out;
+}
+/** COMFY-624: a job of ComfyUI's queue as one device sees it: mine = this device started it. A kid device learns of
+ *  another device's job only that it runs, how far it is and with which preset; not its prompt, nor its History id. */
+export function deviceJob(job, entry, tag, kid) {
+  const mine = !!tag && entry.device === tag;
+  if (kid && !mine) return { ...job, mine, meta: { workflow: entry.workflow } };
+  const { id, device, sessionId, createdAt, project, folder, images, files, filed, claudeGraph, status, tags, promptId, ...meta } = entry;
+  return { ...job, mine, age: Date.now() - createdAt, historyId: id, meta };
 }
 /** Batch 43: every string in body with a listed word (hit(s) -> the word or null) -> a placeholder; lists of names drop it.
  *  Graphs are left as they are (a preset's negative prompt often lists such words on purpose; renders are checked anyway). */
@@ -287,7 +296,9 @@ export function createApp(cfg, opts = {}) {
   // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
   const modelLite = opts.modelLite || createModelLite({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.modelLiteOptions || {}) });
   // Batch 44: cover art for audio (server/covers.js): made when new audio is recorded, kept next to the posters.
-  const covers = opts.covers || createCovers({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), python: findPython(cfg, env || process.env), outputDirOf, history, qwen, getComfyUrl: () => cfg.comfyUrl, copyOf: (f) => driveCopyOf(history, filer, f), kid: kidsafe, log, enabled: cfg.audioCovers !== false, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.coversOptions || {}) });
+  const covers = opts.covers || createCovers({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), python: findPython(cfg, env || process.env), outputDirOf, history, qwen, getComfyUrl: () => cfg.comfyUrl, copyOf: (f) => driveCopyOf(history, filer, f), kid: kidsafe, log, enabled: cfg.audioCovers !== false,
+    // COMFY-625: the songs among them get a name too; the open pages hear of a new one (/api/events "songs").
+    isSong: (e) => isSongEntry(e, (id) => presets.get(resolvePresetId(id))?.manifest), onTitled: () => { for (const r of sseClients) r.write('event: songs\ndata: {}\n\n'); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.coversOptions || {}) });
   // The Music pages: song lengths (read in the background) and play counts (server/music.js).
   const music = opts.music || createMusic({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.musicOptions || {}) });
   history.onChange = () => { posters.kick(); modelLite.kick(); covers.kick(); };
@@ -633,6 +644,8 @@ export function createApp(cfg, opts = {}) {
     // ---- Batch 12: desktop ComfyUI + batches ----
     if (p === '/api/pc/now' && req.method === 'GET') {
       const st = await pcSync.now();
+      const tag = deviceTag(req.deviceId);
+      st.jobs = st.jobs.map(({ entry, ...j }) => deviceJob(j, entry, tag, req.kid));
       // Kid devices: the prompt of their own jobs only (here and in the job's workflow below).
       return json(res, 200, req.kid && st.running && !ownJob(st.running.promptId, req.deviceId) ? { ...st, running: { ...st.running, prompt: '' } } : st);
     }
@@ -670,6 +683,11 @@ export function createApp(cfg, opts = {}) {
         if (Array.isArray(body.jobs) && req.kid) body.jobs = await kidJobs(body.jobs, req.deviceId);
         if (p === '/api/schedule/jobs' && req.method === 'POST') return json(res, 201, sv(scheduler.add(body.jobs)));
         const dm = /^\/api\/schedule\/jobs\/([\w-]+)$/.exec(p);
+        // COMFY-624: a kid device takes out, replaces or holds back only batch jobs it added itself.
+        if (req.kid) {
+          const ids = dm && req.method === 'DELETE' ? [dm[1]] : p === '/api/schedule/replace' ? (Array.isArray(body.ids) ? body.ids : []) : null;
+          if ((ids || p === '/api/schedule/stop') && !scheduler.ownedBy(deviceTag(req.deviceId), ids)) return json(res, 403, { error: 'Kid mode: only jobs saved on this device can be changed here' });
+        }
         if (dm && req.method === 'DELETE') return json(res, 200, sv(scheduler.remove(dm[1])));
         if (p === '/api/schedule/replace' && req.method === 'POST') return json(res, 200, sv(scheduler.replace(body.ids, body.jobs))); // batch 13: Edit
         if (p === '/api/schedule/order' && req.method === 'POST') return json(res, 200, sv(scheduler.order(body.ids)));
@@ -1093,6 +1111,29 @@ export function createApp(cfg, opts = {}) {
     res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
     res.end(text);
   }
+  /**
+   * COMFY-624 (Jesse, 2026-12-27: "Kids can't cancel my runs"): a kid device takes only its own jobs out of ComfyUI's
+   * queue, and stops the running one only when that one is its own. Anything else (another device's job, "clear", a stop
+   * that names no job) is refused here, whatever the page shows.
+   */
+  async function kidCancel(req, res, devId, what) {
+    let body;
+    try { const t = (await readBody(req, 256 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+    const no = () => json(res, 403, { error: 'Kid mode: only runs started on this device can be cancelled here', kidMode: true });
+    const mine = (id) => typeof id === 'string' && ownJob(id, devId);
+    const ids = what === 'queue' ? body?.delete : [body?.prompt_id];
+    if (!Array.isArray(ids) || !ids.length || !ids.every(mine)) return no();
+    const comfy = (p, o) => (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${p}`, { signal: AbortSignal.timeout(15000), ...o });
+    try {
+      if (what === 'interrupt') {
+        // Older ComfyUI versions ignore prompt_id and stop whatever runs: only passed on while its own job is the running one.
+        const q = await (await comfy('/queue')).json();
+        if (!(q.queue_running || []).some((x) => x?.[1] === ids[0])) return json(res, 200, {});
+      }
+      const r = await comfy(`/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what === 'queue' ? { delete: ids } : { prompt_id: ids[0] }) });
+      return json(res, r.status, {});
+    } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+  }
   /** Kid devices: refuse /comfy paths with % escapes, // , backslashes or dot segments in the RAW url
    *  (the raw url is what gets forwarded to ComfyUI, which decodes it, so the gate must not be dodged). */
   function kidOddPath(req) { return kidOddRawPath(req.url); }
@@ -1105,6 +1146,8 @@ export function createApp(cfg, opts = {}) {
     const comfyish = p.startsWith('/comfy/') || ((p === '/api/prompt' || p === '/api/view') && fromComfyPage(req));
     if (!comfyish) return false;
     if (req.method === 'POST' && /^\/(api\/)?prompt$/.test(sub)) { await kidPrompt(req, res, devId); return true; }
+    const cancel = req.method === 'POST' && /^\/(?:api\/)?(queue|interrupt)$/.exec(sub);
+    if (cancel) { await kidCancel(req, res, devId, cancel[1]); return true; }
     if ((req.method === 'GET' || req.method === 'HEAD') && isViewPath(sub + url.search)) {
       const v = await kidsafe.viewAllowed(url.searchParams, devId);
       // Batch 43: a text result (.txt / .json, e.g. from another device) passes the word list before a kid device reads it.

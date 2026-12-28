@@ -80,7 +80,7 @@ export function dateRange(f, now = new Date()) {
 export function haystack(e, labelOf = () => '') {
   const types = entryTypes(e);
   // batch 23: the tagger's one-line caption is searched too ("red car", "night")
-  return [e.prompt, e.negative, labelOf(e.workflow), e.workflow, ...types.map((x) => TYPES.find((t) => t.key === x)?.label), ...types, ...entryTags(e), e.tags?.caption].filter(Boolean).join(' ').toLowerCase();
+  return [e.title || e.autoTitle, e.prompt, e.negative, labelOf(e.workflow), e.workflow, ...types.map((x) => TYPES.find((t) => t.key === x)?.label), ...types, ...entryTags(e), e.tags?.caption].filter(Boolean).join(' ').toLowerCase();
 }
 
 /**

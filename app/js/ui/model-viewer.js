@@ -2,7 +2,8 @@
 //
 // -----------------------------------------------------------------------------
 //   one finger drag  -> orbit          pinch -> zoom          two fingers -> pan
-//   (mouse: left drag orbit, wheel zoom, right drag pan) - three.js OrbitControls
+//   (mouse: left drag orbit, wheel zoom, right drag pan) - three.js OrbitControls,
+//   turning and zooming around the spot that is touched (lib/touch-pivot.js, COMFY-626)
 //   Shaded / Wireframe / Shaded+wireframe, Reset view, vertex + triangle count,
 //   ⋮ = Save… (Google Drive or this phone) and Share (batch 10).
 // three.js (r187, MIT) is vendored under /vendor/three/ and served by the app
@@ -17,6 +18,7 @@ import { fileMoreButton } from './action-menu.js';
 import { swipeNav, slideIn } from './swipe-nav.js';
 
 import { loadThree, loadModel } from '../lib/glb.js';
+import { touchPivot } from '../lib/touch-pivot.js';
 export { loadThree };
 
 export const MODES = [
@@ -114,6 +116,7 @@ export class ModelViewer {
       controls.addEventListener('change', () => this.#draw());
       canvas.addEventListener('webglcontextrestored', () => this.#draw()); // Android may drop the picture in the background
       controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+      this.pivot = touchPivot({ THREE, renderer, scene, camera, controls, canvas });
       this.#resize();
       this.ro = new ResizeObserver(() => this.#resize()); this.ro.observe(this.stage);
       const gltf = await loadModel(file, { v: file.v ?? meta?.historyId });
@@ -222,6 +225,7 @@ export class ModelViewer {
     if (!c) return;
     if (this.model && this.camera && Math.abs((this.frameAspect || 0) - this.camera.aspect) > 0.05) this.#frame(); // batch 40: framing for the screen as it is now (rotated, resized)
     const damping = c.enableDamping;
+    this.pivot?.clear();
     c.enableDamping = false;
     c.update();
     c.reset();
@@ -244,6 +248,7 @@ export class ModelViewer {
     this.token = null;
     cancelAnimationFrame(this.raf); this.raf = 0;
     this.ro?.disconnect(); this.ro = null;
+    this.pivot?.dispose(); this.pivot = null;
     this.controls?.dispose(); this.controls = null;
     this.model?.traverse((o) => {
       if (!o.isMesh) return;

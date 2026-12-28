@@ -30,11 +30,11 @@ import { makeGlb, makeWav, makeVideo } from './fixtures/media.js';
 export const GLB = makeGlb(), WAV = makeWav(), VIDEO = makeVideo();
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
-export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 120, imageScale = 0.25, objectInfo = fixture('object-info.json'), models = fixture('models.json'), folderPaths = {} } = {}) {
+export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 120, decodeMs = Number(process.env.MOCK_DECODE_MS) || 0, imageScale = 0.25, objectInfo = fixture('object-info.json'), models = fixture('models.json'), folderPaths = {} } = {}) {
   const files = new Map();        // "type/subfolder/filename" -> Buffer
   const history = {};             // prompt_id -> history record
   const queue = [];               // pending jobs
-  let running = null;
+  let running = null, live = {};  // live: what the app's add-on answers at /concept/progress
   let counter = 0, imgCounter = 0;
   const sockets = new Map();      // clientId -> Set<socket>
   const requests = [];
@@ -78,11 +78,14 @@ export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 1
       for (const id of ids) {
         if (job.interrupted) throw new Error('interrupted');
         emit(cid, 'executing', { node: id, display_node: id, prompt_id: pid });
+        live = { prompt_id: pid, node: id, value: 0, max: 0, nodes_done: ids.indexOf(id), done: false };
+        // decodeMs: the decode takes a while and reports nothing (a song's does)
+        if (decodeMs && /VAEDecode/.test(wf[id].class_type)) for (let t = 0; t < decodeMs; t += 20) { await sleep(20); if (job.interrupted) throw new Error('interrupted'); }
         if (id === sampler) {
           for (let i = 1; i <= steps; i++) {
             await sleep(stepMs);
             if (job.interrupted) throw new Error('interrupted');
-            emit(cid, 'progress', { value: i, max: steps, prompt_id: pid, node: id });
+            emit(cid, 'progress', { value: i, max: steps, prompt_id: pid, node: id }); Object.assign(live, { value: i, max: steps });
           }
         }
       }
@@ -137,6 +140,7 @@ export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 1
     }
     const p = url.pathname;
     if (p === '/system_stats') return json(res, 200, { system: { os: 'mock', comfyui_version: 'mock-0.0', python_version: '3' }, devices: [{ name: 'mock-gpu', type: 'cuda', vram_total: 1, vram_free: 1 }] });
+    if (p === '/concept/progress') return json(res, 200, live);
     if (p === '/prompt' && req.method === 'POST') {
       let body;
       try { body = JSON.parse((await readBody(req)).toString()); } catch { return json(res, 400, { error: { type: 'invalid_prompt', message: 'bad json' } }); }

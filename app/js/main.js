@@ -33,9 +33,9 @@ import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
 import { RetakeView } from './ui/retake.js';
 import { RETAKE_PRESET, RETAKE_NODES, canRetake } from './lib/retake.js';
-import { MusicView } from './ui/music-view.js';
+import { MusicView, nameDialog } from './ui/music-view.js';
 import { MusicBar } from './ui/music-bar.js';
-import { songMeta, titleOf as songTitle } from './lib/songs.js';
+import { songMeta, titleOf as songTitle, titlesFor } from './lib/songs.js';
 import { ProjectBoard } from './ui/project-board.js';
 import { SectionRecent } from './ui/section-recent.js';
 import { kindOf, matchLength } from './lib/board.js';
@@ -55,7 +55,7 @@ import { SavePresetSheet } from './ui/save-preset.js';
 import { textEncoderOnCpu, tiledVaeDecode, hasVaeDecode, wantTiledDecode, isOom } from './lib/memory-options.js';
 import { withUpscale, pickUpscaleModel, RESOLUTIONS } from './lib/resolution.js';
 import { ProjectChip, ProjectSheet, loadProjects, projectsCache, projectLabel, getCurrentProject, getCurrentFolder } from './ui/projects.js';
-import { PcCard } from './ui/pc-card.js';
+import { PcCard, AwayCard } from './ui/pc-card.js';
 import { BatchSheet, rowsOf, nextClockTime, clockLabel } from './ui/batch-sheet.js';
 import { ClaudeSheet, ChatSheet, VariationsSheet, downscale, downscaleBlob, claudeLogo } from './ui/claude.js';
 import { VariationsSheet as QwenVariationsSheet, ChangeSheet, BestTakeSheet, qwenIcon, clipSheet, blobBase64 } from './ui/qwen.js';
@@ -457,7 +457,7 @@ const musicView = new MusicView({
   hooks: {
     canRetake, onRetake: (f, meta) => retakeView.open(f, meta),
     onOpen: (song) => openFile(song.file, songMeta(song)),
-    onFavorite: (meta) => favoriteFile(meta),
+    onFavorite: (meta) => favoriteFile(meta), onRename: (f, meta) => renameSong(f, meta),
     onDelete: (f, meta) => deleteFileResult(f, meta),
     onMove: (ids) => moveToProject(ids),
     onSave: (f) => fileHooks.onSave(f), onShare: (f) => fileHooks.onShare(f), onEdit: (f, meta) => fileHooks.onEdit(f, meta),
@@ -581,7 +581,7 @@ const formElsewhereOf = (key) => !!current && sectionOfPreset(current) !== key;
 function openBoardItem(e, list) {
   const part = (x) => {
     const f = mainFile(x);
-    if (f) return { file: f, meta: { prompt: x.prompt, seed: x.seed, workflow: x.workflow, legacyWorkflow: x.legacyWorkflow, params: x.params, steps: x.steps, retake: x.retake, tags: x.tags || null, historyId: x.id, favorite: x.favorite, title: x.title } };
+    if (f) return { file: f, meta: { prompt: x.prompt, seed: x.seed, workflow: x.workflow, legacyWorkflow: x.legacyWorkflow, params: x.params, steps: x.steps, retake: x.retake, tags: x.tags || null, historyId: x.id, favorite: x.favorite, title: x.title, autoTitle: x.autoTitle, other: x.other } };
     return { key: x.id, historyId: x.id, image: x.images[0], lqip: x.lqip, favorite: x.favorite, count: x.images.length, status: 'done', at: x.createdAt, project: x.project ?? null, folder: x.folder || '',
       meta: { prompt: x.prompt, negative: x.negative, seed: x.seed, workflow: x.workflow, legacyWorkflow: x.legacyWorkflow, width: x.width, height: x.height, steps: x.steps, strength: x.strength, reference: x.reference, action: x.action, parent: x.parent, promptId: x.promptId, claudeGraph: x.claudeGraph,
         params: x.action ? undefined : x.params, aspect: x.aspect, res: x.res, loras: x.loras, mask: x.mask, corners: x.corners, inputs: x.inputs } };
@@ -621,8 +621,11 @@ function activePage() {
   if (builds3d.on) return 'build';
   return 'create';
 }
+let devicesJobs = [];
+/** The other devices' jobs that are still going, as far as this page knows. */
+const jobsElsewhere = () => devicesJobs.filter((j) => { const it = queue.byPrompt.get(j.promptId); return it ? it.other && ['queued', 'running'].includes(it.status) : !j.mine; });
 function shellStatus() {
-  const n = queue.active.length;
+  const n = queue.active.length + jobsElsewhere().length;
   if (n) return { text: n === 1 ? 'Making 1 result' : `Making ${n} results`, tone: 'busy' };
   if (training?.running) return { text: 'Training a LoRA', tone: 'busy' };
   if (config && config.comfyReachable === false && !comfy.connected) return { text: 'The PC is not answering', tone: 'off' };
@@ -633,7 +636,7 @@ function paintShell() {
   if (!shell) return;
   const p = getCurrentProject();
   shell.paint({ section, page: activePage(), project: p ? { name: projectLabel(p, getCurrentFolder()).split(' › ').at(-1) } : null,
-    running: runningSections(queue.active.map((i) => ({ workflow: i.meta?.workflow })), workflows), status: shellStatus() });
+    running: runningSections([...queue.active, ...jobsElsewhere()].map((i) => ({ workflow: i.meta?.workflow })), workflows), status: shellStatus() });
   sectionRecent.show(section);
   // An open Claude panel on a Create page follows a move to another section's Create page.
   followChat?.();
@@ -689,7 +692,7 @@ shell = new Shell({
   onFiles: () => openFiles(), onBoard: () => openBoard(),
   onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on) openFiles(); if (projectBoard.on) projectBoard.open(); },
 });
-queue.addEventListener('change', (() => { let n = -1; return () => { if (queue.active.length !== n) { n = queue.active.length; paintShell(); } }; })());
+queue.addEventListener('change', (() => { let n = -1; return () => { const now = queue.active.length + jobsElsewhere().length; if (now !== n) { n = now; paintDevices(); } }; })());
 // A song that just finished shows up on the Music pages without a reload.
 queue.addEventListener('change', (() => { let n = -1; return () => { const done = queue.items.filter((i) => i.status === 'done' && i.historyId).length; if (done !== n) { const first = n < 0; n = done; if (!first && musicView.on) musicView.load(); if (!first && projectBoard.on) projectBoard.load(); if (!first) sectionRecent.load(); } }; })());
 
@@ -729,7 +732,7 @@ function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(
 // Batch 10: the 3D / video / audio / file viewers' ⋮ menu: Save… (Drive or this phone) and Share.
 // Delete: audio, video, 3D and other results can be deleted from where they open, like pictures
 // (before, only Files' long-press selection could, which was hard to find on a phone).
-const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta), onFavorite: (meta) => favoriteFile(meta),
+const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta), onFavorite: (meta) => favoriteFile(meta), onRename: (f, meta) => renameSong(f, meta),
   // Batch 44: audio cover art: pick one of the app's pictures as the cover; Files / tiles refresh after a change
   onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load(); } };
 /** Favorite from a player's ⋮: the star is the result's (all its files), like the picture viewer's. */
@@ -742,6 +745,37 @@ async function favoriteFile(meta) {
   if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
   paintThumbs();
   toast(fav ? 'Added to Favorites' : 'Removed from Favorites');
+}
+/** COMFY-625: Rename, from the player's ⋮ and from Listen's. An empty name goes back to the one Qwen wrote (or the first line). */
+async function renameSong(f, meta) {
+  const name = await nameDialog('Name this song', songTitle(meta, f).replace(/ · \d+$/, ''));
+  if (name === null) return;
+  let e;
+  try { e = await api.patchHistory(meta.historyId, { title: name }); } catch (err) { return toast(`Not renamed: ${err.message}`, 6000); }
+  songNamed(meta.historyId, { title: e.title, autoTitle: e.autoTitle });
+}
+/** A song has a new name: every place that shows it. */
+function songNamed(historyId, fields) {
+  for (const q of queue.items) if (q.historyId === historyId) Object.assign(q.meta, fields);
+  audioPlayer.renamed(historyId, fields);
+  paintThumbs();
+  reloadLists();
+}
+function reloadLists() {
+  if (historyView.on) historyView.load();
+  if (musicView.on || musicBar.on) musicView.load();
+  if (projectBoard.on) projectBoard.load();
+  sectionRecent.load();
+}
+/** Qwen named a song (the PC says so in /api/events): read the names again. */
+async function songsNamed() {
+  reloadLists();
+  let sessions; try { sessions = await api.getHistory(); } catch { return; }
+  const by = new Map(sessions.flatMap((s) => s.entries).filter((e) => e.autoTitle).map((e) => [e.id, e]));
+  const show = (id) => { const e = by.get(id); if (e) audioPlayer.renamed(id, { title: e.title, autoTitle: e.autoTitle }); };
+  for (const q of queue.items) { const e = by.get(q.historyId); if (e) q.meta.autoTitle = e.autoTitle; }
+  show(audioPlayer.meta?.historyId);
+  paintThumbs();
 }
 const goneIds = new Set(); // results deleted from a viewer: browse() skips what is left of them in its list
 async function deleteFileResult(f, meta) {
@@ -859,7 +893,33 @@ async function openPcJob(promptId, { follow = true } = {}) {
   toast(follow ? 'The PC job is here: change it and Run, or wait for its result below' : 'Workflow loaded: change it and Run');
   return true;
 }
-const pcCard = new PcCard($('#pc-card'), { onOpen: (promptId) => openPcJob(promptId), onProgress: (promptId, f) => queue.progressOf(promptId, f) });
+const pcCard = new PcCard($('#pc-card'), { onOpen: (promptId) => openPcJob(promptId), onProgress: (promptId, f, finishing) => queue.progressOf(promptId, f, finishing), onJobs: (jobs) => syncDevices(jobs) });
+// ---- COMFY-624: runs started on another device ----------------------------------
+// They show here like this device's own: a tile with its progress, the section's dot, "Making N results", and a card
+// with Cancel. They never lock this device's Run (its own run waits in line behind them). A kid device gets the
+// card and the dot only: the PC tells it neither the prompt nor whose run it is, and refuses its Cancel.
+const awayCard = new AwayCard($('#away-card'), {
+  labelOf: (id) => labelOf(id),
+  onCancel: async (jobs) => {
+    if (!(await confirmDialog(jobs.length === 1 ? 'Stop the run that was started on another device?' : `Stop the ${jobs.length} runs that were started on another device?`, jobs.length === 1 ? 'Stop it' : 'Stop them'))) return;
+    try { await queue.cancelElsewhere(jobs); toast(jobs.length === 1 ? 'Run cancelled' : 'Runs cancelled'); } catch (e) { toast(`Could not cancel: ${friendlyError(e)}`, 8000); }
+    await pcCard.poll();
+  },
+});
+function syncDevices(jobs) {
+  if (!started) return; // the page's own runs are brought back first (queue.restore)
+  devicesJobs = jobs;
+  for (const j of jobs) {
+    // A run of this device that the page does not hold (its storage was cleared) is followed too, but not one it is just sending.
+    if (!queue.byPrompt.has(j.promptId) && j.historyId && (!j.mine || j.age > 10000)) queue.follow(j.promptId, j.meta, { historyId: j.historyId, status: j.state, other: true });
+    if (j.state === 'running') queue.progressOf(j.promptId, j.progress, j.finishing);
+  }
+  paintDevices();
+}
+function paintDevices() {
+  awayCard.paint(jobsElsewhere(), { canCancel: !document.body.classList.contains('kid-mode') });
+  paintShell();
+}
 // A followed PC job sends its progress only to the desktop page: look in /history every few seconds.
 setInterval(() => { if (queue.following && !document.hidden) queue.resync().then(paintThumbs); }, 5000);
 const batchSheet = new BatchSheet({ button: $('#btn-batch'), badge: $('#batch-count'), onEdit: (row) => startEdit(row) });
@@ -1073,7 +1133,9 @@ async function generate({ prompts = null, reroll = false } = {}) {
   if (await trainingBlocksRun()) return; // batch 31: a LoRA has the graphics card
   let r;
   try { r = await buildRun({ prompts, reroll }); } catch (e) { console.error(e); return toast(`Could not build the run: ${e?.message || e}`, 8000); } // Batch 42: not silent
-  if (r?.jobs) await startRun(r.workflowId, r.jobs);
+  if (!r?.jobs) return;
+  const run = await startRun(r.workflowId, r.jobs);
+  if (!reroll && run.some((i) => i.promptId)) panel.setSongName(''); // COMFY-625: the name was for this song, not the next one
 }
 
 /**
@@ -1088,7 +1150,7 @@ async function saveToBatch() {
   if (btn) btn.disabled = true;
   try {
     const jobs = await batchJobs();
-    if (jobs) await batchSheet.add(jobs);
+    if (jobs && await batchSheet.add(jobs)) panel.setSongName('');
   } catch (e) { console.error(e); toast(`Could not save to the batch: ${e?.message || e}`, 8000); // Batch 42: not silent
   } finally { savingToBatch = false; if (btn) btn.disabled = false; }
 }
@@ -1237,7 +1299,8 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
   const turnViews = ai?.params?.azimuth && params.azimuth === 'turntable' ? ai.params.azimuth.options.filter((o) => o !== 'turntable' && !/\bfront view$/.test(o)) : null;
   const plan = seeds.flatMap((seed, n) => (turnViews || [undefined]).map((az) => ({ seed, az, n })));
   const bigger = own * upscale;
-  const jobs = plan.map(({ seed, az, n }) => {
+  const titles = titlesFor(v.songName, plan.length); // COMFY-625: "Name", "Name 2"...
+  const jobs = plan.map(({ seed, az, n }, i) => {
     const jp = az ? { ...params, azimuth: az } : params;
     const values = { ...v, prompt: promptOf(n), seed, ...graphSize(ai, size), images: refs.values, outputPrefix, batchSize: 1 };
     let workflow = injectParams(current.workflow, c, values);
@@ -1252,6 +1315,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
       workflow, n,
       seedGroup: az ? `t${n}` : undefined, // the batch draws random seeds itself: one for all views
       meta: {
+        title: titles[i] || undefined,
         workflow: current.id, prompt: prompts?.[n] || v.prompt, negative: v.negative || undefined, seed, aspect: v.aspect, res: v.res,
         width: size.width && size.width * bigger, height: size.height && size.height * bigger, renderWidth: bigger > 1 ? size.width : undefined, renderHeight: bigger > 1 ? size.height : undefined, steps: v.steps, strength: v.strength, params: ai ? jp : undefined, output: ai?.output,
         reference: c.images.length ? Object.fromEntries(c.images.map((s) => [s.node, refs.values[s.node]])) : undefined,
@@ -1877,7 +1941,7 @@ async function variantsTonight(idea, prompts, each) {
 // viewer shows the problem with Keep / Re-roll. (It replaced Gemma's Pick best button.)
 async function autoCheck() {
   if (!qwenOn() || isLocked()) return;
-  const items = queue.items.filter((x) => !x.deleted && x.status === 'done' && x.image && !x.rank && !checking.has(x.key));
+  const items = queue.items.filter((x) => !x.deleted && x.status === 'done' && x.image && !x.other && !x.rank && !checking.has(x.key));
   if (!items.length) return;
   for (const it of items) checking.add(it.key);
   paintThumbs();
@@ -2304,9 +2368,14 @@ async function start() {
   comfy.connect();
   started = true;
   paintThumbs();
+  pcCard.poll(); // now that this page's own runs are back: the other devices' ones
   if (back.length) queue.resync();
   // The server watches workflows/ and pushes an event when it changes.
-  try { new EventSource('/api/events').addEventListener('workflows', () => loadWorkflows(current?.id)); } catch {}
+  try {
+    const es = new EventSource('/api/events');
+    es.addEventListener('workflows', () => loadWorkflows(current?.id));
+    es.addEventListener('songs', () => songsNamed());
+  } catch {}
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { resume(); loadWorkflows(current?.id); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
   window.addEventListener('focus', resume);

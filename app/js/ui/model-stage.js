@@ -1,9 +1,10 @@
-// model-stage.js - a 3D model inside a page (the finished 3D build): drag to turn, pinch to zoom,
+// model-stage.js - a 3D model inside a page (the finished 3D build): drag to turn, pinch to zoom (both around the spot touched, lib/touch-pivot.js),
 // Shaded (its own colors) / Clay (plain gray) / Wireframe / Clay + wire, how many vertices and triangles,
 // and a button that shows it over the whole screen. The viewer of Files is model-viewer.js.
 import { h } from './dom.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { loadThree, gltfLoader } from '../lib/glb.js';
+import { touchPivot } from '../lib/touch-pivot.js';
 import { modelError, meshStats } from './model-viewer.js';
 
 const MODES = [['shaded', 'Shaded'], ['clay', 'Clay'], ['wireframe', 'Wireframe'], ['both', 'Clay + wire']];
@@ -87,7 +88,8 @@ export class ModelStage {
       this.frame = { mid, from, ends }; this.turned = false;
       camera.position.copy(mid).addScaledVector(from, dist);
       const c = this.controls = new OrbitControls(camera, canvas);
-      c.target.copy(mid); c.enableDamping = true; c.dampingFactor = 0.12; c.update(); c.saveState();
+      c.target.copy(mid); c.enableDamping = true; c.dampingFactor = 0.12; c.minDistance = dist * 0.02; c.update(); c.saveState();
+      this.pivot = touchPivot({ THREE, renderer: r, scene, camera, controls: c, canvas });
       c.addEventListener('change', () => this.draw());
       c.addEventListener('start', () => { this.turned = true; });
       canvas.addEventListener('webglcontextrestored', () => this.draw());
@@ -133,7 +135,7 @@ export class ModelStage {
   /** The page no longer shows a model: full screen closes with it. */
   clear() { if (this.ov?.isOpen) this.ov.close(); this.drop(); }
   drop() {
-    this.url = null; cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.controls?.dispose();
+    this.url = null; cancelAnimationFrame(this.raf); this.raf = 0; this.ro?.disconnect(); this.pivot?.dispose(); this.pivot = null; this.controls?.dispose();
     for (const { mesh, own } of this.meshes || []) { mesh.geometry.dispose(); for (const m of [own].flat()) { m.map?.dispose(); m.dispose(); } }
     for (const m of [this.clay, this.hide, this.lines]) m?.dispose();
     this.net?.geometry.dispose(); this.net = null;

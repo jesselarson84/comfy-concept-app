@@ -8,6 +8,7 @@ import * as api from '../api.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton, ActionMenu } from './action-menu.js';
 import { swipeNav, slideIn } from './swipe-nav.js';
+import { titleOf } from '../lib/songs.js';
 
 /** "m:ss" (or "h:mm:ss"). */
 export function fmtTime(sec) {
@@ -46,12 +47,13 @@ export class AudioPlayer {
     this.time = h('span.ap-time', {}, '0:00 / 0:00');
     this.err = h('p.ap-error', { role: 'alert', hidden: true }, 'This audio cannot be played here');
     this.caption = h('div.ap-caption');
+    this.fileName = h('small.ap-file');
     this.top = overlayTop('', () => this.close(), this.coverBtn = this.#coverButton(), fileMoreButton(() => this.file, this.hooks, { getMeta: () => this.meta, close: () => this.close() }));
     this.ov.root.append(this.top,
       (this.body = h('div.ap-body', {},
         (this.coverImg = h('img.ap-cover', { alt: '', hidden: true })),
         h('div.ap-icon', {}, h('i.i.i-volume-2')),
-        this.caption,
+        this.caption, this.fileName,
         this.err,
         h('div.ap-wave-wrap', { onpointerdown: (e) => this.#seekFromWave(e) }, this.canvas),
         this.scrub,
@@ -81,7 +83,7 @@ export class AudioPlayer {
   open(file, meta = {}, { nav = null, replace = false, dir = 0 } = {}) {
     this.#stop();
     this.file = file; this.meta = meta;
-    this.top.setTitle(file.filename);
+    this.#paintName();
     this.caption.textContent = meta.prompt || '';
     this.err.hidden = true; this.playBtn.disabled = false;
     this.#showCover();
@@ -93,6 +95,18 @@ export class AudioPlayer {
     slideIn(this.body, dir); // only the content moves: the player stays solid, so Files never shows through
     this.#paint();
     this.#loadWave(file);
+  }
+
+  /** COMFY-625: the song's name on top (as in Listen and Recent); the file's own name is the small line under the prompt. */
+  #paintName() {
+    this.top.setTitle(titleOf(this.meta, this.file));
+    this.fileName.textContent = this.file.filename;
+  }
+  /** The song that is open got another name. fields: { title, autoTitle } */
+  renamed(historyId, fields) {
+    if (!this.ov.isOpen || !historyId || this.meta?.historyId !== historyId) return;
+    Object.assign(this.meta, fields);
+    this.#paintName();
   }
 
   /** Batch 44: the cover (file.cover is set by the PC when it has one) above the wave. */

@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v127'; // Music pages: Home, Library, the player that stays
+const VERSION = 'shell-v130'; // Music pages: Home, Library, the player that stays
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -20,13 +20,13 @@ const MODELS = 'models-v1', MODEL_MAX = 40;
 const EDITOR_MEDIA = 'editor-media-v1';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/icons.css', '/editor.css', '/editor-icons.css',
-  '/shell.css', '/js/ui/shell.js', '/js/lib/sections.js', '/music.css', '/js/ui/music-view.js', '/js/ui/music-bar.js', '/js/lib/songs.js', '/board.css', '/js/ui/project-board.js', '/js/ui/section-recent.js', '/js/lib/board.js', '/js/ui/layers.js', '/js/ui/focus.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
+  '/shell.css', '/js/ui/shell.js', '/js/lib/sections.js', '/music.css', '/js/ui/music-view.js', '/js/ui/music-bar.js', '/js/lib/songs.js', '/js/lib/run-phase.js', '/board.css', '/js/ui/project-board.js', '/js/ui/section-recent.js', '/js/lib/board.js', '/js/ui/layers.js', '/js/ui/focus.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
   '/js/main.js', '/js/api.js', '/js/comfy-client.js', '/js/job-queue.js',
   '/js/lib/workflow-detect.js', '/js/lib/workflow-inject.js', '/js/lib/aspect.js', '/js/lib/resolution.js', '/js/lib/seed.js',
   '/js/native.js',
   '/js/lib/presets.js', '/js/lib/preset-about.js', '/js/lib/outputs.js', '/js/lib/legacy-presets.js', '/js/lib/preset-choice.js',
   '/js/lib/run-lock.js', '/js/ui/form-lock.js', '/js/lib/conn-banner.js', '/js/lib/setting-info.js', '/js/ui/info-tip.js', '/js/ui/viewport.js', '/js/ui/node-view.js', '/js/lib/memory-options.js', '/js/lib/mask-paint.js', '/js/ui/mask-editor.js', '/js/ui/corner-editor.js',
-  '/js/lib/thumb-cache.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js',
+  '/js/lib/thumb-cache.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js', '/js/lib/touch-pivot.js',
   '/js/ui/workflow-picker.js', '/js/ui/file-inputs.js', '/js/ui/drive-folder.js', '/js/lib/history-filter.js', '/js/ui/action-menu.js',
   '/js/ui/dropdown.js', '/js/ui/save-preset.js', '/js/ui/import-sheet.js', '/js/lib/recorder.js',
   '/js/ui/overlay.js', '/js/ui/model-viewer.js', '/js/ui/audio-player.js', '/js/ui/video-player.js', '/js/ui/file-sheet.js', '/js/ui/output-picker.js', '/js/ui/preset-chooser.js',

@@ -17,6 +17,8 @@
 //   GET  /api/cover/status                              { auto, busy, queued, error }
 //   POST /api/cover  { filename, subfolder, type, action: 'make' | 'remove' | 'use', from?: {filename, subfolder, type} }
 //   POST /api/cover/settings { auto }
+// COMFY-625: with the picture prompt Qwen also names a song that was not given a name (entry.autoTitle); a song
+// that has its cover already gets just the name. Voices and sound effects are not named (isSong).
 // Settings: auto = cover new audio when it is made (default on). older = also cover the audio made before
 // that was first on (default on, newest first), so every song in the Music pages gets a picture.
 // -----------------------------------------------------------------------------
@@ -64,7 +66,7 @@ export function describeClip(info = {}) {
 export function createCovers({
   dataDir, ffmpeg = 'ffmpeg', python = null, listenScript = path.join(path.dirname(fileURLToPath(import.meta.url)), 'cover_listen.py'),
   outputDirOf = async () => null, history, qwen, getComfyUrl, copyOf = () => null, kid = null, log = () => {}, fetchImpl = fetch, run = execP,
-  listen = null, paint = null, retryMs = 60000, enabled = true,
+  isSong = () => false, onTitled = () => {}, listen = null, paint = null, retryMs = 60000, offlineMs = 5 * 60000, enabled = true,
 } = {}) {
   const dir = path.join(dataDir, 'covers');
   fs.mkdirSync(path.join(dir, 'tagged'), { recursive: true });
@@ -76,11 +78,13 @@ export function createCovers({
   const status = { busy: null, error: '' };
   const queue = [];           // { ref, waiters: [{ at, resolve, reject }] }: waiters = who asked for it by hand
   let current = null;         // the job being made
-  const failed = new Set();   // tried and failed: not retried automatically
+  const failed = new Map();   // tried and failed: id -> when it may be tried again by itself (Infinity: only when asked)
+  const gaveUp = (k) => (failed.get(k) ?? 0) > Date.now();
   let working = false;
 
   const exists = (p) => { try { return fs.statSync(p).size > 0; } catch { return false; } };
   const id = (ref) => `${ref.type || 'output'}/${ref.subfolder || ''}/${ref.filename}`;
+  const jobId = (j) => (j.nameOnly ? `name:${id(j.ref)}` : id(j.ref));
   const clean = (r) => ({ filename: String(r?.filename || ''), subfolder: String(r?.subfolder || ''), type: r?.type || 'output' });
 
   async function source(ref) {
@@ -198,13 +202,28 @@ export function createCovers({
     for (const n of fs.readdirSync(path.join(dir, 'tagged'))) if (n.startsWith(key + '.')) { try { fs.unlinkSync(path.join(dir, 'tagged', n)); } catch {} }
   }
 
+  /** The History entry when it is a song without a name, else null. */
+  const nameless = (ref) => { const e = entryFor(ref); return e && !e.title && !e.autoTitle && isSong(e) ? e : null; };
+  /** The names of the newest other songs, for Qwen to stay away from. */
+  const namesInUse = () => [...new Set((history.data?.entries || []).slice(-400).map((e) => e.title || e.autoTitle).filter(Boolean))].slice(-40);
+  async function keepTitle(e, title) { if (title && await history.setAutoTitle(e.id, title)) onTitled(e.id); }
+  async function nameOne(ref) {
+    const e = nameless(ref), s = e && await source(ref);
+    if (!s) return;
+    const g = await gather(ref, s.src);
+    status.busy = { file: ref.filename, step: 'naming the song' };
+    await keepTitle(e, (await qwen.nameSong({ text: g.text, avoid: namesInUse() })).title);
+  }
+
   async function makeOne(ref) {
     const s = await source(ref);
     if (!s) throw err(404, 'The audio file is not on the PC');
     const key = posterKey(ref, s.mtimeMs);
     const g = await gather(ref, s.src);
     status.busy = { file: ref.filename, step: 'writing the picture prompt' };
-    const q = await qwen.cover({ text: g.text });
+    const e = nameless(ref);
+    const q = await qwen.cover({ text: g.text, ...(e ? { title: true, avoid: namesInUse() } : {}) });
+    if (e) await keepTitle(e, q.title); // before the painting: the name does not wait for the picture
     status.busy = { file: ref.filename, step: 'painting' };
     const buf = paint ? await paint(q.prompt) : await paintWithComfy(q.prompt);
     const tmp = path.join(os.tmpdir(), `cover-${key}.png`);
@@ -218,10 +237,14 @@ export function createCovers({
     try {
       while (queue.length) {
         const job = current = queue.shift();
-        try { await makeOne(job.ref); status.error = ''; for (const w of job.waiters.splice(0)) w.resolve(); } catch (e) {
+        status.busy = { file: job.ref.filename, step: 'reading the song' }; // from the start: never "nothing to do" while a song is in hand
+        try { await (job.nameOnly ? nameOne : makeOne)(job.ref); status.error = ''; for (const w of job.waiters.splice(0)) w.resolve(); } catch (e) {
           // A busy GPU (a game, a long render) is not a failure: the song keeps its place until the GPU is free.
           if (e.code === 'busy') { queue.unshift(job); current = null; status.busy = { file: job.ref.filename, step: 'waiting for the GPU' }; tellWaiters(); await new Promise((r) => { setTimeout(r, retryMs).unref?.(); }); tellWaiters(); continue; }
-          status.error = e.message; failed.add(id(job.ref)); log(`covers: ${job.ref.filename}: ${e.message}`);
+          status.error = e.message; log(`covers: ${job.ref.filename}: ${e.message}`);
+          // Ollama or ComfyUI not running is not the song's fault: tried again a few minutes later.
+          failed.set(jobId(job), e.status === 503 ? Date.now() + offlineMs : Infinity);
+          if (e.status === 503) kickLater();
           for (const w of job.waiters.splice(0)) w.reject(e);
         } finally { status.busy = null; current = null; }
       }
@@ -232,10 +255,10 @@ export function createCovers({
     for (const j of queue) j.waiters = j.waiters.filter((w) => Date.now() - w.at < retryMs || w.reject(err(409, 'The GPU is busy. The cover is made as soon as it is free.')));
   }
   /** Adds a song once. asked: someone waits for it -> a promise for when its cover is made. */
-  function enqueue(ref, asked = false) {
-    let job = [current, ...queue].find((j) => j && id(j.ref) === id(ref));
+  function enqueue(ref, asked = false, nameOnly = false) {
+    let job = [current, ...queue].find((j) => j && id(j.ref) === id(ref) && (nameOnly || !j.nameOnly));
     const fresh = !job;
-    if (fresh) queue.push(job = { ref, waiters: [] });
+    if (fresh) queue.push(job = { ref, nameOnly, waiters: [] });
     const p = asked ? new Promise((resolve, reject) => { job.waiters.push({ at: Date.now(), resolve, reject }); }) : null;
     if (fresh) worker();
     return p;
@@ -301,18 +324,21 @@ export function createCovers({
   }
 
   // ---- automatic: new audio -------------------------------------------------------------
-  let kickTimer = null;
+  let kickTimer = null, laterTimer = null;
+  function kickLater() { clearTimeout(laterTimer); laterTimer = setTimeout(kick, offlineMs + 1000); laterTimer.unref?.(); }
   async function scan() {
-    if (!enabled || !settings.auto) return;
+    if (!enabled) return;
     for (const e of [...(history.data?.entries || [])].reverse()) {
       if (!settings.older && (e.createdAt || 0) < settings.since) continue;
       for (const f of e.files || []) {
         const ref = clean(f);
-        if (fileKind(ref) !== 'audio' || failed.has(id(ref))) continue;
+        if (fileKind(ref) !== 'audio') continue;
+        const named = !nameless(ref) || gaveUp(`name:${id(ref)}`);
+        if (named && (!settings.auto || gaveUp(id(ref)))) continue;
         const s = await source(ref); if (!s) continue;
         const k = files(posterKey(ref, s.mtimeMs));
-        if (exists(k.jpg) || exists(k.removed)) continue;
-        enqueue(ref);
+        if (settings.auto && !gaveUp(id(ref)) && !exists(k.jpg) && !exists(k.removed)) enqueue(ref);
+        else if (!named) enqueue(ref, false, true);
       }
     }
   }
@@ -324,6 +350,6 @@ export function createCovers({
     setAuto(auto) { settings.auto = !!auto; if (settings.auto) settings.since = settings.since || Date.now(); saveSettings(); if (settings.auto) kick(); return { auto: settings.auto, older: !!settings.older }; },
     setOlder(older) { settings.older = !!older; saveSettings(); if (settings.auto && settings.older) kick(); return { auto: !!settings.auto, older: settings.older }; },
     status: () => ({ auto: !!settings.auto, older: !!settings.older, busy: status.busy, queued: queue.length, error: status.error }),
-    close() { clearTimeout(kickTimer); },
+    close() { clearTimeout(kickTimer); clearTimeout(laterTimer); },
   };
 }

@@ -160,7 +160,8 @@ export class BatchSheet {
         : row.status === 'running' ? h('span.bs-node.run', {}, h('span.pc-spin'))
           : h('span.bs-node', {}, String(wi + 1));
     const ids = row.jobs.map((x) => x.id);
-    const more = row.status === 'waiting' ? h('button.icon-btn.bs-more', { type: 'button', 'aria-label': 'More', title: 'More', dataset: { act: 'more' }, onclick: (e) => {
+    // (a kid device cannot edit or remove another device's job: the PC refuses it)
+    const more = row.status === 'waiting' && !row.jobs.some((x) => x.other) ? h('button.icon-btn.bs-more', { type: 'button', 'aria-label': 'More', title: 'More', dataset: { act: 'more' }, onclick: (e) => {
       e.stopPropagation();
       this.menu.open(e.currentTarget, [{ items: [
         { act: 'edit', icon: 'i-pencil', label: 'Edit', fn: () => { this.close(); this.onEdit?.({ ids, jobs: row.jobs, index: wi, label }); } },
