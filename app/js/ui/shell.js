@@ -13,7 +13,7 @@ export class Shell {
   /**
    * @param o.rail, o.bnav, o.topbar   the three places the buttons live in
    * @param o.settings                 the Settings button (kept, moved between top bar and rail)
-   * @param o.onSection(key)  @param o.onPage(key)  @param o.onFiles()  @param o.onSwitchProject(anchor)
+   * @param o.onSection(key)  @param o.onPage(key)  @param o.onFiles()  @param o.onBoard()  @param o.onSwitchProject(anchor)
    */
   constructor(o) {
     Object.assign(this, o);
@@ -27,10 +27,10 @@ export class Shell {
     this.secs = h('nav.secs', { id: 'sections', 'aria-label': 'Sections' }, ...this.secBtns, this.filesTab);
     // Pages of the open section.
     this.pages = h('nav.pages', { id: 'pages', 'aria-label': 'Pages' });
-    // The project card: tap = Files, with the project opened; the arrow = work in another project (or none).
+    // The project card: tap = the project board; the arrow = work in another project (or none).
     this.projName = h('b', {}, 'No project');
     this.projIcon = h('i.i.i-circle', { 'aria-hidden': 'true' });
-    this.projCard = btn('proj-open', { id: 'proj-card', onclick: () => this.onFiles() },
+    this.projCard = btn('proj-open', { id: 'proj-card', 'aria-pressed': 'false', onclick: () => this.onBoard() },
       h('span.proj-ic', {}, this.projIcon), h('span.proj-t', {}, h('small', {}, 'Project'), this.projName));
     this.projSwitch = btn('proj-switch', { id: 'proj-switch', 'aria-label': 'Work in another project', title: 'Work in another project', 'aria-haspopup': 'dialog', onclick: () => this.onSwitchProject(this.proj) },
       h('i.i.i-chevron-down', { 'aria-hidden': 'true' }));
@@ -71,7 +71,7 @@ export class Shell {
     document.body.dataset.sec = sec.key;
     document.documentElement.style.setProperty('--sec', sec.color);
     // Files, Settings and Nodes belong to no section; anything else is the open section's (LoRAs opened from a video preset too).
-    const inSection = !['files', 'settings', 'nodes'].includes(st.page);
+    const inSection = !['files', 'board', 'settings', 'nodes'].includes(st.page);
     for (const b of this.secBtns) {
       const on = b.dataset.sec === sec.key && inSection;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -85,13 +85,14 @@ export class Shell {
     }
     for (const b of this.pages.children) { const on = b.dataset.page === st.page; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     const onFiles = st.page === 'files';
-    document.body.classList.toggle('files-page', onFiles);
+    document.body.classList.toggle('files-page', onFiles || st.page === 'board'); // no section pages beside Files or the board
+    this.proj.classList.toggle('on', st.page === 'board'); this.projCard.setAttribute('aria-pressed', String(st.page === 'board'));
     this.filesTab.classList.toggle('on', onFiles); this.filesTab.setAttribute('aria-pressed', String(onFiles));
     this.projName.textContent = st.project?.name || 'No project';
     this.projIcon.className = `i ${st.project ? 'i-clipboard-list' : 'i-circle'}`;
     this.proj.classList.toggle('none', !st.project);
-    this.projCard.title = st.project ? `Files, at ${st.project.name}` : 'Files';
-    const names = { files: 'Files', settings: 'Settings', nodes: 'Nodes' };
+    this.projCard.title = st.project ? `Project board: ${st.project.name}` : 'Project board';
+    const names = { files: 'Files', board: 'Project board', settings: 'Settings', nodes: 'Nodes' };
     this.title.textContent = names[st.page] || sec.pages.find(([k]) => k === st.page)?.[1] || '';
     this.status.dataset.tone = st.status?.tone || '';
     this.status.lastChild.textContent = st.status?.text || '';

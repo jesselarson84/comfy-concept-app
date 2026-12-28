@@ -42,7 +42,8 @@ export class HistoryView {
    * (under the top bar, which stays put); `button` shows the pressed state;
    * onChange(on) lets main hide the node view / picker.
    */
-  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit, onScopeDeleted } = {}) {
+  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit, onScopeDeleted, onBoard } = {}) {
+    this.onBoard = onBoard;
     this.openViewer = openViewer; this.openFile = openFile; this.modelThumbs = modelThumbs;
     // Swipe through everything in a folder: browse(list, index) opens list[index] (a picture item
     // or { file, meta }) and lets the viewer / players move to its neighbours.
@@ -82,7 +83,9 @@ export class HistoryView {
     // project / folder / group row has New folder too: right-click on PC, long-press on touch.
     this.newFolderBtn = h('button.btn.head-btn.hnew-folder', { type: 'button', title: 'New folder', 'aria-label': 'New folder', dataset: { act: 'new-folder' }, onclick: () => this.startNaming({ kind: 'top' }) },
       h('i.i.i-folder-plus', { 'aria-hidden': 'true' }), h('span', {}, 'New folder'));
-    this.normalBar = h('div.history-top', {}, this.title, h('span.spacer'), this.newFolderBtn);
+    // The project board: the same project, laid out by kind with its hand-offs (ui/project-board.js).
+    this.boardBtn = h('button.btn.hboard', { type: 'button', dataset: { act: 'project-board' }, onclick: () => this.onBoard?.() }, h('i.i.i-clipboard-list', { 'aria-hidden': 'true' }), h('span', {}, 'Project board'));
+    this.normalBar = h('div.history-top', {}, this.title, h('span.spacer'), this.boardBtn, this.newFolderBtn);
     this.naming = null; // batch 34: { kind: 'top' | 'group' | 'folder', group, pid, path, key, label, value }
     this.rowMenu = new ActionMenu();
     this.count = h('span.sel-count', {}, '0');

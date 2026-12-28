@@ -189,11 +189,16 @@ export class Builds3D {
 
   paintList() {
     const l = this.list, bar = h('div.lb-listhead', {}, h('b.lb-title', {}, '3D builds'), h('span.spacer'));
-    const add = [this.cta(this.btn('New 3D build', () => this.fromComfy((img) => this.startNew(img)), { act: 'b3-new', primary: true, ic: 'plus' })),
-      h('p.lb-next.muted', {}, 'Or open any picture and choose ', h('b', {}, 'Build in Blender'), ' from its menu.')];
-    if (!l) return [bar, h('p.muted.lm-empty', {}, this.error || 'Loading…'), this.error ? add : null];
-    if (!l.length) return [bar, h('div.lb-intro', {}, h('b', {}, 'Turn one item of a picture into a Blender model'), h('p.muted', {}, 'Draw a box around it. The PC fills in what is hidden and makes six flat views, and Claude builds it in Blender. You check every step.')), add];
-    return [bar, h('div.lb-list', {}, ...l.map((b) => this.row(b))), add, h('p.lb-lead.muted', {}, 'Press and hold a build to delete it.')];
+    // The three ways to a 3D model: built part by part here, a quick one from a 3D preset, or new paint on one you have.
+    const start = (act, ic, title, sub, fn) => h('button.b3-start', { type: 'button', dataset: { act }, onclick: fn }, icon(ic), h('b', {}, title), h('small', {}, sub));
+    const add = h('div.b3-starts', {},
+      start('b3-new', 'image-plus', 'Build from a picture', 'One item from a picture becomes a Blender model', () => this.fromComfy((img) => this.startNew(img))),
+      this.onQuick ? start('b3-quick', 'box', 'Quick 3D from a picture', 'A rough model in about a minute', () => this.onQuick()) : null,
+      this.canTexture?.() ? start('b3-texture', 'layers', 'Texture a model', 'Paint a model you already have', () => this.onTexture()) : null);
+    const tip = h('p.lb-next.muted', {}, 'Or open any picture and choose ', h('b', {}, 'Build in Blender'), ' from its menu.');
+    if (!l) return [bar, h('p.muted.lm-empty', {}, this.error || 'Loading…'), this.error ? [add, tip] : null];
+    if (!l.length) return [bar, add, h('div.lb-intro', {}, h('b', {}, 'Turn one item of a picture into a Blender model'), h('p.muted', {}, 'Draw a box around it. The PC fills in what is hidden and makes six flat views, and Claude builds it in Blender. You check every step.')), tip];
+    return [bar, add, h('div.lb-listhead.b3-yours', {}, h('b', {}, 'Your builds'), h('span.spacer')), h('div.lb-list', {}, ...l.map((b) => this.row(b))), h('p.lb-lead.muted', {}, 'Press and hold a build to delete it.')];
   }
   row(b) {
     const p = b.progress, pc = p.who === 'pc';

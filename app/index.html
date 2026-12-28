@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/editor.css">
   <link rel="stylesheet" href="/shell.css">
   <link rel="stylesheet" href="/music.css">
+  <link rel="stylesheet" href="/board.css">
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
@@ -41,6 +42,8 @@
     <section id="build3d-host" class="history-host lora-host" aria-label="3D builds" hidden></section>
     <!-- The Music section's Listen page (ui/music-view.js) -->
     <section id="music-host" class="history-host lora-host music-host" aria-label="Music" hidden></section>
+    <!-- The project board (ui/project-board.js): the project card of the rail, or Files > Project board -->
+    <section id="board-host" class="history-host lora-host board-host" aria-label="Project board" hidden></section>
     <section id="settings-host" class="settings-host" aria-label="Settings" hidden></section>
     <section id="edit-host" class="edit-host" aria-label="Edits" hidden></section>
     <div id="picker" class="picker-pop" role="listbox" aria-label="Workflow presets" hidden></div>
@@ -58,6 +61,8 @@
       <div id="edit-bar" class="edit-bar" hidden></div>
       <!-- Batch 11: the project new outputs are filed into on Drive (ui/projects.js) -->
       <div id="project-row" class="project-row" hidden></div>
+      <!-- Made from a project item (the board's hand-offs): what it is made from, and a way to drop that -->
+      <div id="handoff" class="handoff" hidden></div>
       <div id="preset-msg" class="msg" hidden></div>
       <!-- Batch 17: the prompt sizes itself (small when empty, grows with the text, then scrolls);
            ⋮ = Claude (Write / Talk prompt), Expand, Clear. The + sits in its own strip, never over the text. -->
@@ -140,6 +145,8 @@
         <button id="btn-clear" class="link">Clear finished</button>
       </div>
       <div id="thumbs" class="thumbs"></div>
+      <!-- The newest of this section's kind in the project (ui/section-recent.js; wide screens) -->
+      <div id="sec-recent" class="sec-recent" hidden></div>
     </section>
 
     <footer class="actionbar">
