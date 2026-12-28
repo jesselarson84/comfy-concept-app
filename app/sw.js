@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v129'; // Music pages: Home, Library, the player that stays
+const VERSION = 'shell-v130'; // Music pages: Home, Library, the player that stays
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -26,7 +26,7 @@ const SHELL = [
   '/js/native.js',
   '/js/lib/presets.js', '/js/lib/preset-about.js', '/js/lib/outputs.js', '/js/lib/legacy-presets.js', '/js/lib/preset-choice.js',
   '/js/lib/run-lock.js', '/js/ui/form-lock.js', '/js/lib/conn-banner.js', '/js/lib/setting-info.js', '/js/ui/info-tip.js', '/js/ui/viewport.js', '/js/ui/node-view.js', '/js/lib/memory-options.js', '/js/lib/mask-paint.js', '/js/ui/mask-editor.js', '/js/ui/corner-editor.js',
-  '/js/lib/thumb-cache.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js',
+  '/js/lib/thumb-cache.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js', '/js/lib/touch-pivot.js',
   '/js/ui/workflow-picker.js', '/js/ui/file-inputs.js', '/js/ui/drive-folder.js', '/js/lib/history-filter.js', '/js/ui/action-menu.js',
   '/js/ui/dropdown.js', '/js/ui/save-preset.js', '/js/ui/import-sheet.js', '/js/lib/recorder.js',
   '/js/ui/overlay.js', '/js/ui/model-viewer.js', '/js/ui/audio-player.js', '/js/ui/video-player.js', '/js/ui/file-sheet.js', '/js/ui/output-picker.js', '/js/ui/preset-chooser.js',

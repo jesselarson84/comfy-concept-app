@@ -348,6 +348,8 @@ Without ffmpeg (or before a poster exists) a picture falls back to ComfyUI's own
 
 ## Fast 3D (light copies)
 
+**Moving around a 3D model** (COMFY-626, `app/js/lib/touch-pivot.js`; the viewer of Files and the view of a finished build): one finger turns the model around the spot you touch, a pinch zooms toward the point between your fingers, two fingers together move it. With a mouse: left drag turns around the spot under the cursor, the wheel zooms toward the cursor, right drag moves. A touch beside the model keeps the last spot. *Reset view* goes back to the start.
+
 3D results (Pixal3D, TRELLIS.2, Hunyuan3D) are 15 to 50 MB, about half raw vertex data and half PNG textures, so the 3D viewer used to wait seconds for the download every time. Now the PC makes a **light copy of every GLB once**, as soon as it is recorded (`server/model-lite.js`, with glTF-Transform and meshoptimizer):
 
 - the same mesh with **every vertex and triangle kept** (no simplifying), stored with meshopt compression and quantized positions (`EXT_meshopt_compression` + `KHR_mesh_quantization`, invisible on screen);
