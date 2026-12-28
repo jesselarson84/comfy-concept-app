@@ -1596,7 +1596,14 @@ const claudeOn = () => !!claudeStatus?.enabled;
 // Kid mode (server/kidsafe.js): body.kid-mode hides the node view button; the PC does the blocking.
 // A Kid mode device keeps no premade posters (sw.js): ones kept before it became a kid device go.
 // Batch 43: turning Kid mode on forgets every picture this device kept from before (posters, 3D, editor clips, stills).
-const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); if (on) clearKidCaches().catch(() => {}); };
+// COMFY-630: once per switch, not at every start: what a kid device keeps after that has passed the kid check.
+const setKidMode = async (on) => {
+  document.body.classList.toggle('kid-mode', !!on);
+  if (!on) { localStorage.removeItem('kidCleared'); return; }
+  if (localStorage.getItem('kidCleared')) return;
+  const k = window.conceptApp?.keeper;
+  try { await k?.stop(); await clearKidCaches(); localStorage.setItem('kidCleared', '1'); k?.soon(3000); } catch { /* tried again at the next start */ }
+};
 // Until the PC answers, the Nodes button stays hidden (body.kid-pending); if the answer never
 // comes it stays hidden (the PC closes the page for kid devices anyway).
 document.body.classList.add('kid-pending');
@@ -2433,5 +2440,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { keeper, notionLists, currentScreen, nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { keeper, setKidMode, notionLists, currentScreen, nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

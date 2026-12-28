@@ -129,10 +129,16 @@ test('the PC is back: Run comes back by itself, the lists are fresh, no reload',
   assert.deepEqual(n, [null, 4]);
 });
 
-test('switching the device to Kid mode empties what was kept', async () => {
-  await page.evaluate(async () => { const { clearKidCaches } = await import('/js/lib/thumb-cache.js'); await clearKidCaches(); });
-  const names = await page.evaluate(() => caches.keys());
-  assert.ok(!names.includes('kept-v1') && !names.includes('data-v1') && !names.includes('posters-v1'), names.join());
+test('switching the device to Kid mode empties what was kept, also while files are being fetched; later starts keep it', async () => {
+  const left = () => page.evaluate(async () => { const out = []; for (const n of ['kept-v1', 'posters-v1', 'models-v1']) if (await caches.has(n)) out.push(...(await (await caches.open(n)).keys()).map((r) => r.url)); return out; });
+  assert.ok((await left()).length > 0);
+  await page.evaluate(async () => { const k = window.conceptApp.keeper; await caches.delete('kept-v1'); k.sync(); });
+  await page.evaluate(async () => { await window.conceptApp.setKidMode(true); });
+  await page.waitForTimeout(1000);
+  assert.deepEqual(await left(), []);
+  await page.evaluate(async () => { const c = await caches.open('kept-v1'); await c.put('/kid-ok', new Response('x')); await window.conceptApp.setKidMode(true); });
+  assert.equal((await left()).length, 1, 'what a kid device kept stays at the next start');
+  await page.evaluate(() => window.conceptApp.setKidMode(false));
 });
 
 test('no page errors', () => assert.deepEqual(errors, []));

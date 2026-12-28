@@ -51,7 +51,7 @@ export class FileKeeper {
   /** entries() -> history entries; busy() -> a run is going; kid() -> a kid device */
   constructor({ entries, busy = () => false, kid = () => false, fetchImpl = (...a) => fetch(...a), store = globalThis.caches, onChange = () => {} }) {
     Object.assign(this, { entries, busy, kid, fetchImpl, store, onChange });
-    this.timer = null; this.running = null; this.again = false; this.checked = new Set();
+    this.timer = null; this.running = null; this.again = false; this.checked = new Set(); this.gen = 0;
     this.state = { files: 0, bytes: 0, waiting: 0, full: false };
   }
   /** Look again in a moment (after a run, a new limit, the PC came back). */
@@ -61,6 +61,8 @@ export class FileKeeper {
     const c = globalThis.navigator?.connection;
     return pc.away || !!globalThis.document?.hidden || this.busy() || !!c?.saveData || c?.type === 'cellular';
   }
+  /** Drop what is being fetched now and put nothing more away (Kid mode is being switched on). */
+  async stop() { clearTimeout(this.timer); this.again = false; this.gen++; this.abort?.abort(); await this.running; clearTimeout(this.timer); }
   sync() {
     if (this.running) { this.again = true; return this.running; }
     this.running = this.#sync().catch((e) => { if (e?.name !== 'QuotaExceededError') console.warn('keep files:', e?.message || e); })
@@ -70,10 +72,11 @@ export class FileKeeper {
 
   async #sync() {
     if (!this.store) return;
+    const gen = this.gen;
     if (this.blocked()) { this.soon(60000); return; }
     globalThis.navigator?.storage?.persist?.().catch(() => {});
     const list = await this.entries(); // null: the PC did not answer
-    if (!list || pc.away) return;
+    if (!list || pc.away || gen !== this.gen) return;
     const kid = this.kid(), { full, small } = planOf(list, keepProjects());
     const cache = await this.store.open(KEPT), posters = await this.store.open(POSTERS);
     const path = (r) => { const u = new URL(r.url); return u.pathname + u.search; };
@@ -88,6 +91,7 @@ export class FileKeeper {
     const known = new Set((await posters.keys()).map(path));
     for (const u of small) {
       if (have.has(u) || known.has(u)) continue;
+      if (gen !== this.gen) return;
       if (this.blocked()) return this.soon(60000);
       await this.#get(cache, u, Infinity, { poster: !kid && u.startsWith('/api/poster') });
     }
@@ -97,6 +101,7 @@ export class FileKeeper {
     if (est?.quota) limit = Math.min(limit, [...have].reduce((n, u) => n + (sizes[u] || 0), 0) + Math.max(0, est.quota * 0.8 - est.usage));
     const keep = new Set(); let waiting = 0;
     for (const u of full) {
+      if (gen !== this.gen) return;
       if (sizes[u] && total + sizes[u] > limit) { waiting++; continue; }
       if (!have.has(u)) {
         if (total >= limit) { waiting++; continue; }
@@ -110,6 +115,7 @@ export class FileKeeper {
       keep.add(u); total += sizes[u];
       if (keep.size % 10 === 0) this.#say(keep.size, total, waiting);
     }
+    if (gen !== this.gen) return;
     for (const u of have) if (full.includes(u) && !keep.has(u)) await cache.delete(u);
     save();
     this.#say(keep.size, total, waiting);
@@ -119,7 +125,7 @@ export class FileKeeper {
 
   /** One file into the cache when it fits -> { kept, bytes } */
   async #get(cache, url, room, { poster = false } = {}) {
-    const stop = new AbortController(); let t = setTimeout(() => stop.abort(), 20000);
+    const stop = this.abort = new AbortController(), gen = this.gen; let t = setTimeout(() => stop.abort(), 20000);
     try {
       const r = await this.fetchImpl(url, { cache: poster ? 'default' : 'no-store', signal: stop.signal });
       if (poster && r.headers.get('X-Poster-Cache') === '1' && globalThis.navigator?.serviceWorker?.controller) { await r.blob(); return { kept: true, bytes: 0 }; }
@@ -128,6 +134,7 @@ export class FileKeeper {
       if (r.status !== 200 || r.headers.get('X-Kid-Mode') || r.headers.get('X-Kept')) { stop.abort(); return { kept: false, bytes: 0 }; }
       if (bytes > room) { stop.abort(); return { kept: false, bytes }; }
       const blob = await r.blob();
+      if (gen !== this.gen) return { kept: false, bytes: 0 };
       if (blob.size > room) return { kept: false, bytes: blob.size };
       await cache.put(url, new Response(blob, { headers: { 'Content-Type': r.headers.get('content-type') || blob.type || 'application/octet-stream', 'Content-Length': String(blob.size) } }));
       this.checked.add(url);

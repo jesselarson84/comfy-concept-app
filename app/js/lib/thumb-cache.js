@@ -78,7 +78,7 @@ export const KID_CACHES = ['posters-v1', 'models-v1', 'editor-media-v1', 'data-v
 export async function clearKidCaches() {
   const c = globalThis.caches;
   await Promise.all([
-    ...(c ? KID_CACHES.map((name) => c.delete(name).catch(() => false)) : []),
+    ...(c ? KID_CACHES.map((name) => c.delete(name)) : []),
     clearThumbs().catch(() => {}),
   ]);
 }

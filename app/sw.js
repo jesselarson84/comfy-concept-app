@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v133'; // Asset lists from Notion; Files and results stay visible while the PC is away
+const VERSION = 'shell-v134'; // Asset lists from Notion; Files and results stay visible while the PC is away
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -156,11 +156,11 @@ async function answers() {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 3000);
   try { const r = await fetch('/api/config?live=1', { cache: 'no-store', signal: stop.signal }); return !gone(r); } catch { return false; } finally { clearTimeout(t); }
 }
-const keptCopy = async (url) => (await caches.open(KEPT)).match(url.pathname + url.search);
+const keptCopy = (url) => caches.match(url.pathname + url.search, { cacheName: KEPT });
 
 /** /kept?<the /comfy/view query>: a whole result kept on this device, in parts for video and sound. */
 async function keptFile(req, url) {
-  const hit = await (await caches.open(KEPT)).match(`/comfy/view${url.search}`);
+  const hit = await caches.match(`/comfy/view${url.search}`, { cacheName: KEPT });
   if (!hit) return new Response('', { status: 404, headers: { 'X-Kept': 'none' } });
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
   if (!range || (!range[1] && !range[2])) { const head = new Headers(hit.headers); head.set('Accept-Ranges', 'bytes'); return new Response(hit.body, { status: 200, headers: head }); }
