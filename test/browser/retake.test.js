@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { startStack } from '../unit/helpers.js';
-import { launch, menuAct } from './launch.js';
+import { allFiles, launch, menuAct } from './launch.js';
 
 /** A quiet 12 s mono tone. */
 function wav(seconds, sr = 8000) {
@@ -44,7 +44,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await s?.close(); });
 async function openSong(name) {
-  if (!(await page.isVisible('.history'))) await page.click('#btn-history');
+  if (!(await page.isVisible('.history'))) await allFiles(page);
   await page.waitForSelector('.history-session.unsorted h3');
   if (await page.$('.history-session.unsorted.closed')) await page.click('.history-session.unsorted h3');
   await page.click(`.thumb.is-file[data-file="${name}"]`);

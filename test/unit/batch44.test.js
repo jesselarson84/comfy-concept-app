@@ -122,7 +122,7 @@ test('140: a made cover is stored, served, embedded in the audio and hidden from
   c.close();
 });
 
-test('140: new audio is covered automatically only when the setting is on, and only clips made after it', { skip: !haveFfmpeg && 'ffmpeg not found' }, async () => {
+test('140: audio is covered automatically only when the setting is on; older clips too unless that is switched off', { skip: !haveFfmpeg && 'ffmpeg not found' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cov-'));
   const out = path.join(dir, 'output'); fs.mkdirSync(out, { recursive: true });
   for (const n of ['old.mp3', 'new.mp3']) execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=1', path.join(out, n)]);
@@ -136,8 +136,19 @@ test('140: new audio is covered automatically only when the setting is on, and o
   assert.equal(await c.find({ filename: 'new.mp3', subfolder: '', type: 'output' }), null, 'auto off: nothing made');
   c.setAuto(true); await c.scan(); await new Promise((r) => setTimeout(r, 1500));
   assert.ok(await c.find({ filename: 'new.mp3', subfolder: '', type: 'output' }), 'the new clip got a cover');
-  assert.equal(await c.find({ filename: 'old.mp3', subfolder: '', type: 'output' }), null, 'a clip from before is left alone');
+  assert.ok(await c.find({ filename: 'old.mp3', subfolder: '', type: 'output' }), 'older clips get a cover too (the default)');
+  assert.deepEqual(c.setOlder(false), { auto: true, older: false });
   c.close();
+  // "Cover older audio too" off: only clips made after covers were first on
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cov-'));
+  fs.mkdirSync(path.join(dir2, 'covers'), { recursive: true });
+  fs.writeFileSync(path.join(dir2, 'covers', 'settings.json'), JSON.stringify({ auto: true, older: false, since: Date.now() }));
+  const c2 = createCovers({ dataDir: dir2, ffmpeg, outputDirOf: async () => out, history, qwen: { cover: async () => ({ prompt: 'x' }) }, paint: async () => fs.readFileSync(png) });
+  await c2.scan(); await new Promise((r) => setTimeout(r, 1500));
+  assert.ok(await c2.find({ filename: 'new.mp3', subfolder: '', type: 'output' }));
+  assert.equal(await c2.find({ filename: 'old.mp3', subfolder: '', type: 'output' }), null, 'a clip from before is left alone');
+  assert.equal(c2.status().older, false);
+  c2.close();
 });
 
 test('140: the cover routes exist, a kid device cannot change covers, an audio with no cover is sent as it is', async () => {

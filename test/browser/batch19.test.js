@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startStack, ROOT, pngBytes } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 const SHOTS = path.join(ROOT, 'test/browser/screenshots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -98,10 +98,10 @@ test('5. project picker: a dropdown under its button (Recent, Find another); New
 });
 
 test('6. Files stats: type colors, key with no numbers, today/this month toggle, model bars by type, Tags collapsed', async () => {
-  await page.click('#btn-history');
+  await allFiles(page);
   await page.waitForSelector('.history .history-session');
   assert.equal(!!(await page.$('.history .hseg')), false, 'no By project / By date toggle');
-  assert.equal(!!(await page.$('.history .history-top:not(.sel-bar) .btn:not(.hnew-folder)')), false, 'no ★ Favorites button (batch 34: New folder is the only button)');
+  assert.equal(!!(await page.$('.history .history-top:not(.sel-bar) .btn:not(.hnew-folder):not(.hboard)')), false, 'no ★ Favorites button (New folder and Project board are the only buttons)');
   await page.click('.hstats');
   await page.waitForSelector('.hstats.open .hperiod');
   assert.deepEqual(await page.$$eval('.hlegend span', (x) => x.map((s) => s.textContent)), ['Images', '3D', 'Video', 'Audio']);
@@ -148,7 +148,10 @@ test('9. Files: always by project; folder groups stay open, projects start colla
   assert.equal(!!(await page.$('.history .hgroup button, button.hgroup')), false, 'folder groups are not toggles');
   assert.deepEqual(await page.$$eval('.history .hgroup .hg-name', (x) => x.map((e) => e.textContent)), ['GTA 6 Mods']);
   assert.deepEqual(await page.$$eval('.history-session[data-project] .day', (x) => x.map((e) => e.firstChild.textContent)), ['Mod B', 'Mod A', 'Unsorted'], 'most recent first');
-  assert.equal(await page.$$eval('.history .thumb[data-id]', (t) => t.length), 0, 'collapsed at first');
+  // the frame: this is the project page, so the project being worked in (Mod B) is open; the others start collapsed and open on a tap
+  assert.deepEqual(await page.$$eval('.history-session[data-project]:not(.closed) .day', (x) => x.map((e) => e.firstChild.textContent)), ['Mod B']);
+  await page.click('.history-session:has-text("Mod B") h3');
+  assert.equal(await page.$$eval('.history .thumb[data-id]', (t) => t.length), 0, 'all collapsed');
   await page.click('.history-session:has-text("Mod A") h3');
   await page.waitForSelector('.history .thumb[data-id]');
   assert.equal(await page.$$eval('.history .thumb[data-id]', (t) => t.length), 2);

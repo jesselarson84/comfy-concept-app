@@ -29,7 +29,7 @@ const statuses = () => page.$$eval('#thumbs .thumb', (els) => els.map((e) => e.c
 
 
 // Preset picker (top bar): open it and tap a row.
-async function pick(id, pg = page) { await pg.click('#preset-btn'); await pg.click(`#picker .ent[data-preset="${id}"] .nm`); await pg.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id, pg = page) { await pg.evaluate((x) => window.conceptApp.goSection(window.conceptApp.sectionOf(x)), id); await pg.click('#preset-btn'); await pg.click(`#picker .ent[data-preset="${id}"] .nm`); await pg.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const currentPreset = (pg = page) => pg.evaluate(() => window.conceptApp.current?.id);
 const hasPreset = (id) => (window.conceptApp?.workflows || []).some((w) => w.id === id);
 
@@ -365,11 +365,11 @@ test('without the bridge: Save is a browser download again and keepAwake is neve
 });
 
 test('ComfyUI canvas (top bar toggle, batch 4) shows the proxied ComfyUI UI without leaving the app', async () => {
-  await page.$eval('#btn-canvas', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.nodesBtn.click());
   const frame = page.frameLocator('#node-view iframe');
   assert.match(await frame.locator('h1').textContent(), /Mock ComfyUI/);
   assert.equal(new URL(page.url()).pathname, '/');
-  await page.$eval('#btn-canvas', (b) => b.click());
+  await page.evaluate(() => window.conceptApp.nodesBtn.click());
   assert.equal(await page.isVisible('#node-view'), false);
 });
 

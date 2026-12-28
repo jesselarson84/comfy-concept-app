@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { startStack, ROOT, pngBytes } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 const SHOTS = path.join(ROOT, 'test/browser/screenshots');
 fs.mkdirSync(SHOTS, { recursive: true });
@@ -40,7 +40,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 test('batch 1 by default (a device on the old 4 starts on 1 once); LoRA button has the stacked slabs icon', async () => {
   assert.equal(await page.inputValue('#batch'), '1');
-  assert.equal(await page.locator('#btn-lora .i-lora-stack').count(), 1);
+  assert.equal(await page.locator('#nav-loras .i-lora-stack').count(), 1);
 });
 
 test('ⓘ on a preset opens a card: what it does, steps, when to use it, what you give it, time on the 5080', async () => {
@@ -48,7 +48,7 @@ test('ⓘ on a preset opens a card: what it does, steps, when to use it, what yo
   await page.waitForSelector('.picker-pop .picker-tab');
   // Models tab: Image first, 3D after Video
   const secs = await page.$$eval('.picker-pop .grp', (els) => els.map((e) => e.dataset.section));
-  assert.deepEqual(secs.slice(0, 4), ['Image', 'Video', '3D', 'Audio']);
+  assert.deepEqual(secs, ['Image'], 'the frame: the open section only');
   await page.click('.picker-pop .picker-tab[data-tab="workflow"]');
   await page.click('.picker-pop .ent[data-preset="ai:wf-concept-looks"] .preset-info');
   await page.waitForSelector('#info-pop.card:not([hidden])');
@@ -84,11 +84,12 @@ test('project picker: › opens the folders inside, any depth, Use picks it; the
 });
 
 test('Files: the project opens into its folders, each collapsible with a count that includes everything below', async () => {
-  await page.click('#btn-history');
+  await allFiles(page);
   await page.waitForSelector('.history .history-session[data-project]');
   const top = page.locator(`.history-session[data-project="${proj.id}"]`).first();
   assert.equal((await top.locator(':scope > h3 .day-n').textContent()).trim(), '5');
-  await top.locator(':scope > h3').click();
+  // the project page opens the project being worked in; any other project opens on a tap
+  if (await top.evaluate((e) => e.classList.contains('closed'))) await top.locator(':scope > h3').click();
   await page.waitForSelector('.history-session.hfolder');
   const rows = await page.$$eval(`.history-session[data-project="${proj.id}"] > .history-session.hfolder > h3`, (els) => els.map((e) => [e.querySelector('.day').firstChild.textContent, e.querySelector('.day-n').textContent]));
   assert.deepEqual(rows, [['Rockets', '2'], ['Yachts', '2']], 'most recent first; Yachts counts Night too');
@@ -97,7 +98,7 @@ test('Files: the project opens into its folders, each collapsible with a count t
   await page.click(`.history-session.hfolder[data-folder="${proj.id}/Yachts/Night"] > h3`);
   await page.waitForSelector(`.history-session.hfolder[data-folder="${proj.id}/Yachts/Night"] .thumbs .thumb`);
   await page.screenshot({ path: path.join(SHOTS, 'b32-files-folders.png'), fullPage: true });
-  await page.click('#btn-history');
+  await page.evaluate(() => window.conceptApp.goPage('create'));
 });
 
 test('Gallery replaces Pick on the reference image', async () => {

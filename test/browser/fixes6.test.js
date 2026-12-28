@@ -6,7 +6,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStack } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 let s, browser, page;
 const errors = [];
@@ -41,46 +41,46 @@ const loads = () => app(() => window.conceptApp.nodeView.frame.contentWindow.loa
 
 test('node view: loads the selected preset; keeps it on re-entry; loads it again after its tab was closed', async () => {
   await app(() => window.conceptApp.selectPreset('ai:z-image-turbo'));
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOn();
   await fakeComfy();
   await page.waitForFunction(() => window.conceptApp.nodeView.loadedId === 'ai:z-image-turbo');
   const name = (await loads())[0];
   assert.match(name, /\.json$/);
   // out and back in: nothing reloaded (canvas edits survive)
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOff();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOn();
   await page.waitForTimeout(600);
   assert.equal((await loads()).length, 1, 'same preset, tab still open: not reloaded');
   // close the preset's tab inside ComfyUI (as the tab's X does), leave, come back
   await app(async () => { const st = window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow; await st.closeWorkflow(st.activeWorkflow); });
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOff();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOn();
   await page.waitForFunction((n) => window.conceptApp.nodeView.frame.contentWindow.loads.length === n, 2);
   assert.equal(await app(() => window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow.activeWorkflow.path), 'workflows/' + name);
   // closed tab, then a different preset picked outside: that one is loaded
   await app(async () => { const st = window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow; await st.closeWorkflow(st.activeWorkflow); });
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOff();
   await app(() => window.conceptApp.selectPreset('ai:klein-4b-t2i'));
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOn();
   await page.waitForFunction(() => window.conceptApp.nodeView.loadedId === 'ai:klein-4b-t2i');
   const last = (await loads()).at(-1);
   assert.match(last, /Klein/);
   assert.equal(await app(() => window.conceptApp.nodeView.frame.contentWindow.app.extensionManager.workflow.activeWorkflow.path), 'workflows/' + last);
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOff();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOff();
 });
 
 test('Files: the button opens and closes it with no Back entry left; the node view takes over its entry', async () => {
   // batch 13 renamed History to Files and removed Folders; batch 19 made Favorites a filter (no back arrow any more)
-  await page.click('#btn-history');
-  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Files');
-  await page.click('#btn-history');
+  await page.click('#sec-files'); // the frame: Files is the fifth tile, a section goes back to the form
+  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Files' && document.querySelector('#page-title').textContent === 'Files');
+  await page.click('#sec-image');
   await page.waitForFunction(() => !window.conceptApp.historyView.on);
   await page.waitForTimeout(300);
   assert.equal(await app(() => !!history.state?.history), false, 'back on the app entry');
   // from Files straight to the node view: one Back leaves the node view to the app
-  await page.click('#btn-history');
+  await page.click('#sec-files');
   await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Files');
-  await page.$eval('#btn-canvas', (b) => b.click()); await nodeOn();
+  await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOn();
   assert.equal(await app(() => window.conceptApp.historyView.on), false);
   await app(() => history.back()); await nodeOff();
   await page.waitForTimeout(300);

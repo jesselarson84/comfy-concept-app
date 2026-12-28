@@ -35,7 +35,8 @@ export const shortDate = (iso) => { const d = new Date(`${iso}T12:00:00`); retur
 
 export class SettingsSheet {
   /** onChange(status) after anything changed (main shows / hides the Claude buttons). */
-  constructor({ button, host, onChange, onKid, onShow, leave }) {
+  constructor({ button, host, onChange, onKid, onShow, leave, nodes = null }) {
+    this.nodes = nodes; // the "Open the node view" line (main.js owns the button)
     this.onChange = onChange;
     this.onKid = onKid;
     this.host = host; this.onShow = onShow; this.leave = leave; // leave(): close the other sections
@@ -144,12 +145,16 @@ export class SettingsSheet {
     const kidOn = !!this.kid?.device?.kid; // Kid mode: Claude's card is hidden (the PC refuses changes too)
     this.body.replaceChildren(
       group(h('span.st-section', {}, h('i.i.i-settings'), 'General'),
-        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), slideSwitch(reset))),
+        h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Reset to defaults when the app closes'), h('small', {}, 'Opening the app fresh starts on Z-Image Turbo with an empty prompt and default settings. Switching apps and coming back keeps everything.')), slideSwitch(reset)),
+        this.nodes),
       // Batch 44: cover art for audio (server/covers.js)
-      this.covers && !kidOn ? group(h('span.st-section', {}, h('i.i.i-image'), 'Audio'),
+      this.covers && !kidOn ? group(h('span.st-section', {}, h('i.i.i-music'), 'Audio'),
         h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Cover new audio automatically'), h('small', {}, 'After a song or voice clip is made, Qwen writes a picture prompt from what it was made from and Z-Image Turbo paints a square cover. It shows on the tile and in the player, and goes inside the file when you Download or Share. Turn it off to make covers only with the Cover button in the player.')),
           slideSwitch(h('input', { type: 'checkbox', role: 'switch', id: 'st-covers', checked: !!this.covers.auto, 'aria-label': 'Cover new audio automatically',
-            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } })))) : '',
+            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverAuto(e.target.checked)) }; toast(e.target.checked ? 'New audio gets a cover' : 'New audio gets no cover'); } catch (x) { toast(x.message, 6000); } this.paint(); } }))),
+        this.covers.auto ? h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Cover older audio too'), h('small', {}, this.covers.queued ? `Songs and clips that have no cover yet get one in the background, newest first, while the PC is free. ${this.covers.queued} still to do.` : 'Songs and clips that have no cover yet get one in the background, newest first, while the PC is free.')),
+          slideSwitch(h('input', { type: 'checkbox', role: 'switch', id: 'st-covers-older', checked: !!this.covers.older, 'aria-label': 'Cover older audio too',
+            onchange: async (e) => { try { this.covers = { ...this.covers, ...(await api.setCoverOlder(e.target.checked)) }; toast(e.target.checked ? 'Older audio gets a cover' : 'Older audio is left as it is'); } catch (x) { toast(x.message, 6000); } this.paint(); } }))) : null) : '',
       kidCard(this),
       kidOn ? '' : group(h('span.st-section', {}, claudeLogo(18), 'Claude'),
       h('label.st-switch', {}, h('span.st-sw-t', {}, h('b', {}, 'Use Claude'), h('small', {}, 'Off: every Claude button is hidden, and nothing is sent.')), slideSwitch(sw)),

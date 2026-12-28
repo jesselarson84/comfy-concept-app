@@ -17,7 +17,7 @@
 import { h, toast, sheetHead } from './dom.js';
 import { warmThree } from '../lib/glb.js';
 import { getHistory, deleteHistory, patchHistory, getTagger, setTagger, uploadPreview, newProject, newProjectFolder, deleteProjectScope, kidHides, kidDevice } from '../api.js';
-import { TYPES, DATES, entryType, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords, sameSearch } from '../lib/history-filter.js';
+import { TYPES, DATES, entryType, entryTypes, entryTags, matches, isFiltering, filterCount, inPeriod, statsOf, TYPE_COLORS, TYPE_KEY, highlight, queryWords, sameSearch } from '../lib/history-filter.js';
 import { clipSheet } from './qwen.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
 import { deleteThumb, thumbKey } from '../lib/thumb-cache.js';
@@ -42,7 +42,8 @@ export class HistoryView {
    * (under the top bar, which stays put); `button` shows the pressed state;
    * onChange(on) lets main hide the node view / picker.
    */
-  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit, onScopeDeleted } = {}) {
+  constructor(openViewer, openFile, { modelThumbs, host, button, onChange, labelOf, onMove, browse, onOpenEdit, onScopeDeleted, onBoard } = {}) {
+    this.onBoard = onBoard;
     this.openViewer = openViewer; this.openFile = openFile; this.modelThumbs = modelThumbs;
     // Swipe through everything in a folder: browse(list, index) opens list[index] (a picture item
     // or { file, meta }) and lets the viewer / players move to its neighbours.
@@ -82,7 +83,9 @@ export class HistoryView {
     // project / folder / group row has New folder too: right-click on PC, long-press on touch.
     this.newFolderBtn = h('button.btn.head-btn.hnew-folder', { type: 'button', title: 'New folder', 'aria-label': 'New folder', dataset: { act: 'new-folder' }, onclick: () => this.startNaming({ kind: 'top' }) },
       h('i.i.i-folder-plus', { 'aria-hidden': 'true' }), h('span', {}, 'New folder'));
-    this.normalBar = h('div.history-top', {}, this.title, h('span.spacer'), this.newFolderBtn);
+    // The project board: the same project, laid out by kind with its hand-offs (ui/project-board.js).
+    this.boardBtn = h('button.btn.hboard', { type: 'button', dataset: { act: 'project-board' }, onclick: () => this.onBoard?.() }, h('i.i.i-clipboard-list', { 'aria-hidden': 'true' }), h('span', {}, 'Project board'));
+    this.normalBar = h('div.history-top', {}, this.title, h('span.spacer'), this.boardBtn, this.newFolderBtn);
     this.naming = null; // batch 34: { kind: 'top' | 'group' | 'folder', group, pid, path, key, label, value }
     this.rowMenu = new ActionMenu();
     this.count = h('span.sel-count', {}, '0');
@@ -431,7 +434,22 @@ export class HistoryView {
 
   // ---- batch 9: search, filters, stats ----------------------------------------
   /** Everything in Files, newest first. */
-  allEntries() { return this.sessions.flatMap((s) => s.entries).filter((e) => e.images?.length || e.files?.length).sort((a, b) => b.createdAt - a.createdAt); }
+  allEntries() {
+    const all = this.sessions.flatMap((s) => s.entries).filter((e) => e.images?.length || e.files?.length).sort((a, b) => b.createdAt - a.createdAt);
+    return this.kind ? all.filter((e) => entryTypes(e).includes(this.kind)) : all;
+  }
+
+  /**
+   * What this page is showing (the frame's sections, ui/shell.js): kind = only that type of
+   * result ('image', 'video', 'audio', '3d'; null = everything), title = its heading,
+   * openKey = a project id (or 'unsorted') to show opened.
+   */
+  setScope({ kind = null, title = 'Files', openKey = null } = {}) {
+    if (kind !== (this.kind ?? null)) { this.built.clear(); if (this.selecting) this.endSelect(); this.naming = null; }
+    this.kind = kind;
+    this.title.textContent = title;
+    if (openKey) this.openProjects.add(openKey);
+  }
 
   /** History searched for one tag (a tag tapped in the viewer or the stats). */
   async searchTag(tag) {

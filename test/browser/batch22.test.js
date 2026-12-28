@@ -16,12 +16,13 @@ test('in ComfyUI\'s sidebar: no node-view button (also after a reload); normally
   const page = await ctx.newPage();
   await page.goto(s.base + '/?in=comfy');
   await ready(page);
-  assert.equal(await page.isVisible('#btn-canvas'), false);
-  assert.equal(await page.isVisible('#btn-history'), true);
+  const nodesLine = async (p) => { await p.click('#btn-settings'); await p.waitForSelector('.settings-sheet .st-group'); const v = await p.isVisible('#btn-canvas'); await p.goBack(); await p.waitForSelector('.settings-sheet', { state: 'detached' }); return v; };
+  assert.equal(await nodesLine(page), false);
+  assert.equal(await page.isVisible('#sec-files'), true);
   assert.equal(new URL(page.url()).search, '', 'the URL is cleaned as usual');
   await page.reload(); await ready(page);
-  assert.equal(await page.isVisible('#btn-canvas'), false, 'still hidden after a reload of the frame');
+  assert.equal(await nodesLine(page), false, 'still hidden after a reload of the frame');
   const other = await (await browser.newContext({ viewport: { width: 460, height: 860 } })).newPage();
   await other.goto(s.base + '/'); await ready(other);
-  assert.equal(await other.isVisible('#btn-canvas'), true);
+  assert.equal(await nodesLine(other), true);
 });

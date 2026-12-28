@@ -496,7 +496,7 @@ It uses **Opus 5.6** through the **Anthropic API**, which is billed separately f
 - [ ] **Buy credits** on the console's Billing page. Requests stop when they run out.
 - [ ] Make a **separate Workspace** for this app and give it a **monthly spend limit**. This is your backstop.
 - [ ] Create an **API key in that Workspace** and copy it (it starts with `sk-ant-`).
-- [ ] In the app: **Settings** (in the three-lines menu, top right) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
+- [ ] In the app: **Settings** (the gear: top right on a phone, bottom of the left rail on a tablet or PC) → the **Claude** card → paste the key → **Save** → turn on **Use Claude**.
   - The key is stored only on the PC, in `data\claude-key.json` (git-ignored). The phone never sees it.
   - Alternatively, set the `ANTHROPIC_API_KEY` environment variable on the PC before starting the app.
 - [ ] Set the app's **Monthly limit** in the same card (default **$50**). The app adds up the real cost of each request and pauses Claude for the rest of the month once the limit is reached.
@@ -533,7 +533,7 @@ Qwen 4 runs on your own PC through **Ollama** (it replaced Gemma in batch 36). I
 
 ## 11. LoRA training (AI Toolkit)
 
-The **LoRA Manager** (**LoRAs** in the three-lines menu, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word; every LoRA has an ⓘ card (`app/js/lib/lora-info.js`: add one when you install a new LoRA). Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
+The **LoRA Manager** (the **LoRAs** page of the **Image** section, or *+ LoRA › Train new*) trains LoRAs on the PC, in a queue that can start at a set time (for example tonight), and keeps your LoRAs, their checkpoints and preview pictures in one Library. The Library (batch 45) groups them by model, has search and chips, stars, a name and a note per LoRA (saved in `data/lora-prefs.json`, so it survives updates and never renames a file), and folds older tries with the same trigger word; every LoRA has an ⓘ card (`app/js/lib/lora-info.js`: add one when you install a new LoRA). Nothing to set up. With **AI Toolkit** (ostris/ai-toolkit) installed, Z-Image Turbo (1024 px) takes about 1.5 hours and Wan 2.2 (video) about 2 hours on a 16 GB card. Without it, the app falls back to ComfyUI's own training node: Z-Image only, about 25 s a step, so a whole night.
 
 - [ ] Install [git](https://git-scm.com/download/win) and Python 3.12.
 - [ ] Get AI Toolkit into a folder of its own, for example `D:\Tools\ai-toolkit`:
@@ -587,10 +587,12 @@ Nothing to install beyond `npm install` (it adds glTF-Transform and meshoptimize
 After a song or voice clip is made, the PC makes a square cover for it. Nothing new to download for it if you already use Z-Image Turbo and Qwen:
 
 - Qwen 4 (section 10) writes the picture prompt, Z-Image Turbo paints it (it is a ComfyUI job that only previews, so no extra picture lands in Files).
-- A clip with no saved prompt (an upload) is listened to on the CPU in ComfyUI's own Python: **Whisper large-v3-turbo** (`openai/whisper-large-v3-turbo`) for any words, **CLAP** (`laion/larger_clap_music_and_speech`) for genre, mood and instruments. Both are Hugging Face models that download once into ComfyUI's Hugging Face cache (`%USERPROFILE%\.cache\huggingface`) the first time you run them there, then run offline. It needs `transformers`, `torch` and `librosa` in that Python (ComfyUI Desktop has them). Only clips made after the setting was first on are covered automatically; use the player's **Cover** button for older ones.
+- A clip with no saved prompt (an upload) is listened to on the CPU in ComfyUI's own Python: **Whisper large-v3-turbo** (`openai/whisper-large-v3-turbo`) for any words, **CLAP** (`laion/larger_clap_music_and_speech`) for genre, mood and instruments. Both are Hugging Face models that download once into ComfyUI's Hugging Face cache (`%USERPROFILE%\.cache\huggingface`) the first time you run them there, then run offline. It needs `transformers`, `torch` and `librosa` in that Python (ComfyUI Desktop has them). Older clips are covered too, in the background (see below).
 - ffmpeg (same as Fast thumbnails above) writes the cover into a copy of the file for **Download** and **Share**.
 
-**Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off.
+**Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off. *Cover older audio too* (on by default) also makes covers for the audio made before, newest first, one at a time while the graphics card is free; turn it off if you do not want the PC to work through a large library.
+
+**Music pages:** nothing to install. Song lengths are read with `ffprobe` (it comes with the ffmpeg the app already uses); play counts and lengths are kept in `data/music.json` (git-ignored, made on first use). Without ffprobe a song shows the length its preset was asked for until it has been played once. **Project board and hand-offs:** nothing to install; they use the History entries the PC already keeps. "Make music for it" needs a song preset with a length (ACE-Step or Stable Audio 3 Music) to be installed. The app shell is `shell-v127`, so open the app once online to update.
 
 ## 3D builds (Blender)
 

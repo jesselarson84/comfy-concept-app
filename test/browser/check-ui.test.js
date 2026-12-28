@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStack, pngBytes, GPU_5080 } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 let s, browser, phone, desk;
 const errors = [];
@@ -24,7 +24,7 @@ const settle = (p) => p.waitForTimeout(450); // our own history.back() has lande
 const visible = (p, sel) => p.locator(sel).first().isVisible();
 const focusIn = (p, sel) => p.evaluate((q) => !!document.activeElement?.closest(q), sel);
 const box = (p, sel) => p.locator(sel).first().boundingBox();
-const openFiles = async (p) => { await p.click('#btn-history'); await p.waitForSelector('.history-session.unsorted h3'); if (!await visible(p, '.history .thumb[data-id]')) await p.click('.history-session.unsorted h3'); await p.waitForSelector('.history .thumb[data-id]'); };
+const openFiles = async (p) => { await allFiles(p); await p.waitForSelector('.history-session.unsorted h3'); if (!await visible(p, '.history .thumb[data-id]')) await p.click('.history-session.unsorted h3'); await p.waitForSelector('.history .thumb[data-id]'); };
 
 before(async () => {
   s = await startStack({ stepMs: 5, folderWorkflows: false, retired: false, claude: true, gpu: GPU_5080, projects: true, appOptions: { trainer } });
@@ -46,7 +46,7 @@ const SHEETS = {
   'Attach': ['.import-sheet', (p) => p.$eval('#btn-attach', (b) => b.click())],
   'Claude': ['.cl-chat-sheet', (p) => p.$eval('.claude-fab', (b) => b.click())],
   'Filters': ['.sheet[aria-label="Filters"]', async (p) => { await openFiles(p); await p.click('.hfilter-btn'); }],
-  'New edit': ['.sheet[aria-label="New edit"]', async (p) => { await p.click('#btn-edit'); await p.click('[data-act="new-edit"]'); }],
+  'New edit': ['.sheet[aria-label="New edit"]', async (p) => { await p.click('#sec-video'); await p.click('#nav-editor'); await p.click('[data-act="new-edit"]'); }],
   'Add a LoRA': ['.sheet[aria-label="Add a LoRA"]', async (p) => { await p.evaluate(() => window.conceptApp.loraManager.open({ tab: 'library' })); await p.waitForSelector('.lm-tabs, [data-act="lm-import"]').catch(() => {}); await p.evaluate(() => window.conceptApp.loraManager.openImport()); }],
 };
 test('every sheet: a title with an X beside it on one line; X, Escape and Back close it and nothing else', async () => {
@@ -74,7 +74,7 @@ test('every sheet: a title with an X beside it on one line; X, Escape and Back c
 
 test('Escape closes only the top one: list over sheet, info card over picker, details over viewer over Files', async () => {
   await fresh(desk);
-  await desk.click('#btn-edit'); await desk.click('[data-act="new-edit"]');
+  await desk.click('#sec-video'); await desk.click('#nav-editor'); await desk.click('[data-act="new-edit"]');
   await desk.click('.sheet .dd-btn');
   await desk.keyboard.press('Escape');
   assert.equal(await visible(desk, '.dd-pop:not([hidden])'), false);
@@ -124,7 +124,7 @@ test('keyboard: focus goes into a sheet, Tab stays in it, and it comes back to t
 
 test('keyboard: arrows, Home, End and Enter work a list; Tab closes it', async () => {
   await fresh(desk);
-  await desk.click('#btn-edit'); await desk.click('[data-act="new-edit"]');
+  await desk.click('#sec-video'); await desk.click('#nav-editor'); await desk.click('[data-act="new-edit"]');
   await desk.focus('.sheet .dd-btn');
   await desk.keyboard.press('ArrowDown');
   const at = () => desk.evaluate(() => [...document.querySelectorAll('.dd-pop:not([hidden]) .dd-opt')].indexOf(document.activeElement));
@@ -192,7 +192,10 @@ test('New folder, New edit and New build are the same button', async () => {
   const look = (sel) => phone.$eval(sel, (e) => { const c = getComputedStyle(e); return [Math.round(e.getBoundingClientRect().height), c.backgroundColor, c.fontSize, c.borderRadius]; });
   await openFiles(phone);
   const folder = await look('.hnew-folder');
-  await phone.click('#btn-edit');
+  // the button sits beside the search box, on the same line and at the same height
+  const row = await phone.evaluate(() => { const b = document.querySelector('.hnew-folder').getBoundingClientRect(), r = document.querySelector('.history-host .hsearch-row').getBoundingClientRect(); return [Math.round(b.top - r.top), Math.round(b.height - r.height), b.left >= r.right]; });
+  assert.deepEqual(row, [0, 0, true]);
+  await phone.click('#sec-video'); await phone.click('#nav-editor');
   await phone.waitForSelector('[data-act="new-edit"]');
   assert.deepEqual(await look('[data-act="new-edit"]'), folder);
   await fresh(phone);
@@ -213,7 +216,7 @@ test('a small info button can be hit 20 px from its middle; the video label is a
 
 test('Settings: every on/off is the sliding switch', async () => {
   await fresh(phone);
-  await phone.click('#btn-menu'); await phone.click('.amenu [data-act="settings"]');
+  await phone.click('#btn-settings');
   await phone.waitForSelector('.settings-sheet input[type=checkbox]', { state: 'attached' });
   assert.equal(await phone.$$eval('.settings-sheet input[type=checkbox]', (l) => l.filter((i) => !i.closest('.hswitch')).length), 0);
 });

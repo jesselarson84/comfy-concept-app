@@ -35,15 +35,15 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   await page.waitForSelector('#picker .picker-tab');
   assert.deepEqual(await page.$$eval('#picker .picker-tab', (b) => b.map((x) => x.childNodes[0].textContent)), ['Models', 'Workflows']);
   assert.equal(await tab(), 'model');
-  assert.deepEqual(await sections(), ['Image', 'Video', '3D', 'Audio']);
+  assert.deepEqual(await sections(), ['Image'], 'the frame: the Image section lists its own presets only');
   await shot('models');
   await page.click('#picker .picker-tab[data-tab="workflow"]');
   assert.equal(await tab(), 'workflow');
-  assert.deepEqual(await sections(), ['Textures', 'Concept', 'VFX', '3D Assets', 'Sound']);
+  assert.deepEqual(await sections(), ['Textures', 'Concept', 'VFX']); // 3D Assets is in the 3D section, Sound in Music (below)
   const rows = await page.$$eval('#picker .ent .nm', (n) => n.map((x) => x.textContent));
   // the test stack also puts the retired presets back (helpers.js), hence the extra Concept Looks rows
-  assert.deepEqual(rows, ['Photo to Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Camera Angles', 'Concept Looks (Qwen-Image)', 'Render to Photo', 'VFX Flipbook Sheet', 'Photo to 3D Model', 'Texture a Model', 'Change My Voice', 'Fix Pops and Clicks', 'Smooth Edit Seams', 'Change Key and Tempo', 'Split into Stems', 'Music Variation']);
-  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '22');
+  assert.deepEqual(rows, ['Photo to Texture', 'Remove Lighting', 'Make Seamless', 'Grunge Map', 'PBR Maps', 'PBR Maps (CHORD)', 'Depth + Normal', 'Concept Looks', 'Concept Looks (Pose)', 'Concept Looks (FLUX.1 Dev)', 'Camera Angles', 'Concept Looks (Qwen-Image)', 'Render to Photo', 'VFX Flipbook Sheet']);
+  assert.equal(await page.$eval('#picker .picker-tab[data-tab="workflow"] .cnt', (c) => c.textContent), '14');
   await shot('workflows');
   // tabs stay put while the list scrolls
   assert.equal(await page.$eval('#picker .picker-tabs', (t) => getComputedStyle(t).position), 'sticky');
@@ -55,6 +55,20 @@ test('picker: Models tab by default with the model sections; Workflows tab lists
   assert.equal(await page.locator('#picker .ent .hint').count(), 0, 'batch 33: no hint text in the rows');
   await page.fill('#picker .picker-search', '');
   assert.equal(await page.locator('#picker .picker-tabs').count(), 1);
+  // the other sections' workflows: 3D Assets in 3D, Sound in Music
+  const wfRows = async (sec) => {
+    await page.keyboard.press('Escape');
+    await app((k) => window.conceptApp.goSection(k), sec);
+    await page.click('#preset-btn');
+    await page.click('#picker .picker-tab[data-tab="workflow"]');
+    return [await sections(), await page.$$eval('#picker .ent .nm', (n) => n.map((x) => x.textContent))];
+  };
+  assert.deepEqual(await wfRows('d3'), [['3D Assets'], ['Photo to 3D Model', 'Texture a Model']]);
+  assert.deepEqual(await wfRows('music'), [['Sound'], ['Change My Voice', 'Fix Pops and Clicks', 'Smooth Edit Seams', 'Change Key and Tempo', 'Split into Stems', 'Music Variation']]);
+  await page.keyboard.press('Escape');
+  await app(() => window.conceptApp.goSection('image'));
+  await page.click('#preset-btn');
+  await page.click('#picker .picker-tab[data-tab="workflow"]');
 });
 
 test('picking a workflow: crumb shows its section; the picker reopens on the Workflows tab', async () => {

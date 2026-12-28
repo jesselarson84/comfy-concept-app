@@ -5,7 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStack } from '../unit/helpers.js';
-import { launch } from './launch.js';
+import { allFiles, launch } from './launch.js';
 
 const KEY = 'sk-ant-test-0123456789abcdefghijklmnop';
 let s, browser;
@@ -78,12 +78,12 @@ for (const [name, viewport] of [['phone', { width: 360, height: 760 }], ['tablet
     await page.waitForSelector('.viewer', { state: 'hidden' });
     await ok('topbar', 'back on the form');
     // Files and LoRAs keep the app's top bar
-    await page.click('#btn-history'); await page.waitForSelector('.history');
+    await allFiles(page); await page.waitForSelector('.history');
     await ok('topbar', 'Files');
-    await page.click('#btn-history');
-    await page.$eval('#btn-lora', (b) => b.click());
+    await page.evaluate(() => window.conceptApp.goPage('create'));
+    await page.$eval('#nav-loras', (b) => b.click());
     await ok('topbar', 'LoRAs');
-    await page.$eval('#btn-lora', (b) => b.click());
+    await page.evaluate(() => window.conceptApp.goPage('create'));
     // players: their own top bar
     await page.evaluate(() => window.conceptApp.openFile({ filename: 'clip_00001_.webm', subfolder: 'concept-app', type: 'output' }, {}));
     await page.waitForSelector('.video-player:not([hidden])');

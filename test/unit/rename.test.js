@@ -20,7 +20,7 @@ test('Android saves go to Pictures/Comfy UI and Download/Comfy UI; the Saved-to 
 
 test('ComfyUI canvas is the node view toggle in the top bar (batch 4; was the menu item "ComfyUI canvas", before that "Advanced (ComfyUI)")', () => {
   const html = read('app/index.html');
-  assert.match(html, /id="btn-canvas"[^>]*aria-pressed="false"[^>]*aria-label="Node view \(ComfyUI canvas\)"/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'app/js/main.js'), 'utf8'), /id: 'btn-canvas', 'aria-pressed': 'false', 'aria-controls': 'node-view', title: 'Node view \(ComfyUI canvas\)'/);
   assert.doesNotMatch(html, /id="btn-advanced"/);
   assert.doesNotMatch(html, /Advanced \(ComfyUI\)/);
 });

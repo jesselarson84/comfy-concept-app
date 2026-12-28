@@ -270,8 +270,9 @@ export class ProjectSheet {
 
 /** The chip at the top of the form: which project new outputs go to. */
 export class ProjectChip {
-  constructor(host, { isLocked = () => false } = {}) {
+  constructor(host, { isLocked = () => false, onPaint = null } = {}) {
     this.sheet = new ProjectSheet();
+    this.onPaint = onPaint; // the rail's project card shows the same project (ui/shell.js)
     this.isLocked = isLocked;
     this.crumb = h('span.crumb'); this.name = h('span.name', {}, 'No project');
     // batch 13: clipboard for a project (not mixed up with Files' folder); batch 17:
@@ -303,10 +304,12 @@ export class ProjectChip {
     const root = d?.root || 'ACTIVE';
     this.where.textContent = d && !d.available ? 'Google Drive is offline: outputs are filed once it is back'
       : p ? `Saves to ${[...p.group, p.name].join('/')}/__comfy outputs${fp.length ? '/' + fp.join('/') : ''}` : `Saves to ${root}/__Comfy UI (Unsorted)`;
+    this.onPaint?.();
   }
 
-  async open() {
-    const to = await this.sheet.pick({ title: 'Project', anchor: this.btn }); // batch 19: a dropdown under the button
+  /** anchor: what the list drops down from (the chip itself, or the rail's project card). */
+  async open(anchor = this.btn) {
+    const to = await this.sheet.pick({ title: 'Project', anchor }); // batch 19: a dropdown under the button
     if (to === undefined) return;
     current = to.project || null; currentFolder = current ? to.folder || '' : ''; folderSeen = false;
     await this.refresh();

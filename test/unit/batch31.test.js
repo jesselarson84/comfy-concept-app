@@ -344,7 +344,7 @@ test('the app: no Claude in the prompt box or the Files selection bar; one chat;
   assert.doesNotMatch(read('app/js/ui/history-view.js'), /sel-claude|askClaude/);
   assert.doesNotMatch(read('app/js/ui/claude.js'), /MODEL_NAMES = \{[^}]*haiku/);
   const html = read('app/index.html');
-  assert.match(html, /id="btn-lora"/);
+  assert.match(read('app/js/lib/sections.js'), /\['loras', 'LoRAs', 'i-lora-stack'\]/);
   assert.match(html, /id="lora-host"/);
   assert.match(html, /id="train-banner"/);
   assert.ok(!fs.existsSync(path.join(ROOT, 'app/js/ui/lora-train.js')), 'the old trainer screen is folded into the manager');

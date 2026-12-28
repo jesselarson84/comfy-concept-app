@@ -17,7 +17,8 @@
 //   GET  /api/cover/status                              { auto, busy, queued, error }
 //   POST /api/cover  { filename, subfolder, type, action: 'make' | 'remove' | 'use', from?: {filename, subfolder, type} }
 //   POST /api/cover/settings { auto }
-// Settings: auto = cover new audio when it is made (default on; only clips made after it was first on).
+// Settings: auto = cover new audio when it is made (default on). older = also cover the audio made before
+// that was first on (default on, newest first), so every song in the Music pages gets a picture.
 // -----------------------------------------------------------------------------
 import fs from 'node:fs';
 import os from 'node:os';
@@ -69,7 +70,7 @@ export function createCovers({
   fs.mkdirSync(path.join(dir, 'tagged'), { recursive: true });
   const ffprobe = /ffmpeg(\.exe)?$/i.test(ffmpeg) ? ffmpeg.replace(/ffmpeg(\.exe)?$/i, (m) => m.replace('ffmpeg', 'ffprobe')) : 'ffprobe';
   const settingsFile = path.join(dir, 'settings.json');
-  let settings = { auto: true, since: Date.now() };
+  let settings = { auto: true, older: true, since: Date.now() };
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')) }; } catch { fs.writeFileSync(settingsFile, JSON.stringify(settings)); }
   const saveSettings = () => fs.writeFileSync(settingsFile, JSON.stringify(settings));
   const status = { busy: null, error: '' };
@@ -304,7 +305,7 @@ export function createCovers({
   async function scan() {
     if (!enabled || !settings.auto) return;
     for (const e of [...(history.data?.entries || [])].reverse()) {
-      if ((e.createdAt || 0) < settings.since) continue;
+      if (!settings.older && (e.createdAt || 0) < settings.since) continue;
       for (const f of e.files || []) {
         const ref = clean(f);
         if (fileKind(ref) !== 'audio' || failed.has(id(ref))) continue;
@@ -320,8 +321,9 @@ export function createCovers({
   return {
     find, make, remove, use, serve, tagged, kick, scan,
     settings: () => ({ auto: !!settings.auto }),
-    setAuto(auto) { settings.auto = !!auto; if (settings.auto) settings.since = settings.since || Date.now(); saveSettings(); if (settings.auto) kick(); return { auto: settings.auto }; },
-    status: () => ({ auto: !!settings.auto, busy: status.busy, queued: queue.length, error: status.error }),
+    setAuto(auto) { settings.auto = !!auto; if (settings.auto) settings.since = settings.since || Date.now(); saveSettings(); if (settings.auto) kick(); return { auto: settings.auto, older: !!settings.older }; },
+    setOlder(older) { settings.older = !!older; saveSettings(); if (settings.auto && settings.older) kick(); return { auto: !!settings.auto, older: settings.older }; },
+    status: () => ({ auto: !!settings.auto, older: !!settings.older, busy: status.busy, queued: queue.length, error: status.error }),
     close() { clearTimeout(kickTimer); },
   };
 }

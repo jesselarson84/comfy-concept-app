@@ -115,6 +115,8 @@ export class HistoryStore {
     if ('images' in patch) e.images = sanitizeImages(patch.images);
     if ('files' in patch) e.files = sanitizeImages(patch.files);
     if ('status' in patch) e.status = String(patch.status);
+    // The Music pages: a song's name ('' = back to the name the app works out from its lyrics or prompt).
+    if ('title' in patch) { const t = String(patch.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); if (t) e.title = t; else delete e.title; }
     await this.#save();
     return e;
   }

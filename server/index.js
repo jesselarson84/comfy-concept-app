@@ -9,7 +9,8 @@
 //   /api/poster     GET   ?filename&subfolder&type[&size=lg][&v]  a result's premade thumbnail (server/posters.js);
 //                   POST  same query + image bytes: a 3D model's still, rendered on a phone, as its poster
 //   /api/model      GET   ?filename&subfolder&type[&v]  a 3D result's light copy (server/model-lite.js), gzipped
-//   /api/history/:id PATCH favourite / images / status
+//   /api/history/:id PATCH favourite / images / status / title (a song's name)
+//   /api/music/play POST {filename, subfolder, type, dur?}  a song was started: its play count (server/music.js)
 //   /api/history/:id/preview POST image bytes: 3D still / video first frame for the tagger (batch 9);
 //                   ?clip=1: a grid of frames from the whole video (batch 36: motion and camera tags)
 //   /api/tagger     GET status, POST {enabled}  background History tags (server/tagger.js)
@@ -104,6 +105,7 @@ import { createSam } from './sam.js';
 import { createClaude } from './claude.js';
 import { createPosters } from './posters.js';
 import { createCovers } from './covers.js';
+import { createMusic } from './music.js';
 import { createModelLite } from './model-lite.js';
 import { createEditor } from './editor/routes.js';
 
@@ -286,6 +288,8 @@ export function createApp(cfg, opts = {}) {
   const modelLite = opts.modelLite || createModelLite({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.modelLiteOptions || {}) });
   // Batch 44: cover art for audio (server/covers.js): made when new audio is recorded, kept next to the posters.
   const covers = opts.covers || createCovers({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), python: findPython(cfg, env || process.env), outputDirOf, history, qwen, getComfyUrl: () => cfg.comfyUrl, copyOf: (f) => driveCopyOf(history, filer, f), kid: kidsafe, log, enabled: cfg.audioCovers !== false, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.coversOptions || {}) });
+  // The Music pages: song lengths (read in the background) and play counts (server/music.js).
+  const music = opts.music || createMusic({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.musicOptions || {}) });
   history.onChange = () => { posters.kick(); modelLite.kick(); covers.kick(); };
   // The video editor: edit projects, preview copies, export.
   const editor = createEditor({ cfg, ffmpeg: findFfmpeg(cfg, env || process.env), history, filer, projects, outputDirOf, kidsafe, log });
@@ -453,12 +457,27 @@ export function createApp(cfg, opts = {}) {
           return { ...e, files: await Promise.all(e.files.map(async (f) => { const c = AUD.test(f.filename || '') ? await covers.find(f).catch(() => null) : null; return c ? { ...f, cover: true, v: `${f.v ?? e.promptId ?? e.id}c${Math.round(c.coverAt)}` } : f; })) };
         }));
       }
+      // The Music pages: each song's length and play count (what is known; lengths not read yet are read in the background)
+      const songs = [];
+      for (const ss of sessions) ss.entries = ss.entries.map((e) => {
+        if (!(e.files || []).some((f) => AUD.test(f.filename || ''))) return e;
+        return { ...e, files: e.files.map((f) => { if (!AUD.test(f.filename || '')) return f; const i = music.info(f); songs.push(f); if (req.kid) delete i.saved; return Object.keys(i).length ? { ...f, ...i } : f; }) };
+      });
+      music.kick(songs);
       // lqip: a 24 px blur of its first result, shown while the tile's poster loads (not on kid devices)
       if (!req.kid) for (const s of sessions) s.entries = s.entries.map((e) => { const lq = posters.lqip(e.images?.[0] || e.files?.[0]); return lq ? { ...e, lqip: lq } : e; });
       // Batch 43: no device tags out; kid devices get the text of their own results only.
       const tag = deviceTag(req.deviceId);
       for (const s of sessions) s.entries = s.entries.map((e) => (req.kid ? kidEntry(e, tag) : (({ device, ...x }) => x)(e)));
       return json(res, 200, { sessions }, { etag: !req.kid });
+    }
+    // ---- The Music pages: a device started a song (its play count; the length its player read) ----
+    if (p === '/api/music/play' && req.method === 'POST') {
+      let body;
+      try { body = parseJsonBody((await readBody(req, 16 * 1024)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
+      let r;
+      try { r = await music.play({ filename: String(body?.filename || ''), subfolder: String(body?.subfolder || ''), type: body?.type || 'output' }, { dur: body?.dur }); } catch (e) { return json(res, 503, { error: e.message }); }
+      return r ? json(res, 200, r) : json(res, 400, { error: 'Not a song' });
     }
     // ---- Batch 44: cover art for audio ----
     if (p === '/api/cover' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -480,7 +499,8 @@ export function createApp(cfg, opts = {}) {
     if (p === '/api/cover/settings' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });
       let body; try { body = parseJsonBody((await readBody(req, 4096)).toString('utf8')); } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); }
-      return json(res, 200, covers.setAuto(body.auto !== false));
+      if (typeof body.older === 'boolean') covers.setOlder(body.older);
+      return json(res, 200, typeof body.auto === 'boolean' || body.older === undefined ? covers.setAuto(body.auto !== false) : covers.status());
     }
     if (p === '/api/cover' && req.method === 'POST') {
       if (req.kid) return json(res, 403, { error: 'Closed in Kid mode' });

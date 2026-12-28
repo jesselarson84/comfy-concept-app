@@ -10,7 +10,7 @@ import * as api from './api.js';
 import { ComfyClient } from './comfy-client.js';
 import { JobQueue } from './job-queue.js';
 import { injectParams } from './lib/workflow-inject.js';
-import { viewUrl, inputViewUrl } from './comfy-client.js';
+import { viewUrl, inputViewUrl, posterUrl } from './comfy-client.js';
 import { batchSeeds, randomSeed } from './lib/seed.js';
 import { PromptPanel } from './ui/prompt-panel.js';
 import { ReferenceSlots, slotName } from './ui/reference.js';
@@ -21,18 +21,24 @@ import { HistoryView, confirmDialog, firstFrame } from './ui/history-view.js';
 import { setKeepAwake, setRunStatus, bridge as nativeBridge, has as hasNative, absoluteUrl } from './native.js';
 import { clampPresetValues, applyPresetParams, formatPrompt, dropEmptyOptional, outputFactor, isLightRun } from './lib/presets.js';
 import { detectControls } from './lib/workflow-detect.js';
-import { WorkflowPicker } from './ui/workflow-picker.js';
+import { pickerLayout, WorkflowPicker } from './ui/workflow-picker.js';
 import { resolvePresetId, remapReference, isLegacyPreset } from './lib/legacy-presets.js';
 import { choosePreset, isUsable, isAiWorkflow } from './lib/preset-choice.js';
 import { FileInputs, FILE_NAME } from './ui/file-inputs.js';
 import { MaskSlot } from './ui/mask-editor.js';
 import { CornerSlot } from './ui/corner-editor.js';
-import { fileKind, resultParts } from './lib/outputs.js';
+import { fileKind, resultParts, mainFile } from './lib/outputs.js';
 import { deleteThumb, thumbKey, clearKidCaches } from './lib/thumb-cache.js';
 import { ModelViewer } from './ui/model-viewer.js';
 import { AudioPlayer } from './ui/audio-player.js';
 import { RetakeView } from './ui/retake.js';
 import { RETAKE_PRESET, RETAKE_NODES, canRetake } from './lib/retake.js';
+import { MusicView } from './ui/music-view.js';
+import { MusicBar } from './ui/music-bar.js';
+import { songMeta, titleOf as songTitle } from './lib/songs.js';
+import { ProjectBoard } from './ui/project-board.js';
+import { SectionRecent } from './ui/section-recent.js';
+import { kindOf, matchLength } from './lib/board.js';
 import { FileSheet } from './ui/file-sheet.js';
 import { VideoPlayer } from './ui/video-player.js';
 import { OutputPicker } from './ui/output-picker.js';
@@ -48,7 +54,7 @@ import { NodeView } from './ui/node-view.js';
 import { SavePresetSheet } from './ui/save-preset.js';
 import { textEncoderOnCpu, tiledVaeDecode, hasVaeDecode, wantTiledDecode, isOom } from './lib/memory-options.js';
 import { withUpscale, pickUpscaleModel, RESOLUTIONS } from './lib/resolution.js';
-import { ProjectChip, ProjectSheet, loadProjects, projectLabel, getCurrentProject, getCurrentFolder } from './ui/projects.js';
+import { ProjectChip, ProjectSheet, loadProjects, projectsCache, projectLabel, getCurrentProject, getCurrentFolder } from './ui/projects.js';
 import { PcCard } from './ui/pc-card.js';
 import { BatchSheet, rowsOf, nextClockTime, clockLabel } from './ui/batch-sheet.js';
 import { ClaudeSheet, ChatSheet, VariationsSheet, downscale, downscaleBlob, claudeLogo } from './ui/claude.js';
@@ -62,7 +68,8 @@ import { LoraRow, installedLoras } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
 import { Builds3D } from './ui/builds3d.js';
-import { TopMenu } from './ui/top-menu.js';
+import { Shell } from './ui/shell.js';
+import { SECTIONS, sectionByKey, sectionOfPreset, sectionPreset, runningSections } from './lib/sections.js';
 import { EditsView } from './ui/editor/edits-view.js';
 import { installFocusScroll } from './ui/viewport.js';
 installFocusScroll();
@@ -120,7 +127,7 @@ const lock = new RunLock();
 const isLocked = () => lock.locked() || queue.active.length > 0;
 const busy = () => { toast('Running'); };
 // Batch 11: the project chip (top of the form) and "Move to project".
-const projectChip = new ProjectChip($('#project-row'));
+const projectChip = new ProjectChip($('#project-row'), { onPaint: () => paintShell() });
 const projectSheet = new ProjectSheet();
 /** Move History entries (and what was made from them) to a project picked in the sheet. */
 /** Batch 33: presets that render at a fraction of the size and upscale in the graph (LTX-2.5: half, then 2x). */
@@ -151,11 +158,16 @@ const refSources = new Map(); // ref value ("subfolder/name.png") -> history id
 // kept alive between toggles. Batch 5: the workflow dropdown is hidden while it
 // is shown, it opens the selected preset's graph, and it switches straight
 // over to / from History (one or the other, never both).
+// The frame (ui/shell.js) is made further down; until then nothing paints it.
+let shell = null;
+// Nodes is one line inside Settings (ui/settings-sheet.js shows this button there).
+const nodesBtn = h('button.btn.st-nodes', { type: 'button', id: 'btn-canvas', 'aria-pressed': 'false', 'aria-controls': 'node-view', title: 'Node view (ComfyUI canvas)' },
+  h('i.i.i-nodes', { 'aria-hidden': 'true' }), h('span', {}, h('b', {}, 'Open the node view'), h('small', {}, "ComfyUI's own graph for the preset on the form.")), h('i.i.i-chevron-right', { 'aria-hidden': 'true' }));
 const nodeView = new NodeView({
-  button: $('#btn-canvas'), host: $('#node-view'),
+  button: nodesBtn, host: $('#node-view'),
   graph: () => (current?.ok && current.workflow ? { id: current.id, label: current.label, workflow: current.workflow } : null),
-  beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (builds3d.on) builds3d.close(true); if (editsView.on) await leaveEdits(); },
-  onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  beforeShow: async () => { await leaveSettings(); if (historyView.on) await leaveHistory(); if (loraManager.on) loraManager.close(true); if (builds3d.on) builds3d.close(true); if (musicView.on) musicView.close(true); if (projectBoard.on) projectBoard.close(true); if (editsView.on) await leaveEdits(); },
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
 });
 // Batch 40: warm up the hidden ComfyUI frame after the app has loaded, so Nodes opens fast.
 // Tablet: always. Phone: only on Wi-Fi without Data Saver (the download is several MB).
@@ -294,7 +306,7 @@ const viewer = new Viewer({
   // Batch 19: a result of a Claude workflow that is not saved yet -> Save workflow as preset.
   claudeUnsaved: (it) => !!it?.meta?.claudeGraph?.graph && !claudeSaved(it.meta.claudeGraph.key),
   onSaveWorkflow: (it) => saveClaudeWorkflow(it.meta.claudeGraph),
-  onTag: (tag) => { if (!historyView.on) $('#btn-history').click(); historyView.searchTag(tag); },
+  onTag: (tag) => { (historyView.on ? Promise.resolve() : openFiles()).then(() => historyView.searchTag(tag)); },
   // Trash in the viewer: this one picture, from the PC (History entries hold one picture each).
   onSendToEditor: (it) => editsView.send(it.image, { historyId: it.historyId }),
   onDelete: async (it) => {
@@ -316,9 +328,10 @@ const postersSent = new Set();
 modelThumbs.onPoster = (f, blob) => { const k = `${f.subfolder || ''}/${f.filename}`; if (postersSent.has(k) || (f.type || 'output') !== 'output') return; postersSent.add(k); api.uploadPoster(f, blob).catch(() => {}); };
 // History (batch 5): a top bar toggle like the node view; the top bar stays put.
 const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (f, meta) => openFile(f, meta), {
-  modelThumbs, browse: (list, i) => browse(list, i), host: $('#history-host'), button: $('#btn-history'),
+  modelThumbs, browse: (list, i) => browse(list, i), host: $('#history-host'),
+  onBoard: () => openBoard(),
   onOpenEdit: async (id) => { await leaveHistory(); await editsView.open({ replace: true }); await editsView.openEdit(id); },
-  onChange: () => { picker.close(); paintThumbs(); },
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
   // Batch 9: model names for History search / filters / stats (old ids map to today's presets).
   labelOf: (id) => labelOf(id),
   // Batch 11: selection bar "Move to project".
@@ -327,22 +340,28 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   onScopeDeleted: () => loadProjects().catch(() => {}).then(() => projectChip.paint()),
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
-$('#btn-history').addEventListener('click', async () => {
-  if (historyView.on) { historyView.close(); if (launchOverlay.state === 'hidden' && config && !config.comfyReachable) checkComfy(); return; }
-  // Switching over from the node view (or the LoRA Manager): take over its Back entry instead of stacking a new one.
-  const replace = nodeView.on || loraManager.on || builds3d.on || editsView.on;
+/**
+ * Open Files under the top bar (the fifth tile): everything that was made, of every kind,
+ * in its projects and folders, with the project being worked in opened.
+ */
+async function openFiles() {
+  historyView.setScope({ title: 'Files', openKey: getCurrentProject() });
+  if (historyView.on) { historyView.render(); paintShell(); return; }
+  // Switching over from another page: take over its Back entry instead of stacking a new one.
+  const replace = nodeView.on || loraManager.on || builds3d.on || editsView.on || musicView.on || projectBoard.on;
   if (editsView.on) await leaveEdits();
   await leaveSettings();
   if (nodeView.on) nodeView.hide(true);
   if (loraManager.on) loraManager.close(true);
   if (builds3d.on) builds3d.close(true);
-  historyView.open({ replace });
-});
+  if (musicView.on) musicView.close(true); if (projectBoard.on) projectBoard.close(true);
+  await historyView.open({ replace });
+}
 
 // ---- Batch 31: the LoRA Manager (top bar toggle like Files) ---------------------------
 const loraManager = new LoraManager({
-  host: $('#lora-host'), button: $('#btn-lora'), toast: (m, ms) => toast(m, ms),
-  onChange: () => { picker.close(); paintThumbs(); pollTraining(); topMenu?.paint(); },
+  host: $('#lora-host'), toast: (m, ms) => toast(m, ms),
+  onChange: () => { picker.close(); paintThumbs(); pollTraining(); paintShell(); },
   onLorasChanged: () => loraRow.setWorkflow(current),
   claudeOn: () => claudeOn(),
   // batch 32: training pictures from ComfyUI's results (several at once)
@@ -361,19 +380,25 @@ async function openLoras(o = {}) {
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
   if (builds3d.on) { builds3d.close(true); replace = true; }
+  if (musicView.on) { musicView.close(true); replace = true; }
+  if (projectBoard.on) { projectBoard.close(true); replace = true; }
   if (editsView.on) { await leaveEdits(); replace = true; }
   await loraManager.open({ ...o, replace });
 }
-$('#btn-lora').addEventListener('click', () => (loraManager.on ? loraManager.close() : openLoras()));
 
 // ---- COMFY-617: 3D builds: one item of a picture becomes a Blender model --------------
 const builds3d = new Builds3D({
-  host: $('#build3d-host'), button: $('#btn-build3d'),
-  onChange: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  host: $('#build3d-host'),
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
   fromComfy: (onPick) => outputPicker.open({ session: sessionImages, onPick }),
   chooseFolder: () => driveSheet.choose('3d'), rememberFolder: (folder) => rememberFolder('3d', folder),
   claude: () => claudeStatus,
+  // The other two ways to a model are 3D presets: the section's last one, and Texture a Model.
+  onQuick: async () => { if (isLocked() && formElsewhere()) return busy(); section = 'd3'; if (pickSectionPreset('d3')) await goCreate(); },
+  canTexture: () => !!texturePreset(),
+  onTexture: async () => { const w = texturePreset(); if (!w) return; if (isLocked()) return busy(); selectPreset(w.id); await goCreate(); },
 });
+const texturePreset = () => workflows.find((w) => usable(w) && /texture a model/i.test(w.label || ''));
 /** Open the 3D builds; picture: start a new one with it (a picture's menu > Build in Blender). */
 async function openBuilds3d({ picture = null } = {}) {
   let replace = false;
@@ -383,14 +408,15 @@ async function openBuilds3d({ picture = null } = {}) {
   if (nodeView.on) { nodeView.hide(true); replace = true; }
   if (loraManager.on) { loraManager.close(true); replace = true; }
   if (editsView.on) { await leaveEdits(); replace = true; }
+  if (musicView.on) { musicView.close(true); replace = true; }
+  if (projectBoard.on) { projectBoard.close(true); replace = true; }
   await builds3d.open({ picture, replace });
 }
-$('#btn-build3d').addEventListener('click', () => (builds3d.on ? builds3d.close() : openBuilds3d()));
 
 // ---- the video editor: the Edit tab (a top bar toggle like Files) ---------------------
 const editsView = new EditsView({
-  host: $('#edit-host'), button: $('#btn-edit'),
-  onChange: () => { picker.close(); paintThumbs(); },
+  host: $('#edit-host'),
+  onChange: () => { picker.close(); paintThumbs(); paintShell(); },
   openResult: (f, meta) => openFile(f, meta),
   onExported: () => { if (historyView.on) historyView.load(); },
 });
@@ -399,24 +425,273 @@ async function leaveEdits() {
   if (editsView.editor.isOpen) { editsView.backToList(); await afterBack(); }
   editsView.close(true);
 }
-$('#btn-edit').addEventListener('click', async () => {
-  if (editsView.on) { editsView.close(); return; }
+/** Open the video editor's list of edits (switching over from another page takes over its Back entry). */
+async function openEdits() {
+  if (editsView.on) return;
   let replace = false;
   await leaveSettings();
   if (historyView.on) { await leaveHistory(); replace = true; }
   if (nodeView.on) { nodeView.hide(true); replace = true; }
   if (loraManager.on) { loraManager.close(true); replace = true; }
   if (builds3d.on) { builds3d.close(true); replace = true; }
+  if (musicView.on) { musicView.close(true); replace = true; }
+  if (projectBoard.on) { projectBoard.close(true); replace = true; }
   await editsView.open({ replace });
+}
+
+// ---- The Music section's own pages and the player that stays (ui/music-view.js, ui/music-bar.js) ----
+const musicBar = new MusicBar({
+  host: $('#mbar-host'),
+  onOpen: (song) => openFile(song.file, songMeta(song)),
+  onFavorite: (song) => musicView.favorite(song),
+  onPlayed: () => { if (musicView.on) musicView.render(); },
+  onChange: () => musicView.paintPlaying(),
 });
-// The three lines: Nodes, LoRAs, 3D builds, Settings.
-let topMenu = null;
-topMenu = new TopMenu($('#btn-menu'), [
-  { id: 'nodes', icon: 'i-nodes', label: 'Nodes', hidden: () => getComputedStyle($('#btn-canvas')).display === 'none', on: () => nodeView.on, open: () => $('#btn-canvas').click(), close: () => $('#btn-canvas').click() },
-  { id: 'loras', icon: 'i-lora-stack', label: 'LoRAs', on: () => loraManager.on, open: () => $('#btn-lora').click(), close: () => $('#btn-lora').click() },
-  { id: 'build3d', icon: 'i-box', label: '3D builds', on: () => builds3d.on, open: () => $('#btn-build3d').click(), close: () => $('#btn-build3d').click() },
-  { id: 'settings', icon: 'i-settings', label: 'Settings', on: () => document.body.classList.contains('settings-on'), open: () => $('#btn-settings').click(), close: () => settingsSheet.close() },
-]);
+const musicView = new MusicView({
+  host: $('#music-host'), bar: musicBar, search: $('#music-q'),
+  projects: () => (projectsCache()?.projects || []).map((p) => ({ id: p.id, name: p.name })),
+  currentProject: () => getCurrentProject(),
+  labelOf: (id) => labelOf(id),
+  onChange: () => { picker.close(); paintShell(); },
+  onCreate: () => goPage('create'),
+  hooks: {
+    canRetake, onRetake: (f, meta) => retakeView.open(f, meta),
+    onOpen: (song) => openFile(song.file, songMeta(song)),
+    onFavorite: (meta) => favoriteFile(meta),
+    onDelete: (f, meta) => deleteFileResult(f, meta),
+    onMove: (ids) => moveToProject(ids),
+    onSave: (f) => fileHooks.onSave(f), onShare: (f) => fileHooks.onShare(f), onEdit: (f, meta) => fileHooks.onEdit(f, meta),
+  },
+});
+$('#music-create').addEventListener('click', () => goPage('create'));
+// The video editor and the retake screen play sound of their own: the song steps aside.
+new MutationObserver(() => { if (document.body.classList.contains('editor-open')) musicBar.pause(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+/** Open Music's Listen page (switching over from another page takes over its Back entry). */
+async function openMusic(o = {}) {
+  let replace = false;
+  if (!musicView.on) {
+    await leaveSettings();
+    if (historyView.on) { await leaveHistory(); replace = true; }
+    if (nodeView.on) { nodeView.hide(true); replace = true; }
+    if (loraManager.on) { loraManager.close(true); replace = true; }
+    if (builds3d.on) { builds3d.close(true); replace = true; }
+    if (editsView.on) { await leaveEdits(); replace = true; }
+    if (projectBoard.on) { projectBoard.close(true); replace = true; }
+  }
+  await musicView.open({ ...o, replace });
+}
+
+// ---- The project board and its hand-offs (ui/project-board.js, lib/board.js) -----------------
+// The board shows the project being worked in. A hand-off takes one of its items to another
+// section: the picture goes into that section's picture slot, a clip sets the length of the
+// music made for it. What is made then keeps `source` = the item it came from, so the board
+// can show "made from" and "already made from it".
+let handoff = null; // { preset, source, text, thumb }: what the form is making something from
+const handoffBar = $('#handoff');
+function paintHandoff() {
+  const on = !!handoff && handoff.preset === current?.id;
+  handoffBar.hidden = !on;
+  if (!on) { handoffBar.replaceChildren(); return; }
+  const img = h('img', { src: handoff.thumb, alt: '' });
+  img.addEventListener('error', () => img.remove(), { once: true });
+  handoffBar.replaceChildren(img, h('span.handoff-t', {}, h('small', {}, handoff.kicker), h('b', {}, handoff.text), handoff.note ? h('small', {}, handoff.note) : null),
+    h('button.icon-btn', { type: 'button', 'aria-label': 'Not from this any more', dataset: { act: 'handoff-clear' }, onclick: () => { handoff = null; paintHandoff(); } }, h('i.i.i-x', { 'aria-hidden': 'true' })));
+}
+/** A clip's length in seconds (0: it could not be read). */
+const clipLength = (f) => new Promise((done) => {
+  const v = document.createElement('video'); let over = false;
+  const end = (n) => { if (over) return; over = true; v.removeAttribute('src'); v.load?.(); done(Number.isFinite(n) && n > 0 ? n : 0); };
+  v.preload = 'metadata'; v.muted = true;
+  v.addEventListener('loadedmetadata', () => end(v.duration)); v.addEventListener('error', () => end(0));
+  setTimeout(() => end(0), 8000);
+  v.src = viewUrl(f);
+});
+const boardThumb = (e) => { const f = mainFile(e) || e.images[0]; return posterUrl(f, { v: f.v ?? e.promptId ?? e.id }); };
+async function handOff(e, x, anchor) {
+  const kind = kindOf(e), f = mainFile(e);
+  if (x.target === 'editor') return editsView.send(f, { historyId: e.id });
+  if (x.target === 'cover') return coverFromBoard(e, anchor);
+  if (isLocked()) return busy();
+  if (x.target === 'music') {
+    // The Music preset last used, when it has a length to set; else the first one that has.
+    const last = workflows.find((w) => w.id === localStorage.getItem(sectionKey('music')));
+    const takes = (w) => usable(w) && sectionOfPreset(w) === 'music' && w.subgroup === 'Music' && !!w.ai?.params?.seconds;
+    const w = takes(last) ? last : pickerLayout(workflows).flatMap((l) => [...l.subs.flatMap((s) => s.rows), ...l.rows]).find(takes);
+    if (!w) return toast('No music preset with a length is installed yet', 5000);
+    const sec = await clipLength(f);
+    selectPreset(w.id);
+    await goCreate();
+    const lim = w.ai.params.seconds, len = matchLength(sec, lim);
+    if (len) panel.setParam('seconds', len);
+    handoff = { preset: w.id, source: e.id, thumb: boardThumb(e), kicker: 'Music for the clip', text: `${String(e.prompt || 'Clip').replace(/\s+/g, ' ').trim().slice(0, 60)}${sec ? ` · ${fmtClock(sec)}` : ''}`,
+      note: !len ? 'The length of the clip could not be read: set it yourself' : Math.round(sec) !== len ? `Length is set to ${fmtClock(len)}, the ${len < sec ? 'longest' : 'shortest'} this preset makes` : 'Length is set to match' };
+    paintHandoff();
+    return;
+  }
+  // A picture into a section: the presets of that section that take one.
+  const img = e.images?.[0];
+  if (!img) return;
+  const list = workflows.filter((w) => takesPicture(w) && sectionOfPreset(w) === x.target);
+  if (!list.length) return toast(`No ${sectionByKey(x.target).label} preset takes a picture yet`, 5000);
+  const go = async (w) => {
+    if (isLocked()) return busy();
+    selectPreset(w.id);
+    await goCreate();
+    const ref = await refs.useImage(refs.targetNode(), img);
+    if (!ref) return;
+    refSources.set(ref, e.id);
+    handoff = { preset: w.id, source: e.id, thumb: boardThumb(e), kicker: { video: 'Video from this picture', d3: '3D model from this picture', image: 'Made from this picture' }[x.target], text: w.short || w.label, note: 'The picture is loaded below' };
+    paintHandoff();
+  };
+  if (list.length === 1) return go(list[0]);
+  presetChooser.open(list, async (w) => { await afterBack(); await go(w); }, { title: x.label, preview: h('img', { src: boardThumb(e), alt: '' }) });
+}
+const fmtClock = (s) => { const t = Math.max(0, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+/** "Use as cover art": pick one of the project's songs from a menu on the button. */
+const coverMenu = new ActionMenu();
+function coverFromBoard(e, anchor) {
+  const songs = projectBoard.board.audio.slice(0, 12);
+  if (!songs.length) return toast('There are no songs in this project yet', 4000);
+  coverMenu.open(anchor, [{ title: 'Cover art for', items: songs.map((s) => ({ act: 'cover-for', icon: 'i-music', label: songTitle(s, mainFile(s)), fn: async () => {
+    try { await api.coverAction(mainFile(s), 'use', e.images[0]); toast('Cover art set'); paintThumbs(); if (musicView.on) musicView.load(); projectBoard.load(); } catch (err) { toast(err.message, 6000); }
+  } })) }]);
+}
+const projectBoard = new ProjectBoard({
+  host: $('#board-host'),
+  project: () => boardProject(),
+  labelOf: (id) => labelOf(id),
+  onChange: () => { picker.close(); paintShell(); },
+  hooks: {
+    onOpen: (e, list) => openBoardItem(e, list),
+    onNew: async (key) => { if (formElsewhereOf(key) && isLocked()) return busy(); await goSection(key); },
+    onHandOff: (e, x, anchor) => handOff(e, x, anchor),
+    onOpenEdit: async (id) => { projectBoard.close(true); await editsView.open({ replace: true }); await editsView.openEdit(id); },
+    onFiles: () => openFiles(),
+    onSwitch: async (anchor) => { await projectChip.open(anchor); paintShell(); if (projectBoard.on) projectBoard.open(); },
+  },
+});
+const boardProject = () => { const id = getCurrentProject(); return id ? { id, name: projectLabel(id).split(' › ').at(-1) } : null; };
+const sectionRecent = new SectionRecent({
+  host: $('#sec-recent'), project: boardProject,
+  hooks: { onOpen: (e, list) => openBoardItem(e, list), onBoard: () => openBoard(), onOpenEdit: async (id) => { await editsView.open(); await editsView.openEdit(id); }, onEditor: () => goPage('editor'), onBuild: () => goPage('build') },
+});
+sectionRecent.load();
+const formElsewhereOf = (key) => !!current && sectionOfPreset(current) !== key;
+/** Open a board item in its viewer or player; list: its row, to swipe through. */
+function openBoardItem(e, list) {
+  const part = (x) => {
+    const f = mainFile(x);
+    if (f) return { file: f, meta: { prompt: x.prompt, seed: x.seed, workflow: x.workflow, legacyWorkflow: x.legacyWorkflow, params: x.params, steps: x.steps, retake: x.retake, tags: x.tags || null, historyId: x.id, favorite: x.favorite, title: x.title } };
+    return { key: x.id, historyId: x.id, image: x.images[0], lqip: x.lqip, favorite: x.favorite, count: x.images.length, status: 'done', at: x.createdAt, project: x.project ?? null, folder: x.folder || '',
+      meta: { prompt: x.prompt, negative: x.negative, seed: x.seed, workflow: x.workflow, legacyWorkflow: x.legacyWorkflow, width: x.width, height: x.height, steps: x.steps, strength: x.strength, reference: x.reference, action: x.action, parent: x.parent, promptId: x.promptId, claudeGraph: x.claudeGraph,
+        params: x.action ? undefined : x.params, aspect: x.aspect, res: x.res, loras: x.loras, mask: x.mask, corners: x.corners, inputs: x.inputs } };
+  };
+  const items = list.map(part);
+  browse(items, Math.max(0, list.indexOf(e)));
+}
+/** Open the project board (the project card; switching over from another page takes over its Back entry). */
+async function openBoard() {
+  let replace = false;
+  if (!projectBoard.on) {
+    await leaveSettings();
+    if (historyView.on) { await leaveHistory(); replace = true; }
+    if (nodeView.on) { nodeView.hide(true); replace = true; }
+    if (loraManager.on) { loraManager.close(true); replace = true; }
+    if (builds3d.on) { builds3d.close(true); replace = true; }
+    if (editsView.on) { await leaveEdits(); replace = true; }
+    if (musicView.on) { musicView.close(true); replace = true; }
+  }
+  await projectBoard.open({ replace });
+}
+
+// ---- The frame: four sections, their pages, the project card (ui/shell.js) ------------
+// A section is what you are making (Image, Video, Music, 3D). It follows the preset on the
+// form, and picking a section puts that section's last-used preset on the form.
+let section = 'image';
+const sectionKey = (key) => `preset:${key}`;
+/** The page on screen: 'create' (the form) or the full page that covers it. */
+function activePage() {
+  if (document.body.classList.contains('settings-on')) return 'settings';
+  if (nodeView.on) return 'nodes';
+  if (historyView.on) return 'files';
+  if (loraManager.on) return 'loras';
+  if (musicView.on) return 'listen';
+  if (projectBoard.on) return 'board';
+  if (editsView.on) return 'editor';
+  if (builds3d.on) return 'build';
+  return 'create';
+}
+function shellStatus() {
+  const n = queue.active.length;
+  if (n) return { text: n === 1 ? 'Making 1 result' : `Making ${n} results`, tone: 'busy' };
+  if (training?.running) return { text: 'Training a LoRA', tone: 'busy' };
+  if (config && config.comfyReachable === false && !comfy.connected) return { text: 'The PC is not answering', tone: 'off' };
+  return { text: 'PC ready', tone: '' };
+}
+let followChat = null; // set once the Claude panel exists
+function paintShell() {
+  if (!shell) return;
+  const p = getCurrentProject();
+  shell.paint({ section, page: activePage(), project: p ? { name: projectLabel(p, getCurrentFolder()).split(' › ').at(-1) } : null,
+    running: runningSections(queue.active.map((i) => ({ workflow: i.meta?.workflow })), workflows), status: shellStatus() });
+  sectionRecent.show(section);
+  // An open Claude panel on a Create page follows a move to another section's Create page.
+  followChat?.();
+}
+/** Back to the form: close whichever full page is open. */
+async function goCreate() {
+  if (settingsSheet.isOpen) settingsSheet.close();
+  else if (nodeView.on) nodeView.hide();
+  else if (historyView.on) historyView.close();
+  else if (loraManager.on) loraManager.close();
+  else if (builds3d.on) builds3d.close();
+  else if (musicView.on) musicView.close();
+  else if (projectBoard.on) projectBoard.close();
+  else if (editsView.on) editsView.close();
+  else return;
+  await afterBack();
+}
+/** The form shows a preset of another section and a run holds it there (no preset switching while it runs). */
+const formElsewhere = () => !!current && sectionOfPreset(current) !== section;
+async function goPage(page) {
+  if (page === 'create') {
+    if (formElsewhere()) { if (isLocked()) return busy(); if (!pickSectionPreset(section)) return; }
+    return goCreate();
+  }
+  if (page === 'listen') return openMusic({ page: 'home' });
+  if (page === 'loras') return loraManager.on ? null : openLoras();
+  if (page === 'editor') return openEdits();
+  if (page === 'build') return builds3d.on ? null : openBuilds3d();
+}
+/** Put the section's preset on the form (the one last used there). false: it has none that can run. */
+function pickSectionPreset(key) {
+  // first choice: the one last used there; else the first in the order the list shows them
+  const listed = pickerLayout(workflows).flatMap((l) => [...l.subs.flatMap((x) => x.rows), ...l.rows]);
+  const w = sectionPreset(listed, key, localStorage.getItem(sectionKey(key)), usable);
+  if (!w) { toast(`No ${sectionByKey(key).label} preset is installed yet`, 5000); return false; }
+  selectPreset(w.id);
+  return true;
+}
+/** A tap on a section: its Create page, with the preset last used there. */
+async function goSection(key) {
+  if (key === section && activePage() === 'create') return;
+  const had = current && sectionOfPreset(current) === key;
+  section = key;
+  picker.close();
+  // While a run holds the form on another section's preset, the section opens on its other page (LoRAs, Editor, Listen, Build).
+  if (!had && (isLocked() || !pickSectionPreset(key))) { paintShell(); return goPage(sectionByKey(key).pages[1][0]); }
+  paintShell();
+  await goCreate();
+}
+shell = new Shell({
+  rail: $('#rail'), bnav: $('#bnav'), topbar: $('.topbar'), settings: $('#btn-settings'),
+  onSection: (key) => goSection(key), onPage: (page) => goPage(page),
+  onFiles: () => openFiles(), onBoard: () => openBoard(),
+  onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on) openFiles(); if (projectBoard.on) projectBoard.open(); },
+});
+queue.addEventListener('change', (() => { let n = -1; return () => { if (queue.active.length !== n) { n = queue.active.length; paintShell(); } }; })());
+// A song that just finished shows up on the Music pages without a reload.
+queue.addEventListener('change', (() => { let n = -1; return () => { const done = queue.items.filter((i) => i.status === 'done' && i.historyId).length; if (done !== n) { const first = n < 0; n = done; if (!first && musicView.on) musicView.load(); if (!first && projectBoard.on) projectBoard.load(); if (!first) sectionRecent.load(); } }; })());
 
 // The graphics card is shared: while a LoRA trains, a banner says so and Run explains
 // why it waits instead of failing (ComfyUI would run out of memory next to AI Toolkit).
@@ -456,7 +731,7 @@ function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(
 // (before, only Files' long-press selection could, which was hard to find on a phone).
 const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta), onFavorite: (meta) => favoriteFile(meta),
   // Batch 44: audio cover art: pick one of the app's pictures as the cover; Files / tiles refresh after a change
-  onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); } };
+  onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load(); } };
 /** Favorite from a player's ⋮: the star is the result's (all its files), like the picture viewer's. */
 async function favoriteFile(meta) {
   const fav = !meta.favorite;
@@ -464,6 +739,7 @@ async function favoriteFile(meta) {
   meta.favorite = fav;
   for (const q of queue.items) if (q.historyId === meta.historyId) q.favorite = fav;
   historyView.syncFavorite(meta.historyId, fav);
+  if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
   paintThumbs();
   toast(fav ? 'Added to Favorites' : 'Removed from Favorites');
 }
@@ -483,6 +759,7 @@ async function deleteFileResult(f, meta) {
   toast('Deleted');
   paintThumbs();
   if (historyView.on) historyView.load();
+  if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
   return true;
 }
 const modelViewer = new ModelViewer(fileHooks);
@@ -509,6 +786,7 @@ const retakeView = new RetakeView({
   },
   async onKept({ file, meta }) {
     if (historyView.on) historyView.load();
+    if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
     retakeView.close();
     await afterBack(); // the player underneath stays open: the new song takes its place
     audioPlayer.open(file, meta);
@@ -520,8 +798,8 @@ const fileSheet = new FileSheet(fileHooks);
 function openFile(f, meta = {}, opts = {}) {
   const k = fileKind(f);
   if (k === '3d' && /\.(glb|gltf)$/i.test(f.filename || '')) return modelViewer.open(f, meta, opts);
-  if (k === 'audio') return audioPlayer.open(f, meta, opts);
-  if (k === 'video' && /\.(mp4|webm|mov|mkv)$/i.test(f.filename || '')) return videoPlayer.open(f, meta, opts);
+  if (k === 'audio') { musicBar.pause(); return audioPlayer.open(f, meta, opts); }
+  if (k === 'video' && /\.(mp4|webm|mov|mkv)$/i.test(f.filename || '')) { musicBar.pause(); return videoPlayer.open(f, meta, opts); }
   return fileSheet.open(f, meta, opts);
 }
 
@@ -681,6 +959,8 @@ const picker = new WorkflowPicker({
   onEditGraph: async (w, patch) => { try { const g = await api.updateGraphPreset(w.graph.id, patch); toast(`Saved "${g.name}"`); await loadWorkflows(current?.id, { fresh: false }); } catch (e) { toast(e.message, 6000); } },
   onDelete: async (w) => { try { await api.deleteGraphPreset(w.graph.id); toast(`Deleted "${w.label}"`); await loadWorkflows(current?.id === w.id ? undefined : current?.id); } catch (e) { toast(e.message, 6000); } },
 });
+// The list shows the open section's presets; a search still finds every preset, and picking one goes to its section.
+picker.scope = (w) => sectionOfPreset(w) === section;
 const usable = isUsable;
 // remember: true only when keepId is a real user choice (just imported / saved).
 // Otherwise nothing is written: the remembered pick stays what the user last
@@ -744,6 +1024,8 @@ function selectPreset(id, { remember = true } = {}) {
   const prev = current;
   current = workflows.find((w) => w.id === id) || null;
   carryInputs(prev, current);
+  if (handoff && handoff.preset !== id) handoff = null; // made from a board item: only on the preset it was handed to
+  paintHandoff();
   picker.setCurrent(current);
   if (id && current && remember && !panel.held?.()) localStorage.setItem('preset', id);
   panel.setWorkflow(current);
@@ -760,6 +1042,13 @@ function selectPreset(id, { remember = true } = {}) {
   importSheet.setKinds(kinds);
   $('#btn-attach').hidden = !kinds.size;
   paintClaudeBar(); // batch 19: the Save bar belongs to a Claude workflow on the form
+  // The section follows the preset on the form, and remembers it as its own last pick.
+  if (current) {
+    const was = section;
+    section = sectionOfPreset(current);
+    if (remember && !current.oneOff && !panel.held?.()) localStorage.setItem(sectionKey(section), current.id);
+  }
+  paintShell();
 }
 
 // ---- GPU sharing with Ollama ---------------------------------------------------
@@ -970,7 +1259,7 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
         mask: maskSlot.value || undefined,
         corners: ai?.corners ? cornerSlot.value || '' : undefined, // batch 39; '' = none marked
         // Batch 11: made from a History picture -> the server files it in that picture's project.
-        source: Object.values(refs.values).map((r) => refSources.get(r)).find(Boolean),
+        source: Object.values(refs.values).map((r) => refSources.get(r)).find(Boolean) || (handoff && handoff.preset === current.id ? handoff.source : undefined),
         project: getCurrentProject() || undefined, // batch 12: this device's pick (No project by default)
         folder: getCurrentFolder() || undefined, // batch 32: and the folder inside it
         claudeGraph: current.claudeGraph, // batch 19: a Claude workflow travels with its results (save it later)
@@ -1156,7 +1445,7 @@ function banner(text) { const b = $('#banner'); b.textContent = text || ''; b.hi
 // gets the "ComfyUI isn't running" card with Launch ComfyUI (ui/comfy-launch.js).
 const launchOverlay = new LaunchOverlay({
   onReady: async () => { await loadWorkflows(current?.id, { fresh: true }); comfy.reconnectNow({ force: true }); },
-  onFiles: () => { if (!historyView.on) $('#btn-history').click(); },
+  onFiles: () => { if (!historyView.on) openFiles(); },
 });
 /** Is ComfyUI answering? If not, the Launch card instead of the "retrying" banner. */
 async function checkComfy() {
@@ -1230,8 +1519,8 @@ const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); i
 document.body.classList.add('kid-pending');
 ask('kid', async () => { const s = await api.getKidSafe(); setKidMode(s?.device?.kid); document.body.classList.remove('kid-pending'); }).catch(() => {});
 const settingsSheet = new SettingsSheet({
-  button: $('#btn-settings'), host: $('#settings-host'), onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
-  onShow: () => { picker.close(); paintThumbs(); topMenu?.paint(); },
+  button: $('#btn-settings'), host: $('#settings-host'), nodes: nodesBtn, onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
+  onShow: () => { picker.close(); paintThumbs(); paintShell(); },
   // true: a section was open, and Settings takes over its Back entry
   leave: async () => {
     let had = false;
@@ -1240,6 +1529,8 @@ const settingsSheet = new SettingsSheet({
     if (nodeView.on) { nodeView.hide(true); had = true; }
     if (loraManager.on) { loraManager.close(true); had = true; }
     if (builds3d.on) { builds3d.close(true); had = true; }
+    if (musicView.on) { musicView.close(true); had = true; }
+    if (projectBoard.on) { projectBoard.close(true); had = true; }
     return had;
   },
 });
@@ -1253,13 +1544,14 @@ async function loadQwen() { try { await ask('qwen', async () => { qwenStatus = a
 // The prompt maker (the prompt's ⋮): Qwen, when Ollama has it. Batch 31: no Claude here.
 const claudeSheet = new ClaudeSheet({ defaultModel: () => 'qwen', engines: () => (qwenOn() ? ['qwen'] : []), icon: () => qwenIcon() });
 const chatSheet = new ChatSheet();
+followChat = () => { if (chatSheet.isOpen && !chatSheet.pending && chatSheet.screen?.id === 'create' && activePage() === 'create') { chatSheet.screen = { ...chatSheet.screen, ...createScreen() }; chatSheet.view?.paintScreen(); } };
 // The Ask Claude button, while Use Claude is on. It no longer floats over the
 // screen: it sits in the top bar of whatever is in front (the app's top bar,
 // the picture viewer's, a player's or editor's), so it never covers
 // a picture, text or a control. claudeHost() picks that bar; a watcher moves
 // the one button there whenever a screen opens or closes.
 const claudeFab = h('button.btn.icon.claude-fab', { type: 'button', 'aria-label': 'Chat with Claude', title: 'Claude', dataset: { act: 'ask-claude-fab' }, hidden: true, onclick: () => openChat() }, claudeLogo(20));
-$('#btn-history').before(claudeFab);
+$('#btn-settings').before(claudeFab);
 const visible = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
 /** Where the button goes now: { bar, before } (insert before that child), or null = nowhere (hidden). */
 function claudeHost() {
@@ -1274,7 +1566,8 @@ function claudeHost() {
     const spacer = bar.querySelector(':scope > .spacer');
     return { bar, before: spacer ? spacer.nextElementSibling : null };
   }
-  return { bar: $('.topbar'), before: $('#btn-history') };
+  const bar = $('.topbar'); // before Settings (narrow) or the page tabs; at the end on a wide screen
+  return { bar, before: bar.querySelector(':scope > #btn-settings, :scope > #pages') };
 }
 function placeClaude() {
   const host = claudeOn() ? claudeHost() : null;
@@ -1390,14 +1683,21 @@ function editScreen() {
       'You can explain and advise; you cannot change the edit.'].join('\n'),
   };
 }
-function createScreen() { return { id: 'create', label: 'Create', context: '' }; }
+/** Which section a screen belongs to: the Claude panel names it ("3D Create") and wears its colour. */
+const secNow = () => document.body.dataset.sec || 'image';
+const inSection = (sc, key, name = sc.label) => ({ ...sc, sec: key, label: name });
+function createScreen() { const key = secNow(); return { id: 'create', sec: key, label: `${sectionByKey(key).label} Create`, context: '' }; }
+function listenScreen() { return { id: 'listen', sec: 'music', label: 'Music Listen', context: 'Music > Listen is open: the songs made in the app, by project, with the player at the bottom. You can explain and advise; you cannot change what is on this page.' }; }
+function boardScreen() { return { id: 'board', label: 'Project board', context: 'The project board is open: the pictures, clips, 3D models and songs of the project the user works in, and what was made from what. You can explain and advise; you cannot change what is on this page.' }; }
 /** The screen showing now (the top one wins). */
 async function currentScreen() {
   if (settingsSheet.isOpen) return settingsScreen();
   if (!viewer.root.hidden) return viewerScreen(viewer.current());
-  if (loraManager.on) return loraScreen();
-  if (builds3d.on) return builds3d.screen();
-  if (editsView.on) return editScreen();
+  if (loraManager.on) { const sc = loraScreen(); return inSection(sc, 'image', `Image ${sc.label}`); }
+  if (builds3d.on) return inSection(builds3d.screen(), 'd3');
+  if (editsView.on) return inSection(editScreen(), 'video');
+  if (musicView.on) return listenScreen();
+  if (projectBoard.on) return boardScreen();
   if (historyView.on) return filesScreen();
   if (nodeView.on) return nodeScreen();
   return createScreen();
@@ -1445,6 +1745,8 @@ async function openChat({ screen } = {}) {
       if (historyView.on) showForm = async () => { if (historyView.on) { historyView.close(); await afterBack(); } };
       else if (builds3d.on) showForm = async () => { if (builds3d.on) { builds3d.close(); await afterBack(); } };
       else if (loraManager.on) showForm = async () => { if (loraManager.on) { loraManager.close(); await afterBack(); } };
+      else if (musicView.on) showForm = async () => { if (musicView.on) { musicView.close(); await afterBack(); } };
+      else if (projectBoard.on) showForm = async () => { if (projectBoard.on) { projectBoard.close(); await afterBack(); } };
       const res = await applyClaude(rest);
       return { changed: [...changed, ...res.changed], showForm, result, screen: showForm ? null : createScreen() };
     },
@@ -2016,5 +2318,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { currentScreen, nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

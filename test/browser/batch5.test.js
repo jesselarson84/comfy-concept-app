@@ -32,7 +32,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 const app = (fn, arg) => page.evaluate(fn, arg);
 const shot = (name) => page.screenshot({ path: path.join(SHOTS, `b5-${name}.png`) });
-async function pick(id) { await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
+async function pick(id) { await page.evaluate((x) => window.conceptApp.goSection(window.conceptApp.sectionOf(x)), id); await page.click('#preset-btn'); await page.click(`#picker .ent[data-preset="${id}"] .nm`); await page.waitForFunction((x) => window.conceptApp.current?.id === x, id); }
 const idle = () => page.waitForFunction(() => !document.querySelector('#btn-generate').disabled && window.conceptApp.queue.active.length === 0, null, { timeout: 20000 });
 /** Click Run and wait until the run's jobs are queued and finished (4K first asks ComfyUI for its upscale models). */
 async function run() { const n = await app(() => window.conceptApp.queue.items.length); await page.click('#btn-generate'); await page.waitForFunction((n) => window.conceptApp.queue.items.length > n, n, { timeout: 10000 }); await idle(); }
@@ -43,8 +43,8 @@ const size = () => page.textContent('#aspect-size');
 
 test('top bar: no ⋮ menu, History is a folder toggle; Settings has a gear; seed Lock is icon only', async () => {
   assert.equal(await page.$('details.menu, .menu-pop, #btn-import, #builder-model, #mem-te-cpu'), null);
-  assert.equal(await page.$eval('#btn-history i', (i) => i.className), 'i i-folder');
-  assert.equal(await page.getAttribute('#btn-history', 'aria-pressed'), 'false');
+  assert.equal(await page.$eval('#sec-files i', (i) => i.className), 'i i-folder');
+  assert.equal(await page.getAttribute('#sec-files', 'aria-pressed'), 'false');
   assert.equal(await page.$eval('#settings > summary i', (i) => i.className), 'i i-settings');
   assert.equal((await page.textContent('#seed-field .toggle')).trim(), '', 'no "Lock" word');
   assert.equal(await page.$eval('#seed-field .toggle .i', (i) => i.className), 'i i-lock');
@@ -158,10 +158,10 @@ test('History is a top bar toggle: top bar stays, dropdown and Run hide; batch f
   const barBefore = await page.$eval('.topbar', (t) => t.getBoundingClientRect().top);
   await toggleFiles(page);
   await page.waitForSelector('.history .thumb[data-id]');
-  assert.equal(await page.getAttribute('#btn-history', 'aria-pressed'), 'true');
+  assert.equal(await page.textContent('#page-title'), 'Files', 'the top bar names the page');
   assert.equal(await page.$eval('.topbar', (t) => t.getBoundingClientRect().top), barBefore, 'top bar did not move');
   for (const sel of ['#preset-btn', '.actionbar', '#panel']) assert.equal(await page.isVisible(sel), false, sel);
-  for (const sel of ['.topbar', '#btn-menu', '#btn-history']) assert.equal(await page.isVisible(sel), true, sel);
+  for (const sel of ['.topbar', '#btn-settings', '#sec-image']) assert.equal(await page.isVisible(sel), true, sel);
   const hb = await app(() => ({ top: document.querySelector('.topbar').getBoundingClientRect().bottom, h: document.querySelector('.history').getBoundingClientRect().top }));
   assert.ok(hb.h >= hb.top - 1, 'History sits under the top bar');
   await shot('history');

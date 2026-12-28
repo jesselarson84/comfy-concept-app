@@ -63,9 +63,12 @@ export async function dropdownOptions(page, sel) {
  * (projects start collapsed, so their tiles are not built until opened).
  */
 export async function toggleFiles(page) {
-  await page.click('#btn-history');
-  if (!(await page.isVisible('.history'))) return;
+  // The frame: Files (the fifth tile) holds every kind of result.
+  if (await page.isVisible('.history')) { await page.evaluate(() => window.conceptApp.goPage('create')); await page.waitForSelector('.history', { state: 'hidden' }); return; }
+  await page.evaluate(() => window.conceptApp.openFiles());
+  await page.waitForSelector('.history');
   await expandFiles(page);
+  await page.waitForTimeout(500); // the list settles, and the 450 ms tap shield after a confirm dialog is gone, before a test presses a tile
 }
 
 /** Batch 19: open every collapsed project in Files (after the list has loaded). */
@@ -76,4 +79,10 @@ export async function expandFiles(page) {
     if (!h3) return;
     await h3.click();
   }
+}
+
+/** The frame: Files, with every kind of result. */
+export async function allFiles(page) {
+  await page.evaluate(() => window.conceptApp.openFiles());
+  await page.waitForSelector('.history');
 }
