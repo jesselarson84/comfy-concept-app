@@ -29,16 +29,23 @@ if (-not $ModelPathsYaml -or -not (Test-Path -LiteralPath $ModelPathsYaml)) { Sa
 else { $args += @('--extra-model-paths-config', $ModelPathsYaml) }
 $argLine = ($args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
 
+# Two of these can run: one from before you signed in (scripts\before-sign-in, session 0) and the normal one. ComfyUI takes
+# up to a minute to open its port, so a copy that just started counts as busy; and once you are signed in, the early one
+# leaves the next start to the normal one.
+function JustStarted { [bool](Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match 'ComfyUI\\main\.py' -and $_.CommandLine -match "--port $Port\b" -and $_.CreationDate -gt (Get-Date).AddMinutes(-3) }) }
+$early = (Get-Process -Id $PID).SessionId -eq 0
 function PortBusy { [bool](Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) }
 
 Say "supervisor started (pid $PID)"
+$ran = $false
 while ($true) {
-    if (PortBusy) { Start-Sleep -Seconds 15; continue }
+    if ($early -and $ran -and (Get-Process -Name explorer -ErrorAction SilentlyContinue)) { Say 'signed in: the normal supervisor goes on'; exit 0 }
+    if ((PortBusy) -or (-not $ran -and (JustStarted))) { Start-Sleep -Seconds 15; continue }
     Say "starting ComfyUI"
     $env:PYTHONUTF8 = '1'
     $p = Start-Process -FilePath $python -ArgumentList $argLine -WorkingDirectory $InstallRoot -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-    $p.WaitForExit()
+    $p.WaitForExit(); $ran = $true
     Say "ComfyUI exited with code $($p.ExitCode); restarting in 10 s"
     Start-Sleep -Seconds 10
 }

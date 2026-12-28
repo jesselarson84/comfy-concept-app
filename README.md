@@ -332,6 +332,28 @@ Kid mode is switched on **per device** (Settings > Kid mode), so the kids' table
 - **Parent controls** (Settings > Kid mode > Parent controls, PIN): every device with its own switch, **New devices start in Kid mode** (turn it on once your own devices are listed, so clearing the app's data on a kid device doesn't get around it), the **Blocked** log (`data/kid-safe-log.jsonl`: what was blocked, on which device, why), **Blocked words**, and Change PIN.
 - How a device is known: a long-lived cookie (`cdev`) the server gives each browser / app the first time it opens the app. The proxy strips it before ComfyUI.
 
+## Asset lists from Notion (COMFY-631)
+
+**Batch > From Notion** turns a list (a database) in Notion into runs. Pick the list, match its columns the first time, check the rows, press Start. Nothing starts by itself.
+
+- **Only a name column and a description (or notes) are a must.** Kind, shape, size, length, how many, group, reference picture and steps are used when the list has them. The ⓘ on the first screen explains this and copies instructions for an AI that writes such a list.
+- A row can be more than one step: a picture, then a 3D model of that picture; a texture, then seamless, then maps. A later step uses the first picture of the step before it. If a step fails, the ones after it are skipped, and **Try again** redoes only what failed.
+- Rows marked cut start unticked, flagged rows show it, rows without a description are written by Claude (or Qwen) from the notes. The notes in Notion are never written over; a new text goes back to Notion only when asked.
+- Results go into a column named **Comfy** (Queued, Done, Failed), which the app adds. No other column is touched. Running a list again takes only the rows that are not done.
+- The key is a Notion personal access token, saved on the PC (`data/notion-key.json`) and never sent to a device. Kid devices do not get From Notion, and its prompts pass the same kid check.
+- Code: `server/notion.js` (the client), `server/notion-lists.js` (lists, runs, results), `server/row-jobs.js` (row to jobs), `app/js/lib/notion-rows.js` (columns and values), `app/js/ui/notion-lists.js`. Tests use `test/mock-notion.js`.
+
+## When the PC is away (COMFY-630)
+
+The app opens and looks the same when the PC is off or unreachable. Run and the other buttons that need the PC are grey, and come back by themselves.
+
+- **Each device keeps** the Files list, projects, song names, presets, thumbnails, and full copies of results: favorites first, then projects picked in **Settings > Keep on this device**, then the newest, up to the limit set there (2 GB unless changed). Not over mobile data. For 3D the light copy is kept.
+- A result that is not kept shows its thumbnail, with a line that the full file is on the PC.
+- A kid device keeps only what the kid check allows. Switching to Kid mode empties everything kept before.
+- How: the service worker (`app/sw.js`) answers the list requests from its copy when the PC does not (marked `X-Kept`), `app/js/lib/pc.js` knows whether the PC is there (it asks every 5 s while away) and greys the buttons, `app/js/lib/keep-files.js` fills the `kept-v1` cache, played from `/kept` with parts of files (Range).
+- **`start-with-windows.bat`** starts the app and ComfyUI with Windows, before anyone signs in (`scripts/before-sign-in`, SETUP step 7).
+- The Android app needs **versionCode 12**: its own error screen no longer covers a page the device kept.
+
 ## Fast thumbnails (posters)
 
 Every tile in Files and *This session* is a small **poster the PC makes once**, so Files is fast the first time too, not only after the phone has cached something (`server/posters.js`). As soon as a result is recorded in History, ffmpeg makes:

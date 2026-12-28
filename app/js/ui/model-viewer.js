@@ -14,6 +14,8 @@
 // -----------------------------------------------------------------------------
 import { h } from './dom.js';
 import { Overlay, overlayTop } from './overlay.js';
+import { posterUrl } from '../comfy-client.js';
+import { pc } from '../lib/pc.js';
 import { fileMoreButton } from './action-menu.js';
 import { swipeNav, slideIn } from './swipe-nav.js';
 
@@ -135,8 +137,10 @@ export class ModelViewer {
     } catch (e) {
       if (token !== this.token) return;
       this.state = 'error';
-      this.status.textContent = modelError(e);
+      this.status.textContent = pc.away ? 'The full 3D model is on the PC' : modelError(e);
       this.status.hidden = false;
+      // COMFY-630: its still, in place of the model
+      if (pc.away) this.stage.replaceChildren(h('img.mv-still', { src: posterUrl(file, { v: file.v ?? meta?.historyId }), alt: '', onerror: (ev) => ev.target.remove() }));
     }
   }
 

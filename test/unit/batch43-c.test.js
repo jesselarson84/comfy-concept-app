@@ -111,7 +111,7 @@ test('270: no "null" in the LoRA screen or the training banner', () => {
 test('285 / kid: main wires the scope-deleted hook and clears kid caches', () => {
   const src = read('app/js/main.js');
   assert.match(src, /onScopeDeleted: \(\) => loadProjects\(\)/);
-  assert.match(src, /if \(on\) clearKidCaches\(\)/);
+  assert.match(src, /await clearKidCaches\(\)/);
 });
 
 // ---- run queue: Cancel unlocks a vanished job (312) ------------------------------------------------

@@ -48,7 +48,15 @@ function lastUserText(messages) {
 }
 const lastToolResult = (messages) => { const m = messages.at(-1); return Array.isArray(m?.content) ? m.content.find((b) => b.type === 'tool_result') : null; };
 
+/** COMFY-631: the answer server/notion-lists.js asks for: a description for each row it sent. */
+function listReply(t) {
+  const rows = [...t.matchAll(/^\{"n":.*\}$/gm)].map((m) => JSON.parse(m[0]));
+  return JSON.stringify({ style: /Art style notes/.test(t) ? 'realistic game art, muted teal and rust, worn surfaces' : '', rows: rows.map((r) => ({ n: r.n, what: `A ${r.name.toLowerCase()}, worn steel, seen up close`, kind: r.kind || 'model', preset: 'ai:z-image-turbo' })) });
+}
+
 function script(body) {
+  const shape = body.output_config?.format?.schema || body.output_format?.schema;
+  if (shape?.properties?.rows && shape.properties.style) return { content: [text(listReply(lastUserText(body.messages).text))] };
   const { text: t, index, images = 0 } = lastUserText(body.messages);
   const step = body.messages.slice(index + 1).filter((m) => m.role === 'assistant').length;
   const res = lastToolResult(body.messages);

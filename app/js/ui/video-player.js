@@ -4,6 +4,7 @@
 // Android, no browser controls, so it matches the audio player).
 import { h } from './dom.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
+import { pc } from '../lib/pc.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton } from './action-menu.js';
 import { swipeNav, slideIn } from './swipe-nav.js';
@@ -40,6 +41,7 @@ export class VideoPlayer {
     v.addEventListener('error', () => {
       if (this.state === 'closed' || !v.getAttribute('src')) return;
       this.state = 'error'; this.status.hidden = false;
+      if (pc.away) { this.status.textContent = 'The full video is on the PC'; v.style.visibility = ''; return; } // COMFY-630: over its still
       v.style.visibility = 'hidden'; // not the browser's grey play icon behind the message
       this.status.textContent = 'This video cannot be played here. Download it instead.';
       // Gone from the PC and from Drive (/view answers 404): say so, not "download it".
@@ -74,7 +76,8 @@ export class VideoPlayer {
     if ((file.type || 'output') === 'output') {
       const url = posterUrl(file, { size: 'lg', v: file.v ?? meta?.historyId });
       const pre = new Image();
-      pre.onload = pre.onerror = shown;
+      pre.onload = shown;
+      pre.onerror = () => { if (pc.away && this.file === file) this.video.poster = posterUrl(file, { v: file.v ?? meta?.historyId }); shown(); };
       pre.src = url;
       this.video.poster = url;
     } else { this.video.removeAttribute('poster'); }

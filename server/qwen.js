@@ -123,7 +123,7 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
    * One chat request. -> parsed object
    * think: false | 'low' | 'high'. hold: keep the model loaded for the next answer of the same job.
    */
-  async function ask({ system, user, images = [], format, temperature = 0.7, think = false, hold = false, numCtx = 8192 }) {
+  async function ask({ system, user, images = [], format, temperature = 0.7, think = false, hold = false, numCtx = 8192, numPredict = 0 }) {
     await guard();
     let r;
     try {
@@ -132,7 +132,7 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
         body: JSON.stringify({
           model, stream: false, keep_alive: hold ? '2m' : 0, think,
           ...(think ? {} : { format }), // thinking + format loops on this model
-          options: { temperature, num_ctx: numCtx, num_predict: think ? 3072 : 1536 },
+          options: { temperature, num_ctx: numCtx, num_predict: numPredict || (think ? 3072 : 1536) },
           messages: [{ role: 'system', content: system }, { role: 'user', content: user, ...(images.length ? { images } : {}) }],
         }),
       });
@@ -450,5 +450,8 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     return { title };
   }
 
-  return { status, write, describe, variations, rank, review, revise, caption, check, moderate, cover, nameSong, unload, model };
+  /** COMFY-631: one answer in a given shape (server/notion-lists.js writes a list's descriptions with it). */
+  const json = (o) => ask({ temperature: 0.4, ...o });
+
+  return { json, status, write, describe, variations, rank, review, revise, caption, check, moderate, cover, nameSong, unload, model };
 }

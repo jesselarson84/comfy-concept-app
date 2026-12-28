@@ -38,6 +38,8 @@
 //          "subfolder/name") into a LoadImage node's "image" input.
 // -----------------------------------------------------------------------------
 
+import { pc } from './lib/pc.js';
+
 const BASE = '/comfy';
 
 function getClientId() {
@@ -179,7 +181,15 @@ export function viewUrl(img, { thumb = false } = {}) {
   // A saved picture's thumbnail: the PC's premade poster (server/posters.js), small and
   // kept by the phone; the server sends ComfyUI's own preview when it has none.
   if (thumb && (img.type || 'output') === 'output') return posterUrl(img);
+  // COMFY-630: while the PC is away, the copy kept on this device (sw.js answers 404 when there is none)
+  if (pc.away) return `/kept?${q}`;
   if (thumb) q.set('preview', 'webp;70');
+  return `${BASE}/view?${q}`;
+}
+/** A result's own address on the PC, also while it is away: the key a kept copy has. */
+export function fileUrlOnPc(f) {
+  const q = new URLSearchParams({ filename: f.filename, subfolder: f.subfolder || '', type: f.type || 'output' });
+  if (f.v != null && f.v !== '') q.set('v', String(f.v));
   return `${BASE}/view?${q}`;
 }
 

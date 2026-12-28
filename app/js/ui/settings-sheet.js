@@ -12,6 +12,10 @@ import { h, toast, slideSwitch } from './dom.js';
 import * as api from '../api.js';
 import { claudeLogo, MODEL_NAMES } from './claude.js';
 import { kidCard } from './kid-mode.js';
+import { dropdown } from './dropdown.js';
+import { projectsCache } from './projects.js';
+import { FileKeeper, LIMITS, keepLimit, keepProjects, setKeep } from '../lib/keep-files.js';
+import { notionMark, getNotion, setNotionKey, removeNotionKey } from './notion-lists.js';
 
 /** Batch 17: "Reset to defaults when the app closes" (this device only). */
 export const RESET_KEY = 'conceptResetOnClose';
@@ -35,7 +39,8 @@ export const shortDate = (iso) => { const d = new Date(`${iso}T12:00:00`); retur
 
 export class SettingsSheet {
   /** onChange(status) after anything changed (main shows / hides the Claude buttons). */
-  constructor({ button, host, onChange, onKid, onShow, leave, nodes = null }) {
+  constructor({ button, host, onChange, onKid, onShow, leave, nodes = null, onKeep = null, keeper = () => null }) {
+    this.onKeep = onKeep; this.keeper = keeper; // COMFY-630: what this device keeps (lib/keep-files.js)
     this.nodes = nodes; // the "Open the node view" line (main.js owns the button)
     this.onChange = onChange;
     this.onKid = onKid;
@@ -44,12 +49,12 @@ export class SettingsSheet {
     window.addEventListener('popstate', () => { if (this.el && !history.state?.settings && !history.state?.overlay) this.close(true); });
   }
 
-  async open({ askKey = false } = {}) {
+  async open({ askKey = false, show = '' } = {}) {
     if (this.opening) return;
     this.opening = true;
     try {
       let kid;
-      try { [this.st, kid, this.covers] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null), api.getCoverStatus().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
+      try { [this.st, kid, this.covers, this.notion] = await Promise.all([api.getClaude(), api.getKidSafe().catch(() => null), api.getCoverStatus().catch(() => null), getNotion().catch(() => null)]); } catch (e) { toast(e.message, 6000); return; }
       const replace = !this.el && await this.leave?.();
       this.kid = kid; this.kidUi = {};
       this.pendingEnable = askKey && !this.st.hasKey;
@@ -69,7 +74,9 @@ export class SettingsSheet {
         document.body.classList.add('settings-on');
         this.onShow?.();
       }
+      this.replacingNotion = false;
       this.paint();
+      if (show) { this.body.querySelector(`[data-group="${show}"]`)?.scrollIntoView({ block: 'start' }); this.body.querySelector('#st-notion-key')?.focus({ preventScroll: true }); }
     } finally { this.opening = false; }
   }
 
@@ -100,6 +107,51 @@ export class SettingsSheet {
     const spent = q('#st-spent'); if (spent) spent.textContent = `About ${money(st.spentUsd)} of ${money(st.limitUsd)} used this month`;
     const bar = this.body.querySelector('.st-bar > i'); if (bar) bar.style.width = `${st.limitUsd > 0 ? Math.min(100, (st.spentUsd / st.limitUsd) * 100) : 100}%`;
     const cost = q('#st-pics-cost'); if (cost) cost.textContent = `${picturesCost(st.maxPictures ?? 12)} Up to ${MAX_PICTURES}, all in one request. More picked than this: Claude gets the first ones in the order you tapped them.`;
+  }
+
+  /** COMFY-630: results kept on this device. Works while the PC is away too. */
+  #keepCard() {
+    const line = h('small.muted', { role: 'status', dataset: { part: 'kept' } });
+    const paint = (s = FileKeeper.state()) => { line.textContent = s.files ? `${s.files} ${s.files === 1 ? 'file' : 'files'} kept, ${s.bytes > 1e9 ? `${(s.bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(s.bytes / 1e6))} MB`}${s.waiting ? `. ${s.waiting} more did not fit` : ''}` : 'No full files kept yet'; };
+    paint();
+    const k = this.keeper?.(); if (k) k.onChange = (s) => { if (line.isConnected) paint(s); };
+    const on = keepProjects(), all = projectsCache()?.projects || [];
+    const card = h('div.st-group', { dataset: { group: 'keep', local: '' } }, h('span.st-section', {}, h('i.i.i-download'), 'Keep on this device'),
+      h('div.st-row', {}, h('span.st-lbl', {}, 'Space for full results'),
+        dropdown({ options: LIMITS, value: keepLimit(), label: 'Space for full results', onChange: (v) => { setKeep({ limit: v }); this.onKeep?.(); } }), line,
+        h('small.muted', {}, 'So you can open them when the PC is off. Favorites come first, then the projects below, then the newest. Thumbnails and lists are always kept. Not downloaded over mobile data.')),
+      all.length ? h('div.st-row', {}, h('span.st-lbl', {}, 'Projects to keep'), ...all.map((p) => {
+        const c = h('input', { type: 'checkbox', role: 'switch', checked: on.has(p.id), 'aria-label': `Keep ${p.name}`, onchange: () => { setKeep({ project: p.id, on: c.checked }); this.onKeep?.(); } });
+        return h('label.st-line', {}, h('span', {}, p.name), slideSwitch(c));
+      })) : null);
+    return card;
+  }
+
+  /** COMFY-631: the Notion key. It goes to the PC once and is never shown again. */
+  #notionCard() {
+    const n = this.notion;
+    const rows = [];
+    if (n.hasKey && !this.replacingNotion) {
+      rows.push(h('div.st-keyrow', {}, h('span.st-saved', { dataset: { key: 'notion-saved' } }, h('i.i.i-check'), 'Saved on your PC'),
+        h('button.btn', { type: 'button', dataset: { act: 'replace-notion' }, onclick: () => { this.replacingNotion = true; this.paint(); this.body.querySelector('#st-notion-key')?.focus(); } }, 'Replace…'),
+        h('button.btn', { type: 'button', dataset: { act: 'remove-notion' }, onclick: async () => { try { this.notion = await removeNotionKey(); toast('The Notion key is removed from your PC'); } catch (e) { toast(e.message, 6000); } this.paint(); } }, 'Remove')));
+    } else {
+      const input = h('input.st-key', { id: 'st-notion-key', type: 'password', autocomplete: 'off', spellcheck: false, placeholder: 'ntn_…', 'aria-label': 'Notion key' });
+      const save = h('button.btn.cl-strong', { type: 'button', dataset: { act: 'save-notion' }, onclick: async () => {
+        const key = input.value.trim();
+        if (!key) { toast('Paste your Notion key first'); return; }
+        save.disabled = true;
+        try { this.notion = await setNotionKey(key); } catch (e) { toast(e.message, 6000); save.disabled = false; return; }
+        input.value = ''; this.replacingNotion = false; this.paint(); toast('Notion is connected');
+      } }, 'Save');
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
+      rows.push(h('ol.st-steps', {}, h('li', {}, 'Open ', h('a', { href: 'https://www.notion.so/developers/tokens', target: '_blank', rel: 'noopener noreferrer' }, 'your Notion tokens page'), ' and press ', h('b', {}, 'New token'), '.'),
+        h('li', {}, 'Name it Comfy, leave ', h('b', {}, 'Notion API'), ' on, choose how long it lasts, and press ', h('b', {}, 'Create token'), '.'), h('li', {}, 'Copy it and paste it here. Notion shows it only once.')),
+      h('div.st-keyrow', {}, input, save, n.hasKey ? h('button.btn', { type: 'button', onclick: () => { this.replacingNotion = false; this.paint(); } }, 'Cancel') : null));
+    }
+    const card = h('div.st-group', { dataset: { group: 'notion' } }, h('span.st-section', {}, notionMark(true), 'Notion'),
+      h('div.st-row', {}, h('span.st-lbl', {}, 'Notion key'), ...rows, h('small.muted', {}, 'For Batch > From Notion. The key stays on your PC. It can read what you can read; the app writes only its Comfy column, and what you choose to save back.')));
+    return card;
   }
 
   paint() {
@@ -168,6 +220,8 @@ export class SettingsSheet {
       h('div.st-row', {}, h('label.st-lbl', { for: 'st-pics' }, 'Pictures per message'),
         h('div.st-limit', {}, pics, h('small.muted', { id: 'st-pics-cost' }, `${picturesCost(st.maxPictures ?? 12)} Up to ${MAX_PICTURES}, all in one request. More picked than this: Claude gets the first ones in the order you tapped them.`))),
       h('div.st-row', {}, h('span.st-lbl', {}, 'API key'), keyRow,
-        h('small.muted', {}, 'Make it in its own Workspace at platform.claude.com and give that Workspace a limit too, as a backstop.'))));
+        h('small.muted', {}, 'Make it in its own Workspace at platform.claude.com and give that Workspace a limit too, as a backstop.'))),
+      this.notion && !kidOn ? this.#notionCard() : '',
+      kidOn ? '' : this.#keepCard());
   }
 }

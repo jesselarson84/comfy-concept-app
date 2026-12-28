@@ -99,6 +99,8 @@ public class MainActivity extends Activity {
     private Intent pendingIntent;          // an intent waiting for the first-run address dialog
     private AlertDialog addressDialog;
     private String lastFailedUrl;
+    /** COMFY-630: a page of the server is open (from the PC, or the copy kept on this device). */
+    private boolean pageShown;
     private boolean clearHistoryOnFinish;
     private int probeGeneration;
     private boolean runActive;             // a run is going (the WebView is not paused)
@@ -401,6 +403,7 @@ public class MainActivity extends Activity {
     private void loadServerUrl(String url) {
         if (web == null) return;
         hideError();
+        pageShown = false;
         web.loadUrl(url);
         probe();
     }
@@ -414,8 +417,9 @@ public class MainActivity extends Activity {
 
     /**
      * The PWA's service worker can serve the cached app shell while the server is
-     * unreachable (then the WebView reports no error at all), so check the server
-     * directly as well and show the native error screen if it does not answer.
+     * unreachable (then the WebView reports no error at all). COMFY-630: that page then
+     * works from what the device kept, so it stays. The error screen is for a server that
+     * does not answer while no page comes either (first use, or the page keeps loading).
      */
     private void probe() {
         final int gen = ++probeGeneration;
@@ -444,7 +448,8 @@ public class MainActivity extends Activity {
                 main.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (gen == probeGeneration && srv.equals(server)) showError(msg);
+                        // COMFY-630: the page kept on this device is open: it works without the PC
+                        if (gen == probeGeneration && srv.equals(server) && !pageShown) showError(msg);
                     }
                 });
             }
@@ -464,6 +469,10 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageFinished(WebView view, String url) {
+            if (lastFailedUrl == null && ServerConfig.isServerUrl(url, server)) {
+                pageShown = true;
+                errorView.setVisibility(View.GONE); // the server check may have been quicker than the kept page
+            }
             if (clearHistoryOnFinish) {
                 clearHistoryOnFinish = false;
                 view.clearHistory();

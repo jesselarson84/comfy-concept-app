@@ -30,7 +30,7 @@ before(async () => {
 after(async () => { await browser?.close(); await s?.close(); fs.rmSync(out, { recursive: true, force: true, maxRetries: 5 }); });
 
 async function open({ files = true, viewport = { width: 412, height: 860 }, init } = {}) {
-  const ctx = await browser.newContext({ viewport, hasTouch: true });
+  const ctx = await browser.newContext({ viewport, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   if (init) await page.addInitScript(init);

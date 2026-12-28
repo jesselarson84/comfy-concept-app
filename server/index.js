@@ -102,6 +102,8 @@ import { createFiler } from './filer.js';
 import { localPath, driveCopyOf, vanishedEntries, createPruneGuard, serveCopy } from './vanished.js';
 import { createPcSync } from './pc-sync.js';
 import { createScheduler } from './scheduler.js';
+import { createNotion } from './notion.js';
+import { createNotionLists } from './notion-lists.js';
 import { createSam } from './sam.js';
 import { createClaude } from './claude.js';
 import { createPosters } from './posters.js';
@@ -290,7 +292,8 @@ export function createApp(cfg, opts = {}) {
 
   // Batch 12: desktop ComfyUI jobs into History (+ their workflows), and batches run by the PC.
   const sam = createSam({ getComfyUrl: () => cfg.comfyUrl, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.sam || {}) }); // batch 14: Select in the mask editor
-  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id, params) => memory.beforeQueue(id, id.startsWith('ai:') && isLightRun(presets.get(id)?.manifest, params || {}) ? { light: true } : await memoryFor(id)), log, onFinished: () => filer.kick(), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
+  let notionLists = null; // made below (it needs Claude): the rows of a Notion list run as batch jobs
+  const scheduler = createScheduler({ dataDir: cfg.dataDir, history, blocked: () => (trainer.status().running ? `a LoRA ("${trainer.status().name}") is training` : null), getComfyUrl: () => cfg.comfyUrl, gpuUtil: opts.gpuUtil || (() => readGpuBusy()), beforeQueue: async (id, params) => memory.beforeQueue(id, id.startsWith('ai:') && isLightRun(presets.get(id)?.manifest, params || {}) ? { light: true } : await memoryFor(id)), log, onFinished: (j) => { filer.kick(); notionLists?.jobEnded(j); }, onRemoved: (j) => notionLists?.jobRemoved(j), onQueued: (j) => { if (j.kid) kidsafe.track(j.promptId, j.kid, graphTexts(j.graph).join(' ')); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.scheduler || {}) });
   // Premade thumbnails: made when a result is recorded, backfilled for everything else.
   const posters = opts.posters || createPosters({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, history, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.postersOptions || {}) });
   // Light copies of 3D results (meshopt + WebP textures): the 3D viewer opens fast the first time too.
@@ -373,6 +376,22 @@ export function createApp(cfg, opts = {}) {
       return { data: buf.toString('base64'), media: /webp/.test(ct) ? 'image/webp' : /jpe?g/.test(ct) ? 'image/jpeg' : 'image/png' };
     },
     ...(opts.claude || {}),
+  });
+
+  // COMFY-631: asset lists from the person's own Notion (server/notion.js talks to Notion, notion-lists.js runs the rows).
+  notionLists = createNotionLists({
+    dataDir: cfg.dataDir, scheduler, projects, claude, qwen, log, outputSubfolder: cfg.outputSubfolder,
+    notion: createNotion({ dataDir: cfg.dataDir, log, ...(opts.notion || {}) }),
+    workflows: async () => (await allWorkflows()).workflows, textEncoderCpu: () => memory.getSettings().textEncoderCpu,
+    uploadPicture: async (buf, type, name) => {
+      const form = new FormData();
+      form.append('image', new Blob([buf], { type }), `${name}.${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`);
+      form.append('subfolder', 'concept-app'); form.append('type', 'input');
+      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) }).catch(() => null);
+      const f = await r?.json().catch(() => null);
+      if (!r?.ok || !f?.name) throw Object.assign(new Error('ComfyUI is not reachable, so the reference picture could not be handed over'), { status: 502 });
+      return f.subfolder ? `${f.subfolder}/${f.name}` : f.name;
+    },
   });
 
   // COMFY-617: 3D builds. The steps run here, so they go on while the app is closed.
@@ -677,7 +696,7 @@ export function createApp(cfg, opts = {}) {
       try {
         if (p === '/api/schedule' && req.method === 'GET') return json(res, 200, sv(scheduler.view()));
         // Batch 43: the adding device is recorded by the server (a client's own "device" is overwritten).
-        if (Array.isArray(body.jobs)) body.jobs = body.jobs.map((j) => (j && typeof j === 'object' ? { ...j, kid: undefined, device: deviceTag(req.deviceId) } : j));
+        if (Array.isArray(body.jobs)) body.jobs = body.jobs.map((j) => (j && typeof j === 'object' ? { ...j, kid: undefined, notion: undefined, from: undefined, key: undefined, device: deviceTag(req.deviceId) } : j));
         // Kid mode: every job of a batch passes the prompt check now, with the safety negative.
         // Batch 43: req.kid (a request without the device cookie on "new devices start in Kid mode" is a kid one too).
         if (Array.isArray(body.jobs) && req.kid) body.jobs = await kidJobs(body.jobs, req.deviceId);
@@ -695,6 +714,39 @@ export function createApp(cfg, opts = {}) {
         if (p === '/api/schedule/stop' && req.method === 'POST') return json(res, 200, sv(scheduler.stop()));
         if (p === '/api/schedule/clear' && req.method === 'POST') return json(res, 200, sv(scheduler.clearFinished()));
       } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      return json(res, 404, { error: 'Unknown API route' });
+    }
+    // ---- COMFY-631: asset lists from Notion (closed on kid devices: kidApiClosedFor) ----
+    //   GET    /api/notion                       { hasKey }           (the key itself never leaves the PC)
+    //   POST   /api/notion/key {key}             checked with Notion, then kept in data/notion-key.json;  DELETE: forgotten
+    //   GET    /api/notion/lists?q=              { recent, lists }    every list the key can see;  /count?id= its rows
+    //   POST   /api/notion/find {link}           the list(s) behind a pasted link
+    //   GET    /api/notion/list?id=&fresh=1      columns, match, kinds, style and every row (match + checklist screens)
+    //   POST   /api/notion/list {id, match, kinds, writer, style, project, folder}
+    //   POST   /api/notion/row {id, page, what, kind, steps, count, size, ref, skip, toNotion}
+    //   POST   /api/notion/write {id, pages, style}   Claude (or Qwen) writes the missing descriptions
+    //   POST   /api/notion/start {id, pages, at}      the ticked rows into the batch;  /retry {run, page}
+    //   GET    /api/notion/ref?id=&page=         a row's reference picture
+    if (p === '/api/notion' || p.startsWith('/api/notion/')) {
+      let body = {};
+      if (req.method === 'POST') { try { const t = (await readBody(req, 512 * 1024)).toString('utf8'); body = t ? parseJsonBody(t) : {}; } catch (e) { return json(res, e.status || 400, { error: e.status ? e.message : 'Bad JSON' }); } }
+      const uuid = (v) => { const m = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.exec(String(v || '')); if (!m) throw Object.assign(new Error('No such list'), { status: 404 }); return m[0].toLowerCase(); };
+      const what = `${req.method} ${p.slice('/api/notion'.length)}`, q = url.searchParams;
+      try {
+        if (what === 'GET ') return json(res, 200, notionLists.status());
+        if (what === 'POST /key') { await notionLists.connect(body.key); return json(res, 200, notionLists.status()); }
+        if (what === 'DELETE /key') { notionLists.disconnect(); return json(res, 200, notionLists.status()); }
+        if (what === 'GET /lists') return json(res, 200, await notionLists.lists((q.get('q') || '').slice(0, 100)));
+        if (what === 'GET /count') return json(res, 200, await notionLists.count(uuid(q.get('id'))));
+        if (what === 'POST /find') return json(res, 200, { lists: await notionLists.find(body.link) });
+        if (what === 'GET /list') return json(res, 200, await notionLists.open(uuid(q.get('id')), { fresh: q.get('fresh') === '1' }));
+        if (what === 'POST /list') return json(res, 200, await notionLists.setList(uuid(body.id), body));
+        if (what === 'POST /row') return json(res, 200, await notionLists.setRow(uuid(body.id), uuid(body.page), body));
+        if (what === 'POST /write') return json(res, 200, await notionLists.write(uuid(body.id), { pages: Array.isArray(body.pages) ? body.pages : [], style: !!body.style }));
+        if (what === 'POST /start') return json(res, 200, await notionLists.start(uuid(body.id), { pages: body.pages, at: body.at ?? null, device: deviceTag(req.deviceId) }));
+        if (what === 'POST /retry') return json(res, 200, notionLists.retry({ run: String(body.run || ''), page: String(body.page || '') }));
+        if (what === 'GET /ref') { const f = await notionLists.picture(uuid(q.get('id')), uuid(q.get('page'))); res.writeHead(200, { 'Content-Type': f.type, 'Content-Length': f.buf.length, 'Cache-Control': 'private, max-age=1800' }); return res.end(f.buf); }
+      } catch (e) { return json(res, e.status === 401 ? 409 : e.status || 500, { error: e.message, code: e.code }); }
       return json(res, 404, { error: 'Unknown API route' });
     }
     // ---- Batch 11: projects ----
@@ -1318,6 +1370,7 @@ export function createApp(cfg, opts = {}) {
     modelLite.close();
     editor.stop();
     builds3d.close();
+    notionLists.close();
     for (const r of sseClients) r.end();
     for (const sock of upgraded) sock.destroy();
     server.closeAllConnections?.();
@@ -1326,7 +1379,7 @@ export function createApp(cfg, opts = {}) {
   let pcTimer = null, pruneTimer = null;
   const startPc = () => { if (!pcTimer) { pcTimer = setInterval(() => pcSync.tick().catch(() => {}), 15000); pcSync.tick().catch(() => {}); } };
   const startPrune = () => { if (!pruneTimer) pruneTimer = setInterval(() => pruneVanished().catch((e) => log(`history: ${e.message}`)), 10 * 60000); };
-  return { server, loraBuilds, builds3d, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, startPc, startPrune, pruneVanished, claude, kidsafe, posters, covers, modelLite, editor };
+  return { server, loraBuilds, builds3d, workflows, history, folders, memory, hardware, cfg, presets, comfyInfo, tagger, projects, filer, pcSync, scheduler, notionLists, startPc, startPrune, pruneVanished, claude, kidsafe, posters, covers, modelLite, editor };
 }
 
 // Run directly: `node server/index.js` / `npm start` / start.bat
@@ -1359,6 +1412,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   tagger.start(); // only in the real server (tests drive tagger.tick() themselves)
   filer.start();  // batch 11: files every output on Drive (tests drive filer.tick())
   scheduler.start_(); // batch 12: runs saved batches (tests drive scheduler.tick())
+  made.notionLists.flush().catch(() => {}); // results Notion did not take before the last stop
   startPc();          // batch 12: desktop ComfyUI jobs into History (tests drive pcSync.tick())
   posters.scan({ full: true }).catch(() => {}); // premade thumbnails for everything in History (once, then only new results)
   modelLite.scan({ full: true }).catch(() => {}); // light copies of every 3D result (once, then only new ones)

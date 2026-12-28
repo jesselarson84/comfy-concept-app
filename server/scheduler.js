@@ -27,11 +27,11 @@ export function redactJob(j) {
   const meta = j.meta && typeof j.meta === 'object' ? j.meta : {};
   const keep = {};
   for (const k of ['workflow', 'seed', 'width', 'height', 'steps', 'aspect', 'resolution']) if (meta[k] !== undefined && typeof meta[k] !== 'object') keep[k] = typeof meta[k] === 'string' ? meta[k].slice(0, 80) : meta[k];
-  return { ...j, label: 'Another device\u2019s job', meta: keep, other: true };
+  return { ...j, label: 'Another device\u2019s job', meta: keep, other: true, notion: undefined, out: undefined };
 }
 const err = (status, message) => Object.assign(new Error(message), { status });
 
-export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, onQueued = () => {}, clientId = 'concept-scheduler', promptTimeoutMs = 60000 } = {}) {
+export function createScheduler({ dataDir, history, getComfyUrl, blocked = () => null, gpuUtil = async () => null, busyPercent = 30, beforeQueue = async () => {}, fetchImpl = fetch, now = Date.now, log = () => {}, onFinished = () => {}, onQueued = () => {}, onRemoved = () => {}, clientId = 'concept-scheduler', promptTimeoutMs = 60000 } = {}) {
   let data;
   const store = new JsonStore(path.join(dataDir, 'schedule.json'), { empty: () => ({ start: null, jobs: [] }), valid: (d) => Array.isArray(d?.jobs), space: 0, onLoad: () => take() });
   /** The loaded file. A backup can be a day old, so its jobs may have run already: it never starts by itself. */
@@ -63,14 +63,19 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     if (!Array.isArray(jobs) || !jobs.length) throw err(400, 'Nothing to add');
     // Batch 42: validate ALL jobs first, then push: no half-applied batch.
     for (const j of jobs) if (!j?.graph || typeof j.graph !== 'object' || Array.isArray(j.graph)) throw err(400, 'Bad job');
-    for (const j of jobs) {
+    const ids = jobs.map(() => 'b_' + crypto.randomUUID().slice(0, 8));
+    const byKey = new Map(jobs.map((j, i) => [j.key, ids[i]]).filter(([k]) => k));
+    for (const [i, j] of jobs.entries()) {
       data.jobs.push({
-        id: 'b_' + crypto.randomUUID().slice(0, 8), label: String(j.label || j.meta?.workflow || 'Job').slice(0, 120), graph: j.graph,
+        id: ids[i], label: String(j.label || j.meta?.workflow || 'Job').slice(0, 120), graph: j.graph,
         meta: j.meta && typeof j.meta === 'object' ? j.meta : {}, seeds: Array.isArray(j.seeds) ? j.seeds.filter((s) => s && typeof s.node === 'string' && typeof s.input === 'string') : [],
         randomSeed: !!j.randomSeed, status: 'waiting', addedAt: now(),
         group: typeof j.group === 'string' && j.group ? j.group.slice(0, 40) : undefined, // the jobs of one "Save to batch" (Batch 4 = 4 jobs)
         seedGroup: typeof j.seedGroup === 'string' && j.seedGroup ? j.seedGroup.slice(0, 60) : undefined, // random seed, but one for all of these (Turntable's views)
         kid: typeof j.kid === 'string' && j.kid ? j.kid : undefined, // Kid mode: added on a kid device (its output is checked)
+        // COMFY-631: a step that uses the picture of the step before it, and the Notion row it belongs to (server/notion-lists.js only)
+        from: j.from && byKey.has(j.from.key) ? { job: byKey.get(j.from.key), node: String(j.from.node), input: String(j.from.input) } : undefined,
+        notion: j.notion && typeof j.notion === 'object' ? j.notion : undefined,
         device: typeof j.device === 'string' && j.device ? j.device : undefined, // Batch 43: the device that added it (set by the server, never the client)
       });
     }
@@ -102,9 +107,11 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     const j = data.jobs.find((x) => x.id === id);
     if (!j) throw err(404, 'Not found');
     if (j.status === 'running') throw err(409, 'That job is running; it finishes first');
-    data.jobs = data.jobs.filter((x) => x.id !== id);
+    const gone = new Set([id]); // the steps that need its picture go with it
+    for (const x of data.jobs) if (x.status === 'waiting' && gone.has(x.from?.job)) gone.add(x.id);
+    data.jobs = data.jobs.filter((x) => !gone.has(x.id));
     if (!waiting().length && !running()) data.start = null;
-    save(); return view();
+    save(); onRemoved(j); return view();
   }
 
   /** COMFY-624: are all of these waiting or running jobs (no ids: every one of them) from this device? */
@@ -131,7 +138,26 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   /** Stop: nothing new starts (a running job finishes). */
   function stop() { data.start = null; save(); return view(); }
 
-  function clearFinished() { data.jobs = data.jobs.filter((j) => j.status === 'waiting' || j.status === 'running'); save(); return view(); }
+  function clearFinished() {
+    const open = (j) => j.status === 'waiting' || j.status === 'running';
+    const used = new Set(data.jobs.filter(open).map((j) => j.from?.job)); // a waiting step still needs the picture before it
+    data.jobs = data.jobs.filter((j) => open(j) || used.has(j.id)); save(); return view();
+  }
+
+  /** COMFY-631: Try again: these failed jobs, and the steps that were waiting for them, once more in their old place. */
+  function retry(ids) {
+    const again = new Set((Array.isArray(ids) ? ids : []).filter((id) => data.jobs.some((j) => j.id === id && j.status === 'failed')));
+    if (!again.size) throw err(409, 'Nothing to try again');
+    for (const j of data.jobs) if (j.status === 'failed' && j.from && again.has(j.from.job)) again.add(j.id);
+    for (const j of data.jobs) {
+      if (!again.has(j.id)) continue;
+      j.status = 'waiting';
+      for (const k of ['error', 'skipped', 'promptId', 'historyId', 'startedAt', 'endedAt', 'sentAt', 'out']) delete j[k];
+    }
+    if (!data.start) data.start = { at: now() };
+    save(); kick();
+    return view();
+  }
 
   async function pcFree() {
     // Batch 31: a LoRA training has the graphics card (server/trainer.js).
@@ -165,6 +191,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     const { images, files } = splitOutputs(h.outputs);
     if (!images.length && !files.length) return finish(j, 'failed', 'Finished but saved nothing');
     if (j.historyId) await history.update(j.historyId, { images, files, status: 'done' });
+    if (images[0]) j.out = { filename: images[0].filename, subfolder: images[0].subfolder || '', type: images[0].type || 'output' };
     return finish(j, 'done');
   }
 
@@ -172,9 +199,12 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     j.status = status; if (error) j.error = error; j.endedAt = now();
     if (status === 'failed' && j.historyId) await history.update(j.historyId, { status: 'error' }).catch(() => {});
     if (status === 'failed') log(`scheduler: skipped "${j.label}": ${error}`);
+    // the steps after a failed one cannot run
+    const lost = [];
+    if (status === 'failed') for (let from = [j]; from.length;) { from = data.jobs.filter((x) => x.status === 'waiting' && from.some((y) => y.id === x.from?.job)); for (const x of from) { x.status = 'failed'; x.skipped = true; x.endedAt = now(); lost.push(x); } }
     if (!waiting().length && !running()) data.start = null; // the batch is done
     save();
-    onFinished(j);
+    for (const x of [j, ...lost]) onFinished(x);
   }
 
   /** Batch 43: still the job to run now? (it may have been removed, replaced or the batch stopped during a wait) */
@@ -203,8 +233,26 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     save();
   }
 
+  /** The picture of the step before goes into ComfyUI's input folder and into this job's graph. */
+  async function useResult(j, graph) {
+    const src = data.jobs.find((x) => x.id === j.from.job);
+    if (!src?.out || src.status !== 'done') throw err(409, 'The picture it needs is gone');
+    const r = await fetchImpl(`${getComfyUrl()}/view?${new URLSearchParams(src.out)}`, { signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw err(404, 'The picture it needs is gone');
+    const form = new FormData();
+    form.append('image', new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') || 'image/png' }), src.out.filename);
+    form.append('subfolder', 'concept-app'); form.append('type', 'input');
+    const up = await fetchImpl(`${getComfyUrl()}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+    const f = await up.json().catch(() => ({}));
+    if (!up.ok || !f.name) throw err(502, 'ComfyUI did not take the picture');
+    const name = f.subfolder ? `${f.subfolder}/${f.name}` : f.name;
+    if (graph[j.from.node]?.inputs) graph[j.from.node].inputs[j.from.input] = name;
+    j.meta = { ...j.meta, source: src.historyId, reference: { [j.from.node]: name } };
+  }
+
   async function launch(j) {
     const graph = JSON.parse(JSON.stringify(j.graph));
+    if (j.from) { try { await useResult(j, graph); } catch (e) { return finish(j, 'failed', e.status ? e.message : 'ComfyUI could not hand over the picture'); } if (!stillDue(j)) return; }
     let seed;
     if (j.randomSeed && j.seeds.length) {
       seed = Number.isFinite(j.groupSeed) ? j.groupSeed : Math.floor(Math.random() * MAX_SEED);
@@ -236,7 +284,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
       const r = running();
       if (r) { if (r.promptId) await checkRunning(r); else await adopt(r); }
       if (!data.start || data.start.at > now() || running()) return view();
-      const next = waiting()[0];
+      const next = waiting().find((x) => !x.from || !data.jobs.some((y) => y.id === x.from.job && y.status === 'waiting'));
       if (!next) { data.start = null; save(); return view(); }
       if (!(await pcFree())) return view();
       if (!stillDue(next)) return view(); // Batch 43: removed / replaced / stopped while ComfyUI was asked
@@ -248,7 +296,9 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   function kick() { if (timer) setTimeout(() => tick().catch(() => {}), 50); }
 
   return {
-    view, kidView, ownedBy, add, replace, remove, order, start, stop, clearFinished, tick, kick,
+    view, kidView, ownedBy, add, replace, remove, order, start, stop, clearFinished, retry, tick, kick,
+    /** The jobs of Notion rows, as they are (server/notion-lists.js). */
+    notionJobs: () => data.jobs.filter((j) => j.notion),
     /** Did the scheduler queue this prompt (not a "desktop" job)? mark: its MARK, for a job whose prompt id is not known yet (adopt). */
     has: (promptId, mark) => data.jobs.some((j) => j.promptId === promptId || (mark && j.id === mark && j.status === 'running' && !j.promptId)),
     start_() { if (!timer) { timer = setInterval(() => tick().catch(() => {}), 10000); kick(); } },

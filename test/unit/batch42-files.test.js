@@ -436,11 +436,11 @@ test('6b. SW: a fast network wins and still refreshes the cache; a late one is n
   // nothing cached and the network is slow: keeps waiting for the network instead of failing
   const slow = loadSw({ fetchImpl: () => new Promise((r) => setTimeout(() => r(net), 3300)), cached: {} });
   assert.equal(await slow.respond(req('/js/other.js')), net);
-  // /api is not handled by the worker at all
+  // /api is not handled by the worker, but for the lists it keeps for when the PC is away (offline.test.js)
   let handled = false;
   const api = loadSw({ fetchImpl: async () => net });
   const listeners = []; void listeners;
-  const p = api.respond(req('/api/history'));
+  const p = api.respond(req('/api/pc/now'));
   handled = p !== undefined;
   assert.equal(handled, false);
 });
