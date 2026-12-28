@@ -5,11 +5,11 @@
 //   one list         (All songs, Favorites, a project): a header with Play and Shuffle, then a
 //                    row per song with its cover, name, model, prompt and length.
 // A tap on a song plays it in the bar at the bottom (music-bar.js) with the list it is in
-// as the queue. The songs are the audio results of Files; nothing is stored twice.
+// as the queue. Holding a song (right-click on a PC) opens its menu, with Rename. The songs are the audio results of Files; nothing is stored twice.
 import { h } from './dom.js';
 import * as api from '../api.js';
 import { openLayer, whenIdle } from './layers.js';
-import { ActionMenu, moreButton, driveLogo } from './action-menu.js';
+import { ActionMenu, moreButton, driveLogo, onHold } from './action-menu.js';
 import { fmtTime } from './audio-player.js';
 import { coverEl } from './music-bar.js';
 import { songsOf, songMeta, playlistsOf, homeOf, searchSongs, fmtTotal, countSongs } from '../lib/songs.js';
@@ -165,7 +165,9 @@ export class MusicView {
 
   /** A "Jump back in" tile. */
   #tile(s, note, list) {
-    return h('button.mv-tile', { type: 'button', dataset: { song: s.key }, onclick: () => this.play(list, s.key) }, coverEl(s), h('span.mv-tile-t', {}, h('b', {}, s.title), h('small', {}, note)));
+    const tile = h('button.mv-tile', { type: 'button', dataset: { song: s.key }, onclick: () => this.play(list, s.key) }, coverEl(s), h('span.mv-tile-t', {}, h('b', {}, s.title), h('small', {}, note)));
+    onHold(tile, (at) => this.#menu(at, s, list));
+    return tile;
   }
 
   /** One song. short: the narrow rows of the first view (cover, name, prompt, length). n: its number in the list. */
@@ -187,6 +189,7 @@ export class MusicView {
       short ? null : star,
       h('span.mv-len', {}, s.dur ? fmtTime(s.dur) : ''),
       short ? null : more);
+    onHold(row, (at) => this.#menu(at, s, list));
     return row;
   }
 

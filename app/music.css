@@ -77,6 +77,7 @@ body.music-on.shell-wide .music-create { display: inline-flex; align-items: cent
 .mv-rowhead { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; padding: 0 12px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--c-border); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--c-muted); }
 .mv-rowhead span:last-child { padding-right: 46px; }
 .mv-row { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; padding: 6px 6px 6px 12px; border-radius: 10px; cursor: pointer; }
+.mv-row, .mv-tile { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } /* a hold opens the song's menu, not the system's */
 .mv-row.short { padding: 6px 10px 6px 8px; min-height: 60px; }
 .mv-row:hover, .mv-row.current { background: #ffffff0a; }
 .mv-row.current { background: #ffffff10; }

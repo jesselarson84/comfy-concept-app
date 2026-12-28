@@ -140,4 +140,46 @@ test('phone: pages as tabs, the small player above the section bar, nothing runs
   await phone.evaluate(() => window.conceptApp.musicBar.stop());
 });
 
+test('COMFY-628: holding a song in Listen, or a right-click, opens its menu with Rename; the song does not play; a scroll opens nothing', async () => {
+  const cdp = await phone.context().newCDPSession(phone), touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y })) });
+  const spot = async (loc) => { await loc.scrollIntoViewIfNeeded(); await phone.waitForTimeout(80); const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const hold = async (loc) => { const at = await spot(loc); await touch('touchStart', [at]); await phone.waitForTimeout(700); await touch('touchEnd', []); await phone.waitForTimeout(150); return at; };
+  const quiet = async (what) => assert.deepEqual([(await playing(phone)).on, (await playing(phone)).paused], [false, true], `${what}: nothing plays`);
+  const shut = async () => { await phone.keyboard.press('Escape'); await phone.waitForSelector('.amenu', { state: 'detached' }); };
+  await phone.evaluate(() => window.conceptApp.musicBar.stop());
+  await phone.click('#sec-music'); await phone.click('#nav-listen'); await phone.waitForSelector('.mv-col .mv-row'); await phone.waitForTimeout(400); // read again, drawn again
+  const places = { 'Jump back in': '.mv-jump .mv-tile', Newest: '.mv-col[data-list^="all"] .mv-row', Favorites: '.mv-col[data-list="fav"] .mv-row', 'Most played': '.mv-col[data-list="all:plays"] .mv-row' };
+  for (const [what, sel] of Object.entries(places)) {
+    await hold(phone.locator(sel).first());
+    assert.equal(await phone.locator('.amenu [data-act="rename"]').count(), 1, `${what}: the menu stays open, with Rename`);
+    const m = await phone.locator('.amenu').boundingBox(); assert.ok(m.x >= 0 && m.x + m.width <= 412 && m.y >= 0 && m.y + m.height <= 860, `${what}: all of it on the screen ${JSON.stringify(m)}`);
+    await quiet(what); await shut();
+  }
+  // rename from there
+  await hold(phone.locator('.mv-col .mv-row[aria-label="Play Last One"]').first());
+  await phone.tap('.amenu [data-act="rename"]'); await phone.fill('.name-dialog input', 'Final One'); await phone.tap('.name-dialog [data-act="save-name"]');
+  await phone.waitForSelector('.mv-col .mv-row[aria-label="Play Final One"]'); await quiet('rename');
+  // a list, and what a search finds
+  await phone.click('.mv-see'); await phone.waitForSelector('.mv-rows .mv-row'); await phone.waitForTimeout(400);
+  await hold(phone.locator('.mv-rows .mv-row').nth(1)); assert.equal(await phone.locator('.amenu').count(), 1); await quiet('a list'); await shut();
+  await hold(phone.locator('.mv-rows .mv-star').first()); assert.equal(await phone.locator('.amenu').count(), 1, 'also with the finger on the star'); await shut();
+  // a finger that moves scrolls: no menu, no song
+  const at = await spot(phone.locator('.mv-rows .mv-row').first());
+  await touch('touchStart', [at]); for (let i = 1; i <= 6; i++) { await touch('touchMove', [[at[0], at[1] - i * 8]]); await phone.waitForTimeout(20); }
+  await phone.waitForTimeout(700); await touch('touchEnd', []); assert.equal(await phone.locator('.amenu').count(), 0); await quiet('a scroll');
+  // a tap still plays, right after a hold too
+  await hold(phone.locator('.mv-rows .mv-row').first()); await shut(); await phone.tap('.mv-rows .mv-row');
+  await phone.waitForFunction(() => window.conceptApp.musicBar.current && !window.conceptApp.musicBar.audio.paused);
+  await phone.evaluate(() => window.conceptApp.musicBar.stop());
+  // PC: the right button
+  await app(() => window.conceptApp.musicBar.stop());
+  await page.click('#sec-music'); await page.click('#nav-listen'); await page.waitForSelector('.mv-col .mv-row');
+  for (const sel of ['.mv-jump .mv-tile', '.mv-col .mv-row']) {
+    await page.click(sel, { button: 'right' }); assert.equal(await page.locator('.amenu [data-act="rename"]').count(), 1, sel);
+    assert.equal((await playing()).on, false); await page.keyboard.press('Escape'); await page.waitForSelector('.amenu', { state: 'detached' });
+  }
+  await page.click('#music-q'); await page.fill('#music-q', 'piano'); await page.waitForFunction(() => document.querySelectorAll('.mv-rows .mv-row').length === 1);
+  await page.click('.mv-rows .mv-row', { button: 'right' }); assert.equal(await page.locator('.amenu').count(), 1, 'found songs'); await page.keyboard.press('Escape'); await page.fill('#music-q', '');
+});
+
 test('no errors on the page', () => { assert.deepEqual(errors, []); });

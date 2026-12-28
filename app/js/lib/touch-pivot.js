@@ -6,7 +6,8 @@
 // OrbitControls always turns and zooms around its target, which is also where the camera looks, so moving the
 // target to the touched spot would make the picture jump. Instead OrbitControls does its step, and then the
 // camera and the target are moved together so that the spot is where it belongs on the screen.
-// A touch beside the model keeps the last spot while that is in view (else the middle of the view).
+// A turn that starts beside the model goes around its middle (controls.target0, the center saved when the view
+// opened), wherever that is on the screen by now (COMFY-629); a zoom there goes toward the fingers / the cursor.
 // -----------------------------------------------------------------------------
 const NEAR_PX = 8; // a touch this close to the model counts as on it
 
@@ -59,7 +60,6 @@ export function pivotControls({ THREE, controls, camera, canvas, pick }) {
   const before = new THREE.Vector3(), after = new THREE.Vector3();
 
   const at = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const inView = (p) => { const v = p.clone().project(camera); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
   /** The distance OrbitControls counts with becomes the spot's: a zoom then slows down at the surface and a move keeps up with the fingers. The picture does not change. */
   function reach(p) {
     const ahead = camera.getWorldDirection(new THREE.Vector3());
@@ -71,13 +71,13 @@ export function pivotControls({ THREE, controls, camera, canvas, pick }) {
     const hit = pick(p.x, p.y);
     mode = kind;
     if (hit) spot = hit;
-    else if (kind === 'turn') { if (spot && !inView(spot)) spot = null; }
+    else if (kind === 'turn') spot = controls.target0.clone();
     else { // beside the model: still toward the fingers, as deep as the middle of the view
       const w = canvas.clientWidth, h = canvas.clientHeight, ahead = camera.getWorldDirection(new THREE.Vector3());
       const ray = new THREE.Vector3((p.x / w) * 2 - 1, 1 - (p.y / h) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
       spot = ray.multiplyScalar(camera.position.distanceTo(controls.target) / ray.dot(ahead)).add(camera.position);
     }
-    if (spot) reach(spot);
+    reach(spot);
   }
   function fingersNow() {
     const f = [...fingers.values()];

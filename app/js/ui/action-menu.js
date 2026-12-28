@@ -70,6 +70,43 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
   return btn;
 }
 
+const HOLD_MS = 450, HOLD_MOVE = 10; // px a resting finger may move; more is a scroll
+
+/** COMFY-628: a long-press (finger, pen) or a right-click on el runs fn(anchor); anchor: the pressed spot, for ActionMenu.open.
+ *  Lifting the finger that held presses nothing: not el, not a button in it, not the menu that is now under the finger. */
+export function onHold(el, fn) {
+  let timer = null, start = null, held = false;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  const hold = () => {
+    held = true;
+    const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const lift = () => { for (const t of ['pointerup', 'pointercancel']) window.removeEventListener(t, lift, true); setTimeout(() => { held = false; window.removeEventListener('click', swallow, true); }, 100); };
+    window.addEventListener('click', swallow, true);
+    for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, lift, true);
+  };
+  const open = (x, y) => {
+    const right = Math.min(innerWidth - 8, Math.max(x + 200, 268));
+    fn({ getBoundingClientRect: () => ({ top: y, bottom: y, left: x, right }), setAttribute: () => {} });
+  };
+  el.addEventListener('pointerdown', (e) => {
+    stop(); held = false;
+    if (e.pointerType === 'mouse') return;
+    start = { x: e.clientX, y: e.clientY };
+    // the list may be drawn again under the finger: a row that is gone never hears the finger lift
+    timer = setTimeout(() => { timer = null; if (!el.isConnected) return; hold(); navigator.vibrate?.(15); open(start.x, start.y); }, HOLD_MS);
+  });
+  el.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - start.x, e.clientY - start.y) > HOLD_MOVE) stop(); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(t, stop);
+  // the mouse's right button, the keyboard's menu key, and Android's own long-press when it comes first
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (held) return;
+    if (timer) { stop(); hold(); }
+    const r = el.getBoundingClientRect(), key = !e.clientX && !e.clientY;
+    open(key ? r.left + 20 : e.clientX, key ? r.bottom : e.clientY);
+  });
+}
+
 export class ActionMenu {
   get isOpen() { return !!this.el; }
 
@@ -112,7 +149,7 @@ export class ActionMenu {
     const mw = el.offsetWidth;
     if (r.right - mw < 8) { el.style.right = 'auto'; el.style.left = `${Math.max(8, Math.min(Math.round(r.left), window.innerWidth - mw - 8))}px`; }
     const mh = el.offsetHeight;
-    if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) el.style.top = `${Math.round(r.top - 4 - mh)}px`;
+    if (r.bottom + 4 + mh > window.innerHeight - 8) el.style.top = `${Math.round(r.top - 4 - mh > 8 ? r.top - 4 - mh : Math.max(8, window.innerHeight - 8 - mh))}px`; // COMFY-628: room on neither side: as low as it fits
   }
 
   close() {

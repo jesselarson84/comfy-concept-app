@@ -79,9 +79,28 @@ for (const [name, open] of Object.entries(VIEWS)) test(name, async () => {
   // mouse wheel, toward the cursor
   await p.mouse.move(...on); await p.mouse.wheel(0, -300); v = await settle();
   close(v.at, on, 2, 'the wheel zooms toward the cursor'); close(v.spot, spot, far * 0.02, 'the same spot as under the finger'); assert.ok(v.far < far * 0.99);
-  // left drag beside the model: the last spot is kept
-  const kept = v.spot; await p.mouse.move(home.left + 12, home.top + home.h - 90); await p.mouse.down(); await p.mouse.move(home.left + 60, home.top + home.h - 100, { steps: 5 }); await p.mouse.up();
-  v = await settle(); assert.deepEqual(v.spot, kept);
+  // COMFY-629: a turn that starts beside the model goes around its middle, not the last spot
+  const middle = await p.evaluate(() => window.view3d.controls.target0.toArray()), off = [home.left + 12, home.top + home.h - 90];
+  /** Turns from beside the model with drag(from, to): no jump, around the middle, and back on the model around the new spot. */
+  const beside = async (what, from, press, drag, lift) => {
+    assert.equal(await p.evaluate(([x, y]) => { const g = window.view3d, r = g.renderer.domElement.getBoundingClientRect(); return g.pivot.pick(x - r.left, y - r.top); }, from), null, `${what}: nothing there`);
+    const was = await settle(); await press(from); await p.waitForTimeout(60);
+    let w = await view(); close(w.spot, middle, 1e-6, `${what}: the middle`); close(w.cam, was.cam, 1e-6, `${what}: no jump`); close(w.quat, was.quat, 1e-6, `${what}: no jump`);
+    const at = w.at, d = w.far;
+    await drag(from, [from[0] + 90, from[1] - 20]); await lift(); w = await settle();
+    close(w.at, at, 2, `${what}: the middle stays where it was on the screen`); close([w.far], [d], d * 0.001, `${what}: as far`);
+    assert.ok(Math.abs(w.quat.reduce((n, q, i) => n + q * was.quat[i], 0)) < 0.99, `${what}: it did turn`);
+  };
+  const mouse = [async (a) => { await p.mouse.move(...a); await p.mouse.down(); }, (a, b) => p.mouse.move(...b, { steps: 8 }), () => p.mouse.up()];
+  const finger = [(a) => touch('touchStart', [a]), (a, b) => glide([a], [b]), () => touch('touchEnd', [])];
+  await beside('mouse, zoomed in', off, ...mouse); await beside('finger, zoomed in', off, ...finger);
+  await touch('touchStart', [on]); await p.waitForTimeout(60); v = await view(); close(v.at, on, 1.5, 'on the model again: around that spot'); await touch('touchEnd', []); await settle();
+  await beside('after a turn on the model', off, ...finger);
+  // moved with the right button, so far that the middle is out of view
+  await p.mouse.move(...mid); await p.mouse.down({ button: 'right' }); await p.mouse.move(mid[0] + home.w * 0.44, mid[1], { steps: 8 }); await p.mouse.up({ button: 'right' }); await settle();
+  await p.mouse.move(...mid); await p.mouse.down({ button: 'right' }); await p.mouse.move(mid[0] + home.w * 0.44, mid[1], { steps: 8 }); await p.mouse.up({ button: 'right' }); await settle();
+  await beside('moved out of view, mouse', off, ...mouse); assert.ok((await view()).at[0] > home.left + home.w, 'the middle is out of view');
+  await beside('moved out of view, finger', off, ...finger);
   // pinching far in ends at the surface, never behind it
   await p.evaluate(() => window.resetView3d()); await settle();
   await p.mouse.move(...on); for (let i = 0; i < 40; i++) await p.mouse.wheel(0, -400);

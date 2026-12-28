@@ -769,7 +769,7 @@ body.node-view-on #btn-import-media { display: none; }
 
 /* ==== batch 10: the ⋮ menu (ui/action-menu.js) ==== */
 .amenu-scrim { position: fixed; inset: 0; z-index: 80; background: #0006; }
-.amenu { position: fixed; z-index: 81; width: min(270px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow-y: auto; background: #222428; color: #eceef1; border-radius: 14px; padding: 6px 0; box-shadow: 0 12px 32px #000a; }
+.amenu { position: fixed; z-index: 81; width: min(270px, calc(100vw - 16px)); max-height: calc(100dvh - 80px); overflow-y: auto; user-select: none; -webkit-user-select: none; background: #222428; color: #eceef1; border-radius: 14px; padding: 6px 0; box-shadow: 0 12px 32px #000a; }
 .amenu-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 46px; padding: 8px 16px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .amenu-row:hover, .amenu-row:focus-visible { background: #ffffff12; }
 .amenu-ic { width: 24px; flex: none; display: grid; place-items: center; color: #c9ccd2; }
