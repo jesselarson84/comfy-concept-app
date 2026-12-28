@@ -11,6 +11,7 @@ import { h } from './dom.js';
 import { openLayer } from './layers.js';
 import { arrowKeys } from './focus.js';
 import { onViewport } from './viewport.js';
+import { fileKind } from '../lib/outputs.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -43,7 +44,7 @@ export function moreButton(onclick) {
 
 /** ⋮ for the 3D / video / audio / file viewers: Favorite, Save… (Drive or this phone), Share and
  *  Delete (results saved in Files only, like the picture viewer's).
- *  getFile() -> the open result; hooks: { onFavorite(meta), onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
+ *  getFile() -> the open result; hooks: { onFavorite(meta), onRename(file, meta) (audio), onSave(file), onShare(file), onDelete(file, meta) -> Promise<boolean> };
  *  getMeta() -> what it was opened with (meta.historyId: its Files entry); close() after a delete. */
 export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, close = () => {} } = {}) {
   const menu = new ActionMenu();
@@ -52,6 +53,8 @@ export function fileMoreButton(getFile, hooks = {}, { getMeta = () => null, clos
     const meta = getMeta() || {};
     menu.open(btn, [{ items: [
       { act: 'favorite', icon: meta.favorite ? 'i-star-fill' : 'i-star', label: meta.favorite ? 'Remove from Favorites' : 'Favorite', on: !!meta.favorite, hidden: !(meta.historyId && hooks.onFavorite), fn: () => hooks.onFavorite(meta) },
+      // COMFY-625: a song, voice or sound clip (not another device's on a kid device: its name is hidden there)
+      { act: 'rename', icon: 'i-pencil', label: 'Rename', hidden: !(meta.historyId && hooks.onRename && !meta.other && fileKind(f) === 'audio'), fn: () => hooks.onRename(f, meta) },
     ] }, { items: [
       // COMFY-620: songs the app knows how it made (lib/retake.js canRetake)
       { act: 'retake', icon: 'i-repeat', label: 'Retake a part', sub: 'Sing or play one part again, keep the rest', hidden: !(hooks.onRetake && hooks.canRetake?.(f, meta)), fn: () => hooks.onRetake(f, meta) },

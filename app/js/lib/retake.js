@@ -138,6 +138,7 @@ export function keptMeta(song, { from, to, lyrics, seed }) {
     workflow: RETAKE_PRESET, prompt: song.prompt, seed: song.seed, output: 'audio', steps: song.steps,
     params: { ...song.params, lyrics: String(lyrics ?? '').trim() || '[instrumental]' },
     retake: { from, to, seed, length: songLengthOf(song), ...(newWords(song, lyrics) ? { words: true } : {}) },
+    title: song.title || song.autoTitle || undefined, // the same song: it keeps its name
     parent: song.historyId ? { historyId: song.historyId } : undefined,
   };
 }

@@ -107,6 +107,9 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     save(); return view();
   }
 
+  /** COMFY-624: are all of these waiting or running jobs (no ids: every one of them) from this device? */
+  const ownedBy = (devId, ids = null) => data.jobs.filter((j) => (ids ? ids.includes(j.id) : ['waiting', 'running'].includes(j.status))).every((j) => j.device === devId);
+
   /** New order for the waiting jobs (ids in order); finished / running ones stay where they are. */
   function order(ids) {
     const want = new Map((Array.isArray(ids) ? ids : []).map((id, i) => [id, i]));
@@ -245,7 +248,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   function kick() { if (timer) setTimeout(() => tick().catch(() => {}), 50); }
 
   return {
-    view, kidView, add, replace, remove, order, start, stop, clearFinished, tick, kick,
+    view, kidView, ownedBy, add, replace, remove, order, start, stop, clearFinished, tick, kick,
     /** Did the scheduler queue this prompt (not a "desktop" job)? mark: its MARK, for a job whose prompt id is not known yet (adopt). */
     has: (promptId, mark) => data.jobs.some((j) => j.promptId === promptId || (mark && j.id === mark && j.status === 'running' && !j.promptId)),
     start_() { if (!timer) { timer = setInterval(() => tick().catch(() => {}), 10000); kick(); } },

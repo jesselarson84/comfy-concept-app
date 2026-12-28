@@ -48,7 +48,7 @@ export class SectionRecent {
   render() {
     const cfg = SEC[this.section], p = this.project?.() || null;
     const b = boardOf(this.entries, this.edits, p?.id || null), list = b[cfg.kind];
-    const sig = JSON.stringify([this.section, p?.id || '', list.slice(0, cfg.n).map((e) => [e.id, e.favorite, e.title, mainFile(e)?.cover]), this.section === 'video' ? b.edits.slice(0, 3).map((x) => [x.id, x.name, x.duration]) : 0]);
+    const sig = JSON.stringify([this.section, p?.id || '', list.slice(0, cfg.n).map((e) => [e.id, e.favorite, e.title, e.autoTitle, mainFile(e)?.cover]), this.section === 'video' ? b.edits.slice(0, 3).map((x) => [x.id, x.name, x.duration]) : 0]);
     if (sig === this.sig) return;
     this.sig = sig;
     const where = p ? `in ${p.name}` : 'not in a project';

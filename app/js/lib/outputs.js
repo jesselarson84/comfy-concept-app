@@ -66,7 +66,7 @@ export function resultParts(e) {
 export function resultName(e) {
   const main = mainFile(e), n = partCount(e);
   const kind = main ? { '3d': '3D model', video: 'Video', audio: 'Audio' }[fileKind(main)] || 'File' : 'Picture';
-  const text = String(e.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (main || e.images?.[0])?.filename || '';
+  const text = String(e.title || e.autoTitle || e.prompt || '').replace(/\s+/g, ' ').trim().slice(0, 60) || (main || e.images?.[0])?.filename || '';
   return `${kind}${n > 1 ? `, ${n} files` : ''}${text ? `: ${text}` : ''}${e.favorite ? ', favorite' : ''}`;
 }
 

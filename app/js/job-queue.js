@@ -4,13 +4,15 @@
 // with batch_size 6. Why: ComfyUI sends `executed` per job, so image 1 can be
 // viewed while 2-6 still render; and cancelling drops just the unfinished ones.
 //
-// Each item: { key, promptId, status, progress, image, meta, historyId, error }
+// Each item: { key, promptId, status, progress, finishing, image, meta, historyId, error }
+//   finishing: the sampler is done, ComfyUI decodes and saves (no percentage for that; lib/run-phase.js)
 //   status: 'submitting' -> 'queued' -> 'running' -> 'done' | 'error' | 'cancelled'
 // The queue fires a 'change' event whenever any item changes; the UI just
 // re-renders from `queue.items`.
 // -----------------------------------------------------------------------------
 import { addHistory, patchHistory } from './api.js';
 import { splitOutputs, stampOutputs } from './lib/outputs.js';
+import { finishingNodes, isFinishing } from './lib/run-phase.js';
 
 // The active run is kept in localStorage (batch 3), so if Android drops the page
 // while the app is in the background, the results are caught up from /history
@@ -66,6 +68,16 @@ export class JobQueue extends EventTarget {
       const it = job(e.detail); if (!it || ['done', 'error', 'cancelled'].includes(it.status)) return; // never revive a finished job
       it.status = 'running';
       it.progress = e.detail.max ? e.detail.value / e.detail.max : 0;
+      it.finishing = it.progress >= 1 && isFinishing(e.detail.node, it.last, it.progress);
+      this.#changed(it);
+    });
+    // The next node starts: one that comes after every sampler means the percentage is over.
+    c.addEventListener('executing', (e) => {
+      const it = e.detail?.node != null ? job(e.detail) : null;
+      if (!it || !ACTIVE.includes(it.status)) return;
+      const f = isFinishing(e.detail.node, it.last, it.progress);
+      if (f === !!it.finishing) return;
+      it.finishing = f;
       this.#changed(it);
     });
     c.addEventListener('executed', (e) => {
@@ -115,14 +127,15 @@ export class JobQueue extends EventTarget {
     const ok = it.image || it.files.length;
     it.status = ok ? 'done' : 'error';
     if (!ok) it.error = 'Finished but returned nothing (does the graph have a Save node?)';
-    it.progress = 1;
+    it.progress = 1; it.finishing = false;
     this.#record(it);
     this.#changed(it);
   }
 
   async #record(it) {
     // Server history: entry was created at queue time; now attach the result.
-    if (!it.historyId) return;
+    // (another device's run: that device, or the server when it is away, writes it down)
+    if (!it.historyId || it.external) return;
     try {
       await (it.historyReady || Promise.resolve());
       await patchHistory(it.historyId, { images: it.image ? [it.image, ...it.extraImages] : [], files: it.files, status: it.status });
@@ -180,7 +193,7 @@ export class JobQueue extends EventTarget {
   async submit(jobs) {
     const created = jobs.map(({ workflow, meta }) => ({
       key: 'j' + Math.random().toString(36).slice(2, 10), promptId: null, status: 'submitting', progress: 0,
-      image: null, extraImages: [], files: [], meta, historyId: null, favorite: false, error: null, workflow, at: Date.now(),
+      image: null, extraImages: [], files: [], meta, historyId: null, favorite: false, error: null, workflow, last: finishingNodes(workflow), at: Date.now(),
     }));
     this.items.push(...created);
     this.lastRun = created; // set before the first await: main.js locks Run on these
@@ -228,20 +241,34 @@ export class JobQueue extends EventTarget {
    * ComfyUI sends its progress only to that page, so it shows as running until
    * /history has it (main.js polls resync() while one is followed). The server
    * records it in History itself (pc-sync), so nothing is recorded from here.
+   * COMFY-624: also a run started on another device (other: true); that one has its History id from the start.
    */
-  follow(promptId, meta = {}) {
+  follow(promptId, meta = {}, { historyId = null, status = 'running', other = false } = {}) {
     if (!promptId || this.byPrompt.has(promptId)) return this.byPrompt.get(promptId) || null;
-    const it = { key: 'p' + Math.random().toString(36).slice(2, 10), promptId, status: 'running', progress: 0, image: null, extraImages: [], files: [], meta, historyId: null, favorite: false, error: null, restored: true, external: true, at: Date.now() };
+    const it = { key: 'p' + Math.random().toString(36).slice(2, 10), promptId, status, progress: 0, image: null, extraImages: [], files: [], meta, historyId, favorite: false, error: null, restored: true, external: true, other, at: Date.now() };
     this.items.push(it); this.byPrompt.set(promptId, it);
     this.#changed(it);
     return it;
   }
-  /** Batch 12: live progress of a followed PC job (read by the server from the ComfyUI add-on). */
-  progressOf(promptId, fraction) {
+  /** Batch 12: live progress of a followed PC job (read by the server from the ComfyUI add-on). A run this page
+   *  queued before a reload gets it too: ComfyUI's own messages may go to the old page's connection. */
+  progressOf(promptId, fraction, finishing = false) {
     const it = this.byPrompt.get(promptId);
-    if (!it?.external || !['queued', 'running'].includes(it.status)) return;
-    it.status = 'running'; it.progress = Math.max(0, Math.min(1, fraction));
+    if (!it?.restored || !['queued', 'running'].includes(it.status)) return;
+    it.status = 'running'; it.progress = Math.max(0, Math.min(1, fraction)); it.finishing = finishing;
     this.#changed(it);
+  }
+  /** COMFY-624: stop runs of another device: jobs = [{ promptId, state: 'running' | 'queued' }]. The queued ones go first,
+   *  so none of them starts when the running one stops. That device sees them as cancelled by itself (resync). */
+  async cancelElsewhere(jobs) {
+    const ids = (state) => jobs.filter((j) => j.state === state).map((j) => j.promptId);
+    const queued = ids('queued');
+    await this.comfy.deleteQueued(queued);
+    for (const id of ids('running')) await this.comfy.interrupt(id);
+    // one that started between the look at the queue and the delete
+    const left = queued.length ? await this.comfy.queueState().catch(() => null) : null;
+    if (left) for (const id of queued) if (left.has(id)) await this.comfy.interrupt(id);
+    await this.resync();
   }
   get following() { return this.items.some((i) => i.external && ['queued', 'running'].includes(i.status)); }
 

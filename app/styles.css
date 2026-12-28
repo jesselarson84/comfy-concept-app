@@ -83,6 +83,9 @@ input[type=range] { width: 100%; height: var(--tap); accent-color: var(--accent)
 .thumb:not(.s-done) img { display: none; }
 .thumb-bar { position: absolute; left: 6px; right: 6px; bottom: 8px; height: 5px; border-radius: 3px; background: #0006; overflow: hidden; }
 .thumb-fill { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.thumb.is-finishing .thumb-fill, .pc-bar.moving i { width: 40%; transition: none; animation: finishing 1.3s ease-in-out infinite; }
+@keyframes finishing { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .thumb.is-finishing .thumb-fill, .pc-bar.moving i { animation-duration: 4s; } }
 .thumb.s-done .thumb-bar, .thumb.s-error .thumb-bar, .thumb.s-cancelled .thumb-bar { display: none; }
 .thumb-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); pointer-events: none; }
 .thumb.s-done .thumb-label { inset: auto 4px 2px auto; color: var(--accent); font-size: 16px; }
@@ -305,6 +308,7 @@ input[type=range], .switch input { accent-color: var(--c-node-fg); }
 .ap-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .ap-icon { display: flex; justify-content: center; color: var(--c-node-fg); }
 .ap-icon .i { width: 40px; height: 40px; }
+.ap-file { font-size: 12px; color: var(--c-muted); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-caption { font-size: 13px; color: var(--c-node-fg); text-align: center; max-height: 4.2em; overflow: hidden; }
 .ap-wave-wrap { background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--r-lg); padding: 8px; cursor: pointer; touch-action: none; }
 .ap-wave { display: block; width: 100%; height: 96px; }
@@ -1088,6 +1092,7 @@ body.node-view-on #btn-import-media { display: none; }
 /* ==== batch 17: prompt + negative prompt look alike; self-sizing boxes; ⋮ menus ==== */
 #prompt, #negative { resize: none; min-height: 0; }
 #negative { width: 100%; font-size: 15px; line-height: 1.45; }
+#song-name { width: 100%; min-height: 44px; font-size: 15px; }
 .field-head { min-height: 34px; }
 .field-head .field-more { margin-left: auto; width: 34px; height: 34px; min-height: 34px; border-radius: var(--r-md); border: 0; background: transparent; color: var(--c-node-fg); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .field-head .field-more:hover, .field-head .field-more[aria-expanded="true"] { background: var(--c-selected); color: var(--c-fg); }

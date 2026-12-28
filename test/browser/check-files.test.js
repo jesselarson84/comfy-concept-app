@@ -56,12 +56,12 @@ test('stems: a badge with 5, Next steps through all five and then the next resul
   await page.click(tile);
   const seen = [];
   for (let i = 0; i < 6; i++) {
-    seen.push(await page.textContent('.audio-player .ov-title'));
-    if (i < 5) { await page.keyboard.press('ArrowRight'); await page.waitForFunction((was) => document.querySelector('.audio-player .ov-title').textContent !== was, seen[i]); }
+    seen.push(await page.textContent('.audio-player .ap-file'));
+    if (i < 5) { await page.keyboard.press('ArrowRight'); await page.waitForFunction((was) => document.querySelector('.audio-player .ap-file').textContent !== was, seen[i]); }
   }
   assert.deepEqual(seen, [...STEMS.map((n) => `${n}.wav`), 'late.mp3']);
   await page.keyboard.press('ArrowLeft');
-  await page.waitForFunction(() => document.querySelector('.audio-player .ov-title').textContent === 'other.wav');
+  await page.waitForFunction(() => document.querySelector('.audio-player .ap-file').textContent === 'other.wav');
   await menuAct(page, '.audio-player', 'delete');
   assert.match(await page.textContent('.confirm p'), /Delete all 5 files of this result/);
   await page.click('.confirm [data-act="cancel"]');
@@ -140,9 +140,9 @@ test('This session: a result with several files opens all of them', async () => 
   await page.waitForSelector('#thumbs .thumb[data-key="k2"] .thumb-count');
   assert.equal(await page.getAttribute('#thumbs .thumb[data-key="k2"]', 'aria-label'), 'Audio, 2 files: x');
   await page.click('#thumbs .thumb[data-key="k2"]');
-  assert.equal(await page.textContent('.audio-player .ov-title'), 'one.wav');
+  assert.equal(await page.textContent('.audio-player .ap-file'), 'one.wav');
   await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => document.querySelector('.audio-player .ov-title').textContent === 'two.wav');
+  await page.waitForFunction(() => document.querySelector('.audio-player .ap-file').textContent === 'two.wav');
   await menuAct(page, '.audio-player', 'delete');
   assert.match(await page.textContent('.confirm p'), /all 2 files/);
   await page.context().close();

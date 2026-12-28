@@ -6,7 +6,7 @@
 //                    row per song with its cover, name, model, prompt and length.
 // A tap on a song plays it in the bar at the bottom (music-bar.js) with the list it is in
 // as the queue. The songs are the audio results of Files; nothing is stored twice.
-import { h, toast } from './dom.js';
+import { h } from './dom.js';
 import * as api from '../api.js';
 import { openLayer, whenIdle } from './layers.js';
 import { ActionMenu, moreButton, driveLogo } from './action-menu.js';
@@ -37,7 +37,7 @@ export class MusicView {
    * @param o.projects() -> [{ id, name }]   o.currentProject() -> id | null   o.labelOf(workflowId)
    * @param o.onChange(on)        the page opened or closed
    * @param o.onCreate()          "Create a song"
-   * @param o.hooks { canRetake(file, meta), onRetake, onOpen(song, list), onFavorite(meta) -> Promise, onDelete(file, meta) -> Promise<boolean>,
+   * @param o.hooks { canRetake(file, meta), onRetake, onOpen(song, list), onFavorite(meta) -> Promise, onRename(file, meta) -> Promise, onDelete(file, meta) -> Promise<boolean>,
    *                  onMove(ids) -> Promise<boolean>, onSave(file), onShare(file), onEdit(file, meta) }
    */
   constructor(o = {}) {
@@ -241,9 +241,6 @@ export class MusicView {
   }
 
   async rename(s) {
-    const name = await nameDialog('Name this song', s.entry.title || s.title.replace(/ · \d+$/, ''));
-    if (name === null) return;
-    try { await api.patchHistory(s.id, { title: name }); } catch (e) { toast(`Not renamed: ${e.message}`, 6000); return; }
-    await this.load();
+    await this.hooks?.onRename?.(s.file, { ...songMeta(s), title: s.entry.title || s.title.replace(/ · \d+$/, '') }); // reads the songs again itself
   }
 }

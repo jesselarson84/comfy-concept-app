@@ -9,7 +9,8 @@
 //   - keeps each recorded job's workflow (data/pc-graphs/<promptId>.json: the API
 //     graph the app can run + ComfyUI's own UI workflow), so the phone can open
 //     and keep editing the exact workflow later;
-//   - tells the app what the PC is running right now (the "PC is running" card).
+//   - tells the app what the PC is running right now (the "PC is running" card), and which
+//     jobs in ComfyUI's queue the app itself queued, from any device (COMFY-624).
 // A job is recorded ~20 s after it finished, so a job the app queued itself has
 // long had its own entry by then. Jobs whose files were deleted (all outputs
 // gone from disk) and jobs that saved nothing (previews only) are skipped and
@@ -18,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { splitOutputs } from '../app/js/lib/outputs.js';
+import { finishingNodes, isFinishing } from '../app/js/lib/run-phase.js';
 import { JsonStore } from './json-store.js';
 import { MARK } from './scheduler.js';
 
@@ -131,7 +133,7 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
   /**
    * Live progress of a running job from the app's ComfyUI add-on (GET /concept/progress,
    * comfyui/ComfyUI-AIWorkflowMenu): ComfyUI itself only tells the window that queued it.
-   * { value, max, fraction, node, nodesDone, nodesTotal } or null (add-on not installed /
+   * { value, max, fraction, node, nodesDone, nodesTotal, finishing } or null (add-on not installed /
    * ComfyUI not restarted since: the card then shows the time only).
    */
   async function progressOf(id, graph) {
@@ -141,25 +143,42 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
     const nodesTotal = Math.max(1, Object.keys(graph || {}).length - (p.cached || 0));
     const nodesDone = Math.min(nodesTotal, p.nodes_done || 0);
     const step = p.max > 0 ? Math.min(1, (p.value || 0) / p.max) : null;
-    return { value: p.value || 0, max: p.max || 0, node: p.node || null, nodesDone, nodesTotal, fraction: step ?? nodesDone / nodesTotal };
+    // COMFY-623: after the last sampler (a song's decode takes minutes) nothing reports a percentage any more.
+    const last = finishingNodes(graph);
+    const finishing = (step === null || step >= 1) && isFinishing(p.node, last, step ?? 0);
+    const fraction = finishing ? 1 : step ?? (last.length ? 0 : nodesDone / nodesTotal);
+    return { value: p.value || 0, max: p.max || 0, node: p.node || null, nodesDone, nodesTotal, fraction, finishing };
   }
 
-  /** What the PC is running now, unless the app queued it itself (it shows that one already). */
+  /** COMFY-624: the jobs in ComfyUI's queue (running first, then in line) that have a History entry: runs of the app,
+   *  from any device. The device that started one follows it itself; the others show it from this. The entry goes along
+   *  whole: index.js says whose it is and leaves out what a kid device must not read. */
+  function appJobs(running, pending, progress) {
+    const inQueue = new Set([...running, ...pending].map((x) => x?.[1]));
+    const entries = new Map(history.data.entries.filter((e) => inQueue.has(e.promptId)).map((e) => [e.promptId, e]));
+    const job = (state) => ([, id]) => (entries.has(id) && !isScheduled(id)
+      ? { promptId: id, state, progress: state === 'running' && progress ? progress.fraction : 0, finishing: state === 'running' && !!progress?.finishing, entry: entries.get(id) } : null);
+    const inLine = [...pending].sort((a, b) => a[0] - b[0]);
+    return [...running.map(job('running')), ...inLine.map(job('queued'))].filter(Boolean);
+  }
+
+  /** What the PC is running now (running.app: the app queued it itself), and the app's own jobs from every device. */
   async function now_() {
     let q;
-    try { q = await get('/queue'); } catch (e) { return { reachable: false, running: null, pending: 0 }; }
+    try { q = await get('/queue'); } catch (e) { return { reachable: false, running: null, pending: 0, jobs: [] }; }
     const run = (q.queue_running || [])[0];
     const pending = (q.queue_pending || []).length;
-    if (!run) { seenRunning.clear(); return { reachable: true, running: null, pending }; }
+    if (!run) { seenRunning.clear(); return { reachable: true, running: null, pending, jobs: appJobs([], q.queue_pending || [], null) }; }
     const [, id, graph, extra] = run;
     if (!seenRunning.has(id)) seenRunning.set(id, now());
     const have = known();
     const scheduled = isScheduled(id);
     const mine = have.has(id) && !scheduled; // a batch job is shown on the card too
     const d = describeGraph(graph);
+    const progress = await progressOf(id, graph);
     return {
-      reachable: true, pending,
-      running: { promptId: id, app: mine, scheduled, label: modelKey(d.model), prompt: d.prompt.slice(0, 200), since: seenRunning.get(id), client: extra?.client_id || null, progress: await progressOf(id, graph) },
+      reachable: true, pending, jobs: appJobs([run], q.queue_pending || [], progress),
+      running: { promptId: id, app: mine, scheduled, label: modelKey(d.model), prompt: d.prompt.slice(0, 200), since: seenRunning.get(id), client: extra?.client_id || null, progress },
     };
   }
 

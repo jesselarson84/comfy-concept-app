@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { migrateHistoryEntry } from '../app/js/lib/legacy-presets.js';
+import { cleanTitle } from '../app/js/lib/songs.js';
 import { JsonStore } from './json-store.js';
 
 export class HistoryStore {
@@ -79,6 +80,8 @@ export class HistoryStore {
       // Batch 32: the folder inside the project ("Yachts/Night"); '' = the project itself.
       folder: input.project && typeof input.folder === 'string' ? input.folder : '',
       source: typeof input.source === 'string' && input.source ? input.source : undefined,
+      // COMFY-625: a song's name, typed on the form before it was made.
+      title: typeof input.title === 'string' && cleanTitle(input.title) ? cleanTitle(input.title) : undefined,
       // Batch 12: where the job came from when not this app's form ("desktop" ComfyUI, "schedule").
       origin: trusted && ['desktop', 'schedule'].includes(input.origin) ? input.origin : undefined,
       // Batch 19: made by a one-off workflow Claude built: that workflow, so it can be saved as a preset later.
@@ -115,8 +118,17 @@ export class HistoryStore {
     if ('images' in patch) e.images = sanitizeImages(patch.images);
     if ('files' in patch) e.files = sanitizeImages(patch.files);
     if ('status' in patch) e.status = String(patch.status);
-    // The Music pages: a song's name ('' = back to the name the app works out from its lyrics or prompt).
-    if ('title' in patch) { const t = String(patch.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); if (t) e.title = t; else delete e.title; }
+    // The Music pages: a song's name ('' = back to the one Qwen wrote, else what the app works out from its lyrics or prompt).
+    if ('title' in patch) { const t = cleanTitle(patch.title); if (t) e.title = t; else delete e.title; }
+    await this.#save();
+    return e;
+  }
+
+  /** COMFY-625: the name Qwen wrote for a song that was not given one (server/covers.js). */
+  async setAutoTitle(id, title) {
+    const e = this.data.entries.find((x) => x.id === id), t = cleanTitle(title);
+    if (!e || !t) return null;
+    e.autoTitle = t;
     await this.#save();
     return e;
   }

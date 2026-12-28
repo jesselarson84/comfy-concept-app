@@ -57,6 +57,8 @@
     <section id="panel" class="panel">
       <!-- Batch 12: "PC is running ..." with Open here (ui/pc-card.js) -->
       <div id="pc-card" class="pc-card" hidden></div>
+      <!-- COMFY-624: runs started on another device, with Cancel (ui/pc-card.js AwayCard); it stays usable during an own run -->
+      <div id="away-card" class="pc-card" data-keep-live hidden></div>
       <!-- Batch 13: "Editing batch job 2 · Cancel" while a batch job is loaded into the form -->
       <div id="edit-bar" class="edit-bar" hidden></div>
       <!-- Batch 11: the project new outputs are filed into on Drive (ui/projects.js) -->
@@ -66,6 +68,11 @@
       <div id="preset-msg" class="msg" hidden></div>
       <!-- Batch 17: the prompt sizes itself (small when empty, grows with the text, then scrolls);
            ⋮ = Claude (Write / Talk prompt), Expand, Clear. The + sits in its own strip, never over the text. -->
+      <!-- COMFY-625: a song's name, for the presets that make songs (lib/songs.js makesSongs); blank = Qwen names it afterwards -->
+      <div id="song-name-field" class="field" hidden>
+        <label class="label" for="song-name"><span>Song name (optional)</span></label>
+        <input id="song-name" type="text" maxlength="80" placeholder="Leave blank and Qwen names it" autocomplete="off" enterkeyhint="done">
+      </div>
       <div class="field prompt-field">
         <div class="label field-head"><span>Prompt</span><button id="prompt-more" class="icon-btn field-more" type="button" aria-label="Prompt options" aria-haspopup="menu" title="Prompt options"><i class="i i-more-vertical"></i></button></div>
         <div class="prompt-box">

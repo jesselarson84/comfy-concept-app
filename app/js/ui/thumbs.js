@@ -26,7 +26,7 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
     el.classList.toggle('rank-score', !!it.review);
     const img = el.querySelector('img');
     const main = mainOf(it); // the video, sound or 3D model it stands for (null: a picture)
-    el.setAttribute('aria-label', `${resultName({ ...asEntry(it), prompt: it.meta?.prompt })}${it.status === 'done' ? '' : `, ${STATUS[it.status] || it.status}`}`);
+    el.setAttribute('aria-label', `${resultName({ ...asEntry(it), prompt: it.meta?.prompt, title: it.meta?.title, autoTitle: it.meta?.autoTitle })}${it.status === 'done' ? '' : `, ${STATUS[it.status] || it.status}`}`);
     if (it.image && !main && !img.getAttribute('src')) img.src = viewUrl(it.image, { thumb: true });
     // Videos, audio and 3D: the PC's premade frame / waveform / still (server/posters.js); the old way when it has none.
     const f = it.status === 'done' ? main : null;
@@ -35,9 +35,12 @@ export function renderThumbs(container, items, onOpen, modelThumbs) {
       img.addEventListener('error', () => { img.removeAttribute('src'); if (modelThumbs && !el._thumb) modelThumbs.attach(el, img, f, it.meta?.parent?.image || refImage(it.meta?.reference)); }, { once: true });
       img.src = posterUrl(f, { v: f.v ?? it.meta?.promptId ?? it.key });
     } else if (modelThumbs && f && !el._thumb && !el._poster) modelThumbs.attach(el, img, f, it.meta?.parent?.image || refImage(it.meta?.reference));
-    el.querySelector('.thumb-fill').style.width = `${Math.round((it.progress || 0) * 100)}%`;
+    // COMFY-623: after its last step (a song's decode takes minutes) there is no percentage: a moving bar, not "100%".
+    const finishing = it.status === 'running' && !!it.finishing;
+    el.classList.toggle('is-finishing', finishing);
+    el.querySelector('.thumb-fill').style.width = finishing ? '' : `${Math.round((it.progress || 0) * 100)}%`;
     el.querySelector('.thumb-label').textContent = {
-      submitting: '…', queued: 'queued', running: `${Math.round((it.progress || 0) * 100)}%`,
+      submitting: '…', queued: 'queued', running: finishing ? 'finishing…' : `${Math.round((it.progress || 0) * 100)}%`,
       error: 'failed', cancelled: 'cancelled', done: doneLabel(it, flag),
     }[it.status] ?? '';
     if (it.status === 'done' && partCount(asEntry(it)) > 1 && !el.querySelector('.thumb-count')) el.append(h('span.thumb-count', {}, String(partCount(asEntry(it)))));
