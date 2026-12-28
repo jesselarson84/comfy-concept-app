@@ -73,7 +73,7 @@ test('batch sheet helpers: rows per save, drag order, clock label', () => {
   assert.equal(clockLabel('23:30'), '11:30 PM'); assert.equal(clockLabel('00:05'), '12:05 AM'); assert.equal(clockLabel('12:00'), '12:00 PM');
   assert.equal(nextClockTime('23:30', new Date(2026, 10, 24, 22, 0)), new Date(2026, 10, 24, 23, 30).getTime());
   const bs = read('app/js/ui/batch-sheet.js');
-  assert.match(bs, /'Start now' : `Start at \$\{label\}`/, 'the blue button follows the toggle');
+  assert.match(bs, /'Start now' : `Start at \$\{clockLabel\(batchTime\(\)\)\}`/, 'the blue button follows the toggle');
   assert.match(bs, /label: 'Edit'[\s\S]*label: 'Remove', danger: true/, '⋮ = Edit + Remove only');
   assert.doesNotMatch(bs, /Move up|Move down|i-chevron-up/, 'no move buttons: long-press and drag');
   assert.match(bs, /setTimeout\(\(\) => this\.#lift\(/, 'long-press lifts the row');

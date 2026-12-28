@@ -17,7 +17,7 @@ import { ReferenceSlots, slotName } from './ui/reference.js';
 import { renderThumbs, asEntry } from './ui/thumbs.js';
 import { ModelThumbs } from './ui/model-thumbs.js';
 import { Viewer } from './ui/viewer.js';
-import { HistoryView, confirmDialog, firstFrame } from './ui/history-view.js';
+import { HistoryView, confirmDialog, firstFrame, forgetNoPoster } from './ui/history-view.js';
 import { setKeepAwake, setRunStatus, bridge as nativeBridge, has as hasNative, absoluteUrl } from './native.js';
 import { clampPresetValues, applyPresetParams, formatPrompt, dropEmptyOptional, outputFactor, isLightRun } from './lib/presets.js';
 import { detectControls } from './lib/workflow-detect.js';
@@ -49,6 +49,8 @@ import { DriveFolderSheet, rememberFolder, PHONE } from './ui/drive-folder.js';
 import { RunLock, runProgress } from './lib/run-lock.js';
 import { lockControls } from './ui/form-lock.js';
 import { ConnectionBanner } from './lib/conn-banner.js';
+import { pc, onPc, check as pcAnswers, guardPc } from './lib/pc.js';
+import { FileKeeper } from './lib/keep-files.js';
 import { infoFor } from './lib/setting-info.js';
 import { NodeView } from './ui/node-view.js';
 import { SavePresetSheet } from './ui/save-preset.js';
@@ -68,6 +70,7 @@ import { LoraRow, installedLoras } from './ui/lora-picker.js';
 import { injectLoras } from './lib/loras.js';
 import { LoraManager } from './ui/lora-manager.js';
 import { Builds3D } from './ui/builds3d.js';
+import { NotionLists, retryRow } from './ui/notion-lists.js';
 import { Shell } from './ui/shell.js';
 import { SECTIONS, sectionByKey, sectionOfPreset, sectionPreset, runningSections } from './lib/sections.js';
 import { EditsView } from './ui/editor/edits-view.js';
@@ -628,6 +631,7 @@ function shellStatus() {
   const n = queue.active.length + jobsElsewhere().length;
   if (n) return { text: n === 1 ? 'Making 1 result' : `Making ${n} results`, tone: 'busy' };
   if (training?.running) return { text: 'Training a LoRA', tone: 'busy' };
+  if (pc.away) return { text: '', tone: '' }; // COMFY-630
   if (config && config.comfyReachable === false && !comfy.connected) return { text: 'The PC is not answering', tone: 'off' };
   return { text: 'PC ready', tone: '' };
 }
@@ -922,7 +926,18 @@ function paintDevices() {
 }
 // A followed PC job sends its progress only to the desktop page: look in /history every few seconds.
 setInterval(() => { if (queue.following && !document.hidden) queue.resync().then(paintThumbs); }, 5000);
-const batchSheet = new BatchSheet({ button: $('#btn-batch'), badge: $('#batch-count'), onEdit: (row) => startEdit(row) });
+const batchSheet = new BatchSheet({ button: $('#btn-batch'), badge: $('#batch-count'), onEdit: (row) => startEdit(row), onNotion: () => notionLists.open(), onRetry: retryRow });
+// COMFY-631: Batch > From Notion (ui/notion-lists.js)
+const notionLists = new NotionLists({
+  workflows: () => workflows, upload: async (file) => (await comfy.uploadImage(file)).ref,
+  fromFiles: (onPick) => outputPicker.open({ session: sessionImages, onPick }),
+  takeFile: async (img) => {
+    const r = await fetch(viewUrl(img)); if (!r.ok) throw new Error(`Could not load ${img.filename} (${r.status})`);
+    const blob = await r.blob(); return (await comfy.uploadImage(new File([blob], img.filename, { type: blob.type || 'image/png' }))).ref;
+  },
+  pickProject: () => projectSheet.pick({ title: 'Results go into', move: true }),
+  onSettings: () => settingsSheet.open({ show: 'notion' }), onStarted: () => { batchSheet.refresh(); batchSheet.open(); },
+});
 
 // ---- Save to Drive (server copies the file into a folder of Q:\My Drive) ----
 // Batch 8: asks where every time (ui/drive-folder.js), starting in the folder
@@ -1129,6 +1144,7 @@ async function beforeComfyQueue(workflowId, jobs = []) {
 
 // ---- generate --------------------------------------------------------------
 async function generate({ prompts = null, reroll = false } = {}) {
+  if (pc.away) return; // COMFY-630: Run is grey
   if (isLocked()) return busy();
   if (await trainingBlocksRun()) return; // batch 31: a LoRA has the graphics card
   let r;
@@ -1442,12 +1458,12 @@ function paintThumbs() {
   }, modelThumbs);
   const locked = isLocked();
   // Batch 17: Claude's orange marks stay until the run finishes.
-  if (wasLocked && !locked) { markChanged([]); setTimeout(() => autoCheck(), 0); }
+  if (wasLocked && !locked) { keeper.soon(); markChanged([]); setTimeout(() => autoCheck(), 0); }
   wasLocked = locked;
   setKeepAwake(locked); // Android app: screen stays on while a run is going
   $('#btn-cancel').hidden = !locked;
   const run = $('#btn-generate');
-  run.disabled = locked;
+  run.disabled = locked || pc.away;
   run.classList.toggle('is-running', locked);
   $('#preset-btn').disabled = locked;
   // The whole form is read-only during a run (ui/form-lock.js).
@@ -1515,13 +1531,16 @@ const launchOverlay = new LaunchOverlay({
 async function checkComfy() {
   let up = true;
   try { up = !!(await api.getConfig()).comfyReachable; } catch { return; } // the app server itself is away: keep the banner
-  if (up) return;
+  if (up || pc.away) return;
   banner('');
   if (!historyView.on) launchOverlay.show();
 }
-const connBanner = new ConnectionBanner({ show: () => { banner('Not connected to ComfyUI - retrying…'); checkComfy(); }, hide: () => banner('') });
+const connBanner = new ConnectionBanner({ show: async () => {
+  if (!(await pcAnswers()) || comfy.connected) return; // COMFY-630: the PC itself is away: nothing is said, Run is grey
+  banner('Not connected to ComfyUI - retrying…'); checkComfy();
+}, hide: () => banner('') });
 comfy.addEventListener('connection', (e) => {
-  if (e.detail.connected) { banner(''); connBanner.connected(); if (launchOverlay.state !== 'starting') launchOverlay.hide(); } else connBanner.disconnected();
+  if (e.detail.connected) { if (pc.away) pcAnswers(); banner(''); connBanner.connected(); if (launchOverlay.state !== 'starting') launchOverlay.hide(); } else connBanner.disconnected();
 });
 
 // ---- arriving from the Android share sheet (/share redirects here) --------
@@ -1583,7 +1602,7 @@ const setKidMode = (on) => { document.body.classList.toggle('kid-mode', !!on); i
 document.body.classList.add('kid-pending');
 ask('kid', async () => { const s = await api.getKidSafe(); setKidMode(s?.device?.kid); document.body.classList.remove('kid-pending'); }).catch(() => {});
 const settingsSheet = new SettingsSheet({
-  button: $('#btn-settings'), host: $('#settings-host'), nodes: nodesBtn, onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode,
+  button: $('#btn-settings'), host: $('#settings-host'), nodes: nodesBtn, onChange: (st) => { claudeStatus = st; paintClaude(); }, onKid: setKidMode, onKeep: () => keeper.soon(500), keeper: () => keeper,
   onShow: () => { picker.close(); paintThumbs(); paintShell(); },
   // true: a section was open, and Settings takes over its Back entry
   leave: async () => {
@@ -2350,6 +2369,36 @@ async function builderGenerateNow({ preset, prompt, settings, image, lora }) {
   }
 }
 
+// ---- COMFY-630: the PC away, and back ----------------------------------------
+guardPc(hasNative('shareImage') ? '[data-act="share"]' : ''); // the Android app shares by fetching from the PC
+const keeper = new FileKeeper({ kid: api.kidDevice, busy: () => isLocked(),
+  entries: async () => { const s = await api.getHistory(); return pc.away ? null : s.flatMap((x) => x.entries); } });
+let events = null;
+/** The server watches workflows/ and pushes an event when it changes. */
+function listen() {
+  events?.close();
+  try {
+    events = new EventSource('/api/events');
+    events.addEventListener('workflows', () => loadWorkflows(current?.id));
+    events.addEventListener('songs', () => songsNamed());
+  } catch {}
+}
+onPc(async (away) => {
+  if (away) { banner(''); if (launchOverlay.state !== 'starting') launchOverlay.hide(); paintThumbs(); paintShell(); return; }
+  paintThumbs();
+  comfy.reconnectNow({ force: true });
+  listen();
+  forgetNoPoster();
+  try { config = await api.getConfig(); } catch { return; }
+  ask('kid', async () => { const s = await api.getKidSafe(); setKidMode(s?.device?.kid); document.body.classList.remove('kid-pending'); }).catch(() => {});
+  await loadWorkflows(current?.id);
+  loadClaude(); loadQwen(); loadMemorySettings();
+  batchSheet.refresh(); projectChip.refresh(); reloadLists();
+  queue.resync();
+  paintShell();
+  keeper.soon(5000);
+});
+
 // ---- start ---------------------------------------------------------------
 async function start() {
   // Batch 24: ComfyUI not running -> the Launch ComfyUI card over the app.
@@ -2371,11 +2420,8 @@ async function start() {
   pcCard.poll(); // now that this page's own runs are back: the other devices' ones
   if (back.length) queue.resync();
   // The server watches workflows/ and pushes an event when it changes.
-  try {
-    const es = new EventSource('/api/events');
-    es.addEventListener('workflows', () => loadWorkflows(current?.id));
-    es.addEventListener('songs', () => songsNamed());
-  } catch {}
+  listen();
+  keeper.soon(15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { resume(); loadWorkflows(current?.id); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
   window.addEventListener('focus', resume);
@@ -2387,5 +2433,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { currentScreen, nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { keeper, notionLists, currentScreen, nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

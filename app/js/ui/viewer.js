@@ -29,6 +29,7 @@
 import { h, toast, sheetHead, calm } from './dom.js';
 import { viewUrl } from '../comfy-client.js';
 import { kidHides } from '../api.js';
+import { pc } from '../lib/pc.js';
 import { openView, isTopView } from './layers.js';
 import { bridge, has, absoluteUrl } from '../native.js';
 import { confirmDialog } from './history-view.js';
@@ -73,7 +74,10 @@ export function paintSlide(slide, it) {
   slide.style.backgroundImage = `url("${viewUrl(it.image, { thumb: true }).replace(/"/g, '%22')}")`;
   slide.style.backgroundSize = 'contain'; slide.style.backgroundPosition = 'center'; slide.style.backgroundRepeat = 'no-repeat';
   const done = () => { if (img.getAttribute('src') === src) slide.style.backgroundImage = ''; };
+  for (const n of slide.querySelectorAll('.away-note')) n.remove();
   img.onload = done; // on an error the thumbnail stays
+  // COMFY-630: the PC is away and this one is not kept on this device
+  img.onerror = () => { if (pc.away && img.getAttribute('src') === src) { img.removeAttribute('src'); slide.append(h('span.away-note', {}, 'The full picture is on the PC')); } };
   img.src = src;
 }
 

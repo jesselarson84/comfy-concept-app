@@ -411,6 +411,7 @@ git status --short config.local.json   # prints nothing: git ignores the file
 
 - [ ] Double-click **`install-autostart.bat`** once. It adds a launcher to your Windows Startup folder and starts the app hidden now. (`remove-autostart.bat` undoes it.)
 - [ ] Run **ComfyUI in the background too** (replaces keeping Comfy Desktop open): in PowerShell, `scripts\comfy-background\Install-ComfyBackground.ps1`. It adds a hidden task, **ComfyUI Background**, that starts ComfyUI on port 8188 at logon with the same python, arguments and models as Comfy Desktop, and restarts it if it crashes. It also turns off Auto start in Comfy Desktop so they never fight over the port, and adds a Start menu shortcut **Use ComfyUI Desktop** (stops the background copy, opens Desktop, and the background copy comes back when Desktop closes).
+- [ ] *(Optional, recommended if you use the app away from home)* **Start before anyone signs in**, so the app is back after a restart or crash while you are away: double-click **`start-with-windows.bat`** and say Yes when Windows asks. It adds two tasks that run as you, without a stored password: **Comfy UI before sign-in** (the app and ComfyUI from the moment Windows starts) and **Comfy UI at sign-in** (swaps to the normal copy when you sign in). Until you sign in there is no Google Drive, so new results are copied there afterwards. Tailscale already starts with Windows. Undo: `start-with-windows.bat remove`.
 - [ ] *(Optional)* Add a tray icon with Start / Stop / Restart / Open log: double-click `tools\tray\Tray.vbs` (see `tools\tray\README.md`).
 
 | To… | Use |
@@ -505,6 +506,16 @@ It uses **Opus 5.6** through the **Anthropic API**, which is billed separately f
 **Done when:** the Claude button shows in the top bar, and asking it a question gets an answer.
 
 **If it fails:** see [Claude errors](#claude-no-api-key-the-api-key-was-refused-or-monthly-limit-reached).
+
+### Asset lists from Notion (optional)
+
+Lets **Batch > From Notion** read your lists and mark finished rows.
+
+- [ ] Open https://www.notion.so/developers/tokens and press **New token**.
+- [ ] Give it a name, turn on **Notion API**, pick how long it may last, press **Create token**, and copy it. Notion shows it once.
+- [ ] In the app: **Settings** → the **Notion** card → paste it → **Save**. It is stored only on the PC, in `data\notion-key.json` (git-ignored).
+
+It can open what you can open in Notion. The app only reads lists you pick, and writes only its own **Comfy** column (and a description when you ask for that). When the token runs out, make a new one and paste it the same way.
 
 ### Qwen, the free local helper (optional)
 

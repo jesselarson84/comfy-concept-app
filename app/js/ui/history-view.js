@@ -1026,6 +1026,8 @@ export function settleFavorites(ids, results) {
 
 /** Poster URLs the PC had none for in this visit (their tiles use the old way straight away). */
 const NO_POSTER = new Set();
+/** COMFY-630: the PC is back: ask again. */
+export const forgetNoPoster = () => NO_POSTER.clear();
 /** A tile's blur placeholder (a 24 px data URI from the History list), under its poster. */
 const lqStyle = (lq) => (lq && /^data:image\/jpeg;base64,[\w+/=]+$/.test(lq) ? `background-image:url(${lq});background-size:cover;background-position:center` : undefined);
 

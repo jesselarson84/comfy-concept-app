@@ -171,6 +171,6 @@ test('swipe hand-over: only the content slides in, the viewer / player itself st
 test('video to video swipe: the player stays black until the new poster or frame is ready (no flash of the last video)', () => {
   const src = fs.readFileSync(new URL('../../app/js/ui/video-player.js', import.meta.url), 'utf8');
   assert.match(src, /this\.video\.style\.visibility = 'hidden';/);
-  assert.match(src, /pre\.onload = pre\.onerror = shown;/);
+  assert.match(src, /pre\.onload = shown;[\s\S]{0,200}shown\(\); \};/);
   assert.match(src, /'loadeddata'[^\n]*v\.style\.visibility = ''/);
 });

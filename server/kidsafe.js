@@ -143,8 +143,8 @@ export function kidOddRawPath(rawUrl) {
   return /%|\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(path) || /\/\/|\\|(^|\/)\.{1,2}(\/|$)/.test(dec);
 }
 
-/** The owner decides what a kid may use: nothing is closed except the Nodes page (and the filter itself). Kept as a hook. */
-export function kidApiClosedFor() { return false; }
+/** The owner decides what a kid may use: closed are the Nodes page, the filter itself, and the owner's Notion (COMFY-631). */
+export function kidApiClosedFor(method, p) { return /^\/api\/notion(\/|$)/.test(String(p || '')); }
 
 // ---- What a graph asks for -------------------------------------------------------
 const TEXT_KEYS = /^(text|prompt|positive|t5xxl|clip_l|text_g|text_l|string|value|lyrics|tags|caption|instruction|description|system_prompt|text_a|text_b|user_prompt)$/i;

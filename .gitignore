@@ -34,6 +34,9 @@ data/claude-key.json
 data/claude-spend.json
 data/claude-settings.json
 claude-key.json
+# COMFY-631: the Notion key and what the app remembers of the person's lists
+notion-key.json
+notion-lists.json
 
 # Claude Code local settings (personal permissions)
 .claude/settings.local.json

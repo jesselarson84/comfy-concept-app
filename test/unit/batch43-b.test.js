@@ -367,7 +367,7 @@ test('291. clearKidCaches deletes the poster / model / editor caches and every k
   await thumbCache.putThumb('/a.glb', 'still');
   assert.equal(await thumbCache.getThumb('/a.glb'), 'still');
   await thumbCache.clearKidCaches();
-  assert.deepEqual(deleted.sort(), ['editor-media-v1', 'models-v1', 'posters-v1']);
+  assert.deepEqual(deleted.sort(), ['data-v1', 'editor-media-v1', 'kept-v1', 'models-v1', 'posters-v1']);
   assert.equal(await thumbCache.getThumb('/a.glb'), null);
   assert.equal(mt.urls.size, 0);
   delete globalThis.caches;

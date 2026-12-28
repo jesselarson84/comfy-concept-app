@@ -1,5 +1,7 @@
 // api.js - calls to THIS app's server (/api/*): presets, history, config.
 // (Calls to ComfyUI itself are in comfy-client.js.)
+import { heard, check } from './lib/pc.js';
+
 async function req(method, url, body, { timeoutMs = 0 } = {}) {
   const opts = { method, headers: {} };
   // Batch 42: a call that must not hang forever (Files' list) gives up after timeoutMs.
@@ -7,7 +9,8 @@ async function req(method, url, body, { timeoutMs = 0 } = {}) {
   if (body instanceof FormData) opts.body = body;
   else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['Content-Type'] = 'application/json'; }
   let r;
-  try { r = await fetch(url, opts); } catch (e) {
+  try { r = heard(await fetch(url, opts)); } catch (e) {
+    check(); // COMFY-630: is the PC away?
     if (e?.name === 'TimeoutError' || e?.name === 'AbortError') throw new Error('The PC did not answer in time. Check that it is awake, then open Files again.');
     throw e;
   }

@@ -1,10 +1,10 @@
 // sw.js - service worker. Caches ONLY the app shell (HTML/CSS/JS/icons) so the
 // app opens instantly and installs as a PWA. Images, /api, /comfy and /share
-// always go to the network (never cached) - they live on the PC. The vendored
+// go to the network - they live on the PC (COMFY-630: with kept copies for when it is away, see DATA and KEPT). The vendored
 // three.js (/vendor/, only used by the 3D viewer) is cached the first time it
 // is fetched, so the 3D viewer also opens without a network round trip later.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v131'; // Hold a song in Listen for its menu; 3D turns around the middle from beside the model
+const VERSION = 'shell-v132'; // Asset lists from Notion; Files and results stay visible while the PC is away
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -18,15 +18,20 @@ const MODELS = 'models-v1', MODEL_MAX = 40;
 // Batch 43: the video editor's downloaded clips (ui/editor/media-store.js) are kept for next time, so an
 // app update must not delete them (only a switch to Kid mode clears them, lib/thumb-cache.js).
 const EDITOR_MEDIA = 'editor-media-v1';
+// COMFY-630: what the app shows while the PC is away. DATA: the last answer of each list (LISTS).
+// KEPT: whole results, put there by the page (lib/keep-files.js) and asked for as /kept?... only while
+// the PC is away. A switch to Kid mode empties both (lib/thumb-cache.js KID_CACHES).
+const DATA = 'data-v1', KEPT = 'kept-v1';
+const LISTS = /^\/api\/(config|workflows|history|projects|projects\/folders|folders|editor\/edits|kidsafe|claude|qwen|schedule|loras|loras\/prefs|tagger|cover\/status|memory\/settings|lora-builds|builds3d|notion|train)$/;
 const SHELL = [
   '/', '/index.html', '/styles.css', '/icons.css', '/editor.css', '/editor-icons.css',
-  '/shell.css', '/js/ui/shell.js', '/js/lib/sections.js', '/music.css', '/js/ui/music-view.js', '/js/ui/music-bar.js', '/js/lib/songs.js', '/js/lib/run-phase.js', '/board.css', '/js/ui/project-board.js', '/js/ui/section-recent.js', '/js/lib/board.js', '/js/ui/layers.js', '/js/ui/focus.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
+  '/shell.css', '/js/ui/shell.js', '/js/lib/sections.js', '/music.css', '/js/ui/music-view.js', '/js/ui/music-bar.js', '/js/lib/songs.js', '/js/lib/run-phase.js', '/board.css', '/notion.css', '/js/ui/notion-lists.js', '/js/lib/notion-rows.js', '/js/ui/project-board.js', '/js/ui/section-recent.js', '/js/lib/board.js', '/js/ui/layers.js', '/js/ui/focus.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
   '/js/main.js', '/js/api.js', '/js/comfy-client.js', '/js/job-queue.js',
   '/js/lib/workflow-detect.js', '/js/lib/workflow-inject.js', '/js/lib/aspect.js', '/js/lib/resolution.js', '/js/lib/seed.js',
   '/js/native.js',
   '/js/lib/presets.js', '/js/lib/preset-about.js', '/js/lib/outputs.js', '/js/lib/legacy-presets.js', '/js/lib/preset-choice.js',
   '/js/lib/run-lock.js', '/js/ui/form-lock.js', '/js/lib/conn-banner.js', '/js/lib/setting-info.js', '/js/ui/info-tip.js', '/js/ui/viewport.js', '/js/ui/node-view.js', '/js/lib/memory-options.js', '/js/lib/mask-paint.js', '/js/ui/mask-editor.js', '/js/ui/corner-editor.js',
-  '/js/lib/thumb-cache.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js', '/js/lib/touch-pivot.js',
+  '/js/lib/thumb-cache.js', '/js/lib/pc.js', '/js/lib/keep-files.js', '/js/ui/model-thumbs.js', '/js/lib/glb.js', '/js/lib/touch-pivot.js',
   '/js/ui/workflow-picker.js', '/js/ui/file-inputs.js', '/js/ui/drive-folder.js', '/js/lib/history-filter.js', '/js/ui/action-menu.js',
   '/js/ui/dropdown.js', '/js/ui/save-preset.js', '/js/ui/import-sheet.js', '/js/lib/recorder.js',
   '/js/ui/overlay.js', '/js/ui/model-viewer.js', '/js/ui/audio-player.js', '/js/ui/video-player.js', '/js/ui/file-sheet.js', '/js/ui/output-picker.js', '/js/ui/preset-chooser.js',
@@ -43,7 +48,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== POSTERS && k !== MODELS && k !== EDITOR_MEDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== POSTERS && k !== MODELS && k !== EDITOR_MEDIA && k !== DATA && k !== KEPT).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -55,6 +60,14 @@ self.addEventListener('fetch', (e) => {
   // through the service worker hanging at 100%, so the browser fetches it itself.
   if (url.pathname === '/api/poster' && url.searchParams.has('v')) { e.respondWith(poster(e.request)); return; }
   if (url.pathname === '/api/model' && url.searchParams.has('v')) { e.respondWith(keep(e.request, MODELS, 'X-Model-Cache', MODEL_MAX)); return; }
+  if (url.pathname === '/kept') { e.respondWith(keptFile(e.request, url)); return; }
+  if (url.pathname === '/api/cover' && url.searchParams.get('v')) { e.respondWith(fetch(e.request).then((r) => (gone(r) ? Promise.reject(new Error('away')) : r)).catch(async (err) => (await keptCopy(url)) || Promise.reject(err))); return; }
+  if (LISTS.test(url.pathname)) {
+    // ?live=1 (lib/pc.js): is the PC there? An answer ends the time the kept copies answer.
+    if (url.searchParams.has('live')) e.respondWith(fetch(e.request).then((r) => { if (!gone(r)) { awayUntil = 0; if (stick.src === 'cache') stick.src = ''; } return r; }));
+    else e.respondWith(list(e, url));
+    return;
+  }
   if (/^\/(api|comfy|share|download)(\/|$)/.test(url.pathname)) return;
   if (url.pathname.startsWith('/vendor/')) {
     e.respondWith(caches.open(VERSION).then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
@@ -92,7 +105,8 @@ function networkFirst(req, { fallback = null, store = null, wait = NET_WAIT_MS }
   if (mode === 'cache') {
     return cached().then((hit) => { if (hit) return hit; return fetch(req).then((r) => { try { store?.(r); } catch { /* keep the answer */ } return r; }); });
   }
-  const net = fetch(req).then((r) => { try { store?.(r); } catch { /* keep the answer */ } return r; });
+  // Tailscale answers 502 by itself while the app on the PC is not running: that is no answer (COMFY-630)
+  const net = fetch(req).then((r) => { if (gone(r)) throw new Error('away'); try { store?.(r); } catch { /* keep the answer */ } return r; });
   if (mode === 'net') return net.catch(async (e) => (await cached()) || Promise.reject(e));
   const slow = new Promise((resolve) => setTimeout(() => resolve(null), wait));
   return Promise.race([net.catch(() => null), slow]).then(async (r) => {
@@ -101,6 +115,61 @@ function networkFirst(req, { fallback = null, store = null, wait = NET_WAIT_MS }
     if (hit) { mark('cache'); return hit; }
     return net;
   });
+}
+
+/** No answer from the app on the PC, but one from the way there (Tailscale serve: 502 with no JSON). */
+const gone = (r) => r.status >= 502 && r.status <= 504 && !/json/.test(r.headers.get('content-type') || '');
+
+/**
+ * COMFY-630: a list of the app's server: the PC's answer, and a copy of it for when the PC is away.
+ * After LIST_WAIT_MS without an answer the PC is asked something small: only when that gets no answer
+ * either is it away (a slow list is not). For the next AWAY_MS the kept copies answer at once.
+ */
+const LIST_WAIT_MS = 3000, AWAY_MS = 20000;
+let awayUntil = 0;
+async function list(e, url) {
+  url.searchParams.delete('fresh');
+  const key = url.pathname + url.search, cache = await caches.open(DATA);
+  const net = fetch(e.request).then(async (r) => {
+    if (gone(r)) throw new Error('away');
+    awayUntil = 0;
+    if (r.ok && /json/.test(r.headers.get('content-type') || '')) await cache.put(key, r.clone()).catch(() => {});
+    return r;
+  });
+  e.waitUntil(net.then(() => {}, () => {}));
+  const kept = async () => {
+    const hit = await cache.match(key);
+    if (!hit) return null;
+    const head = new Headers(hit.headers); head.set('X-Kept', '1');
+    return new Response(hit.body, { status: 200, headers: head });
+  };
+  if (Date.now() < awayUntil || stuck() === 'cache') { const hit = await kept(); if (hit) return hit; }
+  const first = await Promise.race([net.catch(() => 'away'), new Promise((r) => setTimeout(() => r('slow'), LIST_WAIT_MS))]);
+  if (first === 'slow' && await answers()) return net;
+  if (first !== 'slow' && first !== 'away') return first;
+  const hit = await kept();
+  if (!hit) return net;
+  awayUntil = Date.now() + AWAY_MS;
+  return hit;
+}
+async function answers() {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 3000);
+  try { const r = await fetch('/api/config?live=1', { cache: 'no-store', signal: stop.signal }); return !gone(r); } catch { return false; } finally { clearTimeout(t); }
+}
+const keptCopy = async (url) => (await caches.open(KEPT)).match(url.pathname + url.search);
+
+/** /kept?<the /comfy/view query>: a whole result kept on this device, in parts for video and sound. */
+async function keptFile(req, url) {
+  const hit = await (await caches.open(KEPT)).match(`/comfy/view${url.search}`);
+  if (!hit) return new Response('', { status: 404, headers: { 'X-Kept': 'none' } });
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+  if (!range || (!range[1] && !range[2])) { const head = new Headers(hit.headers); head.set('Accept-Ranges', 'bytes'); return new Response(hit.body, { status: 200, headers: head }); }
+  const blob = await hit.blob(), size = blob.size;
+  const from = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+  const to = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+  if (from > to) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  const type = hit.headers.get('content-type') || 'application/octet-stream';
+  return new Response(blob.slice(from, to + 1, type), { status: 206, headers: { 'Content-Type': type, 'Content-Length': String(to - from + 1), 'Content-Range': `bytes ${from}-${to}/${size}`, 'Accept-Ranges': 'bytes' } });
 }
 
 const poster = (req) => keep(req, POSTERS, 'X-Poster-Cache', POSTER_MAX);
@@ -112,7 +181,8 @@ async function keep(req, name, flag, max) {
   // Batch 43: posters / models are sent immutable for a year, so the browser's own HTTP cache could
   // answer with one fetched before this device became a Kid mode device: the PC is always asked
   // (a revalidation), so its Kid mode check runs. Only misses of this cache get here.
-  const r = await fetch(req, { cache: 'no-cache' });
+  // COMFY-630: the PC away -> the copy the page kept (on a kid device the only one)
+  const r = await fetch(req, { cache: 'no-cache' }).then((x) => { if (gone(x)) throw new Error('away'); return x; }).catch(async (err) => (await keptCopy(new URL(req.url))) || Promise.reject(err));
   if (r.ok && r.status === 200 && r.headers.get(flag) === '1') {
     await cache.put(req, r.clone());
     trim(cache, max);

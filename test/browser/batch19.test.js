@@ -45,9 +45,9 @@ after(async () => { await browser?.close(); await s?.close(); });
 test('1-2. Settings: General and Claude are grouped cards with matching headings; no focus ring on the switches', async () => {
   await page.$eval('#btn-settings', (b) => b.click());
   await page.waitForSelector('.settings-sheet .st-group');
-  assert.equal(await page.$$eval('.settings-sheet .st-group:not(.kid-card)', (g) => g.length), 3); // batch 44: + Audio (cover art)
+  assert.equal(await page.$$eval('.settings-sheet .st-group:not(.kid-card)', (g) => g.length), 5);
   const heads = await page.$$eval('.st-group:not(.kid-card) > .st-section', (hs) => hs.map((x) => { const c = getComputedStyle(x); return [x.textContent.trim(), c.fontSize, c.fontWeight, c.color]; }));
-  assert.deepEqual(heads.map((x) => x[0]), ['General', 'Audio', 'Claude']);
+  assert.deepEqual(heads.map((x) => x[0]), ['General', 'Audio', 'Claude', 'NNotion', 'Keep on this device']);
   for (const x of heads.slice(1)) assert.deepEqual(x.slice(1), heads[0].slice(1), 'same size, boldness and brightness');
   assert.ok(parseFloat(heads[0][1]) >= 16, 'bigger section headings');
   await page.click('label.st-switch:has(#st-reset)');

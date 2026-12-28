@@ -68,7 +68,7 @@ export async function clearThumbs() {
 }
 
 /** Media caches a Kid mode device must not keep from before (sw.js: posters, 3D light copies; the editor's clips). */
-export const KID_CACHES = ['posters-v1', 'models-v1', 'editor-media-v1'];
+export const KID_CACHES = ['posters-v1', 'models-v1', 'editor-media-v1', 'data-v1', 'kept-v1']; // COMFY-630: the lists and files kept for when the PC is away
 
 /**
  * Batch 43: a device that turns into a Kid mode device forgets every picture it kept from before:

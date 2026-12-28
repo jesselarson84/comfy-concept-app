@@ -4,6 +4,7 @@
 // the waveform is drawn from the decoded file (Web Audio decodeAudioData).
 import { h, toast } from './dom.js';
 import { viewUrl, posterUrl } from '../comfy-client.js';
+import { pc } from '../lib/pc.js';
 import * as api from '../api.js';
 import { Overlay, overlayTop } from './overlay.js';
 import { fileMoreButton, ActionMenu } from './action-menu.js';
@@ -62,7 +63,7 @@ export class AudioPlayer {
     this.swipe = swipeNav({ root: this.ov.root, surface: this.ov.root, visual: this.body, ignore: (t) => !!t.closest?.('.ap-wave-wrap, input, button, .ov-top, .nav-arrow') });
     const a = this.audio;
     // Batch 40: an unplayable file says so (like the video player) instead of sitting at 0:00.
-    a.addEventListener('error', () => { if (a.getAttribute('src')) { this.err.hidden = false; this.playBtn.disabled = true; } });
+    a.addEventListener('error', () => { if (a.getAttribute('src')) { this.err.textContent = pc.away ? 'The full recording is on the PC' : 'This audio cannot be played here'; this.err.hidden = false; this.playBtn.disabled = true; } });
     a.addEventListener('loadedmetadata', () => { this.err.hidden = true; this.playBtn.disabled = false; this.#paint(); });
     a.addEventListener('durationchange', () => this.#paint());
     a.addEventListener('timeupdate', () => this.#paint());
