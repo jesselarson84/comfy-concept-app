@@ -152,7 +152,8 @@ test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers,
   await resetClaude();
   await page.click('.claude-fab');
   await page.waitForSelector('.claude-sheet[data-mode="chat"]');
-  assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Create', 'the screen label');
+  assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Image Create', 'the screen label: section and page');
+  assert.equal(await page.getAttribute('.claude-sheet [data-act="chat-screen"]', 'data-sec'), 'image', 'in the section\'s colour');
   assert.equal(await page.locator('.claude-sheet .cl-seg').count(), 0, 'no model switch');
   assert.equal(await page.locator('.claude-sheet .cl-pill [data-act="talk"]').count(), 1, 'the mic');
   await page.fill('.claude-sheet .cl-input', 'QUESTION what does guidance do?');
@@ -162,7 +163,7 @@ test('the Claude button (batch 19: a chat; batch 31: knows the screen): answers,
   const req = (await claudeReqs())[0].body;
   assert.equal(req.model, 'claude-opus-5-6');
   assert.deepEqual(req.tools.map((t) => t.name), ['get_form', 'list_presets', 'get_preset', 'search_history', 'view_picture', 'set_form', 'set_preset_settings', 'load_pictures', 'add_variations', 'get_preset_graph', 'node_info', 'propose_graph']);
-  assert.match(JSON.stringify(req.messages.at(-1)), /\[Screen: Create\]/);
+  assert.match(JSON.stringify(req.messages.at(-1)), /\[Screen: Image Create\]/);
   assert.match(await page.textContent('.claude-sheet .cl-said .cl-cost'), /Opus 5\.6 · /);
   await shot('chat');
   // a second question in the same chat
@@ -208,7 +209,7 @@ test('viewer: ⋮ Ask Claude about this opens the same chat with the picture; a 
   await chatSend('Fix this result: the hands look melted and the armor is way too clean');
   await page.waitForSelector('.claude-sheet .cl-changed', { timeout: 10000 });
   await page.waitForSelector('.viewer', { state: 'hidden' });
-  assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Create', 'the chat follows to the form');
+  assert.equal(await page.textContent('.claude-sheet [data-act="chat-screen"]'), 'Image Create', 'the chat follows to the form');
   const req = (await claudeReqs())[0].body;
   assert.equal(req.model, 'claude-opus-5-6');
   const img = req.messages.at(-1).content.find((c) => c.type === 'image');

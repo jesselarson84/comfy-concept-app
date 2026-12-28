@@ -592,7 +592,7 @@ After a song or voice clip is made, the PC makes a square cover for it. Nothing 
 
 **Done when** a new song in Files shows a cover on its tile and in the player, and the downloaded .mp3 shows the cover in a music player. Settings > Audio > *Cover new audio automatically* turns it off. *Cover older audio too* (on by default) also makes covers for the audio made before, newest first, one at a time while the graphics card is free; turn it off if you do not want the PC to work through a large library.
 
-**Music pages:** nothing to install. Song lengths are read with `ffprobe` (it comes with the ffmpeg the app already uses); play counts and lengths are kept in `data/music.json` (git-ignored, made on first use). Without ffprobe a song shows the length its preset was asked for until it has been played once. **Project board and hand-offs:** nothing to install; they use the History entries the PC already keeps. "Make music for it" needs a song preset with a length (ACE-Step or Stable Audio 3 Music) to be installed. The app shell is `shell-v126`, so open the app once online to update.
+**Music pages:** nothing to install. Song lengths are read with `ffprobe` (it comes with the ffmpeg the app already uses); play counts and lengths are kept in `data/music.json` (git-ignored, made on first use). Without ffprobe a song shows the length its preset was asked for until it has been played once. **Project board and hand-offs:** nothing to install; they use the History entries the PC already keeps. "Make music for it" needs a song preset with a length (ACE-Step or Stable Audio 3 Music) to be installed. The app shell is `shell-v127`, so open the app once online to update.
 
 ## 3D builds (Blender)
 

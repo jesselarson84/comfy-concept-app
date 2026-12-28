@@ -628,12 +628,15 @@ function shellStatus() {
   if (config && config.comfyReachable === false && !comfy.connected) return { text: 'The PC is not answering', tone: 'off' };
   return { text: 'PC ready', tone: '' };
 }
+let followChat = null; // set once the Claude panel exists
 function paintShell() {
   if (!shell) return;
   const p = getCurrentProject();
   shell.paint({ section, page: activePage(), project: p ? { name: projectLabel(p, getCurrentFolder()).split(' › ').at(-1) } : null,
     running: runningSections(queue.active.map((i) => ({ workflow: i.meta?.workflow })), workflows), status: shellStatus() });
   sectionRecent.show(section);
+  // An open Claude panel on a Create page follows a move to another section's Create page.
+  followChat?.();
 }
 /** Back to the form: close whichever full page is open. */
 async function goCreate() {
@@ -1541,6 +1544,7 @@ async function loadQwen() { try { await ask('qwen', async () => { qwenStatus = a
 // The prompt maker (the prompt's ⋮): Qwen, when Ollama has it. Batch 31: no Claude here.
 const claudeSheet = new ClaudeSheet({ defaultModel: () => 'qwen', engines: () => (qwenOn() ? ['qwen'] : []), icon: () => qwenIcon() });
 const chatSheet = new ChatSheet();
+followChat = () => { if (chatSheet.isOpen && !chatSheet.pending && chatSheet.screen?.id === 'create' && activePage() === 'create') { chatSheet.screen = { ...chatSheet.screen, ...createScreen() }; chatSheet.view?.paintScreen(); } };
 // The Ask Claude button, while Use Claude is on. It no longer floats over the
 // screen: it sits in the top bar of whatever is in front (the app's top bar,
 // the picture viewer's, a player's or editor's), so it never covers
@@ -1679,14 +1683,21 @@ function editScreen() {
       'You can explain and advise; you cannot change the edit.'].join('\n'),
   };
 }
-function createScreen() { return { id: 'create', label: 'Create', context: '' }; }
+/** Which section a screen belongs to: the Claude panel names it ("3D Create") and wears its colour. */
+const secNow = () => document.body.dataset.sec || 'image';
+const inSection = (sc, key, name = sc.label) => ({ ...sc, sec: key, label: name });
+function createScreen() { const key = secNow(); return { id: 'create', sec: key, label: `${sectionByKey(key).label} Create`, context: '' }; }
+function listenScreen() { return { id: 'listen', sec: 'music', label: 'Music Listen', context: 'Music > Listen is open: the songs made in the app, by project, with the player at the bottom. You can explain and advise; you cannot change what is on this page.' }; }
+function boardScreen() { return { id: 'board', label: 'Project board', context: 'The project board is open: the pictures, clips, 3D models and songs of the project the user works in, and what was made from what. You can explain and advise; you cannot change what is on this page.' }; }
 /** The screen showing now (the top one wins). */
 async function currentScreen() {
   if (settingsSheet.isOpen) return settingsScreen();
   if (!viewer.root.hidden) return viewerScreen(viewer.current());
-  if (loraManager.on) return loraScreen();
-  if (builds3d.on) return builds3d.screen();
-  if (editsView.on) return editScreen();
+  if (loraManager.on) { const sc = loraScreen(); return inSection(sc, 'image', `Image ${sc.label}`); }
+  if (builds3d.on) return inSection(builds3d.screen(), 'd3');
+  if (editsView.on) return inSection(editScreen(), 'video');
+  if (musicView.on) return listenScreen();
+  if (projectBoard.on) return boardScreen();
   if (historyView.on) return filesScreen();
   if (nodeView.on) return nodeScreen();
   return createScreen();
@@ -2307,5 +2318,5 @@ async function start() {
 }
 start();
 // For tests and poking around from DevTools.
-window.conceptApp = { nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
+window.conceptApp = { currentScreen, nodesBtn, openFiles, openBoard, projectBoard, handOff, get handoff() { return handoff; }, goSection, goPage, musicView, musicBar, openMusic, get section() { return section; }, sectionOf: (id) => sectionOfPreset(workflows.find((w) => w.id === id)), loraManager, builds3d, savePreset, maskSlot, cornerSlot, modelThumbs, historyView, isLegacyPreset, choosePreset, comfy, queue, panel, refs, fileInputs, viewer, picker, selectPreset, loadWorkflows,
   lock, resume, connBanner, launchOverlay, qwen: { get status() { return qwenStatus; }, variations: qwenVariations, change: changeSheet, autoCheck, pickBestTake, bestTake, reroll, promptFromPhoto, get fromPhoto() { return fromPhoto; }, loadQwen }, claude: { get status() { return claudeStatus; }, sheet: claudeSheet, chat: chatSheet, bar: claudeBar, saveSheet: saveClaudeGraph, fab: claudeFab, settingsSheet, variationsSheet, applyClaude, loadClaude }, promptEditor, nodeView, modelViewer, audioPlayer, videoPlayer, fileSheet, outputPicker, presetChooser, importSheet, openFile, useAsReference, saveToDrive, referencePresets, get workflows() { return workflows; }, get current() { return current; } };

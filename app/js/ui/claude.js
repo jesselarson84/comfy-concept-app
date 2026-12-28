@@ -294,6 +294,7 @@ export class ChatSheet extends Sheet {
     const paintScreen = () => {
       const sc = this.screen;
       label.textContent = sc.label;
+      if (sc.sec) label.dataset.sec = sc.sec; else delete label.dataset.sec;
       const pics = sc.pictures || [];
       const sent = pics.slice(0, maxPictures);
       if (sel >= pics.length) sel = 0;

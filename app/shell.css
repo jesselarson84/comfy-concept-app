@@ -110,3 +110,6 @@ body.shell-wide .picker-pop { left: calc(var(--rail) + var(--sal) + 8px); }
 
 /* Files belongs to no section: no section pages beside it. */
 body.files-page .pages { display: none; }
+/* The Claude panel's "what it is looking at" label wears the colour of the section it is in. */
+.cl-screen[data-sec] { color: color-mix(in srgb, var(--k) 45%, #fff); background: color-mix(in srgb, var(--k) 20%, var(--c-card)); border-color: color-mix(in srgb, var(--k) 60%, transparent); }
+.cl-screen[data-sec="image"] { --k: #0b8ce9; } .cl-screen[data-sec="video"] { --k: #9b7bff; } .cl-screen[data-sec="music"] { --k: #ff6b4a; } .cl-screen[data-sec="d3"] { --k: #3fcf6f; }

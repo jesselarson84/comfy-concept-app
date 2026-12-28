@@ -184,4 +184,21 @@ test('phone: the board fits, the use panel is a sheet that Back closes, Files le
   await phone.close();
 });
 
+test('the Claude panel names the section and page it looks at, in the section colour, and follows to another Create page', async () => {
+  await app(() => window.conceptApp.projectBoard.close?.(true));
+  await app(() => window.conceptApp.goSection('d3'));
+  const sc = async () => app(async () => { const s = await window.conceptApp.currentScreen(); return [s.label, s.sec || null]; });
+  assert.deepEqual(await sc(), ['3D Create', 'd3']);
+  await app(() => window.conceptApp.goSection('music'));
+  assert.deepEqual(await sc(), ['Music Create', 'music']);
+  await page.click('#nav-listen');
+  assert.deepEqual(await sc(), ['Music Listen', 'music']);
+  await page.click('#proj-card');
+  assert.deepEqual(await sc(), ['Project board', null]);
+  await page.click('#sec-video'); await page.click('#nav-editor');
+  await page.waitForFunction(() => document.body.classList.contains('edit-on'));
+  assert.deepEqual(await sc(), ['Video edits', 'video']);
+  await page.click('#sec-image');
+});
+
 test('no errors on the way', () => { assert.deepEqual(errors, []); });
