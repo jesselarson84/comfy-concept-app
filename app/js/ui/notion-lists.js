@@ -299,7 +299,7 @@ export class NotionLists {
     const busyWriting = !!this.writing && r.on && !!r.needs;
     const text = busyWriting && !r.what ? `${this.data.writerName} is writing this…` : !r.what ? 'No description in Notion' : r.what;
     const warn = r.on && !!r.problem && !busyWriting;
-    const chips = r.kind === 'none' ? h('span.ch', {}, h('span.muted', {}, 'Left out')) : h('span.ch', {}, ...r.plan.flatMap((s, i) => { const w = this.flow(s.preset), [c, si] = look(w); return [i ? icon('chevron-right') : null, h(`span.cp.k-${c}`, {}, icon(si), shortName(w))]; }));
+    const chips = r.kind === 'none' ? h('span.ch', {}, h('span.muted', {}, 'Left out')) : h('span.ch', {}, ...r.plan.flatMap((s, i) => { const w = this.flow(s.preset), [c, si] = w ? look(w) : [k, ic]; return [i ? icon('chevron-right') : null, h(`span.cp.k-${c}`, {}, icon(si), shortName(w))]; }));
     const el = h(`div.nr${r.on ? '' : '.off'}${warn ? '.warn' : ''}${this.sideRow === r.id ? '.sel' : ''}`, { dataset: { row: r.id }, onclick: () => this.openRow(r.id) }, ck,
       src ? h('img.pic', { src, alt: '', loading: 'lazy' }) : h(`span.pic.k-${k}`, {}, icon(ic)),
       h('button.m', { type: 'button', 'aria-label': `Change ${r.name}` }, h('b', {}, r.name, ...flags), h(`small${warn ? '.w' : ''}`, {}, warn && r.what ? r.problem : text)),
