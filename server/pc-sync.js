@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { splitOutputs } from '../app/js/lib/outputs.js';
-import { finishingNodes, isFinishing } from '../app/js/lib/run-phase.js';
+import { finishingNodes, isFinishing, wholeRun } from '../app/js/lib/run-phase.js';
 import { JsonStore } from './json-store.js';
 import { MARK } from './scheduler.js';
 
@@ -136,6 +136,7 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
    * { value, max, fraction, node, nodesDone, nodesTotal, finishing } or null (add-on not installed /
    * ComfyUI not restarted since: the card then shows the time only).
    */
+  let reached = { id: null, fraction: 0 };
   async function progressOf(id, graph) {
     let p;
     try { const r = await fetchImpl(`${getComfyUrl()}/concept/progress`, { signal: AbortSignal.timeout(3000) }); if (!r.ok) return null; p = await r.json(); } catch { return null; }
@@ -146,7 +147,10 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
     // COMFY-623: after the last sampler (a song's decode takes minutes) nothing reports a percentage any more.
     const last = finishingNodes(graph);
     const finishing = (step === null || step >= 1) && isFinishing(p.node, last, step ?? 0);
-    const fraction = finishing ? 1 : step ?? (last.length ? 0 : nodesDone / nodesTotal);
+    // Between two nodes that count (a model being loaded) the last percentage stays; it never goes back to 0.
+    if (reached.id !== id) reached = { id, fraction: 0 };
+    const fraction = finishing ? 1 : wholeRun(graph)(p.node, step) ?? (last.length ? reached.fraction : nodesDone / nodesTotal);
+    if (!finishing) reached.fraction = fraction;
     return { value: p.value || 0, max: p.max || 0, node: p.node || null, nodesDone, nodesTotal, fraction, finishing };
   }
 

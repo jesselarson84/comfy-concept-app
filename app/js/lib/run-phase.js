@@ -30,3 +30,21 @@ export function finishingNodes(graph) {
 
 /** node: the one that runs now; ids: finishingNodes(graph); progress: 0..1 of the last step count. */
 export const isFinishing = (node, ids, progress = 0) => !!node && (ids?.length ? ids.includes(String(node)) : progress >= 1);
+
+// An ACE-Step song is made in two stages that each count 0 to 100%: the text node writes the song, then the
+// sampler renders the sound. Shown as one bar: writing took about 3/4 of the time of a 60 s song on the PC.
+const WRITER = /^TextEncodeAceStepAudio/;
+const WRITE_SHARE = 0.75;
+
+/** (node, step 0..1) -> the percentage of the whole run, 0..1; null for a node that says nothing about it. */
+export function wholeRun(graph) {
+  const nodes = graph && typeof graph === 'object' ? graph : {};
+  const of = (re) => Object.keys(nodes).filter((id) => re.test(nodes[id]?.class_type || ''));
+  const samplers = of(SAMPLER), writers = of(WRITER).filter((id) => nodes[id].inputs?.generate_audio_codes !== false);
+  if (!samplers.length || !writers.length) return (node, step) => step;
+  return (node, step) => {
+    if (step === null || step === undefined) return null;
+    if (writers.includes(String(node))) return step * WRITE_SHARE;
+    return samplers.includes(String(node)) ? WRITE_SHARE + step * (1 - WRITE_SHARE) : null;
+  };
+}

@@ -12,7 +12,7 @@
 // -----------------------------------------------------------------------------
 import { addHistory, patchHistory } from './api.js';
 import { splitOutputs, stampOutputs } from './lib/outputs.js';
-import { finishingNodes, isFinishing } from './lib/run-phase.js';
+import { finishingNodes, isFinishing, wholeRun } from './lib/run-phase.js';
 
 // The active run is kept in localStorage (batch 3), so if Android drops the page
 // while the app is in the background, the results are caught up from /history
@@ -67,8 +67,9 @@ export class JobQueue extends EventTarget {
     c.addEventListener('progress', (e) => {
       const it = job(e.detail); if (!it || ['done', 'error', 'cancelled'].includes(it.status)) return; // never revive a finished job
       it.status = 'running';
-      it.progress = e.detail.max ? e.detail.value / e.detail.max : 0;
-      it.finishing = it.progress >= 1 && isFinishing(e.detail.node, it.last, it.progress);
+      const step = e.detail.max ? e.detail.value / e.detail.max : 0;
+      if (!it.polled) it.progress = (it.whole ? it.whole(e.detail.node, step) : step) ?? it.progress; // polled: the server already tells the whole run's
+      it.finishing = step >= 1 && isFinishing(e.detail.node, it.last, step);
       this.#changed(it);
     });
     // The next node starts: one that comes after every sampler means the percentage is over.
@@ -193,7 +194,7 @@ export class JobQueue extends EventTarget {
   async submit(jobs) {
     const created = jobs.map(({ workflow, meta }) => ({
       key: 'j' + Math.random().toString(36).slice(2, 10), promptId: null, status: 'submitting', progress: 0,
-      image: null, extraImages: [], files: [], meta, historyId: null, favorite: false, error: null, workflow, last: finishingNodes(workflow), at: Date.now(),
+      image: null, extraImages: [], files: [], meta, historyId: null, favorite: false, error: null, workflow, last: finishingNodes(workflow), whole: wholeRun(workflow), at: Date.now(),
     }));
     this.items.push(...created);
     this.lastRun = created; // set before the first await: main.js locks Run on these
@@ -255,7 +256,7 @@ export class JobQueue extends EventTarget {
   progressOf(promptId, fraction, finishing = false) {
     const it = this.byPrompt.get(promptId);
     if (!it?.restored || !['queued', 'running'].includes(it.status)) return;
-    it.status = 'running'; it.progress = Math.max(0, Math.min(1, fraction)); it.finishing = finishing;
+    it.status = 'running'; it.progress = Math.max(0, Math.min(1, fraction)); it.finishing = finishing; it.polled = true;
     this.#changed(it);
   }
   /** COMFY-624: stop runs of another device: jobs = [{ promptId, state: 'running' | 'queued' }]. The queued ones go first,
