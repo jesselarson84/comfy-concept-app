@@ -215,7 +215,7 @@ test('kid devices cannot cancel other devices\' runs, however they ask; their ow
 test('an ACE-Step song is one bar from 0 to 100%, on the device that made it and on the others', async () => {
   const g = { 3: { class_type: 'KSampler', inputs: { a: ['94', 0] } }, 94: { class_type: 'TextEncodeAceStepAudio1.5', inputs: { generate_audio_codes: true } }, 18: { class_type: 'VAEDecodeAudio', inputs: { samples: ['3', 0] } } };
   const w = wholeRun(g);
-  assert.deepEqual([w('94', 0), w('94', 1), w('3', 0), w('3', 1), w('7', 0.5), w('3', null)], [0, 0.75, 0.75, 1, null, null]);
+  assert.deepEqual([w('94', 0), w('94', 1), w('3', 0), w('3', 1), w('7', 0.5), w('3', null)], [0, 0.8, 0.8, 1, null, null]);
   assert.equal(wholeRun({ ...g, 94: { class_type: g[94].class_type, inputs: { generate_audio_codes: false } } })('3', 0.5), 0.5, 'no writing stage: the sampler is all');
   assert.equal(wholeRun(GRAPH)('2', 0.5), 0.5);
   // what the server tells: the steps of the real run, the model load between the stages included
@@ -224,5 +224,5 @@ test('an ACE-Step song is one bar from 0 to 100%, on the device that made it and
   const s = createPcSync({ history, dataDir: tmp(), getComfyUrl: () => 'http://x', fetchImpl: async (u) => new Response(JSON.stringify(/progress/.test(u) ? prog : { queue_running: [[0, 'run', g, {}, []]], queue_pending: [] })) });
   const seen = [];
   for (const [node, value, max] of [['94', 0, 300], ['94', 150, 300], ['94', 300, 300], ['104', 0, 0], ['3', 0, 60], ['3', 30, 60], ['18', 0, 0]]) { prog = { prompt_id: 'run', node, value, max, nodes_done: 1 }; const j = (await s.now()).jobs[0]; seen.push([j.progress, j.finishing]); }
-  assert.deepEqual(seen, [[0, false], [0.375, false], [0.75, false], [0.75, false], [0.75, false], [0.875, false], [1, true]]);
+  assert.deepEqual(seen, [[0, false], [0.4, false], [0.8, false], [0.8, false], [0.8, false], [0.9, false], [1, true]]);
 });
