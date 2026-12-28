@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is part of the shell, so a kept
 // 3D model also opens while the PC is away.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v135'; // A kept 3D model opens while the PC is away: the 3D viewer's libraries are part of the shell
+const VERSION = 'shell-v136'; // The big song player: the bar's own song, new look (COMFY-633, 634)
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -25,7 +25,7 @@ const DATA = 'data-v1', KEPT = 'kept-v1';
 const LISTS = /^\/api\/(config|workflows|history|projects|projects\/folders|folders|editor\/edits|kidsafe|claude|qwen|schedule|loras|loras\/prefs|tagger|cover\/status|memory\/settings|lora-builds|builds3d|notion|train)$/;
 const SHELL = [
   '/', '/index.html', '/styles.css', '/icons.css', '/editor.css', '/editor-icons.css',
-  '/shell.css', '/js/ui/shell.js', '/js/lib/sections.js', '/music.css', '/js/ui/music-view.js', '/js/ui/music-bar.js', '/js/lib/songs.js', '/js/lib/run-phase.js', '/board.css', '/notion.css', '/js/ui/notion-lists.js', '/js/lib/notion-rows.js', '/js/ui/project-board.js', '/js/ui/section-recent.js', '/js/lib/board.js', '/js/ui/layers.js', '/js/ui/focus.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
+  '/shell.css', '/js/ui/shell.js', '/js/lib/sections.js', '/music.css', '/js/ui/music-view.js', '/js/ui/music-bar.js', '/js/lib/songs.js', '/js/lib/cover-colors.js', '/js/lib/run-phase.js', '/board.css', '/notion.css', '/js/ui/notion-lists.js', '/js/lib/notion-rows.js', '/js/ui/project-board.js', '/js/ui/section-recent.js', '/js/lib/board.js', '/js/ui/layers.js', '/js/ui/focus.js', '/js/lib/markdown.js', '/js/lib/real-tap.js', '/js/ui/editor/aspect-picker.js', '/js/lib/edit-model.js', '/js/ui/editor/edits-view.js', '/js/ui/editor/editor.js', '/js/ui/editor/editor-api.js', '/js/ui/editor/media-store.js', '/js/ui/editor/stage.js', '/js/ui/editor/timeline.js', '/js/ui/editor/title-draw.js', '/fonts/inter-latin-normal.woff2', '/manifest.webmanifest',
   '/js/main.js', '/js/api.js', '/js/comfy-client.js', '/js/job-queue.js',
   '/js/lib/workflow-detect.js', '/js/lib/workflow-inject.js', '/js/lib/aspect.js', '/js/lib/resolution.js', '/js/lib/seed.js',
   '/js/native.js',

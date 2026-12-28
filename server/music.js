@@ -21,6 +21,7 @@ const execP = (cmd, args, timeout = 20000) => new Promise((resolve, reject) => e
 const MAX_SONG = 6 * 3600; // seconds: anything longer is not a length a device may report
 
 export const songKey = (ref) => `${ref?.subfolder || ''}/${ref?.filename || ''}`;
+const WORDS_MAX = 5000; // the lyrics inside a file, as the player shows them
 
 export function createMusic({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async () => null, copyOf = () => null, log = () => {}, run = execP, parallel = 3 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -56,15 +57,17 @@ export function createMusic({ dataDir, ffmpeg = 'ffmpeg', outputDirOf = async ()
         const low = Object.fromEntries(Object.entries(o.format?.tags || {}).map(([k, v]) => [k.toLowerCase(), v]));
         const x = low.prompt ? textsFromPrompt(low.prompt) : {};
         const cut = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
-        const tags = cut(x.tags || x.prompt || x.caption || x.style || x.description, 400), lyrics = cut(x.lyrics || x.text, 400);
-        if (Number.isFinite(sec) && sec > 0 && sec < MAX_SONG) { store.data.dur[key] = { sec: Math.round(sec * 100) / 100, mtime: s.mtime, t: 1, ...(tags ? { tags } : {}), ...(lyrics ? { lyrics } : {}) }; dirty = true; } else failed.add(key);
+        const tags = cut(x.tags || x.prompt || x.caption || x.style || x.description, 400), lyrics = cut(x.lyrics || x.text, WORDS_MAX);
+        if (Number.isFinite(sec) && sec > 0 && sec < MAX_SONG) { store.data.dur[key] = { sec: Math.round(sec * 100) / 100, mtime: s.mtime, t: 2, ...(tags ? { tags } : {}), ...(lyrics ? { lyrics } : {}) }; dirty = true; } else failed.add(key);
       } catch { failed.add(key); }
     }
   }
+  /** Was this file read? Lyrics read before the player showed them (t: 1) were cut at 400 characters: those are read once more. */
+  const read = (d) => !!d?.t && !(d.t < 2 && d.lyrics?.length >= 400);
   /** Read the lengths of these songs in the background (the ones not known yet). */
   function kick(refs = []) {
     if (store.locked) return;
-    for (const ref of refs) { if (!ok(ref)) continue; const k = songKey(ref); if (!store.data.dur[k]?.t && !failed.has(k)) waiting.set(k, ref); }
+    for (const ref of refs) { if (!ok(ref)) continue; const k = songKey(ref); if (!read(store.data.dur[k]) && !failed.has(k)) waiting.set(k, ref); }
     if (!waiting.size || idle) return;
     idle = (async () => {
       const jobs = [];

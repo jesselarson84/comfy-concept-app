@@ -37,7 +37,7 @@ export class MusicView {
    * @param o.projects() -> [{ id, name }]   o.currentProject() -> id | null   o.labelOf(workflowId)
    * @param o.onChange(on)        the page opened or closed
    * @param o.onCreate()          "Create a song"
-   * @param o.hooks { canRetake(file, meta), onRetake, onOpen(song, list), onFavorite(meta) -> Promise, onRename(file, meta) -> Promise, onDelete(file, meta) -> Promise<boolean>,
+   * @param o.hooks { canRetake(file, meta), onRetake, onOpen(song, list, from), onFavorite(meta) -> Promise, onRename(file, meta) -> Promise, onDelete(file, meta) -> Promise<boolean>,
    *                  onMove(ids) -> Promise<boolean>, onSave(file), onShare(file), onEdit(file, meta) }
    */
   constructor(o = {}) {
@@ -136,10 +136,10 @@ export class MusicView {
     const home = homeOf(this.songs, this.projects?.() || [], { current: this.currentProject?.() || null });
     const out = [];
     if (home.cards.length) out.push(h('div.mv-cards', { dataset: { n: String(home.cards.length) } }, ...home.cards.map((pl) => this.#card(pl))));
-    if (home.jump.length) out.push(h('h3.mv-h', {}, 'Jump back in'), h('div.mv-jump', {}, ...home.jump.map(({ song, note }) => this.#tile(song, note, home.jump.map((j) => j.song)))));
+    if (home.jump.length) out.push(h('h3.mv-h', {}, 'Jump back in'), h('div.mv-jump', {}, ...home.jump.map(({ song, note }) => this.#tile(song, note, home.jump.map((j) => j.song), 'Jump back in'))));
     const col = (title, list, see) => h('section.mv-col', { dataset: { list: see.list + (see.sort ? `:${see.sort}` : '') } },
       h('div.mv-colhead', {}, h('h3.mv-h', {}, title), h('button.mv-see', { type: 'button', onclick: () => this.open({ page: 'library', ...see }) }, 'See all')),
-      list.length ? h('div.mv-short', {}, ...list.map((s) => this.#row(s, list, { short: true }))) : h('p.muted.mv-none', {}, see.none));
+      list.length ? h('div.mv-short', {}, ...list.map((s) => this.#row(s, list, { short: true, from: title }))) : h('p.muted.mv-none', {}, see.none));
     out.push(h('div.mv-cols', {},
       col('Newest', home.newest, { list: 'all', sort: 'new', none: '' }),
       col('Favorites', home.favorites, { list: 'fav', none: 'Tap the star on a song to keep it here.' }),
@@ -149,7 +149,7 @@ export class MusicView {
 
   #results() {
     const list = searchSongs(this.songs, this.q);
-    return [h('h3.mv-h', {}, `${countSongs(list.length)} found`), list.length ? h('div.mv-rows', {}, ...list.map((s, i) => this.#row(s, list, { n: i + 1 }))) : h('p.muted.mv-none', {}, 'Nothing matches. Try the name, a style or the model.')];
+    return [h('h3.mv-h', {}, `${countSongs(list.length)} found`), list.length ? h('div.mv-rows', {}, ...list.map((s, i) => this.#row(s, list, { n: i + 1, from: 'Search' }))) : h('p.muted.mv-none', {}, 'Nothing matches. Try the name, a style or the model.')];
   }
 
   /** A big card on the first view: tap = its playlist; the round button plays it. */
@@ -159,27 +159,27 @@ export class MusicView {
       pl.cover ? coverEl(pl.cover, 'lg', 'mv-card-art') : h('span.mv-card-art', {}, h('i.i.i-music', { 'aria-hidden': 'true' })),
       h('small.mv-card-n', {}, `${countSongs(pl.n)} · ${fmtTotal(pl.sec)}`),
       h('span.mv-card-t', {}, h('b', {}, pl.name), h('small', {}, pl.kind === 'Project' ? 'Project' : pl.note)),
-      h('button.mv-card-play', { type: 'button', 'aria-label': `Play ${pl.name}`, title: `Play ${pl.name}`, dataset: { act: 'play-list' }, onclick: (e) => { e.stopPropagation(); this.play(pl.songs, pl.songs[0]?.key, { shuffle: false }); } }, h('i.i.i-play', { 'aria-hidden': 'true' })));
+      h('button.mv-card-play', { type: 'button', 'aria-label': `Play ${pl.name}`, title: `Play ${pl.name}`, dataset: { act: 'play-list' }, onclick: (e) => { e.stopPropagation(); this.play(pl.songs, pl.songs[0]?.key, { shuffle: false, from: pl.name }); } }, h('i.i.i-play', { 'aria-hidden': 'true' })));
     return card;
   }
 
   /** A "Jump back in" tile. */
-  #tile(s, note, list) {
-    const tile = h('button.mv-tile', { type: 'button', dataset: { song: s.key }, onclick: () => this.play(list, s.key) }, coverEl(s), h('span.mv-tile-t', {}, h('b', {}, s.title), h('small', {}, note)));
-    onHold(tile, (at) => this.#menu(at, s, list));
+  #tile(s, note, list, from) {
+    const tile = h('button.mv-tile', { type: 'button', dataset: { song: s.key }, onclick: () => this.play(list, s.key, { from }) }, coverEl(s), h('span.mv-tile-t', {}, h('b', {}, s.title), h('small', {}, note)));
+    onHold(tile, (at) => this.#menu(at, s, list, from));
     return tile;
   }
 
   /** One song. short: the narrow rows of the first view (cover, name, prompt, length). n: its number in the list. */
-  #row(s, list, { short = false, n = 0 } = {}) {
+  #row(s, list, { short = false, n = 0, from = '' } = {}) {
     const meta = songMeta(s);
     const star = h(`button.mv-star${s.favorite ? '.on' : ''}`, { type: 'button', 'aria-label': s.favorite ? 'Remove from Favorites' : 'Favorite', 'aria-pressed': String(s.favorite), dataset: { act: 'star' },
       onclick: async (e) => { e.stopPropagation(); await this.favorite(s); } }, h(`i.i.${s.favorite ? 'i-star-fill' : 'i-star'}`, { 'aria-hidden': 'true' }));
-    const more = moreButton((e) => { e?.stopPropagation?.(); this.#menu(more, s, list); });
+    const more = moreButton((e) => { e?.stopPropagation?.(); this.#menu(more, s, list, from); });
     more.addEventListener('click', (e) => e.stopPropagation());
     const canRetake = !short && !!this.hooks?.canRetake?.(s.file, meta);
     const row = h(`div.mv-row${short ? '.short' : ''}`, { dataset: { song: s.key, id: s.id }, role: 'button', tabindex: 0, 'aria-label': `Play ${s.title}`,
-      onclick: () => this.play(list, s.key), onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) this.play(list, s.key); } },
+      onclick: () => this.play(list, s.key, { from }), onkeydown: (e) => { if (e.key === 'Enter' && e.target === row) this.play(list, s.key, { from }); } },
       short ? null : h('span.mv-n', {}, h('span', {}, String(n)), h('i.i.i-audio-lines', { 'aria-hidden': 'true' })),
       coverEl(s),
       h('span.mv-row-t', {},
@@ -189,7 +189,7 @@ export class MusicView {
       short ? null : star,
       h('span.mv-len', {}, s.dur ? fmtTime(s.dur) : ''),
       short ? null : more);
-    onHold(row, (at) => this.#menu(at, s, list));
+    onHold(row, (at) => this.#menu(at, s, list, from));
     return row;
   }
 
@@ -205,20 +205,20 @@ export class MusicView {
         h('h2', {}, pl.name),
         h('p', {}, `${countSongs(pl.n)} · ${fmtTotal(pl.sec)} · ${this.sort === 'plays' ? 'Most played first' : pl.note}`),
         h('div.mv-head-acts', {},
-          h('button.btn.primary.mv-play', { type: 'button', dataset: { act: 'play-all' }, disabled: !list.length, onclick: () => this.play(list, list[0]?.key, { shuffle: false }) }, h('i.i.i-play', { 'aria-hidden': 'true' }), h('span', {}, 'Play')),
-          h('button.mv-round', { type: 'button', 'aria-label': 'Shuffle play', title: 'Shuffle play', dataset: { act: 'shuffle-all' }, disabled: list.length < 2, onclick: () => this.play(list, list[Math.floor(Math.random() * list.length)]?.key, { shuffle: true }) }, h('i.i.i-shuffle', { 'aria-hidden': 'true' })),
+          h('button.btn.primary.mv-play', { type: 'button', dataset: { act: 'play-all' }, disabled: !list.length, onclick: () => this.play(list, list[0]?.key, { shuffle: false, from: pl.name }) }, h('i.i.i-play', { 'aria-hidden': 'true' }), h('span', {}, 'Play')),
+          h('button.mv-round', { type: 'button', 'aria-label': 'Shuffle play', title: 'Shuffle play', dataset: { act: 'shuffle-all' }, disabled: list.length < 2, onclick: () => this.play(list, list[Math.floor(Math.random() * list.length)]?.key, { shuffle: true, from: pl.name }) }, h('i.i.i-shuffle', { 'aria-hidden': 'true' })),
           h('button.mv-round', { type: 'button', 'aria-label': 'Create a song', title: 'Create a song', dataset: { act: 'create-song' }, onclick: () => this.onCreate?.() }, h('i.i.i-plus', { 'aria-hidden': 'true' })))));
     const rows = list.length
-      ? h('div.mv-rows', {}, h('div.mv-rowhead', {}, h('span', {}, '#'), h('span', {}, 'Song'), h('span', {}, 'Length')), ...list.map((s, i) => this.#row(s, list, { n: i + 1 })))
+      ? h('div.mv-rows', {}, h('div.mv-rowhead', {}, h('span', {}, '#'), h('span', {}, 'Song'), h('span', {}, 'Length')), ...list.map((s, i) => this.#row(s, list, { n: i + 1, from: pl.name })))
       : h('p.muted.mv-none', {}, this.q.trim() ? 'Nothing matches. Try the name, a style or the model.' : 'No songs here yet.');
     return [h('div.mv-chips', { role: 'toolbar', 'aria-label': 'Playlists' }, back, ...all.map(chip)), head, rows];
   }
 
   // ---- what a song can do -------------------------------------------------------------
-  #menu(anchor, s, list) {
+  #menu(anchor, s, list, from) {
     const k = this.hooks || {}, meta = songMeta(s), f = s.file;
     this.menu.open(anchor, [{ items: [
-      { act: 'open-player', icon: 'i-maximize-2', label: 'Open the player', sub: 'The wave, the cover and more', fn: () => { this.bar?.pause(); k.onOpen?.(s, list); } },
+      { act: 'open-player', icon: 'i-maximize-2', label: 'Open the player', sub: 'The cover, the lyrics and more', fn: () => k.onOpen?.(s, list, from) },
       { act: 'favorite', icon: s.favorite ? 'i-star-fill' : 'i-star', label: s.favorite ? 'Remove from Favorites' : 'Favorite', on: s.favorite, fn: () => this.favorite(s) },
       { act: 'rename', icon: 'i-pencil', label: 'Rename', hidden: !!s.entry.other, fn: () => this.rename(s) },
     ] }, { items: [
@@ -239,6 +239,7 @@ export class MusicView {
     await this.hooks?.onFavorite?.(meta);
     const fav = !!meta.favorite;
     for (const x of this.songs) if (x.id === s.id) { x.favorite = fav; x.entry.favorite = fav; }
+    s.favorite = fav;
     this.bar?.paint();
     this.render();
   }

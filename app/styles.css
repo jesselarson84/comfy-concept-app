@@ -308,10 +308,7 @@ input[type=range], .switch input { accent-color: var(--c-node-fg); }
 .ap-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 16px; max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .ap-icon { display: flex; justify-content: center; color: var(--c-node-fg); }
 .ap-icon .i { width: 40px; height: 40px; }
-.ap-file { font-size: 12px; color: var(--c-muted); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-caption { font-size: 13px; color: var(--c-node-fg); text-align: center; max-height: 4.2em; overflow: hidden; }
-.ap-wave-wrap { background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--r-lg); padding: 8px; cursor: pointer; touch-action: none; }
-.ap-wave { display: block; width: 100%; height: 96px; }
 .ap-scrub { width: 100%; }
 .ap-row { display: flex; align-items: center; gap: 12px; }
 .ap-play { min-width: 48px; min-height: 48px; border-radius: 999px; } /* gray: Run stays the only blue button */
@@ -1750,9 +1747,7 @@ body.chat-open #toast, body.chat-open .undo-toast { bottom: auto; top: calc(12px
   .seed.full .seed-val { padding: 0 8px; }
 }
 
-/* Batch 44 (COMFY-140): audio cover art in the player; the tile shows it through the poster. */
-.ap-cover { display: block; width: min(100%, 360px); max-height: 38dvh; aspect-ratio: 1; object-fit: cover; border-radius: 14px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
-.ap-body.has-cover .ap-icon { display: none; }
+/* Batch 44 (COMFY-140): audio cover art: the tile shows it through the poster. */
 .thumb.is-audio img { object-fit: cover; }
 
 /* Batch 43: Browse ACTIVE's path row. In the project picker's grid list (a scroll container full of

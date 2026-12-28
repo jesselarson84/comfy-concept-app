@@ -1,7 +1,7 @@
 // songs.js - the Music pages' view of Files: every audio result as a song with a name, a
 // length and a play count, the playlists they fall into, and what Home shows. No DOM here.
 import { AUDIO_EXT } from './outputs.js';
-import { songLength } from './retake.js';
+import { songLength, isInstrumental } from './retake.js';
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const words = (s, n) => String(s || '').trim().split(/\s+/).filter(Boolean).slice(0, n).join(' ');
@@ -163,6 +163,24 @@ export function stepIndex(index, length, dir, repeat = 'off') {
   const n = index + dir;
   if (n >= 0 && n < length) return n;
   return repeat === 'all' ? (n + length) % length : -1;
+}
+
+/**
+ * A song's words for the lyrics card: [{ head, lines }], a block per [Verse] / [Chorus] line or
+ * empty line. An instrumental has none.
+ */
+export function lyricBlocks(text) {
+  if (isInstrumental(text)) return [];
+  const out = [];
+  let b = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const m = /^\s*\[([^\]]*)\]\s*(.*)$/.exec(raw), line = (m ? m[2] : raw).trim();
+    if (m) { b = { head: m[1].trim(), lines: [] }; out.push(b); }
+    if (!line) { if (!m && b?.lines.length) b = null; continue; }
+    if (!b) { b = { head: '', lines: [] }; out.push(b); }
+    b.lines.push(line);
+  }
+  return out.filter((x) => x.lines.length);
 }
 
 /** A song's cover picture (the PC answers 204 when it has none). size: 'sm' (rows, the bar) or 'lg'. */

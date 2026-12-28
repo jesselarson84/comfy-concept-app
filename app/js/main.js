@@ -35,7 +35,7 @@ import { RetakeView } from './ui/retake.js';
 import { RETAKE_PRESET, RETAKE_NODES, canRetake } from './lib/retake.js';
 import { MusicView, nameDialog } from './ui/music-view.js';
 import { MusicBar } from './ui/music-bar.js';
-import { songMeta, titleOf as songTitle, titlesFor } from './lib/songs.js';
+import { songMeta, songsOf, isSongEntry, titleOf as songTitle, titlesFor } from './lib/songs.js';
 import { ProjectBoard } from './ui/project-board.js';
 import { SectionRecent } from './ui/section-recent.js';
 import { kindOf, matchLength } from './lib/board.js';
@@ -445,7 +445,7 @@ async function openEdits() {
 // ---- The Music section's own pages and the player that stays (ui/music-view.js, ui/music-bar.js) ----
 const musicBar = new MusicBar({
   host: $('#mbar-host'),
-  onOpen: (song) => openFile(song.file, songMeta(song)),
+  onOpen: () => audioPlayer.openSong(),
   onFavorite: (song) => musicView.favorite(song),
   onPlayed: () => { if (musicView.on) musicView.render(); },
   onChange: () => musicView.paintPlaying(),
@@ -459,7 +459,7 @@ const musicView = new MusicView({
   onCreate: () => goPage('create'),
   hooks: {
     canRetake, onRetake: (f, meta) => retakeView.open(f, meta),
-    onOpen: (song) => openFile(song.file, songMeta(song)),
+    onOpen: (song, list, from) => openSong(song, { list: () => list, from, play: true }),
     onFavorite: (meta) => favoriteFile(meta), onRename: (f, meta) => renameSong(f, meta),
     onDelete: (f, meta) => deleteFileResult(f, meta),
     onMove: (ids) => moveToProject(ids),
@@ -556,7 +556,7 @@ function coverFromBoard(e, anchor) {
   const songs = projectBoard.board.audio.slice(0, 12);
   if (!songs.length) return toast('There are no songs in this project yet', 4000);
   coverMenu.open(anchor, [{ title: 'Cover art for', items: songs.map((s) => ({ act: 'cover-for', icon: 'i-music', label: songTitle(s, mainFile(s)), fn: async () => {
-    try { await api.coverAction(mainFile(s), 'use', e.images[0]); toast('Cover art set'); paintThumbs(); if (musicView.on) musicView.load(); projectBoard.load(); } catch (err) { toast(err.message, 6000); }
+    try { await api.coverAction(mainFile(s), 'use', e.images[0]); toast('Cover art set'); paintThumbs(); if (musicView.on || musicBar.on) musicView.load(); projectBoard.load(); } catch (err) { toast(err.message, 6000); }
   } })) }]);
 }
 const projectBoard = new ProjectBoard({
@@ -738,7 +738,7 @@ function labelOf(id) { const w = workflows.find((x) => x.id === resolvePresetId(
 // (before, only Files' long-press selection could, which was hard to find on a phone).
 const fileHooks = { onEdit: (f, meta) => editsView.send(f, meta || {}), onSave: (f) => saveToDrive(f, fileKind(f), { phone: () => downloadFile(f) }), onShare: (f) => shareFile(f), onDelete: (f, meta) => deleteFileResult(f, meta), onFavorite: (meta) => favoriteFile(meta), onRename: (f, meta) => renameSong(f, meta),
   // Batch 44: audio cover art: pick one of the app's pictures as the cover; Files / tiles refresh after a change
-  onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load(); } };
+  onPickCover: (f, done) => outputPicker.open({ session: sessionImages, onPick: (pic) => done(pic) }), onCoverChange: () => { paintThumbs(); if (historyView.on) historyView.load(); if (musicView.on || musicBar.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load(); } };
 /** Favorite from a player's ⋮: the star is the result's (all its files), like the picture viewer's. */
 async function favoriteFile(meta) {
   const fav = !meta.favorite;
@@ -746,7 +746,7 @@ async function favoriteFile(meta) {
   meta.favorite = fav;
   for (const q of queue.items) if (q.historyId === meta.historyId) q.favorite = fav;
   historyView.syncFavorite(meta.historyId, fav);
-  if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
+  if (musicView.on || musicBar.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
   paintThumbs();
   toast(fav ? 'Added to Favorites' : 'Removed from Favorites');
 }
@@ -793,15 +793,17 @@ async function deleteFileResult(f, meta) {
   deleteThumb(thumbKey(f));
   for (const p of parts) if (p.file) deleteThumb(thumbKey(p.file));
   goneIds.add(meta.historyId);
+  if (musicBar.current?.id === meta.historyId) musicBar.stop();
   for (const q of queue.items) if (q.historyId === meta.historyId) q.deleted = true;
   toast('Deleted');
   paintThumbs();
   if (historyView.on) historyView.load();
-  if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
+  if (musicView.on || musicBar.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
   return true;
 }
 const modelViewer = new ModelViewer(fileHooks);
-const audioPlayer = new AudioPlayer({ ...fileHooks, canRetake, onRetake: (f, meta) => { audioPlayer.audio.pause(); retakeView.open(f, meta); } });
+const audioPlayer = new AudioPlayer({ ...fileHooks, bar: musicBar, isSong, canRetake,
+  onRetake: (f, meta) => { audioPlayer.audio.pause(); retakeView.open(f, meta); }, onEdit: (f, meta) => { audioPlayer.audio.pause(); fileHooks.onEdit(f, meta); } });
 // COMFY-620: redo one part of a song (ui/retake.js). Its takes run beside the form's own jobs and do not lock Run.
 const retakeView = new RetakeView({
   comfy,
@@ -824,19 +826,36 @@ const retakeView = new RetakeView({
   },
   async onKept({ file, meta }) {
     if (historyView.on) historyView.load();
-    if (musicView.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
+    if (musicView.on || musicBar.on) musicView.load(); if (projectBoard.on) projectBoard.load(); sectionRecent.load();
     retakeView.close();
     await afterBack(); // the player underneath stays open: the new song takes its place
-    audioPlayer.open(file, meta);
+    openFile(file, meta, { play: false });
   },
 });
 const videoPlayer = new VideoPlayer(fileHooks);
 const fileSheet = new FileSheet(fileHooks);
+/** Was this made as a song (not a voice, or a sound effect)? */
+function isSong(meta) { return isSongEntry(meta, (id) => workflows.find((w) => w.id === resolvePresetId(id, workflows))); }
+/** A result as one of Listen's songs (the same key, so the bar knows it is the one it plays). */
+function asSong(f, meta) { return songsOf([{ ...meta, id: meta.historyId, files: [f] }], { labelOf })[0]; }
+/**
+ * COMFY-633: a song plays in one place, the bar; the big player shows it. The bar's own song just goes on
+ * (or stays paused) where it is. Another one takes its place: play: start it (default: when music was playing).
+ * list() -> the songs around it, what comes next; from: that list's name.
+ */
+function openSong(song, { list, from = '', play = musicBar.playing, ...opts } = {}) {
+  if (!musicBar.isCurrent(song)) musicBar.play(list?.() || [song], song.key, { from, play });
+  audioPlayer.openSong(opts);
+}
 /** Tap on a 3D / audio / video result (session strip or History). opts: { nav, replace, dir } (swipe-nav.js). */
 function openFile(f, meta = {}, opts = {}) {
   const k = fileKind(f);
   if (k === '3d' && /\.(glb|gltf)$/i.test(f.filename || '')) return modelViewer.open(f, meta, opts);
-  if (k === 'audio') { musicBar.pause(); return audioPlayer.open(f, meta, opts); }
+  if (k === 'audio') {
+    const song = asSong(f, meta);
+    if (song && (isSong(meta) || musicBar.isCurrent(song))) { openSong(song, opts); musicView.load(); return; } // load: its cover, star and name as Files has them
+    musicBar.pause(); return audioPlayer.open(f, meta, opts);
+  }
   if (k === 'video' && /\.(mp4|webm|mov|mkv)$/i.test(f.filename || '')) { musicBar.pause(); return videoPlayer.open(f, meta, opts); }
   return fileSheet.open(f, meta, opts);
 }
@@ -871,7 +890,10 @@ function browse(list, i, { replace = false, dir = 0 } = {}) {
     return;
   }
   const step = (d) => { let j = i + d; while (list[j] && gone(list[j])) j += d; return list[j] ? j : -1; }; // Batch 42: skip deleted
-  openFile(it.file, it.meta, { nav: { can: (d) => step(d) >= 0, go: (d) => to(step(d), d) }, replace, dir });
+  // the song changed in the player itself (it ended, or Next): the neighbours are that one's
+  const at = (f) => { const j = list.findIndex((x) => x.file && x.file.filename === f.filename && (x.file.subfolder || '') === (f.subfolder || '')); if (j >= 0) i = j; };
+  const songs = () => list.filter((x) => x.file && !gone(x) && fileKind(x.file) === 'audio' && isSong(x.meta)).map((x) => asSong(x.file, x.meta)).filter(Boolean);
+  openFile(it.file, it.meta, { nav: { can: (d) => step(d) >= 0, go: (d) => to(step(d), d), at }, replace, dir, list: songs, from: historyView.on ? 'Files' : projectBoard.on ? 'Project' : 'Recent' });
 }
 
 // ---- batch 12: desktop ComfyUI on the phone, and batches ---------------------
