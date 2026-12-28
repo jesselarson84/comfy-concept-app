@@ -158,7 +158,7 @@ test('History is a top bar toggle: top bar stays, dropdown and Run hide; batch f
   const barBefore = await page.$eval('.topbar', (t) => t.getBoundingClientRect().top);
   await toggleFiles(page);
   await page.waitForSelector('.history .thumb[data-id]');
-  assert.equal(await page.textContent('#page-title'), 'Not in a project', 'the top bar names the page');
+  assert.equal(await page.textContent('#page-title'), 'Files', 'the top bar names the page');
   assert.equal(await page.$eval('.topbar', (t) => t.getBoundingClientRect().top), barBefore, 'top bar did not move');
   for (const sel of ['#preset-btn', '.actionbar', '#panel']) assert.equal(await page.isVisible(sel), false, sel);
   for (const sel of ['.topbar', '#btn-settings', '#sec-image']) assert.equal(await page.isVisible(sel), true, sel);

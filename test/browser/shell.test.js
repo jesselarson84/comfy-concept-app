@@ -33,7 +33,7 @@ after(async () => { await browser?.close(); await s?.close(); });
 
 test('phone: four sections in a bar at the bottom, the pages as tabs, Settings in the top bar; no Files, Nodes or menu button', async () => {
   assert.equal(await app(() => document.body.classList.contains('shell-wide')), false);
-  assert.deepEqual(await page.$$eval('#bnav .sec:not([hidden])', (b) => b.map((x) => x.textContent.trim())), ['Image', 'Video', 'Music', '3D']);
+  assert.deepEqual(await page.$$eval('#bnav .sec:not([hidden])', (b) => b.map((x) => x.textContent.trim())), ['Image', 'Video', 'Music', '3D', 'Files']);
   assert.equal(await page.isVisible('#rail'), false);
   assert.equal(await page.getAttribute('#sec-image', 'aria-pressed'), 'true');
   assert.deepEqual(await pagesShown(), [['create', 'Create'], ['library', 'Library'], ['loras', 'LoRAs']]);
@@ -48,7 +48,7 @@ test('phone: four sections in a bar at the bottom, the pages as tabs, Settings i
 });
 
 test('a section opens on its own presets, pages and colour; the list holds that section only', async () => {
-  const want = { video: ['Video', 'rgb(155, 123, 255)', ['Create', 'Clips', 'Editor']], music: ['Audio', 'rgb(255, 107, 74)', ['Home', 'Create', 'Library']], d3: ['3D', 'rgb(63, 207, 111)', ['Create', 'Models', 'Build']], image: ['Image', 'rgb(11, 140, 233)', ['Create', 'Library', 'LoRAs']] };
+  const want = { video: ['Video', 'rgb(155, 123, 255)', ['Create', 'Library', 'Editor']], music: ['Audio', 'rgb(255, 107, 74)', ['Home', 'Create', 'Library']], d3: ['3D', 'rgb(63, 207, 111)', ['Create', 'Library', 'Build']], image: ['Image', 'rgb(11, 140, 233)', ['Create', 'Library', 'LoRAs']] };
   for (const [key, [group, color, pages]] of Object.entries(want)) {
     await page.click(`#sec-${key}`);
     await page.waitForFunction((k) => document.body.dataset.sec === k, key);
@@ -87,7 +87,7 @@ test('a section remembers its last preset; a search still finds every preset and
 });
 
 test('Library shows only the section kind: pictures in Image, clips in Video, songs in Music, models in 3D', async () => {
-  const want = { image: ['Library', 'shell_pic.png'], video: ['Clips', 'shell_clip.mp4'], music: ['Library', 'shell_song.mp3'], d3: ['Models', 'shell_model.glb'] };
+  const want = { image: ['Library', 'shell_pic.png'], video: ['Library', 'shell_clip.mp4'], music: ['Library', 'shell_song.mp3'], d3: ['Library', 'shell_model.glb'] };
   for (const [key, [title, file]] of Object.entries(want)) {
     await page.click(`#sec-${key}`);
     await page.click('#nav-library');
@@ -98,16 +98,17 @@ test('Library shows only the section kind: pictures in Image, clips in Video, so
       assert.equal(await app(() => window.conceptApp.musicView.songs[0].file.filename), file);
       continue;
     }
-    await page.waitForSelector('.history-session.unsorted h3');
+    // one plain grid with chips: no folders, no New folder (those are in Files)
+    await page.waitForSelector('.history.flat .thumb[data-id]');
     assert.equal(await page.textContent('#page-title'), title);
     assert.equal(await page.getAttribute('#nav-library', 'aria-pressed'), 'true');
     assert.equal(await page.isVisible('#preset-btn'), false);
-    if (await page.$('.history-session.unsorted.closed')) await page.click('.history-session.unsorted h3');
-    await page.waitForSelector('.history .thumb[data-id]');
+    assert.deepEqual(await page.$$eval('.lib-chip', (c) => c.map((x) => x.dataset.list)), ['all']);
+    assert.equal(await page.locator('.history-list h3:visible, .hgroup:visible').count(), 0);
+    assert.equal(await page.isVisible('.history-top:not(.sel-bar)'), false);
     const shown = await app(() => window.conceptApp.historyView.allEntries().map((e) => (e.images[0] || e.files[0]).filename));
     assert.deepEqual(shown, [file], key);
     assert.equal(await page.locator('.history .thumb[data-id]').count(), 1);
-    await page.click('.history-session.unsorted h3'); // closed again for the next section
   }
   await page.click('#nav-create');
   await page.waitForSelector('.history', { state: 'hidden' });
@@ -161,7 +162,7 @@ test('while something runs: the form stays on its preset, another section opens 
   assert.equal(await page.$eval('#sec-video .sec-dot', (d) => d.hidden), true);
   await page.click('#sec-video');
   await page.waitForSelector('.history');
-  assert.equal(await page.textContent('#page-title'), 'Clips');
+  assert.equal(await page.textContent('#page-title'), 'Library');
   assert.equal(await app(() => window.conceptApp.current.id), 'ai:z-image-turbo', 'the running preset stays on the form');
   await page.click('#nav-create');
   await page.waitForFunction(() => /Running/.test(document.getElementById('toast')?.textContent || ''));
@@ -178,20 +179,24 @@ test('tablet landscape: the rail holds the project card, sections, pages, the PC
   await page.waitForFunction(() => document.body.classList.contains('shell-wide'));
   assert.equal(await page.isVisible('#bnav'), false);
   for (const sel of ['#rail', '#rail #proj-card', '#rail #proj-switch', '#rail #sections', '#rail #pages', '#rail #rail-status', '#rail #btn-settings']) assert.equal(await page.isVisible(sel), true, sel);
-  assert.equal(await page.isVisible('#sec-project'), false, 'the card replaces the Project tab');
+  assert.deepEqual(await page.$$eval('#rail .sec', (b) => b.map((x) => x.textContent.trim())), ['Image', 'Video', 'Music', '3D', 'Files']);
   assert.equal(await page.isVisible('#project-row'), false, 'the form does not repeat the project');
   assert.match(await page.textContent('#proj-card'), /Project\s*No project/);
   assert.equal(await page.textContent('#rail-status'), 'PC ready');
   const g = await app(() => { const r = document.querySelector('#rail').getBoundingClientRect(), a = document.querySelector('#app').getBoundingClientRect(), p = document.querySelector('#panel').getBoundingClientRect(), q = document.querySelector('#results').getBoundingClientRect(); return { rail: r.right, app: a.left, panel: p.left, res: q.left, pr: p.right, vw: innerWidth, sw: document.documentElement.scrollWidth }; });
   assert.ok(g.rail > 150 && Math.abs(g.app - g.rail) < 1 && g.panel >= g.rail && g.res >= g.pr - 1 && g.sw <= g.vw, JSON.stringify(g));
   // icon and label sit in the middle of every section tile (the label must fit inside it)
-  const off = await app(() => [...document.querySelectorAll('#rail .sec:not(.sec-project)')].map((t) => { const r = t.getBoundingClientRect(), c = r.x + r.width / 2, i = t.querySelector('.i').getBoundingClientRect(), l = t.querySelector('span').getBoundingClientRect(); return [Math.abs(i.x + i.width / 2 - c), Math.abs(l.x + l.width / 2 - c), l.width <= r.width - 6]; }));
+  const off = await app(() => [...document.querySelectorAll('#rail .sec')].map((t) => { const r = t.getBoundingClientRect(), c = r.x + r.width / 2, i = t.querySelector('.i').getBoundingClientRect(), l = t.querySelector('span').getBoundingClientRect(); return [Math.abs(i.x + i.width / 2 - c), Math.abs(l.x + l.width / 2 - c), l.width <= r.width - 6]; }));
   for (const [icon, label, fits] of off) assert.ok(icon < 0.6 && label < 0.6 && fits, JSON.stringify(off));
-  // the card: everything that is not in a project, of every kind
-  await page.click('#proj-card');
+  // the Files tile: everything, of every kind, in its projects and folders; it belongs to no section
+  await page.click('#sec-files');
   await page.waitForSelector('.history-session.unsorted h3');
-  assert.equal(await page.textContent('#page-title'), 'Not in a project');
-  assert.equal(await page.getAttribute('#proj-card', 'aria-pressed'), 'true');
+  assert.equal(await page.textContent('#page-title'), 'Files');
+  assert.equal(await page.getAttribute('#sec-files', 'aria-pressed'), 'true');
+  for (const k of ['image', 'video', 'music', 'd3']) assert.equal(await page.getAttribute(`#sec-${k}`, 'aria-pressed'), 'false');
+  assert.equal(await page.isVisible('#pages'), false, 'no section pages beside Files');
+  assert.equal(await page.isVisible('.history-top:not(.sel-bar) [data-act], .history-top:not(.sel-bar) button'), true, 'New folder is here');
+  assert.equal(await page.evaluate(() => document.querySelector('.history').classList.contains('flat')), false);
   assert.equal(await app(() => window.conceptApp.historyView.allEntries().length), 5, 'four seeded results and the run above');
   // the arrow: the same project list as the chip in the form, dropped from the card
   await page.click('#proj-switch');

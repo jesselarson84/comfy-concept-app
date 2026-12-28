@@ -64,3 +64,13 @@ test('the running dot: sections of the presets that have jobs', () => {
   assert.deepEqual([...runningSections([{ workflow: 's' }, { workflow: 'unknown' }], items)], ['music']);
   assert.deepEqual([...runningSections([], items)], []);
 });
+
+test('a section Library offers All, Favorites, each project with results, and Not in a project', async () => {
+  const { flatLists } = await import('../../app/js/ui/history-view.js');
+  const e = (id, o = {}) => ({ id, ...o });
+  const entries = [e(1, { project: 'p1', favorite: true }), e(2, { project: 'p1' }), e(3), e(4, { project: 'gone' })];
+  assert.deepEqual(flatLists(entries, [{ id: 'p1', name: 'Road' }, { id: 'p2', name: 'Empty' }]).map((l) => [l.key, l.name, l.entries.length]),
+    [['all', 'All', 4], ['fav', 'Favorites', 1], ['p:p1', 'Road', 2], ['none', 'Not in a project', 2]]);
+  assert.deepEqual(flatLists([e(1)], []).map((l) => l.key), ['all'], 'no "Not in a project" when that is everything');
+  assert.deepEqual(flatLists([], [{ id: 'p1', name: 'Road' }]).map((l) => l.key), ['all']);
+});

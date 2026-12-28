@@ -337,16 +337,17 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
 /**
- * Open Files under the top bar. mode 'library' (default): the open section's own kind
- * (pictures in Image, clips in Video, songs in Music, models in 3D). mode 'project':
- * everything, of every kind, with the project being worked in opened.
+ * Open Files under the top bar. mode 'library' (default): the open section's Library, a plain
+ * grid of its own kind (pictures in Image, clips in Video, models in 3D; Music has its own page).
+ * mode 'files' (or 'project', its old name): the Files tile, everything of every kind in its
+ * projects and folders, with the project being worked in opened.
  */
 let filesMode = 'library';
 async function openFiles({ mode = 'library' } = {}) {
+  if (mode === 'project') mode = 'files';
   filesMode = mode;
-  const sec = sectionByKey(section);
-  const p = mode === 'project' ? getCurrentProject() : null;
-  historyView.setScope({ kind: mode === 'project' ? null : sec.type, title: mode === 'project' ? (p ? projectLabel(p) : 'Not in a project') : sec.pages.find(([k]) => k === 'library')[1], openKey: p });
+  const sec = sectionByKey(section), all = mode === 'files';
+  historyView.setScope({ kind: all ? null : sec.type, flat: !all, title: all ? 'Files' : 'Library', openKey: all ? getCurrentProject() : null });
   if (historyView.on) { historyView.render(); paintShell(); return; }
   // Switching over from another page: take over its Back entry instead of stacking a new one.
   const replace = nodeView.on || loraManager.on || builds3d.on || editsView.on || musicView.on;
@@ -482,7 +483,7 @@ const sectionKey = (key) => `preset:${key}`;
 function activePage() {
   if (document.body.classList.contains('settings-on')) return 'settings';
   if (nodeView.on) return 'nodes';
-  if (historyView.on) return filesMode === 'project' ? 'project' : 'library';
+  if (historyView.on) return filesMode === 'files' ? 'files' : 'library';
   if (loraManager.on) return 'loras';
   if (musicView.on) return musicView.page;
   if (editsView.on) return 'editor';
@@ -556,8 +557,8 @@ async function goSection(key, { home = false } = {}) {
 shell = new Shell({
   rail: $('#rail'), bnav: $('#bnav'), topbar: $('.topbar'), settings: $('#btn-settings'),
   onSection: (key) => goSection(key, { home: true }), onPage: (page) => goPage(page),
-  onProject: () => openFiles({ mode: 'project' }),
-  onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on && filesMode === 'project') openFiles({ mode: 'project' }); },
+  onFiles: () => openFiles({ mode: 'files' }),
+  onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on && filesMode === 'files') openFiles({ mode: 'files' }); },
 });
 queue.addEventListener('change', (() => { let n = -1; return () => { if (queue.active.length !== n) { n = queue.active.length; paintShell(); } }; })());
 // A song that just finished shows up on the Music pages without a reload.

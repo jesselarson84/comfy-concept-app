@@ -260,7 +260,7 @@ test('a result sends into the editor', { skip: !hasFfmpeg && 'no ffmpeg', timeou
   const made = (await (await fetch(`${s.base}/api/editor/edits`)).json()).edits.length;
   await page.click('#sec-video'); // clips are in the Video section's library
   await page.click('#nav-library');
-  assert.equal(await page.textContent('#page-title'), 'Clips');
+  assert.equal(await page.textContent('#page-title'), 'Library');
   await page.waitForSelector('.history');
   await expandFiles(page);
   await page.click('.thumb[data-file="street.mp4"]');

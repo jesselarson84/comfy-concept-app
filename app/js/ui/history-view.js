@@ -441,9 +441,12 @@ export class HistoryView {
    * result ('image', 'video', 'audio', '3d'; null = everything), title = its heading,
    * openKey = a project id (or 'unsorted') to show opened.
    */
-  setScope({ kind = null, title = 'Files', openKey = null } = {}) {
-    if (kind !== (this.kind ?? null)) { this.built.clear(); if (this.selecting) this.endSelect(); }
+  setScope({ kind = null, title = 'Files', openKey = null, flat = false } = {}) {
+    if (kind !== (this.kind ?? null) || flat !== !!this.flat) { this.built.clear(); if (this.selecting) this.endSelect(); this.flatList = 'all'; this.naming = null; }
     this.kind = kind;
+    // flat: a section's Library. One grid of that kind, newest first, with chips (All, Favorites, each project); no folders.
+    this.flat = !!flat;
+    this.root.classList.toggle('flat', this.flat);
     this.title.textContent = title;
     if (openKey) this.openProjects.add(openKey);
   }
@@ -612,6 +615,7 @@ export class HistoryView {
     if (filtering ? !sameSearch(this.filterClosedFor, this.filter) : this.filterClosedFor) this.built.clear(); // another list: from its first tiles
     this.moreTiles?.disconnect(); this.moreTiles = null;
     this.filterClosedFor = filtering ? snapshotFilter(this.filter) : null;
+    if (this.flat) return this.#renderFlat(all, filtering);
     const top = this.naming?.kind === 'top' ? [this.#nameRow()] : [];
     if (!all.length && !projectsCache()?.projects?.length) { this.list.replaceChildren(...top, h('p.muted', {}, 'Nothing generated yet.')); this.paintSelection(); return; }
     const shown = filtering ? all.filter((e) => matches(e, this.filter, { labelOf: this.labelOf })) : all;
@@ -644,6 +648,25 @@ export class HistoryView {
     this.list.replaceChildren(...top, ...head, ...body);
     this.paintSelection();
     if (this.naming && (!this.naming.focused || hadNameFocus)) { const ni = this.list.querySelector('.hname-input'); if (ni) { this.naming.focused = true; ni.focus({ preventScroll: true }); } }
+  }
+
+  /** A section's Library: chips for the lists the results fall into, then one grid. */
+  #renderFlat(all, filtering) {
+    const what = { image: 'pictures', video: 'clips', audio: 'songs', '3d': 'models' }[this.kind] || 'results';
+    if (!all.length) { this.list.replaceChildren(h('p.muted', {}, `No ${what} yet. What you make here shows up in this Library.`)); this.paintSelection(); return; }
+    const shown = filtering ? all.filter((e) => matches(e, this.filter, { labelOf: this.labelOf })) : all;
+    const lists = flatLists(shown, projectsCache()?.projects || []);
+    const cur = lists.find((l) => l.key === this.flatList) || lists[0];
+    this.flatList = cur.key;
+    pruneSelection(this.selected, cur.entries);
+    if (this.selecting && !this.selected.size) this.endSelect();
+    const chips = h('div.lib-chips', { role: 'toolbar', 'aria-label': 'Lists' }, ...lists.map((l) => h(`button.lib-chip${l.key === cur.key ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(l.key === cur.key), dataset: { list: l.key },
+      onclick: () => { if (this.flatList === l.key) return; this.flatList = l.key; this.built.clear(); if (this.selecting) this.endSelect(); this.render(); this.list.scrollTop = 0; } }, l.name, h('em', {}, String(l.entries.length)))));
+    const head = filtering ? [h('div.hresults', {}, `${shown.length} ${shown.length === 1 ? 'result' : 'results'}`, h('button.link', { type: 'button', dataset: { act: 'clear-filters' }, onclick: () => this.clearFilters() }, 'Clear'))] : [];
+    this.openProjects.add('flat'); this.filterClosed.delete('flat');
+    const body = cur.entries.length ? this.#section(cur.name, cur.entries, { cls: '.flat-all', key: 'flat' }) : h('p.muted', {}, filtering ? 'Nothing matches.' : 'Nothing here yet.');
+    this.list.replaceChildren(chips, ...head, body);
+    this.paintSelection();
   }
 
   // ---- batch 34: New folder ---------------------------------------------------
@@ -1114,4 +1137,20 @@ function scroller(el) {
     if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n;
   }
   return document.scrollingElement;
+}
+
+/**
+ * The lists a section's Library offers: All, Favorites, one per project that has results,
+ * and Not in a project. entries: History entries (newest first); projects: [{ id, name }].
+ * Empty lists are left out, except All.
+ */
+export function flatLists(entries, projects = []) {
+  const out = [{ key: 'all', name: 'All', entries }];
+  const fav = entries.filter((e) => e.favorite);
+  if (fav.length) out.push({ key: 'fav', name: 'Favorites', entries: fav });
+  for (const p of projects) { const list = entries.filter((e) => e.project === p.id); if (list.length) out.push({ key: `p:${p.id}`, name: p.name, entries: list }); }
+  const known = new Set(projects.map((p) => p.id));
+  const loose = entries.filter((e) => !e.project || !known.has(e.project));
+  if (loose.length && loose.length < entries.length) out.push({ key: 'none', name: 'Not in a project', entries: loose });
+  return out;
 }

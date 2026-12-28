@@ -1,6 +1,6 @@
 /* shell.css - the frame (js/ui/shell.js): the rail on a wide screen, the section bar and
    page tabs on a narrow one. One accent colour per section (--sec, set on <html>). */
-:root { --rail: 232px; --bnav: 58px; --sec: #0b8ce9; }
+:root { --rail: 264px; --bnav: 58px; --sec: #0b8ce9; }
 
 /* ---- shared pieces -------------------------------------------------------------- */
 .rail, .bnav { background: var(--c-bg); color: var(--c-fg); font-family: inherit; }
@@ -10,7 +10,7 @@
 .sec .i { width: 21px; height: 21px; }
 .sec.on { color: #fff; }
 .sec.on .i { color: var(--sec); }
-.sec-project.on .i { color: #fff; }
+.sec-files.on .i { color: #fff; }
 .sec-dot { position: absolute; top: 6px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 50%; background: var(--sec); box-shadow: 0 0 0 2px var(--c-bg); }
 .page { display: flex; align-items: center; gap: 12px; min-width: 0; font-weight: 500; }
 .page span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -37,7 +37,7 @@ body:not(.shell-wide) #app { height: calc(100dvh - var(--bnav) - env(safe-area-i
 .bnav { position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--bnav) + env(safe-area-inset-bottom, 0px)); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); border-top: 1px solid var(--c-border); }
 .bnav .secs { height: 100%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .bnav .sec.on::before { content: ""; position: absolute; top: 0; left: calc(50% - 18px); width: 36px; height: 3px; border-radius: 0 0 3px 3px; background: var(--sec); }
-.bnav .sec-project.on::before { background: #fff; }
+.bnav .sec-files.on::before { background: #fff; }
 /* The keyboard is up, or the video editor has the whole screen: no section bar. */
 body.kb-open:not(.shell-wide) .bnav, body.editor-open .bnav { display: none; }
 body.kb-open:not(.shell-wide) #app, body.editor-open:not(.shell-wide) #app { height: 100dvh; --sab: env(safe-area-inset-bottom, 0px); }
@@ -66,10 +66,10 @@ body.shell-wide.editor-open #app { margin-left: 0; padding-left: var(--sal); }
 .proj-switch { flex: none; width: 40px; display: grid; place-items: center; border-radius: 0 12px 12px 0; }
 .proj-switch .i { width: 30px; height: 30px; padding: 7px; border-radius: 8px; background: var(--c-input); }
 .proj-open:hover, .proj-switch:hover .i { filter: brightness(1.15); }
-.rail .secs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.rail .sec-project { display: none; }
+.rail .secs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 .rail .sec { height: 66px; border-radius: 12px; background: var(--c-card); border: 1px solid transparent; }
 .rail .sec.on { background: color-mix(in srgb, var(--sec) 22%, var(--c-card)); border-color: var(--sec); }
+.rail .sec.sec-files.on { background: #2c2d31; border-color: #8b8c92; }
 .rail .sec-dot { top: 5px; right: 5px; box-shadow: 0 0 0 2px var(--c-card); }
 .rail .pages { display: grid; gap: 2px; }
 .rail .page { position: relative; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15.5px; }
@@ -107,3 +107,17 @@ body.shell-wide .picker-pop { left: calc(var(--rail) + var(--sal) + 8px); }
 .history-host .history > .history-top:not(.sel-bar) > .spacer, .edit-host .ed-home > .history-top > .spacer { display: none; }
 .history-host .history > .history-top.sel-bar { grid-column: 1 / -1; grid-row: 1; z-index: 2; }
 .history-host .history.selecting > .history-tools { grid-column: 1 / -1; visibility: hidden; }
+
+/* A section's Library: one grid with chips, no folders (New folder lives in Files). */
+.history-host .history.flat > .history-top:not(.sel-bar) { display: none; }
+.history-host .history.flat > .history-tools { grid-column: 1 / -1; }
+.history.flat .history-session.flat-all > h3 { display: none; }
+.history.flat .history-session.flat-all { margin-top: 0; padding-top: 0; border: 0; background: none; }
+.lib-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 12px 10px; }
+.lib-chips::-webkit-scrollbar { display: none; }
+.lib-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--c-card); color: #d6d6da; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.lib-chip em { font-style: normal; font-size: 12px; color: var(--c-muted); }
+.lib-chip.on { background: var(--sec); color: #0b0c0e; font-weight: 600; }
+.lib-chip.on em { color: #0b0c0eaa; }
+/* Files belongs to no section: no section pages beside it. */
+body.files-page .pages { display: none; }

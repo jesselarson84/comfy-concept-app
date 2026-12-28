@@ -1,5 +1,5 @@
-// shell.js - the frame around the app: the four sections (Image, Video, Music, 3D), the
-// pages of the section that is open, the project card and Settings.
+// shell.js - the frame around the app: the four sections (Image, Video, Music, 3D) and Files,
+// the pages of the section that is open, the project card and Settings.
 // Wide screens (tablet in landscape, PC): a rail on the left. Narrow screens (phone,
 // tablet in portrait): the sections in a bar at the bottom, the pages as tabs under the
 // top bar, Settings in the top bar. There is one set of buttons; they are moved between
@@ -13,24 +13,24 @@ export class Shell {
   /**
    * @param o.rail, o.bnav, o.topbar   the three places the buttons live in
    * @param o.settings                 the Settings button (kept, moved between top bar and rail)
-   * @param o.onSection(key)  @param o.onPage(key)  @param o.onProject()  @param o.onSwitchProject(anchor)
+   * @param o.onSection(key)  @param o.onPage(key)  @param o.onFiles()  @param o.onSwitchProject(anchor)
    */
   constructor(o) {
     Object.assign(this, o);
     this.state = { section: 'image', page: 'create', project: null, running: new Set(), status: '' };
     const btn = (sel, attrs, ...kids) => h(`button.${sel}`, { type: 'button', ...attrs }, ...kids);
-    // Sections: four tiles (rail) or four tabs (bottom bar); "Project" joins them on a narrow screen while a project is open.
-    this.projTab = btn('sec.sec-project', { id: 'sec-project', hidden: true, 'aria-pressed': 'false', onclick: () => this.onProject() },
-      h('i.i.i-clipboard-list', { 'aria-hidden': 'true' }), h('span', {}, 'Project'));
+    // Five tiles (rail) or five tabs (bottom bar): the four sections, then Files (everything, in its projects and folders).
+    this.filesTab = btn('sec.sec-files', { id: 'sec-files', 'aria-pressed': 'false', onclick: () => this.onFiles() },
+      h('i.i.i-folder', { 'aria-hidden': 'true' }), h('span', {}, 'Files'));
     this.secBtns = SECTIONS.map((s) => btn('sec', { id: `sec-${s.key}`, 'aria-pressed': 'false', dataset: { sec: s.key }, style: `--sec:${s.color}`, onclick: () => this.onSection(s.key) },
       h(`i.i.${s.icon}`, { 'aria-hidden': 'true' }), h('span', {}, s.label), h('b.sec-dot', { hidden: true, title: 'Something is running here' })));
-    this.secs = h('nav.secs', { id: 'sections', 'aria-label': 'Sections' }, this.projTab, ...this.secBtns);
+    this.secs = h('nav.secs', { id: 'sections', 'aria-label': 'Sections' }, ...this.secBtns, this.filesTab);
     // Pages of the open section.
     this.pages = h('nav.pages', { id: 'pages', 'aria-label': 'Pages' });
-    // The project card: tap = everything in the project; the arrow = work in another project (or none).
+    // The project card: tap = Files, with the project opened; the arrow = work in another project (or none).
     this.projName = h('b', {}, 'No project');
     this.projIcon = h('i.i.i-circle', { 'aria-hidden': 'true' });
-    this.projCard = btn('proj-open', { id: 'proj-card', 'aria-pressed': 'false', onclick: () => this.onProject() },
+    this.projCard = btn('proj-open', { id: 'proj-card', onclick: () => this.onFiles() },
       h('span.proj-ic', {}, this.projIcon), h('span.proj-t', {}, h('small', {}, 'Project'), this.projName));
     this.projSwitch = btn('proj-switch', { id: 'proj-switch', 'aria-label': 'Work in another project', title: 'Work in another project', 'aria-haspopup': 'dialog', onclick: () => this.onSwitchProject(this.proj) },
       h('i.i.i-chevron-down', { 'aria-hidden': 'true' }));
@@ -70,8 +70,8 @@ export class Shell {
     const st = this.state, sec = sectionByKey(st.section);
     document.body.dataset.sec = sec.key;
     document.documentElement.style.setProperty('--sec', sec.color);
-    // The project, Settings and Nodes belong to no section; anything else is the open section's (LoRAs opened from a video preset too).
-    const inSection = !['project', 'settings', 'nodes'].includes(st.page);
+    // Files, Settings and Nodes belong to no section; anything else is the open section's (LoRAs opened from a video preset too).
+    const inSection = !['files', 'settings', 'nodes'].includes(st.page);
     for (const b of this.secBtns) {
       const on = b.dataset.sec === sec.key && inSection;
       b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -84,15 +84,14 @@ export class Shell {
         h(`i.i.${icon}`, { 'aria-hidden': 'true' }), h('span', {}, label))));
     }
     for (const b of this.pages.children) { const on = b.dataset.page === st.page; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
-    const onProject = st.page === 'project';
+    const onFiles = st.page === 'files';
+    document.body.classList.toggle('files-page', onFiles);
+    this.filesTab.classList.toggle('on', onFiles); this.filesTab.setAttribute('aria-pressed', String(onFiles));
     this.projName.textContent = st.project?.name || 'No project';
     this.projIcon.className = `i ${st.project ? 'i-clipboard-list' : 'i-circle'}`;
-    this.proj.classList.toggle('on', onProject); this.proj.classList.toggle('none', !st.project);
-    this.projCard.setAttribute('aria-pressed', String(onProject));
-    this.projCard.title = st.project ? `Everything in ${st.project.name}` : 'Everything that is not in a project';
-    this.projTab.hidden = !st.project;
-    this.projTab.classList.toggle('on', onProject); this.projTab.setAttribute('aria-pressed', String(onProject));
-    const names = { project: st.project?.name || 'Not in a project', settings: 'Settings', nodes: 'Nodes' };
+    this.proj.classList.toggle('none', !st.project);
+    this.projCard.title = st.project ? `Files, at ${st.project.name}` : 'Files';
+    const names = { files: 'Files', settings: 'Settings', nodes: 'Nodes' };
     this.title.textContent = names[st.page] || sec.pages.find(([k]) => k === st.page)?.[1] || '';
     this.status.dataset.tone = st.status?.tone || '';
     this.status.lastChild.textContent = st.status?.text || '';
