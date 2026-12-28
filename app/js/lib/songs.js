@@ -16,6 +16,9 @@ export function titlesFor(name, n) {
 }
 /** Does this preset make songs (not voices or sound effects)? Those have a name box on the form, and Qwen names what is left blank. */
 export const makesSongs = (w) => !!w && ((w.group === 'Audio' && w.subgroup === 'Music') || (w.group === 'Sound' && /\bmusic\b/i.test(w.label || '')));
+/** The same for a History entry. One made straight in ComfyUI ("desktop:<model>") has no preset, so its model tells. */
+const SONG_MODEL = /^desktop:(ace[_-]?step|ace[_-]?music|stable_audio_3_(medium|small_music))/i;
+export const isSongEntry = (e, presetOf = () => null) => SONG_MODEL.test(e?.workflow || '') || makesSongs(presetOf(e?.workflow));
 
 /**
  * A song's name: the one it was given (entry.title), else the one Qwen wrote for it (entry.autoTitle,

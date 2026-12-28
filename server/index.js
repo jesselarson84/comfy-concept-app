@@ -91,7 +91,7 @@ import { detectControls } from '../app/js/lib/workflow-detect.js';
 import { isHeavy } from '../app/js/lib/memory-options.js';
 import { isLightRun } from '../app/js/lib/presets.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
-import { makesSongs } from '../app/js/lib/songs.js';
+import { isSongEntry } from '../app/js/lib/songs.js';
 import { isLegacyPreset, migrateHistoryEntry, resolvePresetId } from '../app/js/lib/legacy-presets.js';
 import { defaultPreset } from '../app/js/lib/preset-choice.js';
 import { historyOutputs, createOutputDirMemo, createOutputDirCache, mergeOutputs, deleteAppFile } from './outputs.js';
@@ -298,7 +298,7 @@ export function createApp(cfg, opts = {}) {
   // Batch 44: cover art for audio (server/covers.js): made when new audio is recorded, kept next to the posters.
   const covers = opts.covers || createCovers({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), python: findPython(cfg, env || process.env), outputDirOf, history, qwen, getComfyUrl: () => cfg.comfyUrl, copyOf: (f) => driveCopyOf(history, filer, f), kid: kidsafe, log, enabled: cfg.audioCovers !== false,
     // COMFY-625: the songs among them get a name too; the open pages hear of a new one (/api/events "songs").
-    isSong: (e) => makesSongs(presets.get(resolvePresetId(e.workflow))?.manifest), onTitled: () => { for (const r of sseClients) r.write('event: songs\ndata: {}\n\n'); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.coversOptions || {}) });
+    isSong: (e) => isSongEntry(e, (id) => presets.get(resolvePresetId(id))?.manifest), onTitled: () => { for (const r of sseClients) r.write('event: songs\ndata: {}\n\n'); }, ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.coversOptions || {}) });
   // The Music pages: song lengths (read in the background) and play counts (server/music.js).
   const music = opts.music || createMusic({ dataDir: cfg.dataDir, ffmpeg: findFfmpeg(cfg, env || process.env), outputDirOf, log, copyOf: (f) => driveCopyOf(history, filer, f), ...(opts.musicOptions || {}) });
   history.onChange = () => { posters.kick(); modelLite.kick(); covers.kick(); };

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { finishingNodes, isFinishing } from '../../app/js/lib/run-phase.js';
-import { titleOf, titlesFor, cleanTitle, makesSongs } from '../../app/js/lib/songs.js';
+import { titleOf, titlesFor, cleanTitle, makesSongs, isSongEntry } from '../../app/js/lib/songs.js';
 import { haystack } from '../../app/js/lib/history-filter.js';
 import { keptMeta } from '../../app/js/lib/retake.js';
 import { JobQueue } from '../../app/js/job-queue.js';
@@ -118,6 +118,10 @@ test('song names: typed, else Qwen\'s, else the old rule; a run of several is nu
   assert.equal(cleanTitle(null), '');
   assert.ok(makesSongs({ group: 'Audio', subgroup: 'Music' })); assert.ok(makesSongs({ group: 'Sound', label: 'Music Variation' }));
   assert.ok(!makesSongs({ group: 'Audio', subgroup: 'Text to Speech' })); assert.ok(!makesSongs(null));
+  // made straight in ComfyUI: no preset, the model tells
+  for (const m of ['acestep_v1.5_xl_sft_bf16', 'ace_music_v1_flash_int8_convrot', 'stable_audio_3_small_music']) assert.ok(isSongEntry({ workflow: `desktop:${m}` }), m);
+  for (const m of ['stable_audio_3_small_sfx', 'MelBandRoformer_fp16', 'z_image_turbo_bf16']) assert.ok(!isSongEntry({ workflow: `desktop:${m}` }), m);
+  assert.ok(isSongEntry({ workflow: 'ai:x' }, () => ({ group: 'Audio', subgroup: 'Music' }))); assert.ok(!isSongEntry({}));
   assert.match(haystack({ title: 'Neon Highway', files: [] }), /neon highway/);
   assert.equal(keptMeta({ params: { lyrics: 'a' }, title: 'Mine' }, { from: 0, to: 1, lyrics: 'a', seed: 1 }).title, 'Mine');
   assert.equal(songTitle('"Neon Highway."'), 'Neon Highway'); assert.equal(songTitle('Title: “Glass Hearts”'), 'Glass Hearts');

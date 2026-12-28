@@ -237,6 +237,7 @@ export function createCovers({
     try {
       while (queue.length) {
         const job = current = queue.shift();
+        status.busy = { file: job.ref.filename, step: 'reading the song' }; // from the start: never "nothing to do" while a song is in hand
         try { await (job.nameOnly ? nameOne : makeOne)(job.ref); status.error = ''; for (const w of job.waiters.splice(0)) w.resolve(); } catch (e) {
           // A busy GPU (a game, a long render) is not a failure: the song keeps its place until the GPU is free.
           if (e.code === 'busy') { queue.unshift(job); current = null; status.busy = { file: job.ref.filename, step: 'waiting for the GPU' }; tellWaiters(); await new Promise((r) => { setTimeout(r, retryMs).unref?.(); }); tellWaiters(); continue; }
