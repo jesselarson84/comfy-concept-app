@@ -352,7 +352,8 @@ The app opens and looks the same when the PC is off or unreachable. Run and the 
 - A kid device keeps only what the kid check allows. Switching to Kid mode empties everything kept before.
 - How: the service worker (`app/sw.js`) answers the list requests from its copy when the PC does not (marked `X-Kept`), `app/js/lib/pc.js` knows whether the PC is there (it asks every 5 s while away) and greys the buttons, `app/js/lib/keep-files.js` fills the `kept-v1` cache, played from `/kept` with parts of files (Range).
 - **`start-with-windows.bat`** starts the app and ComfyUI with Windows, before anyone signs in (`scripts/before-sign-in`, SETUP step 7).
-- The Android app needs **versionCode 12**: its own error screen no longer covers a page the device kept.
+- The 3D viewer's libraries (`/vendor/`) are part of the app shell, so a kept 3D model opens too.
+- The Android app needs **versionCode 13**: its own error screen no longer covers a page the device kept. (12 was meant to do this, but the service worker's failed request to the PC reaches the WebView as an error of the page itself. The app now looks whether the page is open before it shows the error screen: `checkPage` in `MainActivity.java`.)
 
 ## Fast thumbnails (posters)
 

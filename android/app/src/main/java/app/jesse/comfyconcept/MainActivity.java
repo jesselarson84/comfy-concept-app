@@ -101,6 +101,9 @@ public class MainActivity extends Activity {
     private String lastFailedUrl;
     /** COMFY-630: a page of the server is open (from the PC, or the copy kept on this device). */
     private boolean pageShown;
+    /** Version 13: what went wrong with this load, or null. It is only shown when no page of the app is open (checkPage). */
+    private String pageProblem;
+    private static final long PAGE_WAIT_MS = 4000; // the kept page answers after 3 s when the PC is silent (app/sw.js NET_WAIT_MS)
     private boolean clearHistoryOnFinish;
     private int probeGeneration;
     private boolean runActive;             // a run is going (the WebView is not paused)
@@ -404,6 +407,7 @@ public class MainActivity extends Activity {
         if (web == null) return;
         hideError();
         pageShown = false;
+        pageProblem = null;
         web.loadUrl(url);
         probe();
     }
@@ -449,9 +453,45 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         // COMFY-630: the page kept on this device is open: it works without the PC
-                        if (gen == probeGeneration && srv.equals(server) && !pageShown) showError(msg);
+                        if (gen == probeGeneration && srv.equals(server) && !pageShown) pageFailed(msg);
                     }
                 });
+            }
+        });
+    }
+
+    /**
+     * Version 13: something went wrong while loading, but the app may still open from the copy kept on
+     * this device. The service worker asks the PC first, and the WebView reports that failed request as
+     * an error of the page itself, even when the kept page then opens. So the page is looked at before
+     * the error screen comes up: when it has finished loading, or after PAGE_WAIT_MS.
+     */
+    private void pageFailed(String detail) {
+        pageProblem = detail == null ? "" : detail;
+        final int gen = probeGeneration;
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (gen == probeGeneration) checkPage();
+            }
+        }, PAGE_WAIT_MS);
+    }
+
+    /** Is the app itself open? Then no error screen; otherwise the problem of this load is shown. */
+    private void checkPage() {
+        if (web == null) return;
+        final int gen = probeGeneration;
+        web.evaluateJavascript("document.getElementById('app') ? location.href : ''", new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String value) {
+                if (web == null || gen != probeGeneration) return;
+                String url = value == null ? "" : value.replace("\"", "");
+                if (ServerConfig.isServerUrl(url, server)) {
+                    pageShown = true;
+                    hideError();
+                } else if (pageProblem != null) {
+                    showError(pageProblem);
+                }
             }
         });
     }
@@ -469,9 +509,11 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageFinished(WebView view, String url) {
-            if (lastFailedUrl == null && ServerConfig.isServerUrl(url, server)) {
+            if (pageProblem != null) {
+                checkPage(); // the kept page, or the WebView's own error page
+            } else if (ServerConfig.isServerUrl(url, server)) {
                 pageShown = true;
-                errorView.setVisibility(View.GONE); // the server check may have been quicker than the kept page
+                hideError();
             }
             if (clearHistoryOnFinish) {
                 clearHistoryOnFinish = false;
@@ -494,21 +536,21 @@ public class MainActivity extends Activity {
             if (!request.isForMainFrame()) return;
             lastFailedUrl = request.getUrl().toString();
             CharSequence d = error.getDescription();
-            showError(d != null ? d.toString() : "");
+            pageFailed(d != null ? d.toString() : "");
         }
 
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
             if (request.isForMainFrame() && response.getStatusCode() >= 500) {
                 lastFailedUrl = request.getUrl().toString();
-                showError(getString(R.string.err_server, response.getStatusCode()));
+                pageFailed(getString(R.string.err_server, response.getStatusCode()));
             }
         }
 
         @Override
         public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
             handler.cancel(); // never proceed past a certificate error
-            showError(getString(R.string.err_ssl));
+            pageFailed(getString(R.string.err_ssl));
         }
 
         @Override

@@ -1,6 +1,7 @@
 // COMFY-630: what a device keeps for when the PC is away (app/js/lib/keep-files.js, pc.js).
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
@@ -83,4 +84,22 @@ test('away: a kept answer says so, only the PC itself says it is back', async ()
   assert.equal(pc.away, true);
   assert.equal(await check({ fetchImpl: async () => Response.json({ ok: 1 }) }), true);
   assert.equal(pc.away, false);
+});
+
+test('version 13: the Android error screen only comes up when no page of the app is open', () => {
+  const j = fs.readFileSync(new URL('../../android/app/src/main/java/app/jesse/comfyconcept/MainActivity.java', import.meta.url), 'utf8');
+  // showError is only called by checkPage, after it looked at the page
+  assert.equal(j.match(/(?<!void )\bshowError\(/g).length, 1);
+  const check = j.slice(j.indexOf('private void checkPage()'), j.indexOf('private final class Client'));
+  assert.match(check, /getElementById\('app'\)/);
+  assert.match(check, /isServerUrl\(url, server\)\) \{\s+pageShown = true;\s+hideError\(\);\s+\} else if \(pageProblem != null\) \{\s+showError\(pageProblem\);/);
+});
+
+test('the app shell has every script of the app and the 3D libraries, so all of it opens while the PC is away', () => {
+  const app = new URL('../../app/', import.meta.url), sw = fs.readFileSync(new URL('sw.js', app), 'utf8');
+  const shell = new Set(sw.slice(sw.indexOf('const SHELL'), sw.indexOf('];', sw.indexOf('const SHELL'))).match(/'\/[^']*'/g).map((s) => s.slice(1, -1)));
+  const files = ['js', 'vendor'].flatMap((d) => fs.readdirSync(new URL(d, app), { recursive: true }).map((f) => `/${d}/${String(f).replaceAll('\\', '/')}`)).filter((f) => f.endsWith('.js'));
+  // used by the server and by ComfyUI's own page only
+  const notApp = ['/js/comfy-tweaks.js', '/js/lib/graph-validate.js', '/js/lib/memory-profiles.js'];
+  assert.deepEqual(files.filter((f) => !shell.has(f) && !notApp.includes(f)), []);
 });
