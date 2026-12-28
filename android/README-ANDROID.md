@@ -90,7 +90,7 @@ To use new artwork, replace the foreground and monochrome paths, or use **File >
 
 **Known limits**
 - From a share, only **one reference image** is used. If you share several images, the app takes the first and shows a message.
-- Everything needs **Tailscale connected** on the device, and the **PC on** with the app running. Nothing works offline except the offline screen.
+- Making anything needs **Tailscale connected** on the device, and the **PC on** with the app running. Without them the app opens with what the device kept (version 13).
 - The **camera button** hands off to the system camera app.
 - The **Paste** button in the web app depends on WebView clipboard support. It may say "No image on the clipboard" where Chrome would work. Share the image into the app instead.
 - If the app is killed while the camera or file picker is open (low memory), the picked file is lost. Pick it again.
@@ -112,7 +112,7 @@ Tick these off on the **phone** and on the **tablet**:
 11. **Tablet layout**: the panel and the grid sit side by side in landscape. Split-screen and freeform resizing work.
 12. **Keyboard**: typing a prompt pushes the content up, and the Generate button is not hidden behind the keyboard.
 13. **Back button**: in the viewer, Back closes the viewer. In the *ComfyUI canvas*, Back returns to the app. On the main screen, Back exits.
-14. **Tailscale off**: disconnect Tailscale and reopen the app. The offline screen shows the address and the three buttons. **Open Tailscale** opens the Tailscale app. Reconnect, tap **Retry**, and the app loads.
+14. **No connection**: after the app has been open online for a few minutes, close it, turn Wi-Fi off and open it. The app opens as usual with Run grey; a kept picture, video, song and 3D model open from Files. Turn Wi-Fi on: Run comes back by itself. On a device that never loaded the app, the offline screen shows the address and the three buttons instead; **Retry** loads the app once connected.
 15. **Change address**: long-press the launcher icon and choose **Change address**. An invalid entry (e.g. `http://x` or `https://x/path`) shows an error and is not saved. **Default** restores the stock address.
 16. **External links**: a link to another site opens in the browser, not inside the app.
 17. **ComfyUI canvas, Export (API)**: the exported `.json` lands in Download/Comfy UI. If it says "Save failed", that ComfyUI build revokes its blob URL too early; this is a known edge (see Decisions).
@@ -126,7 +126,7 @@ Tick these off on the **phone** and on the **tablet**:
   - `saveImage`/`shareImage` only download URLs on the server origin.
   - This was chosen over `shouldInterceptRequest`, because that runs on a background thread for every sub-resource and cannot tell an iframe from an image.
   - Residual risk: a cross-origin iframe embedded by a server page would also see the object, but it could only save or share images from your own server. The web app has no iframes.
-- **Offline detection.** The PWA's service worker can serve the cached app shell while the server is down. In that case the WebView reports no error and you would just see the web app's "App server not reachable" banner. So the app also checks `GET <server>/api/config` itself after each load. If that fails, or answers 5xx, the native offline screen is shown. Main-frame load errors, HTTP 5xx and TLS errors also show it, and TLS errors are never bypassed.
+- **Offline detection.** The PWA's service worker can serve the cached app shell while the server is down. That page works from what the device kept, so it must stay visible. But the service worker asks the PC first, and the WebView reports that failed request as a main-frame error even when the kept page then opens. So no error shows the native offline screen directly: a main-frame error, HTTP 5xx, TLS error or failed `GET <server>/api/config` is remembered (`pageFailed`), and when the page has finished, or after 4 s, `checkPage` looks whether the app is open (`#app` on the server's address). Only if not, the offline screen comes up. TLS errors are never bypassed.
 - **Edge-to-edge on every Android version** (Android 15 forces it). The root view takes the system-bar, cutout and keyboard insets as padding, and its background (#171718, the web UI's top/bottom bar colour) shows behind the bars. The insets are consumed natively, so the page's `env(safe-area-inset-*)` stays 0 and nothing is padded twice.
 - **Rotation without reload.** The activity handles the config changes itself (`orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode`). `screenOrientation=fullUser` allows every orientation while respecting the rotation lock.
 - **`launchMode=singleTask`.** A share arrives in the running app (`onNewIntent`) instead of stacking a second copy. A restored activity never re-sends a share: the intent is ignored when restored or launched from Recents.

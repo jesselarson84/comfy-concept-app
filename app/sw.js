@@ -1,10 +1,10 @@
 // sw.js - service worker. Caches ONLY the app shell (HTML/CSS/JS/icons) so the
 // app opens instantly and installs as a PWA. Images, /api, /comfy and /share
 // go to the network - they live on the PC (COMFY-630: with kept copies for when it is away, see DATA and KEPT). The vendored
-// three.js (/vendor/, only used by the 3D viewer) is cached the first time it
-// is fetched, so the 3D viewer also opens without a network round trip later.
+// three.js (/vendor/, only used by the 3D viewer) is part of the shell, so a kept
+// 3D model also opens while the PC is away.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v134'; // Asset lists from Notion; Files and results stay visible while the PC is away
+const VERSION = 'shell-v135'; // A kept 3D model opens while the PC is away: the 3D viewer's libraries are part of the shell
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
@@ -41,6 +41,7 @@ const SHELL = [
   '/js/ui/retake.js', '/js/lib/retake.js', // COMFY-620
   '/js/ui/builds3d.js', '/js/ui/model-stage.js', '/js/lib/build3d.js', // COMFY-617
   '/js/ui/swipe-nav.js', '/js/ui/dom.js', '/js/ui/prompt-panel.js', '/js/ui/reference.js', '/js/ui/thumbs.js', '/js/ui/viewer.js', '/js/ui/history-view.js', '/js/ui/projects.js', '/js/ui/pc-card.js', '/js/ui/batch-sheet.js',
+  '/vendor/three/three.module.js', '/vendor/three/three.core.js', '/vendor/three/addons/loaders/GLTFLoader.js', '/vendor/three/addons/controls/OrbitControls.js', '/vendor/three/addons/utils/BufferGeometryUtils.js', '/vendor/three/addons/utils/SkeletonUtils.js', '/vendor/meshopt/meshopt_decoder.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png',
 ];
 

@@ -20,8 +20,8 @@ android {
         applicationId = 'app.jesse.comfyconcept'
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = '12' // COMFY-630: opens without the PC, from what the device kept
+        versionCode = 13
+        versionName = '13' // COMFY-630: opens without the PC, from what the device kept (12 covered it with the error screen)
         // Your server address, built in so Android's Clear data does not lose it.
         // Set comfy.serverUrl=https://... in android/local.properties (git-ignored).
         buildConfigField 'String', 'SERVER_URL', "\"${localServerUrl()}\""
