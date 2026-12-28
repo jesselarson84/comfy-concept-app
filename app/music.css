@@ -1,7 +1,7 @@
 /* music.css - the Music section's Home and Library (ui/music-view.js) and the player that
    stays at the bottom while a song plays (ui/music-bar.js). The accent is the Music colour. */
 :root { --music: #ff6b4a; --mbar: 0px; }
-.i-house { --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'%3E%3Cpath d='M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8'/%3E%3Cpath d='M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/g%3E%3C/svg%3E"); }
+.i-headphones { --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3'/%3E%3C/svg%3E"); }
 
 /* ---- the top bar on the Music pages: search, and Create a song on a wide screen ---- */
 .music-search, .music-create { display: none; }
@@ -204,3 +204,7 @@ body:not(.shell-wide) .mv-head { margin: 0 calc(-12px - var(--sar)) 12px calc(-1
   .mv-star, .mv-row .more-btn { width: 36px; min-width: 36px; }
   .mv-len { min-width: 34px; }
 }
+
+/* Back from one list of songs to the first view of Listen. */
+.mv-chip.mv-back { padding-left: 8px; gap: 2px; background: none; box-shadow: inset 0 0 0 1px var(--c-border); }
+.mv-chip.mv-back .i { width: 18px; height: 18px; }

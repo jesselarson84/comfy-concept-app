@@ -71,15 +71,15 @@ test('node view: loads the selected preset; keeps it on re-entry; loads it again
 
 test('Files: the button opens and closes it with no Back entry left; the node view takes over its entry', async () => {
   // batch 13 renamed History to Files and removed Folders; batch 19 made Favorites a filter (no back arrow any more)
-  await page.click('#nav-library'); // the frame: Files is the section's Library page, Create goes back to the form
-  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Library' && document.querySelector('#page-title').textContent === 'Library');
-  await page.click('#nav-create');
+  await page.click('#sec-files'); // the frame: Files is the fifth tile, a section goes back to the form
+  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Files' && document.querySelector('#page-title').textContent === 'Files');
+  await page.click('#sec-image');
   await page.waitForFunction(() => !window.conceptApp.historyView.on);
   await page.waitForTimeout(300);
   assert.equal(await app(() => !!history.state?.history), false, 'back on the app entry');
   // from Files straight to the node view: one Back leaves the node view to the app
-  await page.click('#nav-library');
-  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Library');
+  await page.click('#sec-files');
+  await page.waitForFunction(() => document.querySelector('.history h2')?.textContent === 'Files');
   await page.evaluate(() => window.conceptApp.nodesBtn.click()); await nodeOn();
   assert.equal(await app(() => window.conceptApp.historyView.on), false);
   await app(() => history.back()); await nodeOff();

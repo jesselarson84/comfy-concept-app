@@ -33,12 +33,12 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await s?.close(); });
 
-test('the Music tile opens Home: a card per project with songs and Favorites, the newest songs, the search box and Create a song', async () => {
-  await page.click('#sec-music');
+test('Listen: a card per project with songs and Favorites, the newest songs, the search box and Create a song', async () => {
+  await page.click('#sec-music'); await page.click('#nav-listen');
   await page.waitForSelector('#music-host .mv-card');
-  assert.equal(await page.textContent('#page-title'), 'Home');
-  assert.equal(await page.getAttribute('#nav-home', 'aria-pressed'), 'true');
-  assert.deepEqual(await page.$$eval('#pages [data-page], #rail [data-page]', (b) => [...new Set(b.map((x) => x.textContent.trim()))]), ['Home', 'Create', 'Library']);
+  assert.equal(await page.textContent('#page-title'), 'Listen');
+  assert.equal(await page.getAttribute('#nav-listen', 'aria-pressed'), 'true');
+  assert.deepEqual(await page.$$eval('#pages [data-page], #rail [data-page]', (b) => [...new Set(b.map((x) => x.textContent.trim()))]), ['Create', 'Listen']);
   assert.deepEqual(await page.$$eval('.mv-card', (c) => c.map((x) => x.dataset.list)), [`p:${await app(() => window.conceptApp.musicView.songs.find((x) => x.project).project)}`, 'fav']);
   assert.match(await page.textContent('.mv-card'), /Road Trip/);
   assert.match(await page.textContent('.mv-card'), /2 songs/);
@@ -55,7 +55,7 @@ test('tap a song: it plays in the bar at the bottom, the play is counted, the pa
   await page.waitForFunction(() => document.body.classList.contains('mbar-on') && !window.conceptApp.musicBar.audio.paused);
   assert.deepEqual(await playing(), { title: 'Red Sky', paused: false, on: true });
   assert.equal(await page.textContent('#mbar .mb-title'), 'Red Sky');
-  assert.equal(await page.textContent('#page-title'), 'Home', 'the page did not change');
+  assert.equal(await page.textContent('#page-title'), 'Listen', 'the page did not change');
   // the bar sits under the page, it covers nothing
   const g = await app(() => ({ host: document.querySelector('#music-host').getBoundingClientRect().bottom, bar: document.querySelector('#mbar').getBoundingClientRect().top, barB: document.querySelector('#mbar').getBoundingClientRect().bottom, vh: innerHeight }));
   assert.ok(g.host <= g.bar + 1 && Math.abs(g.barB - g.vh) <= 1, JSON.stringify(g));
@@ -76,14 +76,14 @@ test('tap a song: it plays in the bar at the bottom, the play is counted, the pa
   assert.equal((await playing()).paused, true);
 });
 
-test('Library: playlists as chips, a card opens its list, Play starts it, a star and a new name are kept, search narrows', async () => {
-  await page.click('#sec-music');
+test('Listen, one list: playlists as chips, a card opens its list, Play starts it, a star and a new name are kept, search narrows', async () => {
+  await page.click('#sec-music'); await page.click('#nav-listen');
   await page.waitForSelector('.mv-card');
   await page.click('.mv-card');
   await page.waitForSelector('.mv-rows .mv-row');
-  assert.equal(await page.textContent('#page-title'), 'Library');
-  assert.equal(await page.getAttribute('#nav-library', 'aria-pressed'), 'true');
-  assert.deepEqual(await page.$$eval('.mv-chip', (c) => c.map((x) => x.textContent.replace(/\s+/g, ' ').trim())), ['All songs4', 'Favorites1', 'Road Trip2', 'Not in a project2']);
+  assert.equal(await page.textContent('#page-title'), 'Listen');
+  assert.equal(await page.getAttribute('#nav-listen', 'aria-pressed'), 'true');
+  assert.deepEqual(await page.$$eval('.mv-chip[data-list]', (c) => c.map((x) => x.textContent.replace(/\s+/g, ' ').trim())), ['All songs4', 'Favorites1', 'Road Trip2', 'Not in a project2']);
   assert.match(await page.textContent('.mv-head'), /Road Trip/);
   assert.deepEqual(await page.$$eval('.mv-rows .mv-row-name b', (n) => n.map((x) => x.textContent.trim())), ['Red Sky', 'Old Road']);
   assert.equal(await page.locator('.mv-rows .mv-row [data-act="retake"]').count(), 2, 'ACE-Step songs offer Retake');
@@ -121,16 +121,18 @@ test('Library: playlists as chips, a card opens its list, Play starts it, a star
 test('phone: pages as tabs, the small player above the section bar, nothing runs off the side; Back leaves the page', async () => {
   phone = await (await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true })).newPage(); watch(phone);
   await phone.goto(s.base + '/'); await ready(phone);
-  await phone.click('#sec-music');
+  await phone.click('#sec-music'); await phone.click('#nav-listen');
   await phone.waitForSelector('#music-host .mv-card');
-  assert.deepEqual(await phone.$$eval('#pages [data-page]', (b) => b.map((x) => x.textContent.trim())), ['Home', 'Create', 'Library']);
+  assert.deepEqual(await phone.$$eval('#pages [data-page]', (b) => b.map((x) => x.textContent.trim())), ['Create', 'Listen']);
   await phone.click('.mv-col .mv-row');
   await phone.waitForFunction(() => document.body.classList.contains('mbar-on') && !window.conceptApp.musicBar.audio.paused);
   const g = await phone.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { bar: r('#mbar').bottom, nav: r('#bnav').top, navB: r('#bnav').bottom, host: r('#music-host').bottom, barT: r('#mbar').top, vh: innerHeight, side: document.documentElement.scrollWidth - innerWidth, prev: getComputedStyle(document.querySelector('#mbar .mb-prev')).display }; });
   assert.ok(Math.abs(g.bar - g.nav) <= 1 && g.navB === g.vh && g.host <= g.barT + 1, JSON.stringify(g));
   assert.equal(g.side, 0); assert.equal(g.prev, 'none');
-  await phone.click('#nav-library');
+  await phone.click('.mv-see');
   await phone.waitForSelector('.mv-rows .mv-row');
+  await phone.click('.mv-back'); await phone.waitForSelector('.mv-col'); // back to the first view of Listen
+  await phone.click('.mv-see'); await phone.waitForSelector('.mv-rows .mv-row');
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   await phone.goBack();
   await phone.waitForFunction(() => !document.body.classList.contains('music-on'));

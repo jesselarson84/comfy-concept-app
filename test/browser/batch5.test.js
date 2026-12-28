@@ -43,8 +43,8 @@ const size = () => page.textContent('#aspect-size');
 
 test('top bar: no ⋮ menu, History is a folder toggle; Settings has a gear; seed Lock is icon only', async () => {
   assert.equal(await page.$('details.menu, .menu-pop, #btn-import, #builder-model, #mem-te-cpu'), null);
-  assert.equal(await page.$eval('#nav-library i', (i) => i.className), 'i i-images');
-  assert.equal(await page.getAttribute('#nav-library', 'aria-pressed'), 'false');
+  assert.equal(await page.$eval('#sec-files i', (i) => i.className), 'i i-folder');
+  assert.equal(await page.getAttribute('#sec-files', 'aria-pressed'), 'false');
   assert.equal(await page.$eval('#settings > summary i', (i) => i.className), 'i i-settings');
   assert.equal((await page.textContent('#seed-field .toggle')).trim(), '', 'no "Lock" word');
   assert.equal(await page.$eval('#seed-field .toggle .i', (i) => i.className), 'i i-lock');

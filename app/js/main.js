@@ -337,17 +337,11 @@ const historyView = new HistoryView((getItems, i) => viewer.open(getItems, i), (
   // Batch 31: no Claude button in the selection bar: the Claude button (bottom right) reads the selection.
 });
 /**
- * Open Files under the top bar. mode 'library' (default): the open section's Library, a plain
- * grid of its own kind (pictures in Image, clips in Video, models in 3D; Music has its own page).
- * mode 'files' (or 'project', its old name): the Files tile, everything of every kind in its
- * projects and folders, with the project being worked in opened.
+ * Open Files under the top bar (the fifth tile): everything that was made, of every kind,
+ * in its projects and folders, with the project being worked in opened.
  */
-let filesMode = 'library';
-async function openFiles({ mode = 'library' } = {}) {
-  if (mode === 'project') mode = 'files';
-  filesMode = mode;
-  const sec = sectionByKey(section), all = mode === 'files';
-  historyView.setScope({ kind: all ? null : sec.type, flat: !all, title: all ? 'Files' : 'Library', openKey: all ? getCurrentProject() : null });
+async function openFiles() {
+  historyView.setScope({ title: 'Files', openKey: getCurrentProject() });
   if (historyView.on) { historyView.render(); paintShell(); return; }
   // Switching over from another page: take over its Back entry instead of stacking a new one.
   const replace = nodeView.on || loraManager.on || builds3d.on || editsView.on || musicView.on;
@@ -460,7 +454,7 @@ const musicView = new MusicView({
 $('#music-create').addEventListener('click', () => goPage('create'));
 // The video editor and the retake screen play sound of their own: the song steps aside.
 new MutationObserver(() => { if (document.body.classList.contains('editor-open')) musicBar.pause(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-/** Open Music's Home or Library (switching over from another page takes over its Back entry). */
+/** Open Music's Listen page (switching over from another page takes over its Back entry). */
 async function openMusic(o = {}) {
   let replace = false;
   if (!musicView.on) {
@@ -483,9 +477,9 @@ const sectionKey = (key) => `preset:${key}`;
 function activePage() {
   if (document.body.classList.contains('settings-on')) return 'settings';
   if (nodeView.on) return 'nodes';
-  if (historyView.on) return filesMode === 'files' ? 'files' : 'library';
+  if (historyView.on) return 'files';
   if (loraManager.on) return 'loras';
-  if (musicView.on) return musicView.page;
+  if (musicView.on) return 'listen';
   if (editsView.on) return 'editor';
   if (builds3d.on) return 'build';
   return 'create';
@@ -522,8 +516,7 @@ async function goPage(page) {
     if (formElsewhere()) { if (isLocked()) return busy(); if (!pickSectionPreset(section)) return; }
     return goCreate();
   }
-  if (page === 'home') return openMusic({ page: 'home' });
-  if (page === 'library') return section === 'music' ? openMusic({ page: 'library' }) : openFiles();
+  if (page === 'listen') return openMusic({ page: 'home' });
   if (page === 'loras') return loraManager.on ? null : openLoras();
   if (page === 'editor') return openEdits();
   if (page === 'build') return builds3d.on ? null : openBuilds3d();
@@ -537,28 +530,22 @@ function pickSectionPreset(key) {
   selectPreset(w.id);
   return true;
 }
-/** home: a tap on the section (Music opens on its Home page); without it the section opens on its form. */
-async function goSection(key, { home = false } = {}) {
-  if (home && key === 'music') {
-    if (key === section && activePage() === 'home') return;
-    if (!(current && sectionOfPreset(current) === key) && !isLocked()) pickSectionPreset(key);
-    section = key; picker.close(); paintShell();
-    return openMusic({ page: 'home' });
-  }
+/** A tap on a section: its Create page, with the preset last used there. */
+async function goSection(key) {
   if (key === section && activePage() === 'create') return;
   const had = current && sectionOfPreset(current) === key;
   section = key;
   picker.close();
-  // While a run holds the form on another section's preset, the section opens on its library.
-  if (!had && (isLocked() || !pickSectionPreset(key))) { paintShell(); return key === 'music' ? openMusic({ page: 'library' }) : openFiles(); }
+  // While a run holds the form on another section's preset, the section opens on its other page (LoRAs, Editor, Listen, Build).
+  if (!had && (isLocked() || !pickSectionPreset(key))) { paintShell(); return goPage(sectionByKey(key).pages[1][0]); }
   paintShell();
   await goCreate();
 }
 shell = new Shell({
   rail: $('#rail'), bnav: $('#bnav'), topbar: $('.topbar'), settings: $('#btn-settings'),
-  onSection: (key) => goSection(key, { home: true }), onPage: (page) => goPage(page),
-  onFiles: () => openFiles({ mode: 'files' }),
-  onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on && filesMode === 'files') openFiles({ mode: 'files' }); },
+  onSection: (key) => goSection(key), onPage: (page) => goPage(page),
+  onFiles: () => openFiles(),
+  onSwitchProject: async (anchor) => { await projectChip.open(anchor); paintShell(); if (historyView.on) openFiles(); },
 });
 queue.addEventListener('change', (() => { let n = -1; return () => { if (queue.active.length !== n) { n = queue.active.length; paintShell(); } }; })());
 // A song that just finished shows up on the Music pages without a reload.
@@ -916,7 +903,6 @@ function selectPreset(id, { remember = true } = {}) {
     const was = section;
     section = sectionOfPreset(current);
     if (remember && !current.oneOff && !panel.held?.()) localStorage.setItem(sectionKey(section), current.id);
-    if (section !== was && historyView.on && filesMode === 'library') openFiles();
   }
   paintShell();
 }

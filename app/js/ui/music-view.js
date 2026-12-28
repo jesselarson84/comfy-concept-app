@@ -1,8 +1,9 @@
-// music-view.js - the Music section's own pages (the rest of the section is the form).
-//   Home     cards for the projects with songs and for Favorites, "Jump back in" (played
-//            last), and three short lists: Newest, Favorites, Most played.
-//   Library  one playlist at a time (All songs, Favorites, a project): a header with Play
-//            and Shuffle, then a row per song with its cover, name, model, prompt and length.
+// music-view.js - Listen, the Music section's page for playing what was made (Create is the form).
+// It has two views:
+//   the first view   cards for the projects with songs and for Favorites, "Jump back in"
+//                    (played last), and three short lists: Newest, Favorites, Most played.
+//   one list         (All songs, Favorites, a project): a header with Play and Shuffle, then a
+//                    row per song with its cover, name, model, prompt and length.
 // A tap on a song plays it in the bar at the bottom (music-bar.js) with the list it is in
 // as the queue. The songs are the audio results of Files; nothing is stored twice.
 import { h, toast } from './dom.js';
@@ -53,7 +54,7 @@ export class MusicView {
   }
   get on() { return !this.root.hidden; }
 
-  /** page: 'home' | 'library'; list: a playlist key for the library; replace: take over the current Back entry. */
+  /** Both views are the Listen page. page: 'home' (cards and short lists) | 'library' (one list of songs); list: its playlist key; replace: take over the current Back entry. */
   async open({ page = 'home', list = null, sort = null, replace = false } = {}) {
     this.page = page;
     if (list) this.list = list;
@@ -95,7 +96,7 @@ export class MusicView {
   }
 
   get playlists() { return playlistsOf(this.songs, this.projects?.() || []); }
-  /** The playlist on the Library page (falls back to All songs when it is gone). */
+  /** The list of songs that is open (falls back to All songs when it is gone). */
   get playlist() { const all = this.playlists; return all.find((l) => l.key === this.list) || all[0]; }
   /** Its songs as shown: sorted, then searched. */
   shown(pl = this.playlist) {
@@ -151,7 +152,7 @@ export class MusicView {
     return [h('h3.mv-h', {}, `${countSongs(list.length)} found`), list.length ? h('div.mv-rows', {}, ...list.map((s, i) => this.#row(s, list, { n: i + 1 }))) : h('p.muted.mv-none', {}, 'Nothing matches. Try the name, a style or the model.')];
   }
 
-  /** A big card on Home: tap = its playlist; the round button plays it. */
+  /** A big card on the first view: tap = its playlist; the round button plays it. */
   #card(pl) {
     const open = () => this.open({ page: 'library', list: pl.key });
     const card = h('div.mv-card', { dataset: { list: pl.key }, role: 'button', tabindex: 0, onclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); } },
@@ -167,7 +168,7 @@ export class MusicView {
     return h('button.mv-tile', { type: 'button', dataset: { song: s.key }, onclick: () => this.play(list, s.key) }, coverEl(s), h('span.mv-tile-t', {}, h('b', {}, s.title), h('small', {}, note)));
   }
 
-  /** One song. short: the narrow rows of Home (cover, name, prompt, length). n: its number in the list. */
+  /** One song. short: the narrow rows of the first view (cover, name, prompt, length). n: its number in the list. */
   #row(s, list, { short = false, n = 0 } = {}) {
     const meta = songMeta(s);
     const star = h(`button.mv-star${s.favorite ? '.on' : ''}`, { type: 'button', 'aria-label': s.favorite ? 'Remove from Favorites' : 'Favorite', 'aria-pressed': String(s.favorite), dataset: { act: 'star' },
@@ -191,6 +192,8 @@ export class MusicView {
 
   #library() {
     const all = this.playlists, pl = this.playlist, list = this.shown(pl);
+    // back to the first view of Listen (the cards and short lists)
+    const back = h('button.mv-chip.mv-back', { type: 'button', dataset: { act: 'listen-home' }, 'aria-label': 'Back to Listen', onclick: () => this.open({ page: 'home' }) }, h('i.i.i-chevron-left', { 'aria-hidden': 'true' }), 'Listen');
     const chip = (l) => h(`button.mv-chip${l.key === pl.key ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(l.key === pl.key), dataset: { list: l.key }, onclick: () => this.open({ page: 'library', list: l.key }) }, l.name, h('em', {}, String(l.n)));
     const head = h('div.mv-head', {},
       pl.cover ? coverEl(pl.cover, 'lg', 'mv-head-art') : h('span.mv-head-art', {}, h('i.i.i-music', { 'aria-hidden': 'true' })),
@@ -205,7 +208,7 @@ export class MusicView {
     const rows = list.length
       ? h('div.mv-rows', {}, h('div.mv-rowhead', {}, h('span', {}, '#'), h('span', {}, 'Song'), h('span', {}, 'Length')), ...list.map((s, i) => this.#row(s, list, { n: i + 1 })))
       : h('p.muted.mv-none', {}, this.q.trim() ? 'Nothing matches. Try the name, a style or the model.' : 'No songs here yet.');
-    return [h('div.mv-chips', { role: 'toolbar', 'aria-label': 'Playlists' }, ...all.map(chip)), head, rows];
+    return [h('div.mv-chips', { role: 'toolbar', 'aria-label': 'Playlists' }, back, ...all.map(chip)), head, rows];
   }
 
   // ---- what a song can do -------------------------------------------------------------

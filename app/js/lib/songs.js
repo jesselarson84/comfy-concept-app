@@ -76,7 +76,7 @@ const total = (list) => list.reduce((t, s) => t + (s.dur || 0), 0);
  */
 export function playlistsOf(songs, projects = []) {
   const make = (key, name, kind, list, note) => ({ key, name, kind, note, songs: list, n: list.length, sec: total(list), cover: list.find((s) => s.cover) || null });
-  const out = [make('all', 'All songs', 'Library', songs, 'Every song, newest first')];
+  const out = [make('all', 'All songs', 'Listen', songs, 'Every song, newest first')];
   const fav = songs.filter((s) => s.favorite);
   if (fav.length) out.push(make('fav', 'Favorites', 'Playlist', fav, 'Every song you starred'));
   for (const p of projects) {

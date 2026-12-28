@@ -42,7 +42,7 @@ const formState = () => app(() => {
     prompt: q('#prompt'), ratio: q('#aspect-btn'), batch: q('#batch'), batchPlus: q('#batch-plus'),
     seedLock: q('#seed-lock'), seedDice: q('#seed-dice'), seedVal: q('#seed'),
     params: [...document.querySelectorAll('#params input, #params button:not(.info-btn)')].map(st),
-    cancel: q('#btn-cancel'), history: q('#nav-library'), canvas: st(window.conceptApp.nodesBtn),
+    cancel: q('#btn-cancel'), history: q('#sec-files'), canvas: st(window.conceptApp.nodesBtn),
   };
 });
 

@@ -18,7 +18,7 @@ test('in ComfyUI\'s sidebar: no node-view button (also after a reload); normally
   await ready(page);
   const nodesLine = async (p) => { await p.click('#btn-settings'); await p.waitForSelector('.settings-sheet .st-group'); const v = await p.isVisible('#btn-canvas'); await p.goBack(); await p.waitForSelector('.settings-sheet', { state: 'detached' }); return v; };
   assert.equal(await nodesLine(page), false);
-  assert.equal(await page.isVisible('#nav-library'), true);
+  assert.equal(await page.isVisible('#sec-files'), true);
   assert.equal(new URL(page.url()).search, '', 'the URL is cleaned as usual');
   await page.reload(); await ready(page);
   assert.equal(await nodesLine(page), false, 'still hidden after a reload of the frame');

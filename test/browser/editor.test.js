@@ -47,7 +47,7 @@ const clips = (page, row) => page.$$eval(`.ed-row.${row} .ed-clip`, (els) => els
 test('tablet landscape: make an edit, cut it, add music and a title, export', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 180000 }, async () => {
   const { ctx, page, errors, shot } = await open({ width: 1280, height: 800 });
   // the rail: LoRAs is a page of Image, Create goes back to the form
-  assert.deepEqual(await page.$$eval('#rail #pages [data-page]', (b) => b.map((x) => x.dataset.page)), ['create', 'library', 'loras']);
+  assert.deepEqual(await page.$$eval('#rail #pages [data-page]', (b) => b.map((x) => x.dataset.page)), ['create', 'loras']);
   await shot('rail');
   await page.click('#nav-loras');
   await page.waitForFunction(() => document.body.classList.contains('lora-on'));
@@ -221,7 +221,7 @@ test('tablet landscape: make an edit, cut it, add music and a title, export', { 
   await page.waitForSelector('.ed-card');
   await shot('edit-tab');
   // Batch 42: Files never shows edit projects (they only show on the Edit page)
-  await page.click('#nav-library');
+  await page.click('#sec-files');
   await page.waitForSelector('.history');
   await expandFiles(page);
   assert.equal(await page.locator('.thumb.is-edit').count(), 0);
@@ -258,9 +258,8 @@ for (const [name, viewport] of [['tablet portrait', { width: 800, height: 1280 }
 test('a result sends into the editor', { skip: !hasFfmpeg && 'no ffmpeg', timeout: 120000 }, async () => {
   const { ctx, page, errors } = await open({ width: 800, height: 1280 });
   const made = (await (await fetch(`${s.base}/api/editor/edits`)).json()).edits.length;
-  await page.click('#sec-video'); // clips are in the Video section's library
-  await page.click('#nav-library');
-  assert.equal(await page.textContent('#page-title'), 'Library');
+  await page.click('#sec-files');
+  assert.equal(await page.textContent('#page-title'), 'Files');
   await page.waitForSelector('.history');
   await expandFiles(page);
   await page.click('.thumb[data-file="street.mp4"]');
@@ -285,7 +284,7 @@ test('leaving an open edit for Files and coming back shows the edits, not a blan
   await page.click('#sec-video'); await page.click('#nav-editor');
   await page.click('.ed-card-open >> nth=0');
   await page.waitForSelector('.ed-head');
-  await page.click('#nav-library');
+  await page.evaluate(() => window.conceptApp.openFiles()); // an open edit hides the section bar on a narrow screen
   await page.waitForSelector('.history');
   await page.click('#sec-video'); await page.click('#nav-editor');
   await page.waitForSelector('.ed-card', { timeout: 10000 });
