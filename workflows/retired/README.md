@@ -43,3 +43,11 @@ Batch 38 (2026-12-07): workflow verification. These were removed outright (no fi
 | Sound FX from Prompt | Stable Audio 3 SFX (it has Takes now) |
 | Upscale Texture | the image upscaler (Output size 1K / 2K / 4K) |
 | Qwen-Image in Concept Looks | Z-Image Turbo or FLUX.1 Dev |
+
+December 2026 (COMFY-635, 636, 637): better or freer models, picked on the PC. The model files stay installed.
+
+| Retired | Use instead |
+|---|---|
+| PBR Maps (CHORD), research use only | PBR Maps (Tatami) |
+| SeedVR2 7B Image Upscale | Kandinsky Image Upscale (SeedVR2 7B stays for video) |
+| ACE Music V1 Flash | MiniMax Music 3 |

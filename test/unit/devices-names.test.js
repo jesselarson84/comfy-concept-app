@@ -119,7 +119,7 @@ test('song names: typed, else Qwen\'s, else the old rule; a run of several is nu
   assert.ok(makesSongs({ group: 'Audio', subgroup: 'Music' })); assert.ok(makesSongs({ group: 'Sound', label: 'Music Variation' }));
   assert.ok(!makesSongs({ group: 'Audio', subgroup: 'Text to Speech' })); assert.ok(!makesSongs(null));
   // made straight in ComfyUI: no preset, the model tells
-  for (const m of ['acestep_v1.5_xl_sft_bf16', 'ace_music_v1_flash_int8_convrot', 'stable_audio_3_small_music']) assert.ok(isSongEntry({ workflow: `desktop:${m}` }), m);
+  for (const m of ['acestep_v1.5_xl_sft_bf16', 'ace_music_v1_flash_int8_convrot', 'minimax_music3_dit_int8_convrot', 'stable_audio_3_small_music']) assert.ok(isSongEntry({ workflow: `desktop:${m}` }), m);
   for (const m of ['stable_audio_3_small_sfx', 'MelBandRoformer_fp16', 'z_image_turbo_bf16']) assert.ok(!isSongEntry({ workflow: `desktop:${m}` }), m);
   assert.ok(isSongEntry({ workflow: 'ai:x' }, () => ({ group: 'Audio', subgroup: 'Music' }))); assert.ok(!isSongEntry({}));
   assert.match(haystack({ title: 'Neon Highway', files: [] }), /neon highway/);
@@ -216,6 +216,8 @@ test('an ACE-Step song is one bar from 0 to 100%, on the device that made it and
   const g = { 3: { class_type: 'KSampler', inputs: { a: ['94', 0] } }, 94: { class_type: 'TextEncodeAceStepAudio1.5', inputs: { generate_audio_codes: true } }, 18: { class_type: 'VAEDecodeAudio', inputs: { samples: ['3', 0] } } };
   const w = wholeRun(g);
   assert.deepEqual([w('94', 0), w('94', 1), w('3', 0), w('3', 1), w('7', 0.5), w('3', null)], [0, 0.8, 0.8, 1, null, null]);
+  const m = wholeRun({ 11: { class_type: 'KSampler', inputs: { positive: ['8', 0] } }, 8: { class_type: 'MiniMaxMusic3TextEncode', inputs: {} } });
+  assert.deepEqual([m('8', 0), m('8', 1), m('11', 0), m('11', 1)], [0, 0.6, 0.6, 1], 'MiniMax Music 3 writes first too');
   assert.equal(wholeRun({ ...g, 94: { class_type: g[94].class_type, inputs: { generate_audio_codes: false } } })('3', 0.5), 0.5, 'no writing stage: the sampler is all');
   assert.equal(wholeRun(GRAPH)('2', 0.5), 0.5);
   // what the server tells: the steps of the real run, the model load between the stages included

@@ -170,18 +170,18 @@ export function createCovers({
   async function paintWithComfy(prompt) {
     const base = getComfyUrl();
     let r;
-    try { r = await fetchImpl(`${base}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: zImageGraph(prompt, Math.floor(Math.random() * 2 ** 40)), client_id: 'concept-cover' }), signal: AbortSignal.timeout(30000) }); } catch (e) { throw err(503, 'ComfyUI is not running'); }
+    try { r = await fetchImpl(`${base}/api/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: zImageGraph(prompt, Math.floor(Math.random() * 2 ** 40)), client_id: 'concept-cover' }), signal: AbortSignal.timeout(30000) }); } catch (e) { throw err(503, 'ComfyUI is not running'); }
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.prompt_id) throw err(502, `ComfyUI refused the cover job: ${JSON.stringify(j.error || j).slice(0, 160)}`);
     for (let i = 0; i < 400; i++) {
       await wait(1500);
-      const h = (await (await fetchImpl(`${base}/history/${j.prompt_id}`, { signal: AbortSignal.timeout(15000) })).json().catch(() => ({})))?.[j.prompt_id];
+      const h = (await (await fetchImpl(`${base}/api/history/${j.prompt_id}`, { signal: AbortSignal.timeout(15000) })).json().catch(() => ({})))?.[j.prompt_id];
       if (!h) continue;
       if (h.status?.status_str === 'error') throw err(502, 'ComfyUI could not paint the cover');
       const im = Object.values(h.outputs || {}).flatMap((o) => o.images || [])[0];
       if (im) {
         const q = new URLSearchParams({ filename: im.filename, subfolder: im.subfolder || '', type: im.type || 'temp' });
-        const v = await fetchImpl(`${base}/view?${q}`, { signal: AbortSignal.timeout(30000) });
+        const v = await fetchImpl(`${base}/api/view?${q}`, { signal: AbortSignal.timeout(30000) });
         if (!v.ok) throw err(502, 'Could not read the painted cover');
         return Buffer.from(await v.arrayBuffer());
       }

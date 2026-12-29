@@ -120,7 +120,7 @@ export function createMemory({ cfg, hardware, ollama, getComfyUrl, ramHolders = 
 
   async function comfyFree(body) {
     try {
-      const r = await fetch(getComfyUrl() + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+      const r = await fetch(getComfyUrl() + '/api/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
       return { ok: r.ok, body };
     } catch (e) { return { ok: false, body, error: e.message }; }
   }

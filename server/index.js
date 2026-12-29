@@ -368,7 +368,7 @@ export function createApp(cfg, opts = {}) {
     // A Files picture for view_picture: ComfyUI's webp preview, so it stays small.
     fetchPicture: async (img) => {
       const q = new URLSearchParams({ filename: img.filename, subfolder: img.subfolder || '', type: img.type || 'output', preview: 'webp;80' });
-      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/view?${q}`, { signal: AbortSignal.timeout(15000) });
+      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api/view?${q}`, { signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`could not load the picture (${r.status})`);
       const buf = Buffer.from(await r.arrayBuffer());
       if (buf.length > 4.5 * 1024 * 1024) throw new Error('that picture is too large to look at');
@@ -387,7 +387,7 @@ export function createApp(cfg, opts = {}) {
       const form = new FormData();
       form.append('image', new Blob([buf], { type }), `${name}.${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`);
       form.append('subfolder', 'concept-app'); form.append('type', 'input');
-      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) }).catch(() => null);
+      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) }).catch(() => null);
       const f = await r?.json().catch(() => null);
       if (!r?.ok || !f?.name) throw Object.assign(new Error('ComfyUI is not reachable, so the reference picture could not be handed over'), { status: 502 });
       return f.subfolder ? `${f.subfolder}/${f.name}` : f.name;
@@ -404,7 +404,7 @@ export function createApp(cfg, opts = {}) {
       const f = { filename: String(img?.filename || ''), subfolder: String(img?.subfolder || ''), type: ['output', 'input', 'temp'].includes(img?.type) ? img.type : 'output' };
       const ext = /\.(png|jpe?g|webp)$/i.exec(f.filename)?.[1].toLowerCase().replace('jpeg', 'jpg');
       if (!ext || /[\\/]|\.\./.test(f.filename) || /\.\.|:|^[\\/]/.test(f.subfolder)) throw Object.assign(new Error('Choose a picture from Files'), { status: 400 });
-      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/view?${new URLSearchParams(f)}`, { signal: AbortSignal.timeout(30000) }).catch((e) => { throw Object.assign(new Error(`ComfyUI did not send the picture: ${e.message}`), { status: 502 }); });
+      const r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api/view?${new URLSearchParams(f)}`, { signal: AbortSignal.timeout(30000) }).catch((e) => { throw Object.assign(new Error(`ComfyUI did not send the picture: ${e.message}`), { status: 502 }); });
       if (!r.ok) throw Object.assign(new Error('ComfyUI does not have that picture any more'), { status: 404 });
       return { buf: Buffer.from(await r.arrayBuffer()), ext };
     },
@@ -419,7 +419,7 @@ export function createApp(cfg, opts = {}) {
     const pend = history.pending().filter((e) => Date.now() - e.createdAt < 7 * 864e5).slice(-20);
     await Promise.all(pend.map(async (e) => {
       try {
-        const r = await fetch(`${cfg.comfyUrl}/history/${encodeURIComponent(e.promptId)}`, { signal: AbortSignal.timeout(1500) });
+        const r = await fetch(`${cfg.comfyUrl}/api/history/${encodeURIComponent(e.promptId)}`, { signal: AbortSignal.timeout(1500) });
         if (!r.ok) return;
         const h = (await r.json())[e.promptId];
         if (!h) return;
@@ -654,6 +654,8 @@ export function createApp(cfg, opts = {}) {
       // ComfyUI's output folder, so a client must not rewrite them (that was a way to delete any file there).
       const was = history.get(m[1]);
       if (was?.origin && ('images' in body || 'files' in body)) return json(res, 403, { error: 'The files of that result cannot be changed' });
+      // COMFY-640: only a run still open moves to a new job, and a kid device only to one of its own.
+      if ('promptId' in body && (!was || was.origin || was.images?.length || was.files?.length || (req.kid && !ownJob(body.promptId, req.deviceId)))) delete body.promptId;
       const e = await history.update(m[1], body);
       if (e && ('images' in body || 'files' in body)) filer.kick(); // finished: file it on Drive
       if (!e) return json(res, 404, { error: 'Not found' });
@@ -1156,7 +1158,7 @@ export function createApp(cfg, opts = {}) {
     body.prompt = v.graph;
     delete body.prompt_id; // ComfyUI picks the id: a chosen one could be another device's job
     let r;
-    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); } catch (e) { return json(res, 502, { error: { message: `ComfyUI unreachable: ${e.message}` }, node_errors: {} }); }
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api/prompt`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); } catch (e) { return json(res, 502, { error: { message: `ComfyUI unreachable: ${e.message}` }, node_errors: {} }); }
     const text = await r.text();
     let d = null; try { d = JSON.parse(text); } catch {}
     if (r.ok && d?.prompt_id) kidsafe.track(d.prompt_id, devId, graphTexts(v.graph).join(' '));
@@ -1175,7 +1177,7 @@ export function createApp(cfg, opts = {}) {
     const mine = (id) => typeof id === 'string' && ownJob(id, devId);
     const ids = what === 'queue' ? body?.delete : [body?.prompt_id];
     if (!Array.isArray(ids) || !ids.length || !ids.every(mine)) return no();
-    const comfy = (p, o) => (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${p}`, { signal: AbortSignal.timeout(15000), ...o });
+    const comfy = (p, o) => (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api${p}`, { signal: AbortSignal.timeout(15000), ...o });
     try {
       if (what === 'interrupt') {
         // Older ComfyUI versions ignore prompt_id and stop whatever runs: only passed on while its own job is the running one.
@@ -1233,7 +1235,7 @@ export function createApp(cfg, opts = {}) {
   /** Batch 43: a .txt / .json result for a kid device: shown only without a listed word (at most 2 MB). */
   async function kidTextFile(req, res, url) {
     let r;
-    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/view${url.search}`, { signal: AbortSignal.timeout(30000) }); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api/view${url.search}`, { signal: AbortSignal.timeout(30000) }); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
     const buf = Buffer.from(await r.arrayBuffer());
     if (!r.ok) { res.writeHead(r.status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(); }
     const hidden = buf.length > 2 * 1024 * 1024 || !!kidsafe.textHit(buf.toString('utf8'));
@@ -1253,7 +1255,7 @@ export function createApp(cfg, opts = {}) {
   async function kidObjectInfo(req, res, sub) {
     const route = sub.replace(/^\/api\//, '/');
     let r, raw;
-    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${route}`, { signal: AbortSignal.timeout(30000) }); raw = Buffer.from(await r.arrayBuffer()); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api${route}`, { signal: AbortSignal.timeout(30000) }); raw = Buffer.from(await r.arrayBuffer()); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
     if (!r.ok) return json(res, r.status, { error: `ComfyUI answered ${r.status}` });
     const rules = kidsafe.wordRules().list.join('\n');
     const key = crypto.createHash('sha256').update(raw).update(`|${route}|${rules}`).digest('base64url');
@@ -1277,7 +1279,7 @@ export function createApp(cfg, opts = {}) {
   async function kidComfyJson(req, res, url, devId, sub) {
     const route = sub.replace(/^\/api\//, '/');
     let r;
-    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}${route}${url.search}`, { signal: AbortSignal.timeout(30000) }); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
+    try { r = await (opts.fetchImpl || fetch)(`${cfg.comfyUrl}/api${route}${url.search}`, { signal: AbortSignal.timeout(30000) }); } catch (e) { return json(res, 502, { error: 'ComfyUI unreachable', detail: e.message }); }
     let d; try { d = await r.json(); } catch { return json(res, 502, { error: 'ComfyUI sent no JSON' }); }
     if (!r.ok) return json(res, r.status, d);
     if (route.startsWith('/history')) d = Object.fromEntries(Object.entries(d && typeof d === 'object' ? d : {}).filter(([id]) => ownJob(id, devId)));

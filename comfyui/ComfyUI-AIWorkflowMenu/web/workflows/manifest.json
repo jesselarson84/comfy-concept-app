@@ -103,10 +103,10 @@
     },
     {
       "menu": "models",
-      "path": "Image/Upscale/SeedVR2 7B",
-      "file": "image/seedvr2_7b_image_upscale.json",
-      "format": "ui",
-      "preset": "ai:seedvr2-7b-image"
+      "path": "Image/Upscale/Kandinsky ImageSR 2.0",
+      "file": "api/kandinsky-sr-image.json",
+      "format": "api",
+      "preset": "ai:kandinsky-sr-image"
     },
     {
       "menu": "models",
@@ -194,10 +194,10 @@
     },
     {
       "menu": "models",
-      "path": "Audio/Music/ACE Music V1 Flash",
-      "file": "api/ace-music-flash.json",
+      "path": "Audio/Music/MiniMax Music 3",
+      "file": "api/minimax-music-3.json",
       "format": "api",
-      "preset": "ai:ace-music-flash"
+      "preset": "ai:minimax-music-3"
     },
     {
       "menu": "models",
@@ -271,10 +271,10 @@
     },
     {
       "menu": "workflows",
-      "path": "Textures/PBR Maps (CHORD)",
-      "file": "api/wf-pbr-chord.json",
+      "path": "Textures/PBR Maps (Tatami)",
+      "file": "api/wf-pbr-tatami.json",
       "format": "api",
-      "preset": "ai:wf-pbr-chord"
+      "preset": "ai:wf-pbr-tatami"
     },
     {
       "menu": "workflows",

@@ -16,7 +16,7 @@ export const FAMILIES = {
 };
 
 /** The presets' own speed-up LoRAs, and IC-LoRAs (they only work with a guide video, as in LTX-2.5 Control): never offered in the picker. */
-const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm|ic[-_]lora|distill/i; // batch 45: distill LoRAs are speed-ups too
+const HELPERS = /lightning|lightx2v|turbo|hyper[-_ ]?sd|lcm|ic[-_]lora|distill|comfy_tatami/i; // comfy_tatami: the parts of PBR Maps (Tatami); batch 45: distill LoRAs are speed-ups too
 /** Item 195: LoRAs trained or added in the app (concept/ folder) are never helpers, whatever their name says. */
 export const isHelper = (f) => HELPERS.test(f) && !/(^|[\\/])concept[\\/]/i.test(f);
 

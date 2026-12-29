@@ -241,7 +241,7 @@ test('E: the picker splits Image into Text to Image / Image Edit / Inpainting / 
     '## Image Edit', 'ai:klein-4b-edit', 'ai:flux3-klein-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:flux1-kontext', 'ai:unlimited-svg',
     '## Inpainting', 'ai:klein-4b-inpaint', 'ai:flux1-fill-inpaint',
     '## Outpainting', 'ai:flux1-fill-outpaint',
-    '## Upscale', 'ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
+    '## Upscale', 'ai:kandinsky-sr-image', 'ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
   await page.locator('#picker [data-sub="Text to Image"]').scrollIntoViewIfNeeded();
   await shot('picker-subsections');
   await page.click('#picker .ent[data-preset="ai:klein-4b-inpaint"] .nm');

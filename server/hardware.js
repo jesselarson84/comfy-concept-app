@@ -141,7 +141,7 @@ export function createHardware({ getComfyUrl, runSmi = runNvidiaSmi, os = nodeOs
     } catch (e) { error = 'nvidia-smi: ' + (e.code || e.message); }
     if (!gpu && getComfyUrl) {
       try {
-        const r = await fetch(getComfyUrl() + '/system_stats', { signal: AbortSignal.timeout(2000) });
+        const r = await fetch(getComfyUrl() + '/api/system_stats', { signal: AbortSignal.timeout(2000) });
         gpu = fromSystemStats(await r.json());
         if (gpu) { source = 'comfyui'; gpus = [gpu]; }
       } catch (e) { error = (error ? error + '; ' : '') + 'ComfyUI: ' + e.message; }

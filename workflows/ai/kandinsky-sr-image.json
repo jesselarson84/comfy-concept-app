@@ -1,0 +1,534 @@
+{
+ "preset": {
+  "kind": "model",
+  "group": "Image",
+  "label": "Kandinsky Image Upscale",
+  "menuPath": "Image/Upscale/Kandinsky ImageSR 2.0",
+  "menuOrder": 1,
+  "source": "COMFY-636: Kandinsky ImageSR 2.0 (kandinskylab, MIT, int8 convrot), graph as ComfyUI's template utility_kandinsky_imagesr_2_0_upscale_image. In place of SeedVR2 7B Image Upscale.",
+  "output": "image",
+  "description": "Makes a picture bigger and restores lost detail, close to the original's colours: 2x or 4x, or 1x to clean it up at the same size.",
+  "params": {
+   "scale": {
+    "node": "2",
+    "input": "value",
+    "type": "enum",
+    "options": [
+     1,
+     2,
+     4
+    ],
+    "default": 2,
+    "label": "Scale",
+    "control": "seg",
+    "labels": {
+     "1": "1x",
+     "2": "2x",
+     "4": "4x"
+    },
+    "also": [
+     {
+      "node": "15",
+      "input": "scale"
+     }
+    ],
+    "info": "How much bigger the result is (2x = twice the width and height). 1x keeps the size and only cleans the picture up. 4x takes about four times as long as 2x."
+   },
+   "creativity": {
+    "node": "15",
+    "input": "creativity",
+    "type": "number",
+    "min": 0,
+    "max": 8,
+    "step": 0.5,
+    "default": 4,
+    "label": "Creativity",
+    "control": "slider",
+    "info": "How much new detail it may invent. Turn it down to 1 or 2 for faces, text and logos; higher adds more texture to soft pictures and art."
+   },
+   "colorMatch": {
+    "node": "26",
+    "input": "strength",
+    "type": "enum",
+    "options": [
+     0,
+     1
+    ],
+    "default": 1,
+    "label": "Colour match",
+    "control": "seg",
+    "labels": {
+     "0": "Off",
+     "1": "On"
+    },
+    "info": "Keeps the colours and light of your picture. Off leaves them as the model made them."
+   },
+   "tiles": {
+    "node": "18",
+    "input": "switch",
+    "type": "enum",
+    "options": [
+     false,
+     true
+    ],
+    "default": true,
+    "label": "Tiles",
+    "control": "seg",
+    "labels": {
+     "false": "Off",
+     "true": "On"
+    },
+    "also": [
+     {
+      "node": "25",
+      "input": "switch"
+     }
+    ],
+    "group": "Memory",
+    "info": "Works in overlapping 1024 px tiles, so big pictures fit on the graphics card. Leave it on: off is slower (20 s instead of 6.5 s at 4x) and needs much more memory."
+   }
+  },
+  "pruneSwitches": true,
+  "maxBatch": 1,
+  "vram": {
+   "estMB": 7600,
+   "basis": "COMFY-636: 3.7 GB int8 model + VAE, 1024 px tiles",
+   "measuredMB": 8200,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI 0.50.0 (Dec 2026), whole card",
+   "measuredTime": "0.8 to 1.6 s at 2x, 6.5 s at 4x, from 512 to 640 px"
+  },
+  "info": {
+   "image": "The picture to upscale. Soft, small or compressed pictures gain the most."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "image": "example.png"
+   },
+   "class_type": "LoadImage",
+   "_meta": {
+    "title": "Image to upscale #image"
+   }
+  },
+  "2": {
+   "inputs": {
+    "value": 2
+   },
+   "class_type": "PrimitiveInt",
+   "_meta": {
+    "title": "Scale"
+   }
+  },
+  "3": {
+   "inputs": {
+    "image": [
+     "1",
+     0
+    ]
+   },
+   "class_type": "GetImageSize",
+   "_meta": {
+    "title": "Size"
+   }
+  },
+  "4": {
+   "inputs": {
+    "expression": "a * b",
+    "values.a": [
+     "3",
+     0
+    ],
+    "values.b": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Width: result"
+   }
+  },
+  "5": {
+   "inputs": {
+    "expression": "a * b if a * b >= 1024 else ceil(a * b / 16) * 16",
+    "values.a": [
+     "3",
+     0
+    ],
+    "values.b": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Width: working size"
+   }
+  },
+  "6": {
+   "inputs": {
+    "expression": "ceil(a * b / 16) * 16",
+    "values.a": [
+     "3",
+     0
+    ],
+    "values.b": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Width: Tiles off"
+   }
+  },
+  "7": {
+   "inputs": {
+    "expression": "a * b",
+    "values.a": [
+     "3",
+     1
+    ],
+    "values.b": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Height: result"
+   }
+  },
+  "8": {
+   "inputs": {
+    "expression": "a * b if a * b >= 1024 else ceil(a * b / 16) * 16",
+    "values.a": [
+     "3",
+     1
+    ],
+    "values.b": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Height: working size"
+   }
+  },
+  "9": {
+   "inputs": {
+    "expression": "ceil(a * b / 16) * 16",
+    "values.a": [
+     "3",
+     1
+    ],
+    "values.b": [
+     "2",
+     0
+    ]
+   },
+   "class_type": "ComfyMathExpression",
+   "_meta": {
+    "title": "Height: Tiles off"
+   }
+  },
+  "10": {
+   "inputs": {
+    "image": [
+     "1",
+     0
+    ],
+    "upscale_method": "bicubic",
+    "width": [
+     "5",
+     1
+    ],
+    "height": [
+     "8",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "ImageScale",
+   "_meta": {
+    "title": "Enlarge (bicubic)"
+   }
+  },
+  "11": {
+   "inputs": {
+    "vae_name": "ae.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "12": {
+   "inputs": {
+    "unet_name": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load Kandinsky ImageSR 2.0"
+   }
+  },
+  "13": {
+   "inputs": {},
+   "class_type": "ConditioningEmpty",
+   "_meta": {
+    "title": "Empty Conditioning"
+   }
+  },
+  "14": {
+   "inputs": {
+    "model": [
+     "12",
+     0
+    ],
+    "conditioning": [
+     "13",
+     0
+    ]
+   },
+   "class_type": "BasicGuider",
+   "_meta": {
+    "title": "Guider"
+   }
+  },
+  "15": {
+   "inputs": {
+    "scale": 2,
+    "creativity": 4
+   },
+   "class_type": "KandinskyImageSRScheduler",
+   "_meta": {
+    "title": "Kandinsky ImageSR Scheduler"
+   }
+  },
+  "16": {
+   "inputs": {
+    "image": [
+     "10",
+     0
+    ],
+    "tile_width": 1024,
+    "tile_height": 1024,
+    "overlap": 256
+   },
+   "class_type": "SplitImageToTileList",
+   "_meta": {
+    "title": "Split into tiles"
+   }
+  },
+  "17": {
+   "inputs": {
+    "image": [
+     "1",
+     0
+    ],
+    "upscale_method": "bicubic",
+    "width": [
+     "6",
+     1
+    ],
+    "height": [
+     "9",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "ImageScale",
+   "_meta": {
+    "title": "Enlarge (bicubic), Tiles off"
+   }
+  },
+  "18": {
+   "inputs": {
+    "switch": true,
+    "on_false": [
+     "17",
+     0
+    ],
+    "on_true": [
+     "16",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Tiles (in)"
+   }
+  },
+  "19": {
+   "inputs": {
+    "pixels": [
+     "18",
+     0
+    ],
+    "vae": [
+     "11",
+     0
+    ]
+   },
+   "class_type": "VAEEncode",
+   "_meta": {
+    "title": "VAE Encode"
+   }
+  },
+  "20": {
+   "inputs": {},
+   "class_type": "DisableNoise",
+   "_meta": {
+    "title": "Disable Noise"
+   }
+  },
+  "21": {
+   "inputs": {
+    "sampler_name": "euler"
+   },
+   "class_type": "KSamplerSelect",
+   "_meta": {
+    "title": "KSamplerSelect"
+   }
+  },
+  "22": {
+   "inputs": {
+    "noise": [
+     "20",
+     0
+    ],
+    "guider": [
+     "14",
+     0
+    ],
+    "sampler": [
+     "21",
+     0
+    ],
+    "sigmas": [
+     "15",
+     0
+    ],
+    "latent_image": [
+     "19",
+     0
+    ]
+   },
+   "class_type": "SamplerCustomAdvanced",
+   "_meta": {
+    "title": "Restore detail (one step)"
+   }
+  },
+  "23": {
+   "inputs": {
+    "samples": [
+     "22",
+     0
+    ],
+    "vae": [
+     "11",
+     0
+    ]
+   },
+   "class_type": "VAEDecode",
+   "_meta": {
+    "title": "VAE Decode"
+   }
+  },
+  "24": {
+   "inputs": {
+    "image_list": [
+     "23",
+     0
+    ],
+    "final_width": [
+     "5",
+     1
+    ],
+    "final_height": [
+     "8",
+     1
+    ],
+    "overlap": 256
+   },
+   "class_type": "ImageMergeTileList",
+   "_meta": {
+    "title": "Join the tiles"
+   }
+  },
+  "25": {
+   "inputs": {
+    "switch": true,
+    "on_false": [
+     "23",
+     0
+    ],
+    "on_true": [
+     "24",
+     0
+    ]
+   },
+   "class_type": "ComfySwitchNode",
+   "_meta": {
+    "title": "Tiles (out)"
+   }
+  },
+  "26": {
+   "inputs": {
+    "image_target": [
+     "25",
+     0
+    ],
+    "image_ref": [
+     "1",
+     0
+    ],
+    "method": "wavelet",
+    "source_stats": "per_frame",
+    "strength": 1
+   },
+   "class_type": "ColorTransfer",
+   "_meta": {
+    "title": "Colour match"
+   }
+  },
+  "27": {
+   "inputs": {
+    "image": [
+     "26",
+     0
+    ],
+    "upscale_method": "bicubic",
+    "width": [
+     "4",
+     1
+    ],
+    "height": [
+     "7",
+     1
+    ],
+    "crop": "disabled"
+   },
+   "class_type": "ImageScale",
+   "_meta": {
+    "title": "Exact size"
+   }
+  },
+  "28": {
+   "inputs": {
+    "filename_prefix": "concept-app/kandinsky_sr",
+    "images": [
+     "27",
+     0
+    ]
+   },
+   "class_type": "SaveImage",
+   "_meta": {
+    "title": "Save Image"
+   }
+  }
+ }
+}

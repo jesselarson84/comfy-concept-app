@@ -83,7 +83,7 @@ export async function probeComfy(cfg, timeoutMs = 1500) {
   const candidates = cfg.comfyUrlExplicit ? [cfg.comfyUrl] : [cfg.comfyUrl, ...(cfg.comfyUrlFallbacks || [])];
   for (const url of [...new Set(candidates.map((u) => u.replace(/\/+$/, '')))]) {
     try {
-      const r = await fetch(url + '/system_stats', { signal: AbortSignal.timeout(timeoutMs) });
+      const r = await fetch(url + '/api/system_stats', { signal: AbortSignal.timeout(timeoutMs) });
       if (r.ok) return { url, ok: true, stats: await r.json() };
     } catch { /* try next */ }
   }

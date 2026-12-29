@@ -14,23 +14,23 @@ def upload(img):
     for k,v in (('type','temp'),('subfolder','build3d'),('overwrite','true')):
         parts+=f'--{bd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
     parts+=f'--{bd}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode()+b+f'\r\n--{bd}--\r\n'.encode()
-    _req(H+'/upload/image',parts,{'Content-Type':'multipart/form-data; boundary='+bd})
+    _req(H+'/api/upload/image',parts,{'Content-Type':'multipart/form-data; boundary='+bd})
     return f'build3d/{name} [temp]'
 def submit(g):
     for k,v in list(g.items()):
         if v['class_type']=='SaveImage': v['class_type']='PreviewImage'; v['inputs'].pop('filename_prefix',None); g['_o']=k
     out=g.pop('_o')
-    pid=json.loads(_req(H+'/prompt',json.dumps({'prompt':g,'client_id':'build3d'}).encode(),{'Content-Type':'application/json'}))['prompt_id']
+    pid=json.loads(_req(H+'/api/prompt',json.dumps({'prompt':g,'client_id':'build3d'}).encode(),{'Content-Type':'application/json'}))['prompt_id']
     return pid,out
 def wait(job,save=None):
     pid,out=job
     while True:
-        h=json.loads(_req(H+'/history/'+pid))
+        h=json.loads(_req(H+'/api/history/'+pid))
         if pid in h and h[pid].get('status',{}).get('completed') is not None:
             h=h[pid]
             if h['status']['status_str']!='success': raise RuntimeError(json.dumps(h['status'])[:1500])
             im=h['outputs'][out]['images'][0]
-            im=Image.open(io.BytesIO(_req(H+'/view?'+urllib.parse.urlencode({k:im[k] for k in('filename','subfolder','type')})))).convert('RGB')
+            im=Image.open(io.BytesIO(_req(H+'/api/view?'+urllib.parse.urlencode({k:im[k] for k in('filename','subfolder','type')})))).convert('RGB')
             if save: os.makedirs(os.path.dirname(save),exist_ok=True); im.save(save)
             return im
         time.sleep(1)

@@ -93,7 +93,7 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     const training = trainingNow();
     if (training) { unload(); throw err(409, `${training}. Qwen runs when it is done.`, { code: 'busy' }); }
     let q;
-    try { q = await (await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(3000) })).json(); } catch { return; } // ComfyUI off: nothing to share with
+    try { q = await (await fetchImpl(getComfyUrl() + '/api/queue', { signal: AbortSignal.timeout(3000) })).json(); } catch { return; } // ComfyUI off: nothing to share with
     if ((q.queue_running?.length || 0) + (q.queue_pending?.length || 0) === 0) return;
     const loaded = await qwenLoaded();
     const free = await freeVramMB().catch(() => null);
@@ -114,7 +114,7 @@ export function createQwen({ getOllamaUrl, getComfyUrl, model = QWEN_MODEL, free
     if (!img || typeof img !== 'object' || !img.filename || /[\\/]|\.\./.test(String(img.filename)) || /\.\.|:/.test(String(img.subfolder || ''))) throw err(400, 'Bad picture');
     const type = ['output', 'input', 'temp'].includes(img.type) ? img.type : 'output';
     const q = new URLSearchParams({ filename: img.filename, subfolder: img.subfolder || '', type });
-    const r = await fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(30000) });
+    const r = await fetchImpl(`${getComfyUrl()}/api/view?${q}`, { signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw err(404, `Could not load ${img.filename} from ComfyUI (${r.status})`);
     return Buffer.from(await r.arrayBuffer()).toString('base64');
   }

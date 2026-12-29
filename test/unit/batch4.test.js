@@ -318,14 +318,14 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
     assert.deepEqual(by('Image Edit'), ['ai:klein-4b-edit', 'ai:flux3-klein-edit', 'ai:qwen-edit-2509', 'ai:qwen-edit-2511', 'ai:flux1-kontext', 'ai:unlimited-svg']);
     assert.deepEqual(by('Inpainting'), ['ai:klein-4b-inpaint', 'ai:flux1-fill-inpaint']);
     assert.deepEqual(by('Outpainting'), ['ai:flux1-fill-outpaint']); // batch 14
-    assert.deepEqual(by('Upscale'), ['ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
+    assert.deepEqual(by('Upscale'), ['ai:kandinsky-sr-image', 'ai:seedvr2-7b-image', 'ai:upscale-4x-model']);
     assert.ok(list.filter((w) => w.group === 'Image').every((w) => w.subgroup), 'every Image preset has a sub section');
     // batch 27: Video and Audio have sub sections too
     assert.deepEqual(by('Text to Video', 'Video'), ['ai:ltx25-t2v', 'ai:wan22-14b-t2v', 'ai:hunyuanvideo15-t2v', 'ai:wan22-5b-ti2v']);
     assert.deepEqual(by('Image to Video', 'Video'), ['ai:ltx25-i2v', 'ai:ltx25-flf2v', 'ai:wan22-14b-i2v', 'ai:hunyuanvideo15-i2v']);
     assert.deepEqual(by('Extend', 'Video'), ['ai:ltx25-extend']); // batch 34
     assert.deepEqual(by('Upscale', 'Video'), ['ai:seedvr2-7b-video', 'ai:seedvr2-3b-video', 'ai:realesrgan-video']);
-    assert.deepEqual(by('Music', 'Audio'), ['ai:ace-step-15', 'ai:ace-music-flash', 'ai:sa3-small-music', 'ai:sa3-medium-music']); // batch 35
+    assert.deepEqual(by('Music', 'Audio'), ['ai:ace-step-15', 'ai:ace-music-flash', 'ai:minimax-music-3', 'ai:sa3-small-music', 'ai:sa3-medium-music']); // batch 35
     assert.deepEqual(by('Sound Effects', 'Audio'), ['ai:sa3-small-sfx']);
     assert.deepEqual(by('Text to Speech', 'Audio'), ['ai:tts-chatterbox', 'ai:tts-voxcpm2', 'ai:tts-vibevoice']);
     assert.deepEqual(by('Voice Swap', 'Audio'), ['ai:chatterbox-voice-swap']);
@@ -338,7 +338,7 @@ test('Image presets are split into Text to Image / Image Edit / Inpainting / Ups
     assert.deepEqual(lay.map((x) => x.sec.key), ['Image', 'Video', '3D', 'Audio', 'Textures', 'Concept', 'VFX', '3D Assets', 'Sound', 'My presets']);
     const img = lay.find((x) => x.sec.key === 'Image');
     assert.deepEqual(img.subs.map((x) => x.name), ['Text to Image', 'Image Edit', 'Inpainting', 'Outpainting', 'Upscale'], 'Upscale last');
-    assert.equal(img.rows.length, 0); assert.equal(img.count, 18); // batch 40: + Image to SVG; batch 26: + FLUX.2 Dev, FLUX.1 Kontext; batch 33: + FLUX 3 Klein x2 (retired ones still listed in tests)
+    assert.equal(img.rows.length, 0); assert.equal(img.count, 19); // + Kandinsky; batch 40: + Image to SVG; batch 26: + FLUX.2 Dev, FLUX.1 Kontext; batch 33: + FLUX 3 Klein x2 (retired ones still listed in tests)
   } finally { await st.close(); }
 });
 
@@ -389,7 +389,7 @@ test('page snippet: fails open (broken gzip, not HTML, no head/body), and leaves
   const bodies = {
     '/': [{ 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' }, Buffer.from('this is not gzip')],
     '/index.html': [{ 'Content-Type': 'text/html' }, Buffer.from('plain words, no tags')],
-    '/view': [{ 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' }, zlib.gzipSync(PAGE)],
+    '/api/view': [{ 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' }, zlib.gzipSync(PAGE)],
     '/api/x': [{ 'Content-Type': 'application/json' }, Buffer.from('{"a":1}')],
   };
   await upstreamPage((req, res) => { const [h, b] = bodies[new URL(req.url, 'http://x').pathname]; res.writeHead(200, { ...h, 'Content-Length': b.length }); res.end(b); }, async (base) => {
@@ -402,7 +402,7 @@ test('page snippet: fails open (broken gzip, not HTML, no head/body), and leaves
     assert.equal(words.b.toString(), 'plain words, no tags');
     const view = await get('/view');
     assert.equal(view.headers['content-encoding'], 'gzip', 'not the page: streamed through as is');
-    assert.deepEqual(view.body, bodies['/view'][1]);
+    assert.deepEqual(view.body, bodies['/api/view'][1]);
     const api = await raw('/api/x');
     assert.equal(api.b.toString(), '{"a":1}');
   });

@@ -130,8 +130,8 @@ export function rowOf(raw, { match, kinds = {}, writer = false }, saved = {}) {
 // ---- steps ---------------------------------------------------------------------------
 const PICKS = {
   t2i: ['ai:qwen-2512-t2i', 'ai:z-image-turbo', 'ai:flux3-klein-t2i'], edit: ['ai:flux3-klein-edit', 'ai:qwen-edit-2511'],
-  d3: ['ai:pixal3d-trellis2', 'ai:hunyuan3d-21'], seamless: ['ai:wf-make-seamless'], maps: ['ai:wf-pbr-chord', 'ai:wf-pbr-maps'],
-  sound: ['ai:sa3-small-sfx'], song: ['ai:ace-step-15', 'ai:ace-music-flash', 'ai:sa3-medium-music', 'ai:sa3-small-music'],
+  d3: ['ai:pixal3d-trellis2', 'ai:hunyuan3d-21'], seamless: ['ai:wf-make-seamless'], maps: ['ai:wf-pbr-tatami', 'ai:wf-pbr-maps'],
+  sound: ['ai:sa3-small-sfx'], song: ['ai:ace-step-15', 'ai:minimax-music-3', 'ai:sa3-medium-music', 'ai:sa3-small-music'],
 };
 /** What a step does: [label for the panel, in "Picture, then ..." words]. */
 export const STEP_NAMES = { t2i: 'Picture', edit: 'Picture', d3: '3D model from that picture', seamless: 'Seamless texture', maps: 'Texture maps', sound: 'Sound effect', song: 'Song', more: 'Next step' };

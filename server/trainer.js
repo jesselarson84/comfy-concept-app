@@ -161,7 +161,7 @@ export async function comfyFolders({ cfg, getComfyUrl, fetchImpl = fetch }) {
 }
 async function comfyFoldersAsk({ cfg, getComfyUrl, fetchImpl = fetch }) {
   if (cfg.comfyInputDir && cfg.comfyOutputDir && cfg.comfyModelsDir) return comfyDirs([], cfg);
-  const r = await fetchImpl(getComfyUrl() + '/system_stats', { signal: AbortSignal.timeout(8000) });
+  const r = await fetchImpl(getComfyUrl() + '/api/system_stats', { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`ComfyUI answered ${r.status}`);
   return comfyDirs((await r.json())?.system?.argv || [], cfg);
 }
@@ -346,7 +346,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
   async function comfyBusy() {
     const silent = 'ComfyUI is not answering (busy?); training starts when it does';
     try {
-      const r = await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(queueTimeoutMs) });
+      const r = await fetchImpl(getComfyUrl() + '/api/queue', { signal: AbortSignal.timeout(queueTimeoutMs) });
       if (!r.ok) return silent;
       const q = await r.json();
       return (q?.queue_running || []).length > 0 ? 'ComfyUI is still making something; training starts when it is done' : null;
@@ -398,7 +398,7 @@ export function createTrainer({ cfg, getComfyUrl, ollama, meta = null, log = () 
     save();
     note(job, { state: 'training' });
     // the GPU to itself: ComfyUI drops its models, Ollama its model
-    try { await fetchImpl(getComfyUrl() + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(8000) }); } catch { /* not fatal */ }
+    try { await fetchImpl(getComfyUrl() + '/api/free', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(8000) }); } catch { /* not fatal */ }
     try { await Promise.race([ollama?.unloadAll?.(), new Promise((res) => { const t = setTimeout(res, 10000); t.unref?.(); })]); } catch { /* not fatal */ } // Batch 42: a hung Ollama must not leave the job 'starting' forever
     if (job.state !== 'starting') return; // item 197: Stop was pressed while waiting for /free and Ollama: do not spawn
 

@@ -101,18 +101,11 @@ test('Texture a Model: "Also save maps" leaves the file names alone', () => {
 });
 
 test('PBR maps: no blur that mirrors at the edges; the shader blur wraps round', () => {
-  for (const id of ['wf-pbr-maps', 'wf-pbr-chord']) {
-    const g = load(id).workflow;
-    assert.equal(nodes(g, 'ImageBlur').length, 0, id);
-    assert.ok(nodes(g, 'GLSLShader').some(([, n]) => /% size/.test(n.inputs.fragment_shader)), id);
-  }
-  // a tile stays a tile: resized with its other side as neighbour, and CHORD's dark rim falls on a border that is cut off
+  const m = load('wf-pbr-maps').workflow;
+  assert.equal(nodes(m, 'ImageBlur').length, 0);
+  assert.ok(nodes(m, 'GLSLShader').some(([, n]) => /% size/.test(n.inputs.fragment_shader)));
+  // a tile stays a tile: resized with its other side as neighbour
   assert.equal(nodes(load('wf-pbr-maps').workflow, 'ConceptTileResize').length, 1);
-  const g = load('wf-pbr-chord').workflow, [pad] = nodes(g, 'ConceptWrapPad'), crops = nodes(g, 'ConceptWrapCrop');
-  assert.equal(nodes(g, 'ChordMaterialEstimation')[0][1].inputs.image[0], pad[0]);
-  assert.equal(crops.length, 5);
-  for (const [, c] of crops) assert.equal(c.inputs.blend, true, 'CHORD guesses each side by itself');
-  for (const [, c] of crops) assert.deepEqual([c.inputs.direction, c.inputs.pixels, c.inputs.original], [pad[1].inputs.direction, pad[1].inputs.pixels, pad[1].inputs.image]);
 });
 
 test('Photo to Texture: a square tile, upscaled with its other side round it; Tiling Off is plain', () => {

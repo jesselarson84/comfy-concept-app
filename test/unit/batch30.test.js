@@ -97,7 +97,7 @@ test('the trainer: frees the GPU, runs AI Toolkit on the uploaded set, reports s
   await assert.rejects(t.start({ family: 'zimage', folder: 'concept-train/other', slug: 'other', steps: 100 }), /not found/);
   const st = await t.start({ family: 'wan22', folder: 'concept-train/keeper', slug: 'keeper', name: 'Keeper', steps: 100 });
   assert.equal(st.state, 'starting');
-  assert.ok(calls.some(([u, m]) => u === '/free' && m === 'POST'), 'ComfyUI lets go of the GPU');
+  assert.ok(calls.some(([u, m]) => u === '/api/free' && m === 'POST'), 'ComfyUI lets go of the GPU');
   assert.equal(unloaded, 1, 'and Ollama');
   assert.equal(spawned.o.env.MODELS_PATH, path.join(comfy, 'models'), 'AI Toolkit uses ComfyUI\'s model files');
   const job = JSON.parse(fs.readFileSync(spawned.args[1], 'utf8'));

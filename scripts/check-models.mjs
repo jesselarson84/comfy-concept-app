@@ -47,7 +47,7 @@ export async function comfyListing(comfyUrl, keys) {
   const out = {};
   try {
     for (const k of new Set(keys)) {
-      const r = await fetch(`${comfyUrl.replace(/\/$/, '')}/models/${encodeURIComponent(k)}`, { signal: AbortSignal.timeout(8000) });
+      const r = await fetch(`${comfyUrl.replace(/\/$/, '')}/api/models/${encodeURIComponent(k)}`, { signal: AbortSignal.timeout(8000) });
       out[k] = new Set(r.ok ? (await r.json()).map(norm) : []);
     }
   } catch { return null; }

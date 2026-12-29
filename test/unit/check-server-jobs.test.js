@@ -30,7 +30,7 @@ function batch({ dir = tmp(), env = { queue: [], history: {}, sent: 0 } } = {}) 
   const history = new HistoryStore(dir);
   let t = 1000; const clock = { add(ms) { t += ms; } };
   const fetchImpl = async (url, o = {}) => {
-    const p = new URL(url).pathname;
+    const p = new URL(url).pathname.replace(/^\/api(?=\/)/, '');
     if (p === '/prompt') { env.sent++; const b = JSON.parse(o.body); return env.onPrompt(b, o.signal); }
     if (p === '/queue') { const q = env.queue; env.afterQueue?.(); return reply({ queue_running: q, queue_pending: [] }); }
     if (p === '/history') return reply(env.history);

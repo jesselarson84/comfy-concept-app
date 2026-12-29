@@ -79,15 +79,6 @@ test('PBR Maps (image math): six maps, wrap-around slopes, DirectX by default, R
   assert.ok(nodes(p, 'ImageStitch').length >= 12);
 });
 
-test('PBR Maps (CHORD): Ubisoft nodes, research-only noted, normal flipped for Unreal, ORM from its maps', () => {
-  const p = load('wf-pbr-chord');
-  assert.ok(p.ok, p.error);
-  assert.deepEqual(['ChordLoadModel', 'ChordMaterialEstimation', 'ChordNormalToHeight'].map((c) => nodes(p, c).length), [1, 1, 1]);
-  assert.equal(nodes(p, 'ChordLoadModel')[0][1].inputs.ckpt_name, 'chord_v1.safetensors');
-  assert.match(p.manifest.description, /research-only/);
-  assert.equal(nodes(p, 'SaveImage').length, 7);
-});
-
 test('Depth + Normal and Concept Looks (Depth): MoGe, depth estimated from a render or the pass as it is', () => {
   const d = load('wf-depth-normal');
   assert.ok(d.ok, d.error);

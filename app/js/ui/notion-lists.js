@@ -39,7 +39,7 @@ export const removeNotionKey = () => req('DELETE', '/key');
 export const retryRow = (run, page) => req('POST', '/retry', { run, page });
 
 /** The colour and icon of a preset, as in the picker: pictures blue, sound red, 3D green. */
-const look = (w) => ({ '3d': ['3', 'box'], audio: ['m', w?.subgroup === 'Music' ? 'music' : 'volume-2'], video: ['i', 'film'] }[w?.ai?.output] || ['i', w?.id === 'ai:wf-pbr-chord' ? 'layers' : 'image']);
+const look = (w) => ({ '3d': ['3', 'box'], audio: ['m', w?.subgroup === 'Music' ? 'music' : 'volume-2'], video: ['i', 'film'] }[w?.ai?.output] || ['i', w?.id === 'ai:wf-pbr-tatami' ? 'layers' : 'image']);
 const shortName = (w) => (w?.short || w?.label || 'Not installed').split(' / ')[0];
 
 /** The card behind the i next to the title. */

@@ -1,0 +1,1341 @@
+{
+ "1": {
+  "inputs": {
+   "image": "example.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Texture / photo #image"
+  }
+ },
+ "2": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ]
+  },
+  "class_type": "GetImageSize",
+  "_meta": {
+   "title": "Size"
+  }
+ },
+ "3": {
+  "inputs": {
+   "expression": "a",
+   "values.a": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Size: width"
+  }
+ },
+ "4": {
+  "inputs": {
+   "expression": "a",
+   "values.a": [
+    "2",
+    1
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Size: height"
+  }
+ },
+ "5": {
+  "inputs": {
+   "expression": "max(16, (a * 1024 / max(a, b) + 8) // 16 * 16)",
+   "values.a": [
+    "3",
+    1
+   ],
+   "values.b": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Working width"
+  }
+ },
+ "6": {
+  "inputs": {
+   "expression": "max(16, (b * 1024 / max(a, b) + 8) // 16 * 16)",
+   "values.a": [
+    "3",
+    1
+   ],
+   "values.b": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Working height"
+  }
+ },
+ "7": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "longer_edge": 1024,
+   "width": [
+    "5",
+    1
+   ],
+   "height": [
+    "6",
+    1
+   ]
+  },
+  "class_type": "ConceptTileResize",
+  "_meta": {
+   "title": "Texture at the working size"
+  }
+ },
+ "8": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "direction": "auto"
+  },
+  "class_type": "ConceptTileSides",
+  "_meta": {
+   "title": "Which sides tile"
+  }
+ },
+ "9": {
+  "inputs": {
+   "unet_name": "qwen_image_edit_2509_int8_convrot.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "Load Qwen Image Edit 2509 (int8)"
+  }
+ },
+ "10": {
+  "inputs": {
+   "model": [
+    "9",
+    0
+   ],
+   "tile_x": [
+    "8",
+    0
+   ],
+   "tile_y": [
+    "8",
+    1
+   ]
+  },
+  "class_type": "SeamlessTiling",
+  "_meta": {
+   "title": "Seamless Tiling"
+  }
+ },
+ "11": {
+  "inputs": {
+   "model": [
+    "10",
+    0
+   ],
+   "shift": 1.73,
+   "sampling": "img_to_img_velocity"
+  },
+  "class_type": "ModelSamplingAuraFlow",
+  "_meta": {
+   "title": "ModelSamplingAuraFlow"
+  }
+ },
+ "12": {
+  "inputs": {},
+  "class_type": "DisableNoise",
+  "_meta": {
+   "title": "Disable Noise"
+  }
+ },
+ "13": {
+  "inputs": {
+   "sampler_name": "euler"
+  },
+  "class_type": "KSamplerSelect",
+  "_meta": {
+   "title": "KSamplerSelect"
+  }
+ },
+ "14": {
+  "inputs": {
+   "sigmas": "0.5, 0"
+  },
+  "class_type": "ManualSigmas",
+  "_meta": {
+   "title": "One step"
+  }
+ },
+ "15": {
+  "inputs": {
+   "vae_name": "marigold_v2_albedo_vae.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "VAE: albedo"
+  }
+ },
+ "16": {
+  "inputs": {
+   "vae": [
+    "15",
+    0
+   ],
+   "tile_x": [
+    "8",
+    0
+   ],
+   "tile_y": [
+    "8",
+    1
+   ]
+  },
+  "class_type": "SeamlessTilingVAE",
+  "_meta": {
+   "title": "Seamless Tiling (VAE): albedo"
+  }
+ },
+ "17": {
+  "inputs": {
+   "conditioning_name": "marigold_v2_albedo_conditioning.safetensors"
+  },
+  "class_type": "ConditioningLoader",
+  "_meta": {
+   "title": "Conditioning: albedo"
+  }
+ },
+ "18": {
+  "inputs": {
+   "pixels": [
+    "7",
+    0
+   ],
+   "vae": [
+    "16",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "Encode: albedo"
+  }
+ },
+ "19": {
+  "inputs": {
+   "vae_name": "marigold_v2_depth_log_stage2_vae.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "VAE: depth"
+  }
+ },
+ "20": {
+  "inputs": {
+   "vae": [
+    "19",
+    0
+   ],
+   "tile_x": [
+    "8",
+    0
+   ],
+   "tile_y": [
+    "8",
+    1
+   ]
+  },
+  "class_type": "SeamlessTilingVAE",
+  "_meta": {
+   "title": "Seamless Tiling (VAE): depth"
+  }
+ },
+ "21": {
+  "inputs": {
+   "conditioning_name": "marigold_v2_depth_conditioning.safetensors"
+  },
+  "class_type": "ConditioningLoader",
+  "_meta": {
+   "title": "Conditioning: depth"
+  }
+ },
+ "22": {
+  "inputs": {
+   "pixels": [
+    "7",
+    0
+   ],
+   "vae": [
+    "20",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "Encode: depth"
+  }
+ },
+ "23": {
+  "inputs": {
+   "vae_name": "marigold_v2_normals_vae.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "VAE: normals"
+  }
+ },
+ "24": {
+  "inputs": {
+   "vae": [
+    "23",
+    0
+   ],
+   "tile_x": [
+    "8",
+    0
+   ],
+   "tile_y": [
+    "8",
+    1
+   ]
+  },
+  "class_type": "SeamlessTilingVAE",
+  "_meta": {
+   "title": "Seamless Tiling (VAE): normals"
+  }
+ },
+ "25": {
+  "inputs": {
+   "conditioning_name": "marigold_v2_normals_conditioning.safetensors"
+  },
+  "class_type": "ConditioningLoader",
+  "_meta": {
+   "title": "Conditioning: normals"
+  }
+ },
+ "26": {
+  "inputs": {
+   "pixels": [
+    "7",
+    0
+   ],
+   "vae": [
+    "24",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "Encode: normals"
+  }
+ },
+ "27": {
+  "inputs": {
+   "model": [
+    "11",
+    0
+   ],
+   "lora_name": "comfy_tatami_basecolor.safetensors",
+   "strength_model": 1
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Tatami LoRA: basecolor"
+  }
+ },
+ "28": {
+  "inputs": {
+   "model": [
+    "27",
+    0
+   ],
+   "conditioning": [
+    "17",
+    0
+   ]
+  },
+  "class_type": "BasicGuider",
+  "_meta": {
+   "title": "Guider: basecolor"
+  }
+ },
+ "29": {
+  "inputs": {
+   "noise": [
+    "12",
+    0
+   ],
+   "guider": [
+    "28",
+    0
+   ],
+   "sampler": [
+    "13",
+    0
+   ],
+   "sigmas": [
+    "14",
+    0
+   ],
+   "latent_image": [
+    "18",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "Sample: basecolor"
+  }
+ },
+ "30": {
+  "inputs": {
+   "samples": [
+    "29",
+    0
+   ],
+   "vae": [
+    "16",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "Decode: basecolor"
+  }
+ },
+ "31": {
+  "inputs": {
+   "image": [
+    "30",
+    0
+   ],
+   "prediction": "albedo"
+  },
+  "class_type": "MarigoldV2PostProcess",
+  "_meta": {
+   "title": "basecolor: as a map"
+  }
+ },
+ "32": {
+  "inputs": {
+   "image": [
+    "31",
+    0
+   ],
+   "longer_edge": 1024,
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ConceptTileResize",
+  "_meta": {
+   "title": "Base colour: at the picture's size"
+  }
+ },
+ "33": {
+  "inputs": {
+   "model": [
+    "11",
+    0
+   ],
+   "lora_name": "comfy_tatami_roughness.safetensors",
+   "strength_model": 1
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Tatami LoRA: roughness"
+  }
+ },
+ "34": {
+  "inputs": {
+   "model": [
+    "33",
+    0
+   ],
+   "conditioning": [
+    "17",
+    0
+   ]
+  },
+  "class_type": "BasicGuider",
+  "_meta": {
+   "title": "Guider: roughness"
+  }
+ },
+ "35": {
+  "inputs": {
+   "noise": [
+    "12",
+    0
+   ],
+   "guider": [
+    "34",
+    0
+   ],
+   "sampler": [
+    "13",
+    0
+   ],
+   "sigmas": [
+    "14",
+    0
+   ],
+   "latent_image": [
+    "18",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "Sample: roughness"
+  }
+ },
+ "36": {
+  "inputs": {
+   "samples": [
+    "35",
+    0
+   ],
+   "vae": [
+    "16",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "Decode: roughness"
+  }
+ },
+ "37": {
+  "inputs": {
+   "image": [
+    "36",
+    0
+   ],
+   "longer_edge": 1024,
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ConceptTileResize",
+  "_meta": {
+   "title": "Roughness: at the picture's size"
+  }
+ },
+ "38": {
+  "inputs": {
+   "image": [
+    "37",
+    0
+   ],
+   "channel": "red"
+  },
+  "class_type": "ImageToMask",
+  "_meta": {
+   "title": "Roughness: one channel"
+  }
+ },
+ "39": {
+  "inputs": {
+   "mask": [
+    "38",
+    0
+   ]
+  },
+  "class_type": "MaskToImage",
+  "_meta": {
+   "title": "Roughness: grey"
+  }
+ },
+ "40": {
+  "inputs": {
+   "model": [
+    "11",
+    0
+   ],
+   "lora_name": "comfy_tatami_height.safetensors",
+   "strength_model": 1
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Tatami LoRA: height"
+  }
+ },
+ "41": {
+  "inputs": {
+   "model": [
+    "40",
+    0
+   ],
+   "conditioning": [
+    "21",
+    0
+   ]
+  },
+  "class_type": "BasicGuider",
+  "_meta": {
+   "title": "Guider: height"
+  }
+ },
+ "42": {
+  "inputs": {
+   "noise": [
+    "12",
+    0
+   ],
+   "guider": [
+    "41",
+    0
+   ],
+   "sampler": [
+    "13",
+    0
+   ],
+   "sigmas": [
+    "14",
+    0
+   ],
+   "latent_image": [
+    "22",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "Sample: height"
+  }
+ },
+ "43": {
+  "inputs": {
+   "samples": [
+    "42",
+    0
+   ],
+   "vae": [
+    "20",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "Decode: height"
+  }
+ },
+ "44": {
+  "inputs": {
+   "image": [
+    "43",
+    0
+   ],
+   "prediction": "depth"
+  },
+  "class_type": "MarigoldV2PostProcess",
+  "_meta": {
+   "title": "height: as a map"
+  }
+ },
+ "45": {
+  "inputs": {
+   "image": [
+    "44",
+    0
+   ],
+   "longer_edge": 1024,
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ConceptTileResize",
+  "_meta": {
+   "title": "Height: at the picture's size"
+  }
+ },
+ "46": {
+  "inputs": {
+   "model": [
+    "11",
+    0
+   ],
+   "lora_name": "comfy_tatami_ao.safetensors",
+   "strength_model": 1
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Tatami LoRA: ao"
+  }
+ },
+ "47": {
+  "inputs": {
+   "model": [
+    "46",
+    0
+   ],
+   "conditioning": [
+    "21",
+    0
+   ]
+  },
+  "class_type": "BasicGuider",
+  "_meta": {
+   "title": "Guider: ao"
+  }
+ },
+ "48": {
+  "inputs": {
+   "noise": [
+    "12",
+    0
+   ],
+   "guider": [
+    "47",
+    0
+   ],
+   "sampler": [
+    "13",
+    0
+   ],
+   "sigmas": [
+    "14",
+    0
+   ],
+   "latent_image": [
+    "22",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "Sample: ao"
+  }
+ },
+ "49": {
+  "inputs": {
+   "samples": [
+    "48",
+    0
+   ],
+   "vae": [
+    "20",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "Decode: ao"
+  }
+ },
+ "50": {
+  "inputs": {
+   "image": [
+    "49",
+    0
+   ],
+   "longer_edge": 1024,
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ConceptTileResize",
+  "_meta": {
+   "title": "AO: at the picture's size"
+  }
+ },
+ "51": {
+  "inputs": {
+   "image": [
+    "50",
+    0
+   ],
+   "channel": "blue"
+  },
+  "class_type": "ImageToMask",
+  "_meta": {
+   "title": "AO: one channel"
+  }
+ },
+ "52": {
+  "inputs": {
+   "mask": [
+    "51",
+    0
+   ]
+  },
+  "class_type": "MaskToImage",
+  "_meta": {
+   "title": "AO: grey"
+  }
+ },
+ "53": {
+  "inputs": {
+   "model": [
+    "11",
+    0
+   ],
+   "lora_name": "comfy_tatami_normal.safetensors",
+   "strength_model": 1
+  },
+  "class_type": "LoraLoaderModelOnly",
+  "_meta": {
+   "title": "Tatami LoRA: normal"
+  }
+ },
+ "54": {
+  "inputs": {
+   "model": [
+    "53",
+    0
+   ],
+   "conditioning": [
+    "25",
+    0
+   ]
+  },
+  "class_type": "BasicGuider",
+  "_meta": {
+   "title": "Guider: normal"
+  }
+ },
+ "55": {
+  "inputs": {
+   "noise": [
+    "12",
+    0
+   ],
+   "guider": [
+    "54",
+    0
+   ],
+   "sampler": [
+    "13",
+    0
+   ],
+   "sigmas": [
+    "14",
+    0
+   ],
+   "latent_image": [
+    "26",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "Sample: normal"
+  }
+ },
+ "56": {
+  "inputs": {
+   "samples": [
+    "55",
+    0
+   ],
+   "vae": [
+    "24",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "Decode: normal"
+  }
+ },
+ "57": {
+  "inputs": {
+   "image": [
+    "56",
+    0
+   ],
+   "prediction": "normals"
+  },
+  "class_type": "MarigoldV2PostProcess",
+  "_meta": {
+   "title": "normal: as a map"
+  }
+ },
+ "58": {
+  "inputs": {
+   "image": [
+    "57",
+    0
+   ],
+   "longer_edge": 1024,
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ]
+  },
+  "class_type": "ConceptTileResize",
+  "_meta": {
+   "title": "Normal: at the picture's size"
+  }
+ },
+ "59": {
+  "inputs": {
+   "image": [
+    "58",
+    0
+   ]
+  },
+  "class_type": "SplitImageChannels",
+  "_meta": {
+   "title": "Normal: channels"
+  }
+ },
+ "60": {
+  "inputs": {
+   "image": [
+    "59",
+    1
+   ]
+  },
+  "class_type": "ImageInvert",
+  "_meta": {
+   "title": "Normal: green flipped"
+  }
+ },
+ "61": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "59",
+    1
+   ],
+   "on_true": [
+    "60",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Normal convention (DirectX / OpenGL)"
+  }
+ },
+ "62": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 16711680
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "Normal map: red: colour"
+  }
+ },
+ "63": {
+  "inputs": {
+   "image1": [
+    "59",
+    0
+   ],
+   "image2": [
+    "62",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "multiply"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "Normal map: red"
+  }
+ },
+ "64": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 65280
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "Normal map: green: colour"
+  }
+ },
+ "65": {
+  "inputs": {
+   "image1": [
+    "61",
+    0
+   ],
+   "image2": [
+    "64",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "multiply"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "Normal map: green"
+  }
+ },
+ "66": {
+  "inputs": {
+   "image1": [
+    "63",
+    0
+   ],
+   "image2": [
+    "65",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "screen"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "Normal map: R+G"
+  }
+ },
+ "67": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 255
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "Normal map: blue: colour"
+  }
+ },
+ "68": {
+  "inputs": {
+   "image1": [
+    "59",
+    2
+   ],
+   "image2": [
+    "67",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "multiply"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "Normal map: blue"
+  }
+ },
+ "69": {
+  "inputs": {
+   "image1": [
+    "66",
+    0
+   ],
+   "image2": [
+    "68",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "screen"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "Normal map: R+G+B"
+  }
+ },
+ "70": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 0
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "Metallic (even)"
+  }
+ },
+ "71": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 16711680
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): red: colour"
+  }
+ },
+ "72": {
+  "inputs": {
+   "image1": [
+    "39",
+    0
+   ],
+   "image2": [
+    "71",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "multiply"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): red"
+  }
+ },
+ "73": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 65280
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): green: colour"
+  }
+ },
+ "74": {
+  "inputs": {
+   "image1": [
+    "70",
+    0
+   ],
+   "image2": [
+    "73",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "multiply"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): green"
+  }
+ },
+ "75": {
+  "inputs": {
+   "image1": [
+    "72",
+    0
+   ],
+   "image2": [
+    "74",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "screen"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): R+G"
+  }
+ },
+ "76": {
+  "inputs": {
+   "width": [
+    "3",
+    1
+   ],
+   "height": [
+    "4",
+    1
+   ],
+   "batch_size": 1,
+   "color": 255
+  },
+  "class_type": "EmptyImage",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): blue: colour"
+  }
+ },
+ "77": {
+  "inputs": {
+   "image1": [
+    "52",
+    0
+   ],
+   "image2": [
+    "76",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "multiply"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): blue"
+  }
+ },
+ "78": {
+  "inputs": {
+   "image1": [
+    "75",
+    0
+   ],
+   "image2": [
+    "77",
+    0
+   ],
+   "blend_factor": 1,
+   "blend_mode": "screen"
+  },
+  "class_type": "ImageBlend",
+  "_meta": {
+   "title": "RMA (roughness, metallic, AO): R+G+B"
+  }
+ },
+ "79": {
+  "inputs": {
+   "filename_prefix": "concept-app/tatami_basecolor",
+   "images": [
+    "32",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save base colour"
+  }
+ },
+ "80": {
+  "inputs": {
+   "filename_prefix": "concept-app/tatami_normal",
+   "images": [
+    "69",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save normal"
+  }
+ },
+ "81": {
+  "inputs": {
+   "images": [
+    "45",
+    0
+   ],
+   "filename_prefix": "concept-app/tatami_height",
+   "format": "png",
+   "format.bit_depth": "16-bit",
+   "format.input_color_space": "sRGB",
+   "format.channels": "grayscale (1 channel)"
+  },
+  "class_type": "SaveImageAdvanced",
+  "_meta": {
+   "title": "Save height (16-bit)"
+  }
+ },
+ "82": {
+  "inputs": {
+   "filename_prefix": "concept-app/tatami_roughness",
+   "images": [
+    "39",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save roughness"
+  }
+ },
+ "83": {
+  "inputs": {
+   "filename_prefix": "concept-app/tatami_ao",
+   "images": [
+    "52",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save AO"
+  }
+ },
+ "84": {
+  "inputs": {
+   "filename_prefix": "concept-app/tatami_rma",
+   "images": [
+    "78",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save RMA"
+  }
+ }
+}

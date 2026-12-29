@@ -16,6 +16,7 @@
 // -----------------------------------------------------------------------------
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { isMemorySlip } from '../app/js/lib/memory-slip.js';
 import { splitOutputs } from '../app/js/lib/outputs.js';
 import { JsonStore } from './json-store.js';
 
@@ -39,7 +40,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   store.load(); take();
   let timer = null, busy = false, waitReason = '';
   const save = () => { try { store.saveSync(); } catch (e) { log(`scheduler: could not save: ${e.message}`); } };
-  const comfy = async (p, opts = {}) => { const r = await fetchImpl(`${getComfyUrl()}${p}`, { signal: AbortSignal.timeout(10000), ...opts }); const j = await r.json().catch(() => ({})); if (!r.ok) throw err(r.status, j?.error?.message || j?.error || `ComfyUI ${p} answered ${r.status}`); return j; };
+  const comfy = async (p, opts = {}) => { const r = await fetchImpl(`${getComfyUrl()}/api${p}`, { signal: AbortSignal.timeout(10000), ...opts }); const j = await r.json().catch(() => ({})); if (!r.ok) throw err(r.status, j?.error?.message || j?.error || `ComfyUI ${p} answered ${r.status}`); return j; };
   const running = () => data.jobs.find((j) => j.status === 'running');
   const waiting = () => data.jobs.filter((j) => j.status === 'waiting');
 
@@ -152,7 +153,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     for (const j of data.jobs) {
       if (!again.has(j.id)) continue;
       j.status = 'waiting';
-      for (const k of ['error', 'skipped', 'promptId', 'historyId', 'startedAt', 'endedAt', 'sentAt', 'out']) delete j[k];
+      for (const k of ['error', 'skipped', 'promptId', 'historyId', 'startedAt', 'endedAt', 'sentAt', 'out', 'again']) delete j[k];
     }
     if (!data.start) data.start = { at: now() };
     save(); kick();
@@ -185,6 +186,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     }
     if (h.status?.status_str === 'error') {
       const m = (h.status.messages || []).find((x) => x?.[0] === 'execution_error')?.[1];
+      if (isMemorySlip(m) && !j.again && await sendAgain(j, h.prompt?.[2])) return;
       return finish(j, 'failed', m ? `${m.node_type || 'node'}: ${m.exception_message || 'error'}` : 'Failed in ComfyUI');
     }
     if (!h.status?.completed) return;
@@ -193,6 +195,20 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     if (j.historyId) await history.update(j.historyId, { images, files, status: 'done' });
     if (images[0]) j.out = { filename: images[0].filename, subfolder: images[0].subfolder || '', type: images[0].type || 'output' };
     return finish(j, 'done');
+  }
+
+  /** COMFY-640: ComfyUI's memory slip: the same graph (same seed) once more. -> true when ComfyUI has it */
+  async function sendAgain(j, graph) {
+    if (!graph) return false;
+    let r;
+    try { r = await comfy('/prompt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: graph, client_id: clientId, extra_data: { [MARK]: j.id } }), signal: AbortSignal.timeout(promptTimeoutMs) }); } catch { return false; }
+    if (!r.prompt_id) return false;
+    log(`scheduler: "${j.label}" stopped on ComfyUI's memory error, sent once more`);
+    j.again = j.promptId; j.promptId = r.prompt_id;
+    try { onQueued(j); } catch (e) { log(`scheduler: ${e.message}`); }
+    if (j.historyId) await history.update(j.historyId, { promptId: j.promptId, status: 'queued' }).catch(() => {});
+    save();
+    return true;
   }
 
   async function finish(j, status, error) {
@@ -237,12 +253,12 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
   async function useResult(j, graph) {
     const src = data.jobs.find((x) => x.id === j.from.job);
     if (!src?.out || src.status !== 'done') throw err(409, 'The picture it needs is gone');
-    const r = await fetchImpl(`${getComfyUrl()}/view?${new URLSearchParams(src.out)}`, { signal: AbortSignal.timeout(60000) });
+    const r = await fetchImpl(`${getComfyUrl()}/api/view?${new URLSearchParams(src.out)}`, { signal: AbortSignal.timeout(60000) });
     if (!r.ok) throw err(404, 'The picture it needs is gone');
     const form = new FormData();
     form.append('image', new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') || 'image/png' }), src.out.filename);
     form.append('subfolder', 'concept-app'); form.append('type', 'input');
-    const up = await fetchImpl(`${getComfyUrl()}/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+    const up = await fetchImpl(`${getComfyUrl()}/api/upload/image`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
     const f = await up.json().catch(() => ({}));
     if (!up.ok || !f.name) throw err(502, 'ComfyUI did not take the picture');
     const name = f.subfolder ? `${f.subfolder}/${f.name}` : f.name;
@@ -300,7 +316,7 @@ export function createScheduler({ dataDir, history, getComfyUrl, blocked = () =>
     /** The jobs of Notion rows, as they are (server/notion-lists.js). */
     notionJobs: () => data.jobs.filter((j) => j.notion),
     /** Did the scheduler queue this prompt (not a "desktop" job)? mark: its MARK, for a job whose prompt id is not known yet (adopt). */
-    has: (promptId, mark) => data.jobs.some((j) => j.promptId === promptId || (mark && j.id === mark && j.status === 'running' && !j.promptId)),
+    has: (promptId, mark) => data.jobs.some((j) => j.promptId === promptId || j.again === promptId || (mark && j.id === mark && j.status === 'running' && !j.promptId)),
     start_() { if (!timer) { timer = setInterval(() => tick().catch(() => {}), 10000); kick(); } },
     stopTimer() { clearInterval(timer); timer = null; },
   };

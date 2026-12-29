@@ -165,7 +165,7 @@ test('the six views say what is a guess; one again is painted; no photos and no 
   assert.ok(!full.ran.some((x) => x.step.startsWith('plain.py')));
   const off = pipelineWith({ fail: 'auto.py comp' });
   await assert.rejects(off.p.whole(off.ctx()), /ComfyUI or Ollama did not answer/);
-  assert.deepEqual(off.posted, [['/queue', { delete: ['p-ours'] }], ['/interrupt', { prompt_id: 'r-ours' }]], 'only its own jobs leave the queue');
+  assert.deepEqual(off.posted, [['/api/queue', { delete: ['p-ours'] }], ['/api/interrupt', { prompt_id: 'r-ours' }]], 'only its own jobs leave the queue');
 });
 
 test('the photo search sends the kind of object only, and lives without an answer', async () => {

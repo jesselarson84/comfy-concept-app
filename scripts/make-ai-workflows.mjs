@@ -548,44 +548,59 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
   }, workflow: g };
 }
 
-// ---- Textures / PBR Maps (CHORD) ----------------------------------------------
+// ---- Textures / PBR Maps (Tatami) ----------------------------------------------
+// COMFY-635: Comfy Tatami (Apache 2.0) in place of CHORD (research only). Graph as ComfyUI's template
+// image_tatami_i2mat: Qwen Image Edit 2509 with one LoRA per map, one euler step each. The texture is worked
+// on at 1024 on the long side and the maps go back to the picture's own size.
 {
   const { g, n } = graph();
   const img = n('LoadImage', { image: 'example.png' }, 'Texture / photo #image');
-  const model = n('ChordLoadModel', { ckpt_name: 'chord_v1.safetensors' }, 'CHORD: load model');
   const s = sizeOf(n, L(img));
-  // CHORD draws a dark rim along the edges of its picture and guesses each side by itself: a texture that tiles gets a
-  // border from its other side first, and the two versions of the edge are faded into each other when it comes off
-  const rim = math(n, 'a // 16', { a: L(s.w, INT) }, 'Border: 1/16 of the width');
-  const pad = n('ConceptWrapPad', { image: L(img), direction: 'auto', pixels: L(rim, INT) }, 'Border from the other side (if it tiles)');
-  const estP = n('ChordMaterialEstimation', { chord_model: L(model), image: L(pad) }, 'CHORD: material estimation');
-  const heightP = n('ChordNormalToHeight', { normal: L(estP, 1) }, 'CHORD: normal to height');
-  const cut = (link, what) => L(n('ConceptWrapCrop', { image: link, original: L(img), direction: 'auto', pixels: L(rim, INT), blend: true }, `${what}: border off, edges matched`));
-  const est = { base: cut(L(estP, 0), 'Base colour'), normal: cut(L(estP, 1), 'Normal'), rough: cut(L(estP, 2), 'Roughness'), metal: cut(L(estP, 3), 'Metalness') };
-  const height = cut(L(heightP), 'Height');
-  // CHORD's normal comes out DirectX (a lit top edge reads dark green; checked on a brick wall), so OpenGL gets the green channel flipped
-  const ch = n('SplitImageChannels', { image: est.normal }, 'Normal: channels');
-  const gFlip = n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped');
-  const green = n('ComfySwitchNode', { switch: true, on_false: L(gFlip), on_true: L(ch, 1) }, 'Normal convention (DirectX / OpenGL)');
+  const at = (x, t) => math(n, `max(16, (${x} * 1024 / max(a, b) + 8) // 16 * 16)`, { a: L(s.w, INT), b: L(s.h, INT) }, t); // the model works in blocks of 16
+  const w = at('a', 'Working width'), h = at('b', 'Working height');
+  const src = n('ConceptTileResize', { image: L(img), longer_edge: 1024, width: L(w, INT), height: L(h, INT) }, 'Texture at the working size');
+  const sides = n('ConceptTileSides', { image: L(img), direction: 'auto' }, 'Which sides tile');
+  const tile = { tile_x: L(sides, 0), tile_y: L(sides, 1) };
+  const unet = n('UNETLoader', { unet_name: 'qwen_image_edit_2509_int8_convrot.safetensors', weight_dtype: 'default' }, 'Load Qwen Image Edit 2509 (int8)');
+  const seam = n('SeamlessTiling', { model: L(unet), ...tile }, 'Seamless Tiling');
+  const model = n('ModelSamplingAuraFlow', { model: L(seam), shift: 1.73, sampling: 'img_to_img_velocity' }, 'ModelSamplingAuraFlow');
+  const noise = n('DisableNoise', {}, 'Disable Noise'), sampler = n('KSamplerSelect', { sampler_name: 'euler' }, 'KSamplerSelect'), sigmas = n('ManualSigmas', { sigmas: '0.5, 0' }, 'One step');
+  const kinds = Object.fromEntries([['albedo', 'marigold_v2_albedo_vae'], ['depth', 'marigold_v2_depth_log_stage2_vae'], ['normals', 'marigold_v2_normals_vae']].map(([k, vae]) => {
+    const v = n('SeamlessTilingVAE', { vae: L(n('VAELoader', { vae_name: `${vae}.safetensors` }, `VAE: ${k}`)), ...tile }, `Seamless Tiling (VAE): ${k}`);
+    return [k, { cond: n('ConditioningLoader', { conditioning_name: `marigold_v2_${k}_conditioning.safetensors` }, `Conditioning: ${k}`), vae: v, latent: n('VAEEncode', { pixels: L(src), vae: L(v) }, `Encode: ${k}`) }];
+  }));
+  const map = (name, kind, post) => {
+    const k = kinds[kind], lora = n('LoraLoaderModelOnly', { model: L(model), lora_name: `comfy_tatami_${name}.safetensors`, strength_model: 1 }, `Tatami LoRA: ${name}`);
+    const guide = n('BasicGuider', { model: L(lora), conditioning: L(k.cond) }, `Guider: ${name}`);
+    const out = n('SamplerCustomAdvanced', { noise: L(noise), guider: L(guide), sampler: L(sampler), sigmas: L(sigmas), latent_image: L(k.latent) }, `Sample: ${name}`);
+    const px = n('VAEDecode', { samples: L(out), vae: L(k.vae) }, `Decode: ${name}`);
+    return post ? n('MarigoldV2PostProcess', { image: L(px), prediction: kind }, `${name}: as a map`) : px;
+  };
+  const back = (link, t) => n('ConceptTileResize', { image: link, longer_edge: 1024, width: L(s.w, INT), height: L(s.h, INT) }, `${t}: at the picture's size`);
+  // the model answers in colour, a touch tinted: the saved greys are the channel the RMA map takes
+  const grey = (img, channel, t) => n('MaskToImage', { mask: L(n('ImageToMask', { image: L(img), channel }, `${t}: one channel`)) }, `${t}: grey`);
+  const base = back(L(map('basecolor', 'albedo', true)), 'Base colour'), rough = grey(back(L(map('roughness', 'albedo')), 'Roughness'), 'red', 'Roughness');
+  const height = back(L(map('height', 'depth', true)), 'Height'), ao = grey(back(L(map('ao', 'depth')), 'AO'), 'blue', 'AO');
+  // Tatami's normal is OpenGL (green up; checked on a lit sphere), so Unreal gets the green channel flipped
+  const ch = n('SplitImageChannels', { image: L(back(L(map('normal', 'normals', true)), 'Normal')) }, 'Normal: channels');
+  const green = n('ComfySwitchNode', { switch: true, on_false: L(ch, 1), on_true: L(n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped')) }, 'Normal convention (DirectX / OpenGL)');
   const normal = packRGB(n, s, L(ch, 0), L(green), L(ch, 2), 'Normal map');
-  // CHORD's roughness, metalness and height come out mask-shaped ([b,h,w]); Image Blur and
-  // Image Blend need [b,h,w,c], so they go through the app add-on's Grey Map to Image first
-  const rgb = (link, what) => n('ConceptGreyToImage', { image: link }, `${what}: as image`);
-  const heightImg = rgb(height, 'Height'), rough = rgb(est.rough, 'Roughness'), metal = rgb(est.metal, 'Metalness');
-  const ao = cavityAO(n, L(heightImg), s);
-  const rma = packRGB(n, s, L(rough), L(metal), L(ao), 'RMA (roughness, metallic, AO)'); // batch 32: RMA, not ORM
-  save(n, est.base, 'chord_basecolor', 'Save base colour'); save(n, L(normal), 'chord_normal', 'Save normal');
-  save(n, height, 'chord_height', 'Save height'); save(n, est.rough, 'chord_roughness', 'Save roughness');
-  save(n, est.metal, 'chord_metalness', 'Save metalness'); save(n, L(ao), 'chord_ao', 'Save AO'); save(n, L(rma), 'chord_rma', 'Save RMA');
-  files['wf-pbr-chord'] = { preset: {
-    kind: 'workflow', group: 'Textures', label: 'PBR Maps (CHORD)', menuPath: 'Textures/PBR Maps (CHORD)', menuOrder: 6,
-    source: 'Ubisoft La Forge CHORD (ComfyUI-Chord nodes, chord_v1.safetensors). Research-only license.', output: 'image',
-    description: 'AI material estimation with Ubisoft\'s CHORD: base colour (lighting removed), normal, height, roughness and metalness from one texture, plus AO and an Unreal RMA map (R = roughness, G = metallic, B = AO). Best quality, but the license is research-only: personal work, not client or broadcast work.',
+  const metal = solid(n, s, 0x000000, 'Metallic (even)'); // Tatami makes no metalness map
+  const rma = packRGB(n, s, L(rough), L(metal), L(ao), 'RMA (roughness, metallic, AO)');
+  save(n, L(base), 'tatami_basecolor', 'Save base colour'); save(n, L(normal), 'tatami_normal', 'Save normal');
+  n('SaveImageAdvanced', { images: L(height), filename_prefix: 'concept-app/tatami_height', format: 'png', 'format.bit_depth': '16-bit', 'format.input_color_space': 'sRGB', 'format.channels': 'grayscale (1 channel)' }, 'Save height (16-bit)');
+  save(n, L(rough), 'tatami_roughness', 'Save roughness'); save(n, L(ao), 'tatami_ao', 'Save AO'); save(n, L(rma), 'tatami_rma', 'Save RMA');
+  files['wf-pbr-tatami'] = { preset: {
+    kind: 'workflow', group: 'Textures', label: 'PBR Maps (Tatami)', menuPath: 'Textures/PBR Maps (Tatami)', menuOrder: 5.5,
+    source: 'COMFY-635: Comfy Tatami (Comfy-Org/Comfy-Tatami, Apache 2.0), graph as ComfyUI\'s template image_tatami_i2mat. In place of PBR Maps (CHORD), whose license is research-only.', output: 'image',
+    description: 'AI material estimation with Comfy Tatami: base colour (lighting removed), normal, height (16-bit), roughness and AO from one texture, plus an Unreal RMA map (R = roughness, G = metallic, B = AO). Best quality, and fine for client work.',
     params: {
       green: { node: green, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Normal for', control: 'seg', labels: { false: 'OpenGL', true: 'Unreal (DirectX)' }, info: 'Which way the normal map\'s green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL.' },
+      metal: { node: metal, input: 'color', type: 'enum', options: [0x000000, 0xFFFFFF], default: 0x000000, label: 'Metal', control: 'seg', labels: { 0: 'Off', 16777215: 'On' }, info: 'The metallic channel (green) of the RMA map, the same everywhere. Turn it on when the whole surface is bare metal. Tatami cannot tell metal from paint or rust in one picture, so paint a mask yourself for a mixed surface.' },
+      tiling: { node: sides, input: 'direction', type: 'enum', options: ['auto', 'off', 'both', 'x', 'y'], default: 'auto', label: 'Tiling', control: 'seg', labels: { auto: 'Auto', off: 'Off', both: 'Both', x: 'Horizontal', y: 'Vertical' }, span2: true, info: 'Whether the maps repeat without a seam. Auto looks at the picture: if its edges already match, the maps match too; a normal photo is left alone. Use Make Seamless first to make a photo tile.' },
     },
-    maxBatch: 1, vram: { estMB: 7000, basis: 'CHORD (Stable Diffusion 2.1 based) at 1024 x 1024' },
-    info: { image: 'A texture or photo of a surface, front-on. CHORD works at 1024 x 1024 and resizes back to the picture\'s size.' },
+    maxBatch: 1, vram: { estMB: 14500, basis: 'COMFY-635: 20.5 GB Qwen Image Edit 2509 int8, partly in system RAM, + 5 LoRAs one at a time', measuredMB: 15300, measuredOn: 'RTX 5080 16 GB, ComfyUI 0.50.0 (Dec 2026), whole card', measuredTime: '17 to 23 s for all maps' },
+    info: { image: 'A texture or photo of a surface, front-on. Tatami works at 1024 on the long side; the maps are saved at the picture\'s own size.' },
   }, workflow: g };
 }
 
@@ -949,37 +964,83 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   }, workflow: g };
 }
 
-// ---- Models / Audio: ACE Music V1 Flash (COMFY-169) ---------------------------------------
-// Graph as ComfyUI's template audio_ace_music_flash: Generate ABC writes the score and plan,
-// the encoder turns caption + lyrics + score into audio codes (and the real length), KSampler
-// ab3 (15 steps, cfg 1) draws it, VAE Decode Audio. One seed drives the score, the codes and the sampler.
+// ---- Models / Audio: MiniMax Music 3 (COMFY-637) ------------------------------------------
+// Graph as ComfyUI's template audio_minimax_music_3. The text encoder writes the song (and decides where it ends:
+// Length is a ceiling), KSampler draws it. preset.song: the app turns a short style text into the description
+// layout the model was made for and fills lyrics that are too short for the length (app/js/lib/song-words.js).
 {
   const { g, n } = graph();
-  const ck = n('CheckpointLoaderSimple', { ckpt_name: 'ace_music_v1_flash_int8_convrot.safetensors' }, 'Load Checkpoint');
-  const cap = n('PrimitiveStringMultiline', { value: '' }, 'Style caption #prompt');
-  const lyr = n('PrimitiveStringMultiline', { value: '' }, 'Lyrics');
+  const unet = n('UNETLoader', { unet_name: 'minimax_music3_dit_int8_convrot.safetensors', weight_dtype: 'default' }, 'Load MiniMax Music 3');
+  const clip = n('CLIPLoader', { clip_name: 'minimax_music3_text_encoder_pruned_int8_convrot.safetensors', type: 'minimax', device: 'default' }, 'Load text encoder');
+  const vae = n('VAELoader', { vae_name: 'minimax_music3_dav.safetensors' }, 'Load VAE');
+  const cap = n('PrimitiveStringMultiline', { value: '' }, 'Style #prompt');
+  const lyr = n('PrimitiveStringMultiline', { value: '[instrumental]' }, 'Lyrics');
   const dur = n('PrimitiveFloat', { value: 60 }, 'Maximum length (s)');
   const seed = n('SeedNode', { seed: 0 }, 'Seed');
-  const abc = n('AceMusicFlashGenerateABC', { clip: L(ck, 1), caption: L(cap), lyrics: L(lyr), duration: L(dur), seed: L(seed), max_abc_tokens: 8192, plan_mode: 'generate' }, 'Generate ABC (the score)');
-  const enc = n('TextEncodeAceMusicFlash', { clip: L(ck, 1), caption: L(cap), lyrics: L(lyr), duration: L(dur), seed: L(seed), use_abc: false, plan_mode: 'use supplied plan', 'plan_mode.plan': L(abc, 1), abc: L(abc, 0) }, 'Generate Music (audio codes)');
-  const lat = n('EmptyAceMusicFlashLatentAudio', { seconds: L(enc, 1), batch_size: 1 }, 'Empty latent (real length)');
+  const enc = n('MiniMaxMusic3TextEncode', { clip: L(clip), caption: L(cap), lyrics: L(lyr), seed: L(seed), max_duration: L(dur), cfg_scale: 1.7, top_k: 50 }, 'MiniMax Music3 Text Encode (writes the song)');
   const neg = n('ConditioningZeroOut', { conditioning: L(enc, 0) }, 'Conditioning Zero Out');
-  const ks = n('KSampler', { seed: L(seed), steps: 15, cfg: 1, sampler_name: 'ab3', scheduler: 'simple', denoise: 1, model: L(ck, 0), positive: L(enc, 0), negative: L(neg), latent_image: L(lat) }, 'KSampler');
-  const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(ck, 2) }, 'VAE Decode Audio');
+  const lat = n('EmptyMiniMaxMusic3LatentAudio', { seconds: L(enc, 1), batch_size: 1 }, 'Empty latent (real length)');
+  const ks = n('KSampler', { seed: L(seed), steps: 30, cfg: 1.7, sampler_name: 'euler', scheduler: 'simple', denoise: 1, model: L(unet), positive: L(enc, 0), negative: L(neg), latent_image: L(lat) }, 'KSampler');
+  const dec = n('VAEDecodeAudio', { samples: L(ks), vae: L(vae) }, 'VAE Decode Audio');
   const fin = n('ConceptAudioFinish', { audio: L(dec), level: 'peak', peak_db: -1, fade_in_ms: 0, fade_out_ms: 1500, sample_rate: 0 }, 'Finish: level and fade out');
-  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/ace_music_flash', format: 'mp3', 'format.quality': 'V0', audio: L(fin) }, 'Save Audio');
-  files['ace-music-flash'] = { preset: {
-    kind: 'model', group: 'Audio', label: 'ACE Music V1 Flash', menuPath: 'Audio/Music/ACE Music V1 Flash', menuOrder: 2,
-    source: 'COMFY-169: ACE Music V1 Flash (Comfy-Org/ACE-Music-V1-Flash int8), graph as ComfyUI\'s template audio_ace_music_flash. ACE Music v1 Flash Community License: where others use the app, show the text "ACE Music" linked to acemusic.ai on the screen where music is made or played.', output: 'audio',
-    description: 'A full song, 48 kHz stereo, from a style caption and lyrics (ACE Music V1 Flash): 30 languages or instrumental. Leave Lyrics empty for no vocals. About 15 s of work for 30 s of music.',
+  n('SaveAudioAdvanced', { filename_prefix: 'concept-app/minimax_music3', format: 'mp3', 'format.quality': 'V0', audio: L(fin) }, 'Save Audio');
+  files['minimax-music-3'] = { preset: {
+    kind: 'model', group: 'Audio', label: 'MiniMax Music 3', menuPath: 'Audio/Music/MiniMax Music 3', menuOrder: 2,
+    source: 'COMFY-637: MiniMax-Music3 (int8 convrot files), graph as ComfyUI\'s template audio_minimax_music_3. In place of ACE Music V1 Flash. License: a commercial product that uses it must show the name MiniMax-Music3 on screen.', output: 'audio',
+    description: 'A full song with a richer, more complex arrangement, from a style and lyrics (MiniMax-Music3). Type the words in Lyrics; leave [instrumental] there for no vocals.',
     promptHint: 'Describe the music…',
     params: {
-      lyrics: { node: lyr, input: 'value', type: 'text', default: '', label: 'Lyrics', open: true, control: 'text', info: 'The words to sing, with [Verse] and [Chorus] on their own lines. Leave it empty for an instrumental. Name the language in the style caption if the lyrics are not English. Caption and lyrics together: up to 4096 characters.' },
-      seconds: { node: dur, input: 'value', type: 'number', min: 10, max: 300, step: 5, default: 60, label: 'Maximum length', control: 'slider', format: 's', info: 'A ceiling, not an exact length: the model plans the song (verses, chorus) and its real length comes out at or under this. Long lyrics need more time.' },
-      steps: { node: ks, input: 'steps', type: 'int', min: 8, max: 30, default: 15, label: 'Steps', control: 'stepper', info: 'Refinement passes. The model is made for 15.' },
+      lyrics: { node: lyr, input: 'value', type: 'text', default: '[instrumental]', whenEmpty: '[instrumental]', label: 'Lyrics', open: true, control: 'text', info: 'The words to sing, with [Verse] and [Chorus] on their own lines ([Intro], [Pre-Chorus], [Bridge], [Instrumental], [Solo] and [Outro] work too). Leave it empty or put [instrumental] for no vocals. If the words are too short for the length, instrumental sections are added and then the chorus is sung again, because this model ends a song when its words run out; the app tells you when it repeats the chorus.' },
+      seconds: { node: dur, input: 'value', type: 'number', min: 10, max: 300, step: 5, default: 60, label: 'Maximum length', control: 'slider', format: 's', info: 'A ceiling, not an exact length: the model decides where the song ends, at or under this. For an exact length use ACE-Step 1.5 XL. The last 1.5 s fade out.' },
+      steps: { node: ks, input: 'steps', type: 'int', min: 15, max: 50, default: 30, label: 'Steps', control: 'stepper', info: 'Refinement passes. The model is made for 30.' },
     },
-    maxBatch: 4, vram: { estMB: 9000, basis: 'COMFY-169: 6.9 GB int8 checkpoint + ABC and audio-code decoding; ComfyUI template: about 15 s of compute per 31 s of audio (tested: 20 s song in 15 s on the RTX 5080)' },
-    info: { prompt: 'Describe the sound, not the words: genre, mood, tempo, key, voice and instruments ("bright J-pop, 172 BPM, A major, female vocals, driving guitars"). It must not be empty. Raise Batch for different songs from the same words.' },
+    song: { caption: cap, lyrics: lyr, seconds: dur },
+    maxBatch: 4, vram: { estMB: 14500, basis: 'COMFY-637: 9.2 GB int8 text encoder, then 2.5 GB int8 model + VAE', measuredMB: 15800, measuredOn: 'RTX 5080 16 GB, ComfyUI 0.50.0 (Dec 2026), whole card', measuredTime: '53 to 55 s for a 60 s song at 30 steps' },
+    info: { prompt: 'Describe the sound, not the words: genre, tempo, key, mood, the voice and the instruments ("pop ballad, 76 BPM, G major, intimate female vocals, piano and warm strings"). The more specific, the closer it gets. You can also write the model\'s own layout: "Global Metadata: ...", "Vocal Details: ...", "Arrangement: ...". Raise Batch for different songs from the same words.' },
+  }, workflow: g };
+}
+
+// ---- Models / Image: Kandinsky ImageSR 2.0 (COMFY-636) --------------------------------------
+// Graph as ComfyUI's template utility_kandinsky_imagesr_2_0_upscale_image: bicubic enlargement, then one euler
+// step over 1024 px tiles that overlap by 256. In place of SeedVR2 7B for pictures (that one stays for video).
+{
+  const { g, n } = graph();
+  const img = n('LoadImage', { image: 'example.png' }, 'Image to upscale #image');
+  const scale = n('PrimitiveInt', { value: 2 }, 'Scale');
+  const sz = n('GetImageSize', { image: L(img) }, 'Size');
+  // a side under one tile must be a multiple of 16, or the VAE cuts off the rest; the result is put back to the exact size
+  const side = (slot, t) => { const v = { a: L(sz, slot), b: L(scale) }; return { exact: math(n, 'a * b', v, `${t}: result`), work: math(n, 'a * b if a * b >= 1024 else ceil(a * b / 16) * 16', v, `${t}: working size`), even: math(n, 'ceil(a * b / 16) * 16', v, `${t}: Tiles off`) }; };
+  const w = side(0, 'Width'), h = side(1, 'Height');
+  const big = n('ImageScale', { image: L(img), upscale_method: 'bicubic', width: L(w.work, INT), height: L(h.work, INT), crop: 'disabled' }, 'Enlarge (bicubic)');
+  const vae = n('VAELoader', { vae_name: 'ae.safetensors' }, 'Load VAE');
+  const unet = n('UNETLoader', { unet_name: 'Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors', weight_dtype: 'default' }, 'Load Kandinsky ImageSR 2.0');
+  const guide = n('BasicGuider', { model: L(unet), conditioning: L(n('ConditioningEmpty', {}, 'Empty Conditioning')) }, 'Guider');
+  const sig = n('KandinskyImageSRScheduler', { scale: 2, creativity: 4 }, 'Kandinsky ImageSR Scheduler');
+  const split = n('SplitImageToTileList', { image: L(big), tile_width: 1024, tile_height: 1024, overlap: 256 }, 'Split into tiles');
+  // in one piece every size must be a multiple of 16, also a side over 1024 (cut off, the picture's right and bottom edges came out rough)
+  const one = n('ImageScale', { image: L(img), upscale_method: 'bicubic', width: L(w.even, INT), height: L(h.even, INT), crop: 'disabled' }, 'Enlarge (bicubic), Tiles off');
+  const px = n('ComfySwitchNode', { switch: true, on_false: L(one), on_true: L(split) }, 'Tiles (in)');
+  const enc = n('VAEEncode', { pixels: L(px), vae: L(vae) }, 'VAE Encode');
+  const smp = n('SamplerCustomAdvanced', { noise: L(n('DisableNoise', {}, 'Disable Noise')), guider: L(guide), sampler: L(n('KSamplerSelect', { sampler_name: 'euler' }, 'KSamplerSelect')), sigmas: L(sig), latent_image: L(enc) }, 'Restore detail (one step)');
+  const dec = n('VAEDecode', { samples: L(smp), vae: L(vae) }, 'VAE Decode');
+  const merge = n('ImageMergeTileList', { image_list: L(dec), final_width: L(w.work, INT), final_height: L(h.work, INT), overlap: 256 }, 'Join the tiles');
+  const whole = n('ComfySwitchNode', { switch: true, on_false: L(dec), on_true: L(merge) }, 'Tiles (out)');
+  const col = n('ColorTransfer', { image_target: L(whole), image_ref: L(img), method: 'wavelet', source_stats: 'per_frame', strength: 1 }, 'Colour match');
+  const out = n('ImageScale', { image: L(col), upscale_method: 'bicubic', width: L(w.exact, INT), height: L(h.exact, INT), crop: 'disabled' }, 'Exact size');
+  save(n, L(out), 'kandinsky_sr', 'Save Image');
+  files['kandinsky-sr-image'] = { preset: {
+    kind: 'model', group: 'Image', label: 'Kandinsky Image Upscale', menuPath: 'Image/Upscale/Kandinsky ImageSR 2.0', menuOrder: 1,
+    source: 'COMFY-636: Kandinsky ImageSR 2.0 (kandinskylab, MIT, int8 convrot), graph as ComfyUI\'s template utility_kandinsky_imagesr_2_0_upscale_image. In place of SeedVR2 7B Image Upscale.', output: 'image',
+    description: 'Makes a picture bigger and restores lost detail, close to the original\'s colours: 2x or 4x, or 1x to clean it up at the same size.',
+    params: {
+      scale: { node: scale, input: 'value', type: 'enum', options: [1, 2, 4], default: 2, label: 'Scale', control: 'seg', labels: { 1: '1x', 2: '2x', 4: '4x' }, also: [{ node: sig, input: 'scale' }], info: 'How much bigger the result is (2x = twice the width and height). 1x keeps the size and only cleans the picture up. 4x takes about four times as long as 2x.' },
+      creativity: { node: sig, input: 'creativity', type: 'number', min: 0, max: 8, step: 0.5, default: 4, label: 'Creativity', control: 'slider', info: 'How much new detail it may invent. Turn it down to 1 or 2 for faces, text and logos; higher adds more texture to soft pictures and art.' },
+      colorMatch: { node: col, input: 'strength', type: 'enum', options: [0, 1], default: 1, label: 'Colour match', control: 'seg', labels: { 0: 'Off', 1: 'On' }, info: 'Keeps the colours and light of your picture. Off leaves them as the model made them.' },
+      tiles: { node: px, input: 'switch', type: 'enum', options: [false, true], default: true, label: 'Tiles', control: 'seg', labels: { false: 'Off', true: 'On' }, also: [{ node: whole, input: 'switch' }], group: 'Memory', info: 'Works in overlapping 1024 px tiles, so big pictures fit on the graphics card. Leave it on: off is slower (20 s instead of 6.5 s at 4x) and needs much more memory.' },
+    },
+    pruneSwitches: true,
+    maxBatch: 1, vram: { estMB: 7600, basis: 'COMFY-636: 3.7 GB int8 model + VAE, 1024 px tiles', measuredMB: 8200, measuredOn: 'RTX 5080 16 GB, ComfyUI 0.50.0 (Dec 2026), whole card', measuredTime: '0.8 to 1.6 s at 2x, 6.5 s at 4x, from 512 to 640 px' },
+    info: { image: 'The picture to upscale. Soft, small or compressed pictures gain the most.' },
   }, workflow: g };
 }
 

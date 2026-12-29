@@ -118,6 +118,7 @@ export class HistoryStore {
     if ('images' in patch) e.images = sanitizeImages(patch.images);
     if ('files' in patch) e.files = sanitizeImages(patch.files);
     if ('status' in patch) e.status = String(patch.status);
+    if (typeof patch.promptId === 'string' && patch.promptId) e.promptId = patch.promptId.slice(0, 100); // COMFY-640: the same run, sent to ComfyUI once more
     // The Music pages: a song's name ('' = back to the one Qwen wrote, else what the app works out from its lyrics or prompt).
     if ('title' in patch) { const t = cleanTitle(patch.title); if (t) e.title = t; else delete e.title; }
     await this.#save();

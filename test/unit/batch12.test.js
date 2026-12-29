@@ -84,12 +84,12 @@ test('pc-sync: reads prompt / negative / model / seed / size from a desktop grap
 function comfyFake() {
   const env = { history: {}, running: [], pending: [] };
   const fetchImpl = async (url, o = {}) => {
-    const u = new URL(String(url));
-    if (u.pathname === '/history') return new Response(JSON.stringify(env.history));
-    if (u.pathname.startsWith('/history/')) { const id = decodeURIComponent(u.pathname.slice(9)); return new Response(JSON.stringify(env.history[id] ? { [id]: env.history[id] } : {})); }
-    if (u.pathname === '/queue') return new Response(JSON.stringify({ queue_running: [...env.running, ...(env.mine || []).filter((x) => !env.history[x[1]])], queue_pending: env.pending }));
-    if (u.pathname === '/concept/progress') return env.progress ? new Response(JSON.stringify(env.progress)) : new Response('{"error":"no"}', { status: 404 });
-    if (u.pathname === '/prompt' && o.method === 'POST') { const id = 'sched-' + Object.keys(env.history).length + '-' + Math.random().toString(36).slice(2, 6); env.lastPrompt = JSON.parse(o.body); env.queued = id; env.mine = [[9, id, env.lastPrompt.prompt, {}, []]]; return new Response(JSON.stringify({ prompt_id: id })); }
+    const u = new URL(String(url)), at = u.pathname.replace(/^\/api(?=\/)/, '');
+    if (at === '/history') return new Response(JSON.stringify(env.history));
+    if (at.startsWith('/history/')) { const id = decodeURIComponent(at.slice(9)); return new Response(JSON.stringify(env.history[id] ? { [id]: env.history[id] } : {})); }
+    if (at === '/queue') return new Response(JSON.stringify({ queue_running: [...env.running, ...(env.mine || []).filter((x) => !env.history[x[1]])], queue_pending: env.pending }));
+    if (at === '/concept/progress') return env.progress ? new Response(JSON.stringify(env.progress)) : new Response('{"error":"no"}', { status: 404 });
+    if (at === '/prompt' && o.method === 'POST') { const id = 'sched-' + Object.keys(env.history).length + '-' + Math.random().toString(36).slice(2, 6); env.lastPrompt = JSON.parse(o.body); env.queued = id; env.mine = [[9, id, env.lastPrompt.prompt, {}, []]]; return new Response(JSON.stringify({ prompt_id: id })); }
     return new Response('{}', { status: 404 });
   };
   const done = (id, at, outputs, extra = {}) => { env.history[id] = { prompt: [1, id, GRAPH, { client_id: 'desk', extra_pnginfo: { workflow: { nodes: [] } } }, ['9']], outputs, status: { status_str: 'success', completed: true, messages: [['execution_start', { timestamp: at }], ['execution_success', { timestamp: at + 1000 }]] }, ...extra }; };
