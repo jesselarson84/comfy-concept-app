@@ -19,15 +19,15 @@ def to3d(img,out,trellis=False,seed=42,small=False):
     for k in('314','315','318','316'): g.pop(k,None)
     for k in(['298','55','56','242','319'] if trellis else ['299','40']): g.pop(k,None)
     g['322']['class_type']='Preview3DAdvanced'; g['322']['inputs'].pop('filename_prefix')
-    pid=json.loads(_req(H+'/prompt',json.dumps({'prompt':g,'client_id':'build3d'}).encode(),{'Content-Type':'application/json'}))['prompt_id']; return pid,out
+    pid=json.loads(_req(H+'/api/prompt',json.dumps({'prompt':g,'client_id':'build3d'}).encode(),{'Content-Type':'application/json'}))['prompt_id']; return pid,out
 def get(job):
     pid,out=job
     while True:
-        h=json.loads(_req(H+'/history/'+pid))
+        h=json.loads(_req(H+'/api/history/'+pid))
         if pid in h and h[pid].get('status',{}).get('completed') is not None:
             h=h[pid]
             if h['status']['status_str']!='success': raise RuntimeError(json.dumps(h['status'])[-1500:])
-            f=h['outputs']['322']['3d'][0]; open(out,'wb').write(_req(H+'/view?'+urllib.parse.urlencode({k:f[k] for k in('filename','subfolder','type')}))); return out
+            f=h['outputs']['322']['3d'][0]; open(out,'wb').write(_req(H+'/api/view?'+urllib.parse.urlencode({k:f[k] for k in('filename','subfolder','type')}))); return out
         time.sleep(1)
 from cx import _req
 if __name__=='__main__':

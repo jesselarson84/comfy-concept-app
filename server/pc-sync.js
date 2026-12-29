@@ -77,7 +77,7 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
   let busy = false;
 
   const known = () => new Set(history.data.entries.map((e) => e.promptId).filter(Boolean));
-  const get = async (p) => { const r = await fetchImpl(`${getComfyUrl()}${p}`, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`ComfyUI ${p} answered ${r.status}`); return r.json(); };
+  const get = async (p) => { const r = await fetchImpl(`${getComfyUrl()}/api${p}`, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`ComfyUI ${p} answered ${r.status}`); return r.json(); };
 
   function saveGraph(id, graph, workflow) {
     try { fs.mkdirSync(graphDir, { recursive: true }); fs.writeFileSync(path.join(graphDir, `${id.replace(/[^\w-]/g, '_')}.json`), JSON.stringify({ graph, workflow: workflow || null })); } catch (e) { log(`pc-sync: could not keep the workflow of ${id}: ${e.message}`); }
@@ -139,7 +139,7 @@ export function createPcSync({ history, dataDir, getComfyUrl, outputDirOf = asyn
   let reached = { id: null, fraction: 0 };
   async function progressOf(id, graph) {
     let p;
-    try { const r = await fetchImpl(`${getComfyUrl()}/concept/progress`, { signal: AbortSignal.timeout(3000) }); if (!r.ok) return null; p = await r.json(); } catch { return null; }
+    try { const r = await fetchImpl(`${getComfyUrl()}/api/concept/progress`, { signal: AbortSignal.timeout(3000) }); if (!r.ok) return null; p = await r.json(); } catch { return null; }
     if (!p || p.prompt_id !== id) return null;
     const nodesTotal = Math.max(1, Object.keys(graph || {}).length - (p.cached || 0));
     const nodesDone = Math.min(nodesTotal, p.nodes_done || 0);

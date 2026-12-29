@@ -111,8 +111,6 @@ test('ACE-Step 1.5: empty lyrics are sent as [instrumental]; other text settings
   const lyr = ace.manifest.params.lyrics;
   const g = (lyrics) => applyPresetParams(ace.manifest, ace.workflow, clampPresetValues(ace.manifest, { params: { lyrics } }).params)[lyr.node].inputs[lyr.input];
   assert.equal(g(''), '[instrumental]'); assert.equal(g('  \n'), '[instrumental]'); assert.equal(g('[verse]\nhey'), '[verse]\nhey');
-  const flash = load('ace-music-flash'), l2 = flash.manifest.params.lyrics;
-  assert.equal(applyPresetParams(flash.manifest, flash.workflow, { lyrics: '' })[l2.node].inputs[l2.input], '');
 });
 
 test('manifests: prompt hints on every audio preset with a prompt, optional prompt, own upscale, seed and model conditions', () => {

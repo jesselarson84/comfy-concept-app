@@ -101,8 +101,8 @@ test('a clean list: columns, kinds, presets, style, ticks', async () => {
   assert.equal(v.columns.find((c) => c.name === 'Type').samples[0], 'Prop');
   const crane = row(v, 'Cargo crane');
   assert.deepEqual(crane.plan.map((x) => x.preset), ['ai:qwen-2512-t2i', 'ai:pixal3d-trellis2']); assert.equal(crane.count, 2); assert.equal(crane.on, true); assert.equal(crane.problem, '');
-  assert.deepEqual(row(v, 'Wet concrete').plan.map((x) => x.preset), ['ai:qwen-2512-t2i', 'ai:wf-make-seamless', 'ai:wf-pbr-chord']);
-  assert.deepEqual(row(v, 'Ship horn').plan.map((x) => x.preset), ['ai:sa3-small-sfx']); assert.equal(row(v, 'Harbor theme').problem, 'A preset for this is not installed', 'the stand-in ComfyUI has no song model');
+  assert.deepEqual(row(v, 'Wet concrete').plan.map((x) => x.preset), ['ai:qwen-2512-t2i', 'ai:wf-make-seamless', 'ai:wf-pbr-tatami']);
+  assert.deepEqual(row(v, 'Ship horn').plan.map((x) => x.preset), ['ai:sa3-small-sfx']); assert.deepEqual(row(v, 'Harbor theme').plan.map((x) => x.preset), ['ai:minimax-music-3'], 'the stand-in ComfyUI has no ACE-Step');
   assert.equal(row(v, 'Old lantern').problem, 'No description'); assert.equal(row(v, 'Old lantern').ref.name, 'lantern.png'); assert.equal(row(v, 'Old lantern').plan[0].preset, 'ai:flux3-klein-edit');
   assert.equal(row(v, 'Forklift').cut, true); assert.equal(row(v, 'Forklift').on, false);
 });

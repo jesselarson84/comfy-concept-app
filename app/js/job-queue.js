@@ -12,6 +12,7 @@
 // -----------------------------------------------------------------------------
 import { addHistory, patchHistory } from './api.js';
 import { splitOutputs, stampOutputs } from './lib/outputs.js';
+import { isMemorySlip } from './lib/memory-slip.js';
 import { finishingNodes, isFinishing, wholeRun } from './lib/run-phase.js';
 
 // The active run is kept in localStorage (batch 3), so if Android drops the page
@@ -22,7 +23,7 @@ const ACTIVE = ['submitting', 'queued', 'running'];
 /** What is saved per active job: enough to find its result again. */
 export function persistable(items) {
   return items.filter((i) => !i.external && ACTIVE.includes(i.status) && i.promptId)
-    .map((i) => ({ key: i.key, promptId: i.promptId, historyId: i.historyId || null, meta: i.meta, run: i.run || null, at: i.at || null }));
+    .map((i) => ({ key: i.key, promptId: i.promptId, historyId: i.historyId || null, meta: i.meta, run: i.run || null, at: i.at || null, ...(i.again ? { again: true } : {}) }));
 }
 
 const errorText = (d) => `${d?.node_type || 'node'}: ${d?.exception_message || 'error'}`;
@@ -53,7 +54,7 @@ export class JobQueue extends EventTarget {
     const have = new Set(this.items.map((i) => i.promptId));
     const back = saved.filter((x) => x?.promptId && !have.has(x.promptId)).map((x) => ({
       key: x.key || 'r' + Math.random().toString(36).slice(2, 10), promptId: x.promptId, status: 'queued', progress: 0,
-      image: null, extraImages: [], files: [], meta: x.meta || {}, historyId: x.historyId, favorite: false, error: null, restored: true, at: x.at || null,
+      image: null, extraImages: [], files: [], meta: x.meta || {}, historyId: x.historyId, favorite: false, error: null, restored: true, at: x.at || null, again: !!x.again,
     }));
     for (const it of back) { this.items.push(it); this.byPrompt.set(it.promptId, it); }
     if (back.length) { this.lastRun = back; this.#changed(); }
@@ -103,10 +104,7 @@ export class JobQueue extends EventTarget {
     c.addEventListener('execution_success', (e) => this.#finish(job(e.detail)));
     c.addEventListener('execution_error', (e) => {
       const it = job(e.detail); if (!it) return;
-      it.status = 'error';
-      it.error = errorText(e.detail);
-      this.#record(it);
-      this.#changed(it);
+      this.#broke(it, e.detail);
     });
     c.addEventListener('execution_interrupted', (e) => {
       const it = job(e.detail); if (!it || it.status === 'done') return;
@@ -147,15 +145,56 @@ export class JobQueue extends EventTarget {
   #failed(it, h) {
     const msg = (type) => (h.status.messages || []).find((m) => m?.[0] === type);
     if (msg('execution_interrupted')) it.status = 'cancelled';
-    else { const m = msg('execution_error'); it.status = 'error'; it.error = m ? errorText(m[1]) : 'Failed (see ComfyUI)'; }
+    else return this.#broke(it, msg('execution_error')?.[1]);
     this.#record(it); this.#changed(it);
+  }
+
+  /** A run stopped with an error. ComfyUI's memory slip (lib/memory-slip.js): the same run once more, seed and all. */
+  async #broke(it, d) {
+    if (it.sending || !ACTIVE.includes(it.status)) return;
+    if (isMemorySlip(d) && !it.again && !it.external) {
+      it.again = it.sending = true;
+      Object.assign(it, { status: 'queued', progress: 0, finishing: false, polled: false, image: null, extraImages: [], files: [] });
+      this.#changed(it);
+      const sent = await this.#sendAgain(it).catch(() => false);
+      it.sending = false;
+      if (it.status === 'cancelled') this.#record(it);
+      if (sent || it.status === 'cancelled') return this.#changed(it);
+    }
+    it.status = 'error'; it.error = d ? errorText(d) : 'Failed (see ComfyUI)';
+    this.#record(it); this.#changed(it);
+  }
+
+  /** The graph comes back from ComfyUI's history (written just after the error message). -> true when it is queued again */
+  async #sendAgain(it) {
+    let graph = null;
+    for (let i = 0; i < 6 && !graph && it.status === 'queued'; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 500));
+      graph = (await this.comfy.history(it.promptId).catch(() => null))?.prompt?.[2];
+    }
+    if (!graph || it.status !== 'queued') return false;
+    const { prompt_id: id } = await this.comfy.queuePrompt(graph);
+    if (!id) return false;
+    if (it.status !== 'queued') { // Cancel was tapped meanwhile
+      await this.comfy.deleteQueued([id]).catch(() => {});
+      await this.comfy.interrupt(id).catch(() => {});
+      return false;
+    }
+    this.byPrompt.delete(it.promptId);
+    it.promptId = id; it.at = Date.now();
+    this.byPrompt.set(id, it);
+    await it.historyReady;
+    if (it.historyId) await patchHistory(it.historyId, { promptId: id, status: it.status }).catch(() => {});
+    if (!ACTIVE.includes(it.status)) this.#record(it); // it was that quick
+    else this.#checkNow(it);
+    return true;
   }
 
   /** Batch 42: one look in /history for a job whose websocket messages may have been missed. */
   async #checkNow(it) {
     try {
       const h = await this.comfy.history(it.promptId).catch(() => null);
-      if (!['queued', 'running'].includes(it.status)) return;
+      if (it.sending || !['queued', 'running'].includes(it.status)) return;
       if (h?.status?.completed || Object.keys(h?.outputs || {}).length) await this.#finish(it);
       else if (h?.status?.status_str === 'error') this.#failed(it, h);
     } catch { /* the periodic resync tries again */ }
@@ -169,7 +208,7 @@ export class JobQueue extends EventTarget {
     this.syncing = (async () => {
       let queue = null;
       for (const it of this.items) {
-        if (!['queued', 'running'].includes(it.status) || !it.promptId) continue;
+        if (it.sending || !['queued', 'running'].includes(it.status) || !it.promptId) continue;
         const h = await this.comfy.history(it.promptId).catch(() => null);
         if (h?.status?.completed || Object.keys(h?.outputs || {}).length) await this.#finish(it);
         else if (h?.status?.status_str === 'error') this.#failed(it, h);
@@ -276,7 +315,7 @@ export class JobQueue extends EventTarget {
   /** Cancel everything unfinished: delete pending from ComfyUI's queue, interrupt the running one. */
   async cancelAll() {
     const active = this.active;
-    for (const it of active) if (it.status === 'submitting') it.status = 'cancelled';
+    for (const it of active) if (it.status === 'submitting' || it.sending) it.status = 'cancelled'; // the one that sends it takes it back out
     const queued = active.filter((i) => i.status === 'queued').map((i) => i.promptId);
     const running = active.filter((i) => i.status === 'running');
     // Batch 43: ComfyUI not answering must not stop Cancel (the run would stay locked).

@@ -28,7 +28,7 @@ const done = (mark) => ({ prompt: [1, 'p1', GRAPH, { concept_job: mark }, []], o
 function pair(dir, env) {
   const history = new HistoryStore(dir);
   const fetchImpl = async (url) => {
-    const p = new URL(url).pathname;
+    const p = new URL(url).pathname.replace(/^\/api(?=\/)/, '');
     if (p === '/queue') return reply({ queue_running: [], queue_pending: [] });
     if (p === '/prompt') { env.sent = (env.sent || 0) + 1; return reply({ prompt_id: 'p1' }); }
     if (p === '/history') return reply(env.history);

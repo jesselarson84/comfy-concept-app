@@ -172,7 +172,7 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
 
   async function comfyBusy() {
     try {
-      const q = await (await fetchImpl(getComfyUrl() + '/queue', { signal: AbortSignal.timeout(3000) })).json();
+      const q = await (await fetchImpl(getComfyUrl() + '/api/queue', { signal: AbortSignal.timeout(3000) })).json();
       return (q.queue_running?.length || 0) + (q.queue_pending?.length || 0) > 0;
     } catch { return true; } // ComfyUI unreachable: don't guess, wait
   }
@@ -186,7 +186,7 @@ export function createTagger({ history, dataDir, getComfyUrl, getOllamaUrl, gpuU
     if (src.kind === 'preview') return fs.promises.readFile(previewFile(e.id));
     const i = src.image;
     const q = new URLSearchParams({ filename: i.filename, subfolder: i.subfolder || '', type: i.type || 'output' });
-    const r = await fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(30000) }).catch((x) => { throw Object.assign(x, { comfy: true }); });
+    const r = await fetchImpl(`${getComfyUrl()}/api/view?${q}`, { signal: AbortSignal.timeout(30000) }).catch((x) => { throw Object.assign(x, { comfy: true }); });
     if (!r.ok) throw Object.assign(new Error(`ComfyUI /view ${r.status}`), { gone: r.status === 404 });
     return Buffer.from(await r.arrayBuffer());
   }

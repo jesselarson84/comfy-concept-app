@@ -29,6 +29,7 @@
 // for every change. The graph always comes from the file.
 // -----------------------------------------------------------------------------
 import { OUTPUT_NODES, isLink } from './workflow-detect.js';
+import { arrangeSong } from './song-words.js';
 
 export const GROUPS = ['3D', 'Image', 'Video', 'Audio'];
 // Two kinds of preset (picker tabs "Models" / "Workflows", ComfyUI right-click
@@ -129,6 +130,8 @@ export function validatePreset(id, file) {
     const s = m.size;
     if (!Array.isArray(s.base) || s.base.length !== 2 || !(s.min > 0 && s.max >= s.min)) return fail('size needs base [w, h], min and max');
   }
+  // Songs (MiniMax Music 3): the nodes that hold the style, the lyrics and the length (lib/song-words.js).
+  if (m.song) for (const k of ['caption', 'lyrics', 'seconds']) if (!wf[m.song[k]] || !('value' in wf[m.song[k]].inputs)) return fail(`song.${k} must be a node with a value`);
   // Painted mask (inpaint presets): a LoadImage the mask editor fills, for the picture in mask.image.
   if (m.mask) {
     const mn = wf[m.mask.node], src = wf[m.mask.image];
@@ -160,6 +163,7 @@ export function validatePreset(id, file) {
       optional: (m.optional || []).map((o) => ({ node: String(o.node), drop: o.drop || [], with: (o.with || []).map(String), ...(o.flag ? { flag: { node: String(o.flag.node), input: o.flag.input } } : {}) })),
       mask: m.mask ? { node: String(m.mask.node), input: 'image', image: String(m.mask.image) } : null,
       corners: m.corners ? { node: String(m.corners.node), input: m.corners.input, image: String(m.corners.image) } : null,
+      song: m.song ? { caption: String(m.song.caption), lyrics: String(m.song.lyrics), seconds: String(m.song.seconds) } : null,
       info: { ...(m.info || {}) },
       // batch 32: one preset, several model graphs behind fixed switches (Concept Looks)
       pruneSwitches: m.pruneSwitches === true, branches: m.branches && m.params?.[m.branches.param]?.type === 'enum' ? { param: m.branches.param } : null,
@@ -331,6 +335,7 @@ export function applyPresetParams(manifest, workflow, params, filled = null) {
     for (const t of [p, ...(p.also || [])]) if (out[t.node]) out[t.node].inputs[t.input] = v;
     for (const t of p.set?.[String(v)] || []) { if (t.remove === true) delete out[t.node]; else if (out[t.node]) out[t.node].inputs[t.input] = t.value; }
   }
+  if (manifest.song) arrangeSong(out, manifest.song);
   return manifest.pruneSwitches ? pruneGraph(out) : out;
 }
 

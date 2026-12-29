@@ -59,7 +59,7 @@ const DONT_TRACE = new Set(['model', 'clip', 'vae', 'latent', 'latent_image', 's
 const ZEROING_NODES = new Set(['ConditioningZeroOut']);
 
 // Nodes that write images to disk / back to the client.
-export const OUTPUT_NODES = new Set(['SaveImage', 'PreviewImage', 'SaveAnimatedWEBP', 'SaveAnimatedPNG',
+export const OUTPUT_NODES = new Set(['SaveImage', 'SaveImageAdvanced', 'PreviewImage', 'SaveAnimatedWEBP', 'SaveAnimatedPNG',
   // non-image outputs (AI Workflow presets): 3D models, video, audio
   'SaveGLB', 'Save3DAdvanced', 'SaveVideo', 'SaveWEBM', 'SaveAudio', 'SaveAudioMP3', 'SaveAudioOpus', 'SaveAudioAdvanced',
   'SaveSVGNode']); // Batch 42: SaveSVGNode (Image to SVG)

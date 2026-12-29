@@ -12,7 +12,7 @@ function nameFiles(graph, folder, file) {
   const saves = Object.values(graph).filter((n) => /^Save/.test(n?.class_type) && typeof n.inputs?.filename_prefix === 'string');
   for (const n of saves) {
     const own = n.inputs.filename_prefix.split('/').pop();
-    n.inputs.filename_prefix = `${folder ? `${folder}/` : ''}${file}${saves.length > 1 ? `_${own.replace(/^chord_/, '')}` : ''}`;
+    n.inputs.filename_prefix = `${folder ? `${folder}/` : ''}${file}${saves.length > 1 ? `_${own.replace(/^tatami_/, '')}` : ''}`;
   }
 }
 

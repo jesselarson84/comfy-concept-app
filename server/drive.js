@@ -149,7 +149,7 @@ export async function saveToDrive(ref, { driveDir = DEFAULT_DRIVE_DIR, comfyUrl,
   const name = path.basename(String(ref.filename));
   if (!safeFileName(name) || name !== ref.filename) throw err(400, 'Bad file name');
   const q = new URLSearchParams({ filename: ref.filename, subfolder: ref.subfolder || '', type: 'output' });
-  const r = await fetchImpl(`${comfyUrl}/view?${q}`, { signal: AbortSignal.timeout(120000) }).catch((e) => { throw err(502, `ComfyUI did not send the file: ${e.message}`); });
+  const r = await fetchImpl(`${comfyUrl}/api/view?${q}`, { signal: AbortSignal.timeout(120000) }).catch((e) => { throw err(502, `ComfyUI did not send the file: ${e.message}`); });
   if (!r.ok || !r.body) throw err(r.status === 404 ? 404 : 502, r.status === 404 ? 'File not found in ComfyUI output' : `ComfyUI did not send the file (HTTP ${r.status})`);
   const out = openUnique(dir, name);
   try {

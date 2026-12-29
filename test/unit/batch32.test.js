@@ -231,8 +231,8 @@ test('small ones: batch 1 by default, Gallery opens the photos, models tab order
   const fb = load('wf-flipbook');
   assert.equal(fb.manifest.label, 'VFX Flipbook Sheet');
   assert.doesNotMatch(JSON.stringify(fb.manifest), /Ã/);
-  const chord = load('wf-pbr-chord');
-  assert.ok(Object.values(chord.workflow).some((n) => n.class_type === 'SaveImage' && /chord_rma$/.test(n.inputs.filename_prefix)));
+  const chord = load('wf-pbr-tatami');
+  assert.ok(Object.values(chord.workflow).some((n) => n.class_type === 'SaveImage' && /tatami_rma$/.test(n.inputs.filename_prefix)));
 });
 
 test('Dec 2026: caution triangle by render time: none under 5 min, yellow 5-10, red 10+ (red: HunyuanVideo 1080p; yellow: SeedVR2 video 4x)', async () => {

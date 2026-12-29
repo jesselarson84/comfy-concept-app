@@ -55,9 +55,9 @@ export function createPipeline({ cfg, claude, ollama, env = process.env, log = (
   }
   /** Stopping: our own jobs leave ComfyUI's queue; nobody else's are touched. */
   async function dropJobs() {
-    const post = (p, body) => fetchImpl(cfg.comfyUrl + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+    const post = (p, body) => fetchImpl(`${cfg.comfyUrl}/api${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
     try {
-      const q = await (await fetchImpl(`${cfg.comfyUrl}/queue`, { signal: AbortSignal.timeout(5000) })).json();
+      const q = await (await fetchImpl(`${cfg.comfyUrl}/api/queue`, { signal: AbortSignal.timeout(5000) })).json();
       const ours = (l) => (l || []).filter((x) => x[3]?.client_id === 'build3d').map((x) => x[1]);
       const pending = ours(q.queue_pending);
       if (pending.length) await post('/queue', { delete: pending });

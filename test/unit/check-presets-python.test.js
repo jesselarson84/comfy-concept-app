@@ -186,3 +186,20 @@ print(json.dumps({'joins': joins,
   assert.deepEqual([o.big[0], o.small[0], o.photo], [[1, 256, 256, 3], [1, 48, 48, 3], [1, 128, 256, 3]]);
   for (const r of [o.big[1], o.big[2], o.small[1], o.small[2]]) assert.ok(r <= 1.05, `the join is no bigger than any other step: ${r}`);
 });
+
+test('Which Sides Tile, and Resize to an exact size (COMFY-635)', { skip: noTorch || (!has('PIL') && 'Pillow not installed') }, () => {
+  const o = py(`
+import seamless as s
+x, y = np.meshgrid(np.arange(96), np.arange(64))
+wave = np.sin(x * 2 * np.pi / 96 * 3) * np.cos(y * 2 * np.pi / 64 * 2) * .4 + .5
+tile = torch.from_numpy(np.stack([wave] * 3, -1).astype(np.float32))[None]
+ramp = torch.from_numpy(np.stack([np.clip(x / 96 * .6 + y / 64 * .4, 0, 1)] * 3, -1).astype(np.float32))[None]
+f = s.ConceptTileSides().sides
+r = s.ConceptTileResize().resize
+back = r(r(tile, 2048, 192, 128)[0], 2048, 96, 64)[0]
+print(json.dumps({'tile': [bool(v) for v in f(tile, 'auto')], 'photo': [bool(v) for v in f(ramp, 'auto')], 'x': [bool(v) for v in f(ramp, 'x')], 'off': [bool(v) for v in f(tile, 'off')],
+  'size': list(r(ramp, 2048, 101, 53)[0].shape), 'same': list(r(ramp, 96)[0].shape), 'err': float((back - tile).abs().max())}))`, { torch: true });
+  assert.deepEqual([o.tile, o.photo, o.x, o.off], [[true, true], [false, false], [true, false], [false, false]]);
+  assert.deepEqual(o.size, [1, 53, 101, 3]); assert.deepEqual(o.same, [1, 64, 96, 3]);
+  assert.ok(o.err < 0.02, `edges and all come back (${o.err})`);
+});

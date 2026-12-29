@@ -109,7 +109,7 @@ export async function comfyOutputDir(cfg, { fetchImpl = fetch, timeoutMs = 8000,
     return null;
   };
   try {
-    const r = await fetchImpl(cfg.comfyUrl + '/system_stats', { signal: AbortSignal.timeout(timeoutMs) });
+    const r = await fetchImpl(cfg.comfyUrl + '/api/system_stats', { signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) return fallback(`/system_stats answered ${r.status}`);
     const argv = (await r.json())?.system?.argv;
     const dir = outputDirFromArgv(argv);

@@ -22,7 +22,7 @@ export function samGraph(image, points, negative = []) {
 
 export function createSam({ getComfyUrl, fetchImpl = fetch, timeoutMs = 120000, pollMs = 400 }) {
   const comfy = async (p, opts = {}) => {
-    const r = await fetchImpl(`${getComfyUrl()}${p}`, { signal: AbortSignal.timeout(15000), ...opts });
+    const r = await fetchImpl(`${getComfyUrl()}/api${p}`, { signal: AbortSignal.timeout(15000), ...opts });
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw err(502, j?.error?.message || `ComfyUI ${p} answered ${r.status}`); }
     return r;
   };

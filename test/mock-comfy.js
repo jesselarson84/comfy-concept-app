@@ -132,13 +132,14 @@ export function createMockComfy({ stepMs = Number(process.env.MOCK_STEP_MS) || 1
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
-    requests.push({ t: Date.now(), method: req.method, path: url.pathname, headers: { ...req.headers } });
+    // Like ComfyUI, every route also answers under /api. `old`: asked without it (ComfyUI 0.50 warns about that).
+    const p = url.pathname.replace(/^\/api(?=\/)/, '');
+    requests.push({ t: Date.now(), method: req.method, path: p, old: p === url.pathname && !/^\/(mock\/|internal\/|index\.html$|$)/.test(p), headers: { ...req.headers } });
     if (requests.length > 200) requests.shift();
     // Same protection as real ComfyUI: Origin host must equal Host.
     if (req.headers.origin) {
       try { if (new URL(req.headers.origin).host !== req.headers.host) return json(res, 403, { error: 'origin mismatch' }); } catch { return json(res, 403, {}); }
     }
-    const p = url.pathname;
     if (p === '/system_stats') return json(res, 200, { system: { os: 'mock', comfyui_version: 'mock-0.0', python_version: '3' }, devices: [{ name: 'mock-gpu', type: 'cuda', vram_total: 1, vram_free: 1 }] });
     if (p === '/concept/progress') return json(res, 200, live);
     if (p === '/prompt' && req.method === 'POST') {

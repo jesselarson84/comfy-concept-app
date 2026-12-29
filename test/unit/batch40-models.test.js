@@ -1,4 +1,4 @@
-// Batch 40, COMFY-169: ACE Music V1 Flash, Direct3D-V3 refine, BiRefNet v2 cut-out, Unlimited SVG.
+// Batch 40, COMFY-169: Direct3D-V3 refine, BiRefNet v2 cut-out, Unlimited SVG.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,49 +16,6 @@ const BIREF = 'birefnet_v2_dis5k_bf16.safetensors';
 
 /** Graph errors that are not just "model file not installed" on the test fixture. */
 const graphErrors = (g) => validateGraph(g, objectInfo).filter((e) => !/needs download/.test(e));
-
-test('ACE Music V1 Flash: the template graph (ABC score + codes + ab3 sampler), one seed, mp3 out', () => {
-  const p = load('ace-music-flash');
-  assert.ok(p.ok, p.error);
-  const g = p.workflow;
-  const by = (c) => Object.entries(g).filter(([, n]) => n.class_type === c);
-  const [ckId, ck] = by('CheckpointLoaderSimple')[0];
-  assert.equal(ck.inputs.ckpt_name, 'ace_music_v1_flash_int8_convrot.safetensors');
-  const [abcId, abc] = by('AceMusicFlashGenerateABC')[0];
-  const [encId, enc] = by('TextEncodeAceMusicFlash')[0];
-  assert.deepEqual(enc.inputs['plan_mode.plan'], [abcId, 1]);
-  assert.deepEqual(enc.inputs.abc, [abcId, 0]);
-  assert.equal(enc.inputs.plan_mode, 'use supplied plan');
-  assert.deepEqual(by('EmptyAceMusicFlashLatentAudio')[0][1].inputs.seconds, [encId, 1], 'the real length comes from the encoder');
-  const ks = by('KSampler')[0][1];
-  assert.equal(ks.inputs.sampler_name, 'ab3'); assert.equal(ks.inputs.steps, 15); assert.equal(ks.inputs.cfg, 1);
-  const [seedId] = by('SeedNode')[0];
-  for (const n of [abc, enc, ks]) assert.deepEqual(n.inputs.seed, [seedId, 0], 'one seed drives score, codes and sampler');
-  assert.deepEqual(ks.inputs.model, [ckId, 0]);
-  assert.equal(p.manifest.output, 'audio');
-  assert.equal(p.manifest.group, 'Audio'); assert.equal(p.manifest.subgroup, 'Music');
-  assert.deepEqual(graphErrors(g), []);
-  // the prompt box is the caption, the Length setting is the duration ceiling
-  assert.ok(/#prompt/.test(by('PrimitiveStringMultiline').map(([, n]) => n._meta.title).join(' ')));
-  const out = applyPresetParams(p.manifest, structuredClone(g), { seconds: 120, steps: 20 });
-  assert.equal(Object.values(out).find((n) => n.class_type === 'PrimitiveFloat').inputs.value, 120);
-  assert.equal(Object.values(out).find((n) => n.class_type === 'KSampler').inputs.steps, 20);
-});
-
-test('ACE Music V1 Flash: the About card carries the attribution rule; models.json carries the license', () => {
-  const a = ABOUT['ace-music-flash'];
-  assert.ok(a, 'has an About entry');
-  assert.match(a.notice, /"ACE Music" linked to acemusic\.ai/);
-  assert.match(a.notice, /US\$500K/);
-  const card = presetAbout({ id: 'ai:ace-music-flash', label: 'ACE Music V1 Flash', description: 'x', controls: {}, ai: {} });
-  const lic = card.sections.find((s) => s.head === 'License');
-  assert.ok(lic && /acemusic\.ai/.test(lic.text));
-  const m = models.find((x) => x.file === 'ace_music_v1_flash_int8_convrot.safetensors');
-  assert.equal(m.folder, 'checkpoints');
-  assert.equal(m.size, 6916029163);
-  assert.match(m.sha256, /^[0-9a-f]{64}$/);
-  assert.match(m.license, /ACE Music/);
-});
 
 test('BiRefNet v2: every 3D preset cuts the object out with birefnet_v2_dis5k_bf16 (LoadBackgroundRemovalModel > RemoveBackground)', () => {
   for (const id of ['hunyuan3d-21', 'pixal3d-trellis2', 'wf-photo-to-3d', 'hunyuan3d-refine']) {

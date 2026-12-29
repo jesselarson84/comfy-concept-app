@@ -45,7 +45,7 @@ export function createComfyProxy(getTarget, prefix = '/comfy', { label = 'ComfyU
   const cache = createCompressCache();
   function buildOptions(req, keepUpgrade) {
     const target = new URL(getTarget());
-    const path = req.url.slice(prefix.length) || '/';
+    const path = apiPath(req.url.slice(prefix.length) || '/');
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) {
       if (!keepUpgrade && HOP.has(k)) continue;
@@ -174,6 +174,14 @@ export function binaryFrameDropper() {
     },
   });
 }
+
+/**
+ * COMFY-639: ComfyUI 0.50 answers its old addresses ("/prompt") with a warning and will remove them; the same routes
+ * live under "/api". The app and saved links keep using /comfy/prompt, /comfy/view, ...: they are passed on as
+ * /api/... here. ComfyUI's page, its files (/assets, /extensions/<file>) and the websocket stay where they are.
+ */
+const API_ROUTES = /^\/(?:(?:prompt|queue|interrupt|free|history|jobs|view|view_metadata|upload|object_info|models|embeddings|system_stats|features|default_workflow|users|v2|userdata|settings|folder_paths|workflow_templates|i18n|global_subgraphs|experiment|node_replacements|concept)(?:[/?]|$)|extensions(?:\?|$))/;
+export function apiPath(p) { return API_ROUTES.test(p) ? `/api${p}` : p; }
 
 /** "/", "/index.html" (with or without a query): ComfyUI's one HTML page. */
 export function isPagePath(p) { return /^\/(index\.html)?(\?.*)?$/.test(p); }

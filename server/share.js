@@ -14,7 +14,7 @@ export async function uploadToComfy(comfyUrl, { data, filename, contentType }) {
   form.append('image', new Blob([data], { type: contentType || 'image/png' }), filename || 'shared.png');
   form.append('type', 'input');
   form.append('overwrite', 'false'); // ComfyUI renames on clash ("x (1).png")
-  const r = await fetch(comfyUrl + '/upload/image', { method: 'POST', body: form, signal: AbortSignal.timeout(30000) });
+  const r = await fetch(comfyUrl + '/api/upload/image', { method: 'POST', body: form, signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error(`ComfyUI /upload/image answered ${r.status}`);
   return r.json();
 }

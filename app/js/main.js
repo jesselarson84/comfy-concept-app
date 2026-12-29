@@ -22,6 +22,7 @@ import { setKeepAwake, setRunStatus, bridge as nativeBridge, has as hasNative, a
 import { clampPresetValues, applyPresetParams, formatPrompt, dropEmptyOptional, outputFactor, isLightRun } from './lib/presets.js';
 import { detectControls } from './lib/workflow-detect.js';
 import { pickerLayout, WorkflowPicker } from './ui/workflow-picker.js';
+import { songNote } from './lib/song-words.js';
 import { resolvePresetId, remapReference, isLegacyPreset } from './lib/legacy-presets.js';
 import { choosePreset, isUsable, isAiWorkflow } from './lib/preset-choice.js';
 import { FileInputs, FILE_NAME } from './ui/file-inputs.js';
@@ -1321,6 +1322,8 @@ async function buildRun({ prompts = null, reroll = false } = {}) {
     if (r.size) size = r.size;
     // every prompt is its own job (batch size 1), so many variants are not capped by the batch limit
     if (prompts?.length) { batch = prompts.length; r.notes = r.notes.filter((x) => !/batch/i.test(x)); }
+    const note = songNote(ai, params); // MiniMax Music 3: short lyrics
+    if (note) r.notes.push(note);
     if (r.notes.length) toast(r.notes.join('; '), 6000);
   }
   // A tiling picture (Grunge Map) is upscaled with wrapped edges; an add-on from before that gets the plain upscale.

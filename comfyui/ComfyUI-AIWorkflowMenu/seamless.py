@@ -199,24 +199,48 @@ class ConceptWrapCrop:
         return (image[:, y:H - y, x:W - x],)  # a mask-shaped map ([b,h,w]) too
 
 
+class ConceptTileSides:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "image": ("IMAGE",),
+            "direction": (DIRECTIONS, {"default": "auto"}),
+        }}
+
+    RETURN_TYPES = ("BOOLEAN", "BOOLEAN")
+    RETURN_NAMES = ("tile_x", "tile_y")
+    FUNCTION = "sides"
+    CATEGORY = "concept/seamless"
+    DESCRIPTION = "The two switches of ComfyUI's Seamless Tiling: on for the sides you pick, or (auto) for the sides of the picture that already match."
+
+    def sides(self, image, direction):
+        d = tiles(image) if direction == "auto" else direction
+        return (d in ("both", "x"), d in ("both", "y"))
+
+
 class ConceptTileResize:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
             "image": ("IMAGE",),
             "longer_edge": ("INT", {"default": 2048, "min": 16, "max": 16384}),
+        }, "optional": {
+            "width": ("INT", {"default": 0, "min": 0, "max": 16384, "tooltip": "With Height: this exact size instead of Longer edge. 0 = not used."}),
+            "height": ("INT", {"default": 0, "min": 0, "max": 16384}),
         }}
 
     RETURN_TYPES = ("IMAGE",)
     FUNCTION = "resize"
     CATEGORY = "concept/seamless"
-    DESCRIPTION = "Resizes to a long side (Lanczos). A picture that tiles still does afterwards; any other is resized as usual."
+    DESCRIPTION = "Resizes to a long side, or to an exact size (Lanczos). A picture that tiles still does afterwards; any other is resized as usual."
 
-    def resize(self, image, longer_edge):
+    def resize(self, image, longer_edge, width=0, height=0):
         from PIL import Image
         h, w = image.shape[1], image.shape[2]
         k = longer_edge / max(h, w)
         W, H = max(1, round(w * k)), max(1, round(h * k))
+        if width > 0 and height > 0:
+            W, H, k = width, height, min(width / w, height / h)
         if (W, H) == (w, h):
             return (image,)
         reach = 4 * max(1, int(np.ceil(1 / k)))  # Lanczos looks 3 pixels far, more when it makes the picture smaller
@@ -234,6 +258,7 @@ NODE_CLASS_MAPPINGS = {
     "ConceptVAEDecodeSeamless": ConceptVAEDecodeSeamless,
     "ConceptWrapPad": ConceptWrapPad,
     "ConceptWrapCrop": ConceptWrapCrop,
+    "ConceptTileSides": ConceptTileSides,
     "ConceptTileResize": ConceptTileResize,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -241,5 +266,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "ConceptVAEDecodeSeamless": "VAE Decode (Seamless)",
     "ConceptWrapPad": "Wrap Pad (tiling border on)",
     "ConceptWrapCrop": "Wrap Crop (tiling border off)",
+    "ConceptTileSides": "Which Sides Tile",
     "ConceptTileResize": "Resize (tiling kept)",
 }

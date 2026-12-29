@@ -1,0 +1,270 @@
+{
+ "preset": {
+  "kind": "model",
+  "group": "Audio",
+  "label": "MiniMax Music 3",
+  "menuPath": "Audio/Music/MiniMax Music 3",
+  "menuOrder": 2,
+  "source": "COMFY-637: MiniMax-Music3 (int8 convrot files), graph as ComfyUI's template audio_minimax_music_3. In place of ACE Music V1 Flash. License: a commercial product that uses it must show the name MiniMax-Music3 on screen.",
+  "output": "audio",
+  "description": "A full song with a richer, more complex arrangement, from a style and lyrics (MiniMax-Music3). Type the words in Lyrics; leave [instrumental] there for no vocals.",
+  "promptHint": "Describe the music…",
+  "params": {
+   "lyrics": {
+    "node": "5",
+    "input": "value",
+    "type": "text",
+    "default": "[instrumental]",
+    "whenEmpty": "[instrumental]",
+    "label": "Lyrics",
+    "open": true,
+    "control": "text",
+    "info": "The words to sing, with [Verse] and [Chorus] on their own lines ([Intro], [Pre-Chorus], [Bridge], [Instrumental], [Solo] and [Outro] work too). Leave it empty or put [instrumental] for no vocals. If the words are too short for the length, instrumental sections are added and then the chorus is sung again, because this model ends a song when its words run out; the app tells you when it repeats the chorus."
+   },
+   "seconds": {
+    "node": "6",
+    "input": "value",
+    "type": "number",
+    "min": 10,
+    "max": 300,
+    "step": 5,
+    "default": 60,
+    "label": "Maximum length",
+    "control": "slider",
+    "format": "s",
+    "info": "A ceiling, not an exact length: the model decides where the song ends, at or under this. For an exact length use ACE-Step 1.5 XL. The last 1.5 s fade out."
+   },
+   "steps": {
+    "node": "11",
+    "input": "steps",
+    "type": "int",
+    "min": 15,
+    "max": 50,
+    "default": 30,
+    "label": "Steps",
+    "control": "stepper",
+    "info": "Refinement passes. The model is made for 30."
+   }
+  },
+  "song": {
+   "caption": "4",
+   "lyrics": "5",
+   "seconds": "6"
+  },
+  "maxBatch": 4,
+  "vram": {
+   "estMB": 14500,
+   "basis": "COMFY-637: 9.2 GB int8 text encoder, then 2.5 GB int8 model + VAE",
+   "measuredMB": 15800,
+   "measuredOn": "RTX 5080 16 GB, ComfyUI 0.50.0 (Dec 2026), whole card",
+   "measuredTime": "53 to 55 s for a 60 s song at 30 steps"
+  },
+  "info": {
+   "prompt": "Describe the sound, not the words: genre, tempo, key, mood, the voice and the instruments (\"pop ballad, 76 BPM, G major, intimate female vocals, piano and warm strings\"). The more specific, the closer it gets. You can also write the model's own layout: \"Global Metadata: ...\", \"Vocal Details: ...\", \"Arrangement: ...\". Raise Batch for different songs from the same words."
+  }
+ },
+ "workflow": {
+  "1": {
+   "inputs": {
+    "unet_name": "minimax_music3_dit_int8_convrot.safetensors",
+    "weight_dtype": "default"
+   },
+   "class_type": "UNETLoader",
+   "_meta": {
+    "title": "Load MiniMax Music 3"
+   }
+  },
+  "2": {
+   "inputs": {
+    "clip_name": "minimax_music3_text_encoder_pruned_int8_convrot.safetensors",
+    "type": "minimax",
+    "device": "default"
+   },
+   "class_type": "CLIPLoader",
+   "_meta": {
+    "title": "Load text encoder"
+   }
+  },
+  "3": {
+   "inputs": {
+    "vae_name": "minimax_music3_dav.safetensors"
+   },
+   "class_type": "VAELoader",
+   "_meta": {
+    "title": "Load VAE"
+   }
+  },
+  "4": {
+   "inputs": {
+    "value": ""
+   },
+   "class_type": "PrimitiveStringMultiline",
+   "_meta": {
+    "title": "Style #prompt"
+   }
+  },
+  "5": {
+   "inputs": {
+    "value": "[instrumental]"
+   },
+   "class_type": "PrimitiveStringMultiline",
+   "_meta": {
+    "title": "Lyrics"
+   }
+  },
+  "6": {
+   "inputs": {
+    "value": 60
+   },
+   "class_type": "PrimitiveFloat",
+   "_meta": {
+    "title": "Maximum length (s)"
+   }
+  },
+  "7": {
+   "inputs": {
+    "seed": 0
+   },
+   "class_type": "SeedNode",
+   "_meta": {
+    "title": "Seed"
+   }
+  },
+  "8": {
+   "inputs": {
+    "clip": [
+     "2",
+     0
+    ],
+    "caption": [
+     "4",
+     0
+    ],
+    "lyrics": [
+     "5",
+     0
+    ],
+    "seed": [
+     "7",
+     0
+    ],
+    "max_duration": [
+     "6",
+     0
+    ],
+    "cfg_scale": 1.7,
+    "top_k": 50
+   },
+   "class_type": "MiniMaxMusic3TextEncode",
+   "_meta": {
+    "title": "MiniMax Music3 Text Encode (writes the song)"
+   }
+  },
+  "9": {
+   "inputs": {
+    "conditioning": [
+     "8",
+     0
+    ]
+   },
+   "class_type": "ConditioningZeroOut",
+   "_meta": {
+    "title": "Conditioning Zero Out"
+   }
+  },
+  "10": {
+   "inputs": {
+    "seconds": [
+     "8",
+     1
+    ],
+    "batch_size": 1
+   },
+   "class_type": "EmptyMiniMaxMusic3LatentAudio",
+   "_meta": {
+    "title": "Empty latent (real length)"
+   }
+  },
+  "11": {
+   "inputs": {
+    "seed": [
+     "7",
+     0
+    ],
+    "steps": 30,
+    "cfg": 1.7,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1,
+    "model": [
+     "1",
+     0
+    ],
+    "positive": [
+     "8",
+     0
+    ],
+    "negative": [
+     "9",
+     0
+    ],
+    "latent_image": [
+     "10",
+     0
+    ]
+   },
+   "class_type": "KSampler",
+   "_meta": {
+    "title": "KSampler"
+   }
+  },
+  "12": {
+   "inputs": {
+    "samples": [
+     "11",
+     0
+    ],
+    "vae": [
+     "3",
+     0
+    ]
+   },
+   "class_type": "VAEDecodeAudio",
+   "_meta": {
+    "title": "VAE Decode Audio"
+   }
+  },
+  "13": {
+   "inputs": {
+    "audio": [
+     "12",
+     0
+    ],
+    "level": "peak",
+    "peak_db": -1,
+    "fade_in_ms": 0,
+    "fade_out_ms": 1500,
+    "sample_rate": 0
+   },
+   "class_type": "ConceptAudioFinish",
+   "_meta": {
+    "title": "Finish: level and fade out"
+   }
+  },
+  "14": {
+   "inputs": {
+    "filename_prefix": "concept-app/minimax_music3",
+    "format": "mp3",
+    "format.quality": "V0",
+    "audio": [
+     "13",
+     0
+    ]
+   },
+   "class_type": "SaveAudioAdvanced",
+   "_meta": {
+    "title": "Save Audio"
+   }
+  }
+ }
+}

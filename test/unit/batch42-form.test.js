@@ -178,7 +178,7 @@ test('9: every preset without a seed control has maxBatch 1', () => {
   const bad = [];
   for (const f of AI) { const d = readJson(`workflows/ai/${f}`); if (!detectControls(d.workflow).seed.length && (d.preset.maxBatch ?? 20) > 1) bad.push(f); }
   assert.deepEqual(bad, []);
-  for (const f of ['upscale-4x-model', 'wf-depth-normal', 'wf-pbr-chord', 'wf-pbr-maps']) assert.equal(readJson(`workflows/ai/${f}.json`).preset.maxBatch, 1);
+  for (const f of ['upscale-4x-model', 'wf-depth-normal', 'wf-pbr-tatami', 'wf-pbr-maps']) assert.equal(readJson(`workflows/ai/${f}.json`).preset.maxBatch, 1);
   assert.match(read('app/js/main.js'), /if \(!c\.seed\.length && !prompts\?\.length\) batch = 1;/);
 });
 

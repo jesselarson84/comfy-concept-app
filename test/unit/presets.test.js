@@ -45,6 +45,9 @@ const BATCH35 = ['wf-camera-angles', 'wf-render-to-photo', 'sa3-small-music', 's
 const LORAS_1 = ['ltx25-control'];
 // COMFY-169 (batch 40): ACE Music V1 Flash, Image to SVG (Unlimited SVG), Hunyuan3D 2.1 + Direct3D Refine
 const BATCH40_169 = ['ace-music-flash', 'unlimited-svg', 'hunyuan3d-refine', 'wf-texture-model']; // batch 44: Texture a Model
+// COMFY-635, 636, 637: Tatami for CHORD, Kandinsky for SeedVR2 (pictures), MiniMax Music 3 for ACE Flash
+const MODELS_DEC28 = ['wf-pbr-tatami', 'kandinsky-sr-image', 'minimax-music-3'];
+const RETIRED_DEC28 = ['wf-pbr-chord', 'seedvr2-7b-image', 'ace-music-flash'];
 const RETIRED_33 = ['flux2-dev-t2i', 'flux1-kontext', 'tts-vibevoice', 'tts-chatterbox'];
 // batch 38 (Notion): merged or doubled, deleted outright (no retired copy)
 const REMOVED_38 = ['wf-texture-upscale', 'wf-voice-line-swap', 'wf-sfx-set'];
@@ -52,8 +55,8 @@ const RETIRED_29 = ['flux1-dev-gguf', 'flux1-schnell-gguf', 'klein-4b-t2i', 'kle
 
 test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edit 2511 + Klein Inpaint in) + Chatterbox + VibeVoice, prefixes under concept-app/', () => {
   const ids = fs.readdirSync(AI_DIR).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
-  assert.deepEqual(ids, [...MANIFEST_17, ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26, ...BATCH32, ...BATCH33, ...BATCH34, ...BATCH35, ...LORAS_1, ...BATCH40_169].filter((x) => !RETIRED_29.includes(x) && !RETIRED_33.includes(x) && !REMOVED_38.includes(x)).sort());
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), [...RETIRED_29, ...RETIRED_32, ...RETIRED_33].sort());
+  assert.deepEqual(ids, [...MANIFEST_17, ...WORKFLOWS_7, ...BATCH7, ...BATCH8, ...BATCH14, ...BATCH26, ...BATCH32, ...BATCH33, ...BATCH34, ...BATCH35, ...LORAS_1, ...BATCH40_169, ...MODELS_DEC28].filter((x) => !RETIRED_DEC28.includes(x) && !RETIRED_29.includes(x) && !RETIRED_33.includes(x) && !REMOVED_38.includes(x)).sort());
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'workflows/retired')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort(), [...RETIRED_29, ...RETIRED_32, ...RETIRED_33, ...RETIRED_DEC28].sort());
   for (const id of ids) {
     const p = load(id);
     assert.ok(p.ok, `${id}: ${p.error}`);
@@ -65,7 +68,7 @@ test('every shipped AI preset validates: 17 manifest entries (MoGe out, Qwen Edi
 });
 
 test('every installed preset graph passes the graph validator against object_info (Wan/ACE only miss model files)', () => {
-  for (const id of [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...BATCH33, ...BATCH34, ...BATCH35]) {
+  for (const id of [...MANIFEST_17, 'tts-chatterbox', 'tts-vibevoice', ...BATCH33, ...BATCH34, ...BATCH35, ...MODELS_DEC28]) {
     const p = load(id);
     // optional slots (Wan start frame, Chatterbox voice sample) are dropped when left empty
     const g = dropEmptyOptional(p.manifest, structuredClone(p.workflow));

@@ -50,7 +50,7 @@ export function createFiler({ history, projects, getComfyUrl, outputSubfolder = 
     fs.mkdirSync(dir, { recursive: true });
     const q = new URLSearchParams({ filename: f.filename, subfolder: f.subfolder || '', type: 'output' });
     let r;
-    try { r = await fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(120000) }); } catch (e) { throw Object.assign(new Error(`ComfyUI did not send ${f.filename}: ${e.message}`), { retry: true }); }
+    try { r = await fetchImpl(`${getComfyUrl()}/api/view?${q}`, { signal: AbortSignal.timeout(120000) }); } catch (e) { throw Object.assign(new Error(`ComfyUI did not send ${f.filename}: ${e.message}`), { retry: true }); }
     if (r.status === 404) throw Object.assign(new Error(`${f.filename} is no longer in ComfyUI's output folder`), { gone: true });
     if (!r.ok || !r.body) throw Object.assign(new Error(`ComfyUI did not send ${f.filename} (HTTP ${r.status})`), { retry: true });
     const out = openUnique(dir, f.filename);

@@ -35,7 +35,7 @@ test('the seven workflows: sections, outputs, what the user fills in', () => {
   assert.deepEqual(Object.fromEntries(WF.map((id) => [id, by[id].group])), {
     'wf-concept-looks': 'Concept', 'wf-flipbook': 'VFX', 'wf-grunge-map': 'Textures',
     'wf-make-seamless': 'Textures', 'wf-remove-lighting': 'Textures',
-    'wf-photo-texture': 'Textures', 'wf-pbr-maps': 'Textures', 'wf-pbr-chord': 'Textures', 'wf-depth-normal': 'Textures',
+    'wf-photo-texture': 'Textures', 'wf-pbr-maps': 'Textures', 'wf-pbr-tatami': 'Textures', 'wf-depth-normal': 'Textures',
     // batch 8
     'wf-photo-to-3d': '3D Assets',
     'wf-texture-model': '3D Assets', // batch 44
@@ -156,16 +156,3 @@ test('API: /api/workflows says each preset\'s kind; saved presets can go into wo
   } finally { await s.close(); }
 });
 
-test('PBR Maps (CHORD): grey maps go through Grey Map to Image before Image Blur / Image Blend', () => {
-  // ComfyUI-Chord returns roughness, metalness and height as [b,h,w]; the image nodes need [b,h,w,c]
-  const wf = load('wf-pbr-chord').workflow;
-  // Wrap Crop cuts a map of either shape and leaves the shape as it is
-  const grey = (l) => Array.isArray(l) && ((wf[l[0]].class_type === 'ChordMaterialEstimation' && l[1] >= 2) || wf[l[0]].class_type === 'ChordNormalToHeight' || (wf[l[0]].class_type === 'ConceptWrapCrop' && grey(wf[l[0]].inputs.image)));
-  for (const [id, node] of Object.entries(wf)) {
-    if (['SaveImage', 'ConceptGreyToImage', 'ConceptWrapCrop'].includes(node.class_type)) continue;
-    for (const [k, v] of Object.entries(node.inputs)) assert.ok(!grey(v), `node ${id} (${node.class_type}) input ${k} takes a raw CHORD grey map`);
-  }
-  assert.equal(Object.values(wf).filter((n) => n.class_type === 'ConceptGreyToImage').length, 3);
-  const py = fs.readFileSync(path.join(ROOT, 'comfyui/ComfyUI-AIWorkflowMenu/__init__.py'), 'utf8');
-  assert.match(py, /from \.texture_maps import/);
-});

@@ -48,6 +48,10 @@ export const LEGACY_PRESETS = Object.freeze({
   'ai:wf-texture-upscale': { to: 'ai:upscale-4x-model', label: 'Upscale Texture', toLabel: 'Model Upscale', retired: true },
   'ai:wf-voice-line-swap': { to: 'ai:tts-voxcpm2', label: 'Voice from Prompt', toLabel: 'VoxCPM2 Text to Speech', retired: true },
   'ai:wf-sfx-set': { to: 'ai:sa3-small-sfx', label: 'Sound FX from Prompt', toLabel: 'Stable Audio 3 SFX', retired: true },
+  // 2026-12-29 (COMFY-635, 636, 637): replaced after a side-by-side test. The model files stay on the PC.
+  'ai:wf-pbr-chord': { to: 'ai:wf-pbr-tatami', label: 'PBR Maps (CHORD)', toLabel: 'PBR Maps (Tatami)', retired: true },
+  'ai:seedvr2-7b-image': { to: 'ai:kandinsky-sr-image', label: 'SeedVR2 7B Image Upscale', toLabel: 'Kandinsky Image Upscale', retired: true },
+  'ai:ace-music-flash': { to: 'ai:minimax-music-3', label: 'ACE Music V1 Flash', toLabel: 'MiniMax Music 3', retired: true },
 });
 
 export const isLegacyPreset = (id) => typeof id === 'string' && Object.hasOwn(LEGACY_PRESETS, id);

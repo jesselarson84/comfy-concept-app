@@ -118,7 +118,6 @@ git --version    # any version
 | **comfyui-inpaint-nodes** (Acly) | FLUX.1 Fill |
 | **ComfyUI-Chatterbox** (wildminder) | Chatterbox Voice Swap, Change My Voice |
 | **ComfyUI-VoxCPM** | VoxCPM2 text to speech (batch 33) |
-| **ComfyUI-Chord** | PBR Maps (CHORD). Research-only license. |
 | **TTS Audio Suite** (diodiogod, `tts_audio_suite`) | Change My Voice (batch 32): its Qwen3-TTS engine and Voice Designer. The *Voice Design - 1.7B VoiceDesign* model downloads itself on first use. Batch 39: its *Noise or Vocal Removal* node (MelBand RoFormer) gives Split into Stems its vocals and instrumental. |
 
 - [ ] Install the app's own ComfyUI add-on. It adds **AI Models** / **AI Workflows** to ComfyUI's right-click menu and a **Concept** tab to ComfyUI's left sidebar that shows this app next to the node graph (drag the panel's edge to make it wider; the app must be running). Since batch 28 it also has two small nodes that **Make Seamless, Photo to Texture and Grunge Map need** (*Seamless Model (wrap-around)* and *VAE Decode (Seamless)*); without it those three show **missing node**. Batch 37 adds a third, *Pattern Tile (whole repeats)*, for Make Seamless's Auto and Pattern methods: install it again and restart ComfyUI. Batch 44 adds two more (*Fill Unseen Texture* and *Mesh Has Usable UVs*, they need scipy, which ComfyUI Desktop has) that **Texture a Model needs**: run the command below and restart ComfyUI (not just reload the page) so the new nodes load. Run this after section 5, then **restart** ComfyUI (a page reload is enough when only the menus changed):
@@ -128,7 +127,7 @@ git --version    # any version
   node scripts/sync-comfy-menu.mjs --install "<custom_nodes>"
   ```
 
-  Run it again after each update of the app: it also removes menu entries for presets that were taken out. Batch 55 adds nodes that **LTX-2.5 Extend**, **LTX-2.5 Control** and **Photo to Texture** need (and the 4K size of Grunge Map uses): run the command and restart ComfyUI, or those three stay greyed out.
+  Run it again after each update of the app: it also removes menu entries for presets that were taken out. Batch 55 adds nodes that **LTX-2.5 Extend**, **LTX-2.5 Control** and **Photo to Texture** need (and the 4K size of Grunge Map uses): run the command and restart ComfyUI, or those three stay greyed out. Since December 29, 2026 **PBR Maps (Tatami)** needs one too (*Which Sides Tile*): the same command and a ComfyUI restart.
 
 **Done when:** after a ComfyUI restart, each pack you installed is listed as installed in *Manager* → *Custom Nodes Manager*. Once the app runs (section 5), the presets that use it are no longer greyed out with **missing node**.
 
@@ -175,7 +174,6 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 
 | Model | Presets | Limit |
 |---|---|---|
-| CHORD | PBR Maps (CHORD) | research only |
 | FLUX.1 Dev / Fill, FLUX.1 ControlNet Union Pro 2.0 | Concept Looks (with FLUX.1 Dev), FLUX.1 Fill (inpaint, outpaint) | non-commercial |
 | FLUX.2 Klein base 9B + UltraTex | Texture a Model | non-commercial |
 | 4x-UltraSharp, Remacri | Model Upscale, Photo to Texture, the 4K size | CC BY-NC-SA 4.0, non-commercial |
@@ -184,7 +182,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | DINOv3 encoders, BiRefNet v2 | Pixal3D, Hunyuan3D 2.1, Hunyuan3D 2.1 + Direct3D Refine, Photo to 3D Model, Texture a Model | DINOv3 License: check the terms for commercial use |
 | FLUX 3 Klein | FLUX 3 Klein (Text to Image, Image Edit) | commercial use under $5M yearly revenue |
 | LTX-2.5 | every LTX-2.5 preset | commercial use under $10M yearly revenue |
-| ACE Music V1 Flash | ACE Music V1 Flash | commercial use under $500K yearly revenue; show "ACE Music" |
+| MiniMax-Music3 | MiniMax Music 3 | a commercial product that uses it must show the name MiniMax-Music3 on screen |
 
 ### Required: Z-Image Turbo
 
@@ -192,7 +190,7 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 |---|---|---|---|---|
 | Required | `z_image_turbo_bf16.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors) | Z-Image Turbo (default), Concept Looks, Make Seamless (AI redraw), Grunge Map |
 | Required | `qwen_3_4b.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors) | Z-Image Turbo and the Z-Image workflows |
-| Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 Fill, Concept Looks with FLUX.1 Dev |
+| Required | `ae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors) | Z-Image Turbo, FLUX.1 Fill, Concept Looks with FLUX.1 Dev, Kandinsky Image Upscale |
 
 ### Optional: Image
 
@@ -219,8 +217,9 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `anything2real_2601_A_final_patched.safetensors` | `loras` | [link](https://huggingface.co/lrzjason/Anything2Real/resolve/main/anything2real_2601_A_final_patched.safetensors) | Render to Photo (batch 35; lrzjason Anything2Real 2601 A, Apache 2.0) |
 | Optional | `qwen_2.5_vl_7b_fp8_scaled.safetensors` | `text_encoders` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors) | every Qwen preset, HunyuanVideo 1.5 |
 | Optional | `qwen_image_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors) | every Qwen preset |
-| Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B (image upscale), SeedVR2 7B Video Upscale |
-| Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 (image and video) |
+| Optional | `Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors` (4.0 GB) | `diffusion_models` | [link](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-INT8-ConvRot/resolve/main/Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors) | Kandinsky Image Upscale (MIT; needs ComfyUI 0.50.0 or newer) |
+| Optional | `seedvr2_7b_int8_convrot.safetensors` | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/diffusion_models/seedvr2_7b_int8_convrot.safetensors) | SeedVR2 7B Video Upscale |
+| Optional | `seedvr2_ema_vae_fp16.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/SeedVR2/resolve/main/vae/seedvr2_ema_vae_fp16.safetensors) | SeedVR2 7B Video Upscale |
 | Optional | `4x-UltraSharp.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/UltraSharp/resolve/main/4x-UltraSharp.safetensors) | Model Upscale, Photo to Texture, the 4K resolution option (CC BY-NC-SA 4.0, non-commercial) |
 | Optional | `4x-ClearRealityV1.safetensors` | `upscale_models` | [link](https://huggingface.co/Kim2091/ClearRealityV1/resolve/main/4x-ClearRealityV1.safetensors) | Model Upscale (one of the model choices; Apache-2.0 on its model page, CC BY-NC-SA 4.0 on OpenModelDB: check the terms) |
 | Optional | `4x_NMKD-Siax_200k.pth` | `upscale_models` | [link](https://huggingface.co/LS110824/upscale/resolve/main/4x_NMKD-Siax_200k.pth) | Model Upscale (one of the model choices; WTFPL) |
@@ -235,15 +234,28 @@ node scripts/check-models.mjs --required   # ends with "3 of 3 present", exit co
 | Optional | `FLUX.1-dev-ControlNet-Union-Pro-2.0.safetensors` | `controlnet` | [link](https://huggingface.co/Shakker-Labs/FLUX.1-dev-ControlNet-Union-Pro-2.0/resolve/main/diffusion_pytorch_model.safetensors) (saves as `diffusion_pytorch_model.safetensors`: **rename it**; the script does this for you) | Concept Looks with FLUX.1 Dev |
 | Optional | `depth_anything_3_base.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/Depth-Anything-3/resolve/main/geometry_estimation/depth_anything_3_base.safetensors) | Concept Looks (Depth) |
 | Optional | `moge_2_vitl_normal_fp16.safetensors` | `geometry_estimation` | [link](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | Depth + Normal, Pixal3D, Concept Looks |
-| Optional | `chord_v1.safetensors` | `checkpoints` | [page](https://huggingface.co/Ubisoft/ubisoft-laforge-chord) (sign in and accept the terms, then download in the browser; the script can't) | PBR Maps (CHORD). Research-only license. Needs ComfyUI-Chord. |
+| Optional | `qwen_image_edit_2509_int8_convrot.safetensors` (20.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors) | PBR Maps (Tatami) (Apache 2.0; needs ComfyUI 0.49.0 or newer) |
+| Optional | `comfy_tatami_basecolor.safetensors` (1.7 GB) | `loras` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/loras/comfy_tatami_basecolor.safetensors) | PBR Maps (Tatami) |
+| Optional | `comfy_tatami_normal.safetensors` (1.7 GB) | `loras` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/loras/comfy_tatami_normal.safetensors) | PBR Maps (Tatami) |
+| Optional | `comfy_tatami_height.safetensors` (1.7 GB) | `loras` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/loras/comfy_tatami_height.safetensors) | PBR Maps (Tatami) |
+| Optional | `comfy_tatami_roughness.safetensors` (1.7 GB) | `loras` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/loras/comfy_tatami_roughness.safetensors) | PBR Maps (Tatami) |
+| Optional | `comfy_tatami_ao.safetensors` (1.7 GB) | `loras` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/loras/comfy_tatami_ao.safetensors) | PBR Maps (Tatami) |
+| Optional | `marigold_v2_albedo_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/vae/marigold_v2_albedo_vae.safetensors) | PBR Maps (Tatami) |
+| Optional | `marigold_v2_depth_log_stage2_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/vae/marigold_v2_depth_log_stage2_vae.safetensors) | PBR Maps (Tatami) |
+| Optional | `marigold_v2_normals_vae.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/vae/marigold_v2_normals_vae.safetensors) | PBR Maps (Tatami) |
+| Optional | `marigold_v2_albedo_conditioning.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/embeddings/marigold_v2_albedo_conditioning.safetensors) | PBR Maps (Tatami) |
+| Optional | `marigold_v2_depth_conditioning.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/embeddings/marigold_v2_depth_conditioning.safetensors) | PBR Maps (Tatami) |
+| Optional | `marigold_v2_normals_conditioning.safetensors` | `embeddings` | [link](https://huggingface.co/Comfy-Org/Comfy-Tatami/resolve/main/embeddings/marigold_v2_normals_conditioning.safetensors) | PBR Maps (Tatami) |
 
-PBR Maps (not CHORD) needs no model.
+PBR Maps (not Tatami) needs no model.
 
 ### Optional: music and SVG
 
 | Needed? | File | Folder | Download | Used by |
 |---|---|---|---|---|
-| Optional | `ace_music_v1_flash_int8_convrot.safetensors` | `checkpoints` | [link](https://huggingface.co/Comfy-Org/ACE-Music-V1-Flash/resolve/main/checkpoints/ace_music_v1_flash_int8_convrot.safetensors) | ACE Music V1 Flash (community license: commercial use under US$500K a year; show "ACE Music" linking to acemusic.ai in any product others use) |
+| Optional | `minimax_music3_dit_int8_convrot.safetensors` (2.5 GB) | `diffusion_models` | [link](https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/main/diffusion_models/minimax_music3_dit_int8_convrot.safetensors) | MiniMax Music 3 (a commercial product that uses it must show the name MiniMax-Music3 on screen) |
+| Optional | `minimax_music3_text_encoder_pruned_int8_convrot.safetensors` (9.2 GB) | `text_encoders` | [link](https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/main/text_encoders/minimax_music3_text_encoder_pruned_int8_convrot.safetensors) | MiniMax Music 3 |
+| Optional | `minimax_music3_dav.safetensors` | `vae` | [link](https://huggingface.co/Comfy-Org/MiniMax-Music-3/resolve/main/vae/minimax_music3_dav.safetensors) | MiniMax Music 3 |
 | Optional | `unlimited_svg.safetensors` | `text_encoders` | [link](https://huggingface.co/jtydhr88/Unlimited-SVG-ComfyUI/resolve/main/unlimited_svg.safetensors) | Image to SVG (also needs the ComfyUI-UnlimitedSVG node pack in custom_nodes) |
 
 ### Optional: 3D

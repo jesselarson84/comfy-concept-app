@@ -148,7 +148,7 @@ test('Claude knows the LoRA builder screen', () => { assert.ok(SCREENS.includes(
 test('batch: other devices\' jobs lose prompt and label on a kid device; removed / stopped jobs never launch; seeds only into numbers', async () => {
   const dir = tmp(); let release; const posted = [];
   const fetchImpl = async (u, init = {}) => {
-    const p = new URL(u).pathname;
+    const p = new URL(u).pathname.replace(/^\/api(?=\/)/, '');
     if (p === '/queue') return Response.json({ queue_running: [], queue_pending: [] });
     if (p === '/prompt') { posted.push(JSON.parse(init.body).prompt); return Response.json({ prompt_id: 'p' + posted.length }); }
     return Response.json({});

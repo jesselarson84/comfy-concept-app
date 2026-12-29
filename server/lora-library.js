@@ -110,7 +110,7 @@ export function createLoraLibrary({ cfg, getComfyUrl, meta, prefs = null, traine
   }
 
   async function comfyList() {
-    const r = await fetchImpl(getComfyUrl() + '/models/loras', { signal: AbortSignal.timeout(8000) });
+    const r = await fetchImpl(getComfyUrl() + '/api/models/loras', { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw err(503, `ComfyUI answered ${r.status}`);
     const j = await r.json();
     return Array.isArray(j) ? j : [];

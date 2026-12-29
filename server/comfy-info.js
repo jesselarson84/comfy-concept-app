@@ -13,7 +13,7 @@ const SKIP_FOLDERS = new Set(['custom_nodes', 'configs']);
 export function createComfyInfo({ getComfyUrl, ttlMs = 60000, fetchImpl = fetch } = {}) {
   let cache = null, inflight = null;
   const getJson = async (p, ms = 8000) => {
-    const r = await fetchImpl(getComfyUrl() + p, { signal: AbortSignal.timeout(ms) });
+    const r = await fetchImpl(getComfyUrl() + (p.startsWith('/internal/') ? p : '/api' + p), { signal: AbortSignal.timeout(ms) });
     if (!r.ok) throw new Error(`ComfyUI ${p}: HTTP ${r.status}`);
     return r.json();
   };

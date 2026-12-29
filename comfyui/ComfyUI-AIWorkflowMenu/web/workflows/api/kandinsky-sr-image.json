@@ -1,0 +1,374 @@
+{
+ "1": {
+  "inputs": {
+   "image": "example.png"
+  },
+  "class_type": "LoadImage",
+  "_meta": {
+   "title": "Image to upscale #image"
+  }
+ },
+ "2": {
+  "inputs": {
+   "value": 2
+  },
+  "class_type": "PrimitiveInt",
+  "_meta": {
+   "title": "Scale"
+  }
+ },
+ "3": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ]
+  },
+  "class_type": "GetImageSize",
+  "_meta": {
+   "title": "Size"
+  }
+ },
+ "4": {
+  "inputs": {
+   "expression": "a * b",
+   "values.a": [
+    "3",
+    0
+   ],
+   "values.b": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Width: result"
+  }
+ },
+ "5": {
+  "inputs": {
+   "expression": "a * b if a * b >= 1024 else ceil(a * b / 16) * 16",
+   "values.a": [
+    "3",
+    0
+   ],
+   "values.b": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Width: working size"
+  }
+ },
+ "6": {
+  "inputs": {
+   "expression": "a * b",
+   "values.a": [
+    "3",
+    1
+   ],
+   "values.b": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Height: result"
+  }
+ },
+ "7": {
+  "inputs": {
+   "expression": "a * b if a * b >= 1024 else ceil(a * b / 16) * 16",
+   "values.a": [
+    "3",
+    1
+   ],
+   "values.b": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Height: working size"
+  }
+ },
+ "8": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "upscale_method": "bicubic",
+   "width": [
+    "5",
+    1
+   ],
+   "height": [
+    "7",
+    1
+   ],
+   "crop": "disabled"
+  },
+  "class_type": "ImageScale",
+  "_meta": {
+   "title": "Enlarge (bicubic)"
+  }
+ },
+ "9": {
+  "inputs": {
+   "vae_name": "ae.safetensors"
+  },
+  "class_type": "VAELoader",
+  "_meta": {
+   "title": "Load VAE"
+  }
+ },
+ "10": {
+  "inputs": {
+   "unet_name": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
+   "weight_dtype": "default"
+  },
+  "class_type": "UNETLoader",
+  "_meta": {
+   "title": "Load Kandinsky ImageSR 2.0"
+  }
+ },
+ "11": {
+  "inputs": {},
+  "class_type": "ConditioningEmpty",
+  "_meta": {
+   "title": "Empty Conditioning"
+  }
+ },
+ "12": {
+  "inputs": {
+   "model": [
+    "10",
+    0
+   ],
+   "conditioning": [
+    "11",
+    0
+   ]
+  },
+  "class_type": "BasicGuider",
+  "_meta": {
+   "title": "Guider"
+  }
+ },
+ "13": {
+  "inputs": {
+   "scale": 2,
+   "creativity": 4
+  },
+  "class_type": "KandinskyImageSRScheduler",
+  "_meta": {
+   "title": "Kandinsky ImageSR Scheduler"
+  }
+ },
+ "14": {
+  "inputs": {
+   "image": [
+    "8",
+    0
+   ],
+   "tile_width": 1024,
+   "tile_height": 1024,
+   "overlap": 256
+  },
+  "class_type": "SplitImageToTileList",
+  "_meta": {
+   "title": "Split into tiles"
+  }
+ },
+ "15": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "8",
+    0
+   ],
+   "on_true": [
+    "14",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Tiles (in)"
+  }
+ },
+ "16": {
+  "inputs": {
+   "pixels": [
+    "15",
+    0
+   ],
+   "vae": [
+    "9",
+    0
+   ]
+  },
+  "class_type": "VAEEncode",
+  "_meta": {
+   "title": "VAE Encode"
+  }
+ },
+ "17": {
+  "inputs": {},
+  "class_type": "DisableNoise",
+  "_meta": {
+   "title": "Disable Noise"
+  }
+ },
+ "18": {
+  "inputs": {
+   "sampler_name": "euler"
+  },
+  "class_type": "KSamplerSelect",
+  "_meta": {
+   "title": "KSamplerSelect"
+  }
+ },
+ "19": {
+  "inputs": {
+   "noise": [
+    "17",
+    0
+   ],
+   "guider": [
+    "12",
+    0
+   ],
+   "sampler": [
+    "18",
+    0
+   ],
+   "sigmas": [
+    "13",
+    0
+   ],
+   "latent_image": [
+    "16",
+    0
+   ]
+  },
+  "class_type": "SamplerCustomAdvanced",
+  "_meta": {
+   "title": "Restore detail (one step)"
+  }
+ },
+ "20": {
+  "inputs": {
+   "samples": [
+    "19",
+    0
+   ],
+   "vae": [
+    "9",
+    0
+   ]
+  },
+  "class_type": "VAEDecode",
+  "_meta": {
+   "title": "VAE Decode"
+  }
+ },
+ "21": {
+  "inputs": {
+   "image_list": [
+    "20",
+    0
+   ],
+   "final_width": [
+    "5",
+    1
+   ],
+   "final_height": [
+    "7",
+    1
+   ],
+   "overlap": 256
+  },
+  "class_type": "ImageMergeTileList",
+  "_meta": {
+   "title": "Join the tiles"
+  }
+ },
+ "22": {
+  "inputs": {
+   "switch": true,
+   "on_false": [
+    "20",
+    0
+   ],
+   "on_true": [
+    "21",
+    0
+   ]
+  },
+  "class_type": "ComfySwitchNode",
+  "_meta": {
+   "title": "Tiles (out)"
+  }
+ },
+ "23": {
+  "inputs": {
+   "image_target": [
+    "22",
+    0
+   ],
+   "image_ref": [
+    "1",
+    0
+   ],
+   "method": "wavelet",
+   "source_stats": "per_frame",
+   "strength": 1
+  },
+  "class_type": "ColorTransfer",
+  "_meta": {
+   "title": "Colour match"
+  }
+ },
+ "24": {
+  "inputs": {
+   "image": [
+    "23",
+    0
+   ],
+   "upscale_method": "bicubic",
+   "width": [
+    "4",
+    1
+   ],
+   "height": [
+    "6",
+    1
+   ],
+   "crop": "disabled"
+  },
+  "class_type": "ImageScale",
+  "_meta": {
+   "title": "Exact size"
+  }
+ },
+ "25": {
+  "inputs": {
+   "filename_prefix": "concept-app/kandinsky_sr",
+   "images": [
+    "24",
+    0
+   ]
+  },
+  "class_type": "SaveImage",
+  "_meta": {
+   "title": "Save Image"
+  }
+ }
+}

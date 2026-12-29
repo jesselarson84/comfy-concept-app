@@ -119,7 +119,7 @@ test('song names: typed, else Qwen\'s, else the old rule; a run of several is nu
   assert.ok(makesSongs({ group: 'Audio', subgroup: 'Music' })); assert.ok(makesSongs({ group: 'Sound', label: 'Music Variation' }));
   assert.ok(!makesSongs({ group: 'Audio', subgroup: 'Text to Speech' })); assert.ok(!makesSongs(null));
   // made straight in ComfyUI: no preset, the model tells
-  for (const m of ['acestep_v1.5_xl_sft_bf16', 'ace_music_v1_flash_int8_convrot', 'stable_audio_3_small_music']) assert.ok(isSongEntry({ workflow: `desktop:${m}` }), m);
+  for (const m of ['acestep_v1.5_xl_sft_bf16', 'ace_music_v1_flash_int8_convrot', 'minimax_music3_dit_int8_convrot', 'stable_audio_3_small_music']) assert.ok(isSongEntry({ workflow: `desktop:${m}` }), m);
   for (const m of ['stable_audio_3_small_sfx', 'MelBandRoformer_fp16', 'z_image_turbo_bf16']) assert.ok(!isSongEntry({ workflow: `desktop:${m}` }), m);
   assert.ok(isSongEntry({ workflow: 'ai:x' }, () => ({ group: 'Audio', subgroup: 'Music' }))); assert.ok(!isSongEntry({}));
   assert.match(haystack({ title: 'Neon Highway', files: [] }), /neon highway/);

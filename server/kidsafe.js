@@ -582,7 +582,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
   }
 
   // ---- 3: the picture check ----
-  const comfy = (q, init) => fetchImpl(`${getComfyUrl()}/view?${q}`, { signal: AbortSignal.timeout(120000), ...init });
+  const comfy = (q, init) => fetchImpl(`${getComfyUrl()}/api/view?${q}`, { signal: AbortSignal.timeout(120000), ...init });
   /** f: {filename, subfolder, type}. -> { ok, score?, reason? } (ok false = hide it). Not a picture/video: ok. */
   // Batch 43: opts.loose: the looser name rule for files a kid job loads (uploads keep the phone's file name).
   async function scanFile(f, opts = {}) {
@@ -695,7 +695,7 @@ export function createKidSafe({ cfg, dataDir, getComfyUrl, qwen, classifier, out
       for (const [id, j] of [...jobs]) {
         if (now() - j.at > JOB_MS) { jobs.delete(id); saveJobs(); continue; }
         let h;
-        try { h = (await (await fetchImpl(`${getComfyUrl()}/history/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(10000) })).json())?.[id]; } catch { continue; }
+        try { h = (await (await fetchImpl(`${getComfyUrl()}/api/history/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(10000) })).json())?.[id]; } catch { continue; }
         if (!h || !(h.status?.completed || h.status?.status_str === 'error' || h.status?.status_str === 'success')) continue;
         const files = Object.values(h.outputs || {}).flatMap((o) => Object.values(o || {}).filter(Array.isArray).flat()).filter((f) => f && typeof f === 'object' && f.filename);
         let unchecked = false;
