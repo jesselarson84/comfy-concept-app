@@ -577,8 +577,10 @@ const save = (n, img, prefix, title) => n('SaveImage', { filename_prefix: `conce
     return post ? n('MarigoldV2PostProcess', { image: L(px), prediction: kind }, `${name}: as a map`) : px;
   };
   const back = (link, t) => n('ConceptTileResize', { image: link, longer_edge: 1024, width: L(s.w, INT), height: L(s.h, INT) }, `${t}: at the picture's size`);
-  const base = back(L(map('basecolor', 'albedo', true)), 'Base colour'), rough = back(L(map('roughness', 'albedo')), 'Roughness');
-  const height = back(L(map('height', 'depth', true)), 'Height'), ao = back(L(map('ao', 'depth')), 'AO');
+  // the model answers in colour, a touch tinted: the saved greys are the channel the RMA map takes
+  const grey = (img, channel, t) => n('MaskToImage', { mask: L(n('ImageToMask', { image: L(img), channel }, `${t}: one channel`)) }, `${t}: grey`);
+  const base = back(L(map('basecolor', 'albedo', true)), 'Base colour'), rough = grey(back(L(map('roughness', 'albedo')), 'Roughness'), 'red', 'Roughness');
+  const height = back(L(map('height', 'depth', true)), 'Height'), ao = grey(back(L(map('ao', 'depth')), 'AO'), 'blue', 'AO');
   // Tatami's normal is OpenGL (green up; checked on a lit sphere), so Unreal gets the green channel flipped
   const ch = n('SplitImageChannels', { image: L(back(L(map('normal', 'normals', true)), 'Normal')) }, 'Normal: channels');
   const green = n('ComfySwitchNode', { switch: true, on_false: L(ch, 1), on_true: L(n('ImageInvert', { image: L(ch, 1) }, 'Normal: green flipped')) }, 'Normal convention (DirectX / OpenGL)');
@@ -1007,7 +1009,7 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const scale = n('PrimitiveInt', { value: 2 }, 'Scale');
   const sz = n('GetImageSize', { image: L(img) }, 'Size');
   // a side under one tile must be a multiple of 16, or the VAE cuts off the rest; the result is put back to the exact size
-  const side = (slot, t) => { const v = { a: L(sz, slot), b: L(scale) }; return { exact: math(n, 'a * b', v, `${t}: result`), work: math(n, 'a * b if a * b >= 1024 else ceil(a * b / 16) * 16', v, `${t}: working size`) }; };
+  const side = (slot, t) => { const v = { a: L(sz, slot), b: L(scale) }; return { exact: math(n, 'a * b', v, `${t}: result`), work: math(n, 'a * b if a * b >= 1024 else ceil(a * b / 16) * 16', v, `${t}: working size`), even: math(n, 'ceil(a * b / 16) * 16', v, `${t}: Tiles off`) }; };
   const w = side(0, 'Width'), h = side(1, 'Height');
   const big = n('ImageScale', { image: L(img), upscale_method: 'bicubic', width: L(w.work, INT), height: L(h.work, INT), crop: 'disabled' }, 'Enlarge (bicubic)');
   const vae = n('VAELoader', { vae_name: 'ae.safetensors' }, 'Load VAE');
@@ -1015,7 +1017,9 @@ const moveParams = (params, id) => Object.fromEntries(Object.entries(structuredC
   const guide = n('BasicGuider', { model: L(unet), conditioning: L(n('ConditioningEmpty', {}, 'Empty Conditioning')) }, 'Guider');
   const sig = n('KandinskyImageSRScheduler', { scale: 2, creativity: 4 }, 'Kandinsky ImageSR Scheduler');
   const split = n('SplitImageToTileList', { image: L(big), tile_width: 1024, tile_height: 1024, overlap: 256 }, 'Split into tiles');
-  const px = n('ComfySwitchNode', { switch: true, on_false: L(big), on_true: L(split) }, 'Tiles (in)');
+  // in one piece every size must be a multiple of 16, also a side over 1024 (cut off, the picture's right and bottom edges came out rough)
+  const one = n('ImageScale', { image: L(img), upscale_method: 'bicubic', width: L(w.even, INT), height: L(h.even, INT), crop: 'disabled' }, 'Enlarge (bicubic), Tiles off');
+  const px = n('ComfySwitchNode', { switch: true, on_false: L(one), on_true: L(split) }, 'Tiles (in)');
   const enc = n('VAEEncode', { pixels: L(px), vae: L(vae) }, 'VAE Encode');
   const smp = n('SamplerCustomAdvanced', { noise: L(n('DisableNoise', {}, 'Disable Noise')), guider: L(guide), sampler: L(n('KSamplerSelect', { sampler_name: 'euler' }, 'KSamplerSelect')), sigmas: L(sig), latent_image: L(enc) }, 'Restore detail (one step)');
   const dec = n('VAEDecode', { samples: L(smp), vae: L(vae) }, 'VAE Decode');

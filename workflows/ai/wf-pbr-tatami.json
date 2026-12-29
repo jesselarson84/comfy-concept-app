@@ -10,7 +10,7 @@
   "description": "AI material estimation with Comfy Tatami: base colour (lighting removed), normal, height (16-bit), roughness and AO from one texture, plus an Unreal RMA map (R = roughness, G = metallic, B = AO). Best quality, and fine for client work.",
   "params": {
    "green": {
-    "node": "57",
+    "node": "61",
     "input": "switch",
     "type": "enum",
     "options": [
@@ -27,7 +27,7 @@
     "info": "Which way the normal map's green channel points. Unreal uses DirectX; Blender, Substance, Unity and glTF use OpenGL."
    },
    "metal": {
-    "node": "66",
+    "node": "70",
     "input": "color",
     "type": "enum",
     "options": [
@@ -632,6 +632,31 @@
   },
   "38": {
    "inputs": {
+    "image": [
+     "37",
+     0
+    ],
+    "channel": "red"
+   },
+   "class_type": "ImageToMask",
+   "_meta": {
+    "title": "Roughness: one channel"
+   }
+  },
+  "39": {
+   "inputs": {
+    "mask": [
+     "38",
+     0
+    ]
+   },
+   "class_type": "MaskToImage",
+   "_meta": {
+    "title": "Roughness: grey"
+   }
+  },
+  "40": {
+   "inputs": {
     "model": [
      "11",
      0
@@ -644,10 +669,10 @@
     "title": "Tatami LoRA: height"
    }
   },
-  "39": {
+  "41": {
    "inputs": {
     "model": [
-     "38",
+     "40",
      0
     ],
     "conditioning": [
@@ -660,14 +685,14 @@
     "title": "Guider: height"
    }
   },
-  "40": {
+  "42": {
    "inputs": {
     "noise": [
      "12",
      0
     ],
     "guider": [
-     "39",
+     "41",
      0
     ],
     "sampler": [
@@ -688,10 +713,10 @@
     "title": "Sample: height"
    }
   },
-  "41": {
+  "43": {
    "inputs": {
     "samples": [
-     "40",
+     "42",
      0
     ],
     "vae": [
@@ -704,10 +729,10 @@
     "title": "Decode: height"
    }
   },
-  "42": {
+  "44": {
    "inputs": {
     "image": [
-     "41",
+     "43",
      0
     ],
     "prediction": "depth"
@@ -717,10 +742,10 @@
     "title": "height: as a map"
    }
   },
-  "43": {
+  "45": {
    "inputs": {
     "image": [
-     "42",
+     "44",
      0
     ],
     "longer_edge": 1024,
@@ -738,7 +763,7 @@
     "title": "Height: at the picture's size"
    }
   },
-  "44": {
+  "46": {
    "inputs": {
     "model": [
      "11",
@@ -752,10 +777,10 @@
     "title": "Tatami LoRA: ao"
    }
   },
-  "45": {
+  "47": {
    "inputs": {
     "model": [
-     "44",
+     "46",
      0
     ],
     "conditioning": [
@@ -768,14 +793,14 @@
     "title": "Guider: ao"
    }
   },
-  "46": {
+  "48": {
    "inputs": {
     "noise": [
      "12",
      0
     ],
     "guider": [
-     "45",
+     "47",
      0
     ],
     "sampler": [
@@ -796,10 +821,10 @@
     "title": "Sample: ao"
    }
   },
-  "47": {
+  "49": {
    "inputs": {
     "samples": [
-     "46",
+     "48",
      0
     ],
     "vae": [
@@ -812,10 +837,10 @@
     "title": "Decode: ao"
    }
   },
-  "48": {
+  "50": {
    "inputs": {
     "image": [
-     "47",
+     "49",
      0
     ],
     "longer_edge": 1024,
@@ -833,7 +858,32 @@
     "title": "AO: at the picture's size"
    }
   },
-  "49": {
+  "51": {
+   "inputs": {
+    "image": [
+     "50",
+     0
+    ],
+    "channel": "blue"
+   },
+   "class_type": "ImageToMask",
+   "_meta": {
+    "title": "AO: one channel"
+   }
+  },
+  "52": {
+   "inputs": {
+    "mask": [
+     "51",
+     0
+    ]
+   },
+   "class_type": "MaskToImage",
+   "_meta": {
+    "title": "AO: grey"
+   }
+  },
+  "53": {
    "inputs": {
     "model": [
      "11",
@@ -847,10 +897,10 @@
     "title": "Tatami LoRA: normal"
    }
   },
-  "50": {
+  "54": {
    "inputs": {
     "model": [
-     "49",
+     "53",
      0
     ],
     "conditioning": [
@@ -863,14 +913,14 @@
     "title": "Guider: normal"
    }
   },
-  "51": {
+  "55": {
    "inputs": {
     "noise": [
      "12",
      0
     ],
     "guider": [
-     "50",
+     "54",
      0
     ],
     "sampler": [
@@ -891,10 +941,10 @@
     "title": "Sample: normal"
    }
   },
-  "52": {
+  "56": {
    "inputs": {
     "samples": [
-     "51",
+     "55",
      0
     ],
     "vae": [
@@ -907,10 +957,10 @@
     "title": "Decode: normal"
    }
   },
-  "53": {
+  "57": {
    "inputs": {
     "image": [
-     "52",
+     "56",
      0
     ],
     "prediction": "normals"
@@ -920,10 +970,10 @@
     "title": "normal: as a map"
    }
   },
-  "54": {
+  "58": {
    "inputs": {
     "image": [
-     "53",
+     "57",
      0
     ],
     "longer_edge": 1024,
@@ -941,10 +991,10 @@
     "title": "Normal: at the picture's size"
    }
   },
-  "55": {
+  "59": {
    "inputs": {
     "image": [
-     "54",
+     "58",
      0
     ]
    },
@@ -953,10 +1003,10 @@
     "title": "Normal: channels"
    }
   },
-  "56": {
+  "60": {
    "inputs": {
     "image": [
-     "55",
+     "59",
      1
     ]
    },
@@ -965,15 +1015,15 @@
     "title": "Normal: green flipped"
    }
   },
-  "57": {
+  "61": {
    "inputs": {
     "switch": true,
     "on_false": [
-     "55",
+     "59",
      1
     ],
     "on_true": [
-     "56",
+     "60",
      0
     ]
    },
@@ -982,7 +1032,7 @@
     "title": "Normal convention (DirectX / OpenGL)"
    }
   },
-  "58": {
+  "62": {
    "inputs": {
     "width": [
      "3",
@@ -1000,14 +1050,14 @@
     "title": "Normal map: red: colour"
    }
   },
-  "59": {
+  "63": {
    "inputs": {
     "image1": [
-     "55",
+     "59",
      0
     ],
     "image2": [
-     "58",
+     "62",
      0
     ],
     "blend_factor": 1,
@@ -1018,7 +1068,7 @@
     "title": "Normal map: red"
    }
   },
-  "60": {
+  "64": {
    "inputs": {
     "width": [
      "3",
@@ -1036,14 +1086,14 @@
     "title": "Normal map: green: colour"
    }
   },
-  "61": {
+  "65": {
    "inputs": {
     "image1": [
-     "57",
+     "61",
      0
     ],
     "image2": [
-     "60",
+     "64",
      0
     ],
     "blend_factor": 1,
@@ -1054,14 +1104,14 @@
     "title": "Normal map: green"
    }
   },
-  "62": {
+  "66": {
    "inputs": {
     "image1": [
-     "59",
+     "63",
      0
     ],
     "image2": [
-     "61",
+     "65",
      0
     ],
     "blend_factor": 1,
@@ -1072,7 +1122,7 @@
     "title": "Normal map: R+G"
    }
   },
-  "63": {
+  "67": {
    "inputs": {
     "width": [
      "3",
@@ -1090,14 +1140,14 @@
     "title": "Normal map: blue: colour"
    }
   },
-  "64": {
+  "68": {
    "inputs": {
     "image1": [
-     "55",
+     "59",
      2
     ],
     "image2": [
-     "63",
+     "67",
      0
     ],
     "blend_factor": 1,
@@ -1108,14 +1158,14 @@
     "title": "Normal map: blue"
    }
   },
-  "65": {
+  "69": {
    "inputs": {
     "image1": [
-     "62",
+     "66",
      0
     ],
     "image2": [
-     "64",
+     "68",
      0
     ],
     "blend_factor": 1,
@@ -1126,7 +1176,7 @@
     "title": "Normal map: R+G+B"
    }
   },
-  "66": {
+  "70": {
    "inputs": {
     "width": [
      "3",
@@ -1144,7 +1194,7 @@
     "title": "Metallic (even)"
    }
   },
-  "67": {
+  "71": {
    "inputs": {
     "width": [
      "3",
@@ -1162,14 +1212,14 @@
     "title": "RMA (roughness, metallic, AO): red: colour"
    }
   },
-  "68": {
+  "72": {
    "inputs": {
     "image1": [
-     "37",
+     "39",
      0
     ],
     "image2": [
-     "67",
+     "71",
      0
     ],
     "blend_factor": 1,
@@ -1180,7 +1230,7 @@
     "title": "RMA (roughness, metallic, AO): red"
    }
   },
-  "69": {
+  "73": {
    "inputs": {
     "width": [
      "3",
@@ -1198,14 +1248,14 @@
     "title": "RMA (roughness, metallic, AO): green: colour"
    }
   },
-  "70": {
+  "74": {
    "inputs": {
     "image1": [
-     "66",
+     "70",
      0
     ],
     "image2": [
-     "69",
+     "73",
      0
     ],
     "blend_factor": 1,
@@ -1216,14 +1266,14 @@
     "title": "RMA (roughness, metallic, AO): green"
    }
   },
-  "71": {
+  "75": {
    "inputs": {
     "image1": [
-     "68",
+     "72",
      0
     ],
     "image2": [
-     "70",
+     "74",
      0
     ],
     "blend_factor": 1,
@@ -1234,7 +1284,7 @@
     "title": "RMA (roughness, metallic, AO): R+G"
    }
   },
-  "72": {
+  "76": {
    "inputs": {
     "width": [
      "3",
@@ -1252,14 +1302,14 @@
     "title": "RMA (roughness, metallic, AO): blue: colour"
    }
   },
-  "73": {
+  "77": {
    "inputs": {
     "image1": [
-     "48",
+     "52",
      0
     ],
     "image2": [
-     "72",
+     "76",
      0
     ],
     "blend_factor": 1,
@@ -1270,14 +1320,14 @@
     "title": "RMA (roughness, metallic, AO): blue"
    }
   },
-  "74": {
+  "78": {
    "inputs": {
     "image1": [
-     "71",
+     "75",
      0
     ],
     "image2": [
-     "73",
+     "77",
      0
     ],
     "blend_factor": 1,
@@ -1288,7 +1338,7 @@
     "title": "RMA (roughness, metallic, AO): R+G+B"
    }
   },
-  "75": {
+  "79": {
    "inputs": {
     "filename_prefix": "concept-app/tatami_basecolor",
     "images": [
@@ -1301,11 +1351,11 @@
     "title": "Save base colour"
    }
   },
-  "76": {
+  "80": {
    "inputs": {
     "filename_prefix": "concept-app/tatami_normal",
     "images": [
-     "65",
+     "69",
      0
     ]
    },
@@ -1314,10 +1364,10 @@
     "title": "Save normal"
    }
   },
-  "77": {
+  "81": {
    "inputs": {
     "images": [
-     "43",
+     "45",
      0
     ],
     "filename_prefix": "concept-app/tatami_height",
@@ -1331,11 +1381,11 @@
     "title": "Save height (16-bit)"
    }
   },
-  "78": {
+  "82": {
    "inputs": {
     "filename_prefix": "concept-app/tatami_roughness",
     "images": [
-     "37",
+     "39",
      0
     ]
    },
@@ -1344,11 +1394,11 @@
     "title": "Save roughness"
    }
   },
-  "79": {
+  "83": {
    "inputs": {
     "filename_prefix": "concept-app/tatami_ao",
     "images": [
-     "48",
+     "52",
      0
     ]
    },
@@ -1357,11 +1407,11 @@
     "title": "Save AO"
    }
   },
-  "80": {
+  "84": {
    "inputs": {
     "filename_prefix": "concept-app/tatami_rma",
     "images": [
-     "74",
+     "78",
      0
     ]
    },

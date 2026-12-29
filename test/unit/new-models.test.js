@@ -50,6 +50,14 @@ test('Tatami: normal flipped for Unreal only, Metal fills the green of RMA, tili
   assert.equal(nodes(g, 'SaveImage').length, 5);
 });
 
+test('Tatami saves roughness and AO as plain grey, from the channels the RMA map takes', () => {
+  const g = graph(load('wf-pbr-tatami'), {}), from = (x) => g[x[0]];
+  for (const [name, channel] of [['roughness', 'red'], ['ao', 'blue']]) {
+    const [, saved] = nodes(g, 'SaveImage').find(([, x]) => x.inputs.filename_prefix.endsWith(`tatami_${name}`));
+    assert.equal(from(saved.inputs.images).class_type, 'MaskToImage'); assert.equal(from(from(saved.inputs.images).inputs.mask).inputs.channel, channel);
+  }
+});
+
 test('the LoRA lists leave Tatami\'s own parts out', () => {
   assert.deepEqual(groupLoras(['comfy_tatami_ao.safetensors', 'my_style.safetensors']).map((x) => x.slug), ['my_style']);
 });
@@ -62,6 +70,8 @@ test('Kandinsky: scale reaches the size and the scheduler; Tiles off leaves the 
   const off = graph(p, { tiles: false });
   assert.equal(nodes(off, 'SplitImageToTileList').length + nodes(off, 'ImageMergeTileList').length, 0);
   assert.equal(off[nodes(off, 'VAEEncode')[0][1].inputs.pixels[0]].class_type, 'ImageScale');
+  const one = off[nodes(off, 'VAEEncode')[0][1].inputs.pixels[0]].inputs;
+  for (const side of ['width', 'height']) assert.equal(off[one[side][0]].inputs.expression, 'ceil(a * b / 16) * 16', `${side}: whole steps of 16 in one piece`);
   assert.deepEqual(validateGraph(off, info), []);
 });
 

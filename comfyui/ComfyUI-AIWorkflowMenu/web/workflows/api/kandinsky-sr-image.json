@@ -65,6 +65,23 @@
  },
  "6": {
   "inputs": {
+   "expression": "ceil(a * b / 16) * 16",
+   "values.a": [
+    "3",
+    0
+   ],
+   "values.b": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Width: Tiles off"
+  }
+ },
+ "7": {
+  "inputs": {
    "expression": "a * b",
    "values.a": [
     "3",
@@ -80,7 +97,7 @@
    "title": "Height: result"
   }
  },
- "7": {
+ "8": {
   "inputs": {
    "expression": "a * b if a * b >= 1024 else ceil(a * b / 16) * 16",
    "values.a": [
@@ -97,7 +114,24 @@
    "title": "Height: working size"
   }
  },
- "8": {
+ "9": {
+  "inputs": {
+   "expression": "ceil(a * b / 16) * 16",
+   "values.a": [
+    "3",
+    1
+   ],
+   "values.b": [
+    "2",
+    0
+   ]
+  },
+  "class_type": "ComfyMathExpression",
+  "_meta": {
+   "title": "Height: Tiles off"
+  }
+ },
+ "10": {
   "inputs": {
    "image": [
     "1",
@@ -109,7 +143,7 @@
     1
    ],
    "height": [
-    "7",
+    "8",
     1
    ],
    "crop": "disabled"
@@ -119,7 +153,7 @@
    "title": "Enlarge (bicubic)"
   }
  },
- "9": {
+ "11": {
   "inputs": {
    "vae_name": "ae.safetensors"
   },
@@ -128,7 +162,7 @@
    "title": "Load VAE"
   }
  },
- "10": {
+ "12": {
   "inputs": {
    "unet_name": "Kandinsky-ImageSR-2.0-INT8-ConvRot.safetensors",
    "weight_dtype": "default"
@@ -138,21 +172,21 @@
    "title": "Load Kandinsky ImageSR 2.0"
   }
  },
- "11": {
+ "13": {
   "inputs": {},
   "class_type": "ConditioningEmpty",
   "_meta": {
    "title": "Empty Conditioning"
   }
  },
- "12": {
+ "14": {
   "inputs": {
    "model": [
-    "10",
+    "12",
     0
    ],
    "conditioning": [
-    "11",
+    "13",
     0
    ]
   },
@@ -161,7 +195,7 @@
    "title": "Guider"
   }
  },
- "13": {
+ "15": {
   "inputs": {
    "scale": 2,
    "creativity": 4
@@ -171,10 +205,10 @@
    "title": "Kandinsky ImageSR Scheduler"
   }
  },
- "14": {
+ "16": {
   "inputs": {
    "image": [
-    "8",
+    "10",
     0
    ],
    "tile_width": 1024,
@@ -186,15 +220,37 @@
    "title": "Split into tiles"
   }
  },
- "15": {
+ "17": {
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "upscale_method": "bicubic",
+   "width": [
+    "6",
+    1
+   ],
+   "height": [
+    "9",
+    1
+   ],
+   "crop": "disabled"
+  },
+  "class_type": "ImageScale",
+  "_meta": {
+   "title": "Enlarge (bicubic), Tiles off"
+  }
+ },
+ "18": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "8",
+    "17",
     0
    ],
    "on_true": [
-    "14",
+    "16",
     0
    ]
   },
@@ -203,14 +259,14 @@
    "title": "Tiles (in)"
   }
  },
- "16": {
+ "19": {
   "inputs": {
    "pixels": [
-    "15",
+    "18",
     0
    ],
    "vae": [
-    "9",
+    "11",
     0
    ]
   },
@@ -219,14 +275,14 @@
    "title": "VAE Encode"
   }
  },
- "17": {
+ "20": {
   "inputs": {},
   "class_type": "DisableNoise",
   "_meta": {
    "title": "Disable Noise"
   }
  },
- "18": {
+ "21": {
   "inputs": {
    "sampler_name": "euler"
   },
@@ -235,26 +291,26 @@
    "title": "KSamplerSelect"
   }
  },
- "19": {
+ "22": {
   "inputs": {
    "noise": [
-    "17",
+    "20",
     0
    ],
    "guider": [
-    "12",
+    "14",
     0
    ],
    "sampler": [
-    "18",
+    "21",
     0
    ],
    "sigmas": [
-    "13",
+    "15",
     0
    ],
    "latent_image": [
-    "16",
+    "19",
     0
    ]
   },
@@ -263,14 +319,14 @@
    "title": "Restore detail (one step)"
   }
  },
- "20": {
+ "23": {
   "inputs": {
    "samples": [
-    "19",
+    "22",
     0
    ],
    "vae": [
-    "9",
+    "11",
     0
    ]
   },
@@ -279,10 +335,10 @@
    "title": "VAE Decode"
   }
  },
- "21": {
+ "24": {
   "inputs": {
    "image_list": [
-    "20",
+    "23",
     0
    ],
    "final_width": [
@@ -290,7 +346,7 @@
     1
    ],
    "final_height": [
-    "7",
+    "8",
     1
    ],
    "overlap": 256
@@ -300,15 +356,15 @@
    "title": "Join the tiles"
   }
  },
- "22": {
+ "25": {
   "inputs": {
    "switch": true,
    "on_false": [
-    "20",
+    "23",
     0
    ],
    "on_true": [
-    "21",
+    "24",
     0
    ]
   },
@@ -317,10 +373,10 @@
    "title": "Tiles (out)"
   }
  },
- "23": {
+ "26": {
   "inputs": {
    "image_target": [
-    "22",
+    "25",
     0
    ],
    "image_ref": [
@@ -336,10 +392,10 @@
    "title": "Colour match"
   }
  },
- "24": {
+ "27": {
   "inputs": {
    "image": [
-    "23",
+    "26",
     0
    ],
    "upscale_method": "bicubic",
@@ -348,7 +404,7 @@
     1
    ],
    "height": [
-    "6",
+    "7",
     1
    ],
    "crop": "disabled"
@@ -358,11 +414,11 @@
    "title": "Exact size"
   }
  },
- "25": {
+ "28": {
   "inputs": {
    "filename_prefix": "concept-app/kandinsky_sr",
    "images": [
-    "24",
+    "27",
     0
    ]
   },

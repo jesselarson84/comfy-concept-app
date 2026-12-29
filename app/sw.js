@@ -4,7 +4,7 @@
 // three.js (/vendor/, only used by the 3D viewer) is part of the shell, so a kept
 // 3D model also opens while the PC is away.
 // Bump VERSION when you change app files so phones pick up the new shell.
-const VERSION = 'shell-v138'; // Tatami, Kandinsky, MiniMax Music 3, ComfyUI's /api addresses, a run goes again after its memory error (COMFY-635 to 640)
+const VERSION = 'shell-v139'; // Tatami, Kandinsky, MiniMax Music 3, ComfyUI's /api addresses, a run goes again after its memory error (COMFY-635 to 640)
 // Premade thumbnails (/api/poster?...&v=, server/posters.js): kept in their own cache,
 // which outlives shell updates. A URL with v never changes, so it is served from here
 // with no network round trip at all. Only posters the server marks X-Poster-Cache
