@@ -9,6 +9,7 @@ import { validateGraph } from '../../app/js/lib/graph-validate.js';
 import { songLyrics, songCaption, songNote, noVocals } from '../../app/js/lib/song-words.js';
 import { resolvePresetId, LEGACY_PRESETS } from '../../app/js/lib/legacy-presets.js';
 import { ABOUT } from '../../app/js/lib/preset-about.js';
+import { groupLoras } from '../../app/js/lib/loras.js';
 import { canRetake } from '../../app/js/lib/retake.js';
 
 const read = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
@@ -47,6 +48,10 @@ test('Tatami: normal flipped for Unreal only, Metal fills the green of RMA, tili
   assert.deepEqual(nodes(g, 'LoraLoaderModelOnly').map(([, n]) => n.inputs.lora_name).sort(), ['ao', 'basecolor', 'height', 'normal', 'roughness'].map((x) => `comfy_tatami_${x}.safetensors`));
   assert.equal(nodes(g, 'SaveImageAdvanced')[0][1].inputs['format.bit_depth'], '16-bit');
   assert.equal(nodes(g, 'SaveImage').length, 5);
+});
+
+test('the LoRA lists leave Tatami\'s own parts out', () => {
+  assert.deepEqual(groupLoras(['comfy_tatami_ao.safetensors', 'my_style.safetensors']).map((x) => x.slug), ['my_style']);
 });
 
 test('Kandinsky: scale reaches the size and the scheduler; Tiles off leaves the tile nodes out', () => {
