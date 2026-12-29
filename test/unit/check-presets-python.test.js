@@ -191,7 +191,7 @@ test('Which Sides Tile, and Resize to an exact size (COMFY-635)', { skip: noTorc
   const o = py(`
 import seamless as s
 x, y = np.meshgrid(np.arange(96), np.arange(64))
-wave = np.sin(x * 2 * np.pi / 96 * 3) * np.cos(y * 2 * np.pi / 64 * 2) * .4 + .5
+wave = np.sin(x * 2 * np.pi / 96 * 3 + y * 2 * np.pi / 64) * np.cos(y * 2 * np.pi / 64 * 2) * .4 + .5
 tile = torch.from_numpy(np.stack([wave] * 3, -1).astype(np.float32))[None]
 ramp = torch.from_numpy(np.stack([np.clip(x / 96 * .6 + y / 64 * .4, 0, 1)] * 3, -1).astype(np.float32))[None]
 f = s.ConceptTileSides().sides
